@@ -9,6 +9,15 @@ import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import type { DigifiCapturePhoto, DigifiPageSide } from '~/utils/digifiTypes'
 import { planDigifiNextCapture } from '~/utils/digifiNextPage'
+import {
+  assignDigifiPageFiles,
+  pickNextDesktopScanJob,
+  type DesktopCompanionQueueItem,
+} from '~/utils/digifiDesktopScanQueue'
+import {
+  upsertPendingMobileScan,
+  type PendingMobileScan,
+} from '~/utils/digifiMobileScanQueue'
 
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
@@ -55,6 +64,7 @@ const zonePreviewObjectUrls = ref<Record<DigifiPageSide, string | null>>({ left:
 const knownPhotoIds = ref(new Set<string>())
 const processedPhotoIds = ref(new Set<string>())
 const scanQueue = ref<ScanQueueItem[]>([])
+const pendingLocalScans = ref<PendingMobileScan[]>([])
 const drainingQueue = ref(false)
 let drainChain: Promise<void> = Promise.resolve()
 
@@ -106,9 +116,8 @@ function pageReadFailed(pageSide: DigifiPageSide): boolean {
 }
 
 function canUseDropZone(pageSide: DigifiPageSide): boolean {
-  if (pageReadFailed(pageSide) && !scanning.value) return true
-  if (!canScan.value || scanning.value) return false
-  if (pageSide === 'right') return canScanRight.value
+  if (!canScan.value) return false
+  if (pageReadFailed(pageSide)) return true
   return true
 }
 
@@ -140,8 +149,12 @@ function updateQueueStatus() {
     return
   }
 
-  const hasQueuedRight = scanQueue.value.some((item) => item.pageSide === 'right')
-  const hasQueuedLeft = scanQueue.value.some((item) => item.pageSide === 'left')
+  const hasQueuedRight =
+    scanQueue.value.some((item) => item.pageSide === 'right') ||
+    pendingLocalScans.value.some((item) => item.pageSide === 'right')
+  const hasQueuedLeft =
+    scanQueue.value.some((item) => item.pageSide === 'left') ||
+    pendingLocalScans.value.some((item) => item.pageSide === 'left')
   const rightBlocked =
     layout.value === 'two-page' && !leftPageScanned.value && hasQueuedRight && !hasQueuedLeft
 
@@ -152,7 +165,7 @@ function updateQueueStatus() {
     return
   }
 
-  if (scanQueue.value.length > 0) {
+  if (scanQueue.value.length > 0 || pendingLocalScans.value.length > 0) {
     queueStatus.value = 'Preparing next scan…'
     return
   }
@@ -170,21 +183,6 @@ function enqueuePhoto(photo: DigifiCapturePhoto) {
       createdAt: photo.createdAt,
     })
   }
-}
-
-function pickNextScanJob(): ScanQueueItem | null {
-  const pending = [...scanQueue.value].sort((a, b) => {
-    if (a.pageSide !== b.pageSide) return a.pageSide === 'left' ? -1 : 1
-    return a.createdAt.localeCompare(b.createdAt)
-  })
-
-  for (const item of pending) {
-    if (item.pageSide === 'right' && layout.value === 'two-page' && !leftPageScanned.value) {
-      continue
-    }
-    return item
-  }
-  return null
 }
 
 function handleNewPhotos(newPhotos: DigifiCapturePhoto[]) {
@@ -207,6 +205,7 @@ function handleNewPhotos(newPhotos: DigifiCapturePhoto[]) {
 
 function cancelQueuedScansForPage(pageSide: DigifiPageSide) {
   scanQueue.value = scanQueue.value.filter((item) => item.pageSide !== pageSide)
+  pendingLocalScans.value = pendingLocalScans.value.filter((item) => item.pageSide !== pageSide)
   for (const photo of photos.value) {
     if (photo.pageSide === pageSide) {
       processedPhotoIds.value.add(photo.id)
@@ -225,43 +224,72 @@ async function drainScanQueue() {
     return
   }
 
-  const next = pickNextScanJob()
+  const next = pickNextDesktopScanJob(
+    scanQueue.value as DesktopCompanionQueueItem[],
+    pendingLocalScans.value,
+    layout.value,
+    leftPageScanned.value
+  )
   if (!next) {
     updateQueueStatus()
     return
   }
 
-  if (processedPhotoIds.value.has(next.photoId)) {
-    scanQueue.value = scanQueue.value.filter((item) => item.photoId !== next.photoId)
-    scheduleDrainScanQueue()
-    return
-  }
-
-  const photo = photos.value.find((item) => item.id === next.photoId)
-  if (!photo) {
-    scanQueue.value = scanQueue.value.filter((item) => item.photoId !== next.photoId)
-    updateQueueStatus()
-    scheduleDrainScanQueue()
-    return
-  }
-
   drainingQueue.value = true
-  scanQueue.value = scanQueue.value.filter((item) => item.photoId !== next.photoId)
+
+  if (next.source === 'companion') {
+    if (processedPhotoIds.value.has(next.photoId)) {
+      scanQueue.value = scanQueue.value.filter((item) => item.photoId !== next.photoId)
+      drainingQueue.value = false
+      scheduleDrainScanQueue()
+      return
+    }
+
+    const photo = photos.value.find((item) => item.id === next.photoId)
+    if (!photo) {
+      scanQueue.value = scanQueue.value.filter((item) => item.photoId !== next.photoId)
+      drainingQueue.value = false
+      updateQueueStatus()
+      scheduleDrainScanQueue()
+      return
+    }
+
+    scanQueue.value = scanQueue.value.filter((item) => item.photoId !== next.photoId)
+
+    try {
+      const allowed = await ensureDigifiAiConsent()
+      if (!allowed) {
+        scanQueue.value = []
+        pendingLocalScans.value = []
+        return
+      }
+
+      const file = await getPhotoFile(photo)
+      if (file) {
+        await processFile(file, next.pageSide, { fromQueue: true })
+        processedPhotoIds.value.add(next.photoId)
+      }
+    } catch (err: unknown) {
+      companionMessage.value = (err as Error).message || 'Could not scan captured photo.'
+    } finally {
+      drainingQueue.value = false
+      updateQueueStatus()
+      scheduleDrainScanQueue()
+    }
+    return
+  }
+
+  pendingLocalScans.value = pendingLocalScans.value.filter((item) => item.pageSide !== next.pageSide)
 
   try {
     const allowed = await ensureDigifiAiConsent()
     if (!allowed) {
-      scanQueue.value = []
+      pendingLocalScans.value = []
       return
     }
-
-    const file = await getPhotoFile(photo)
-    if (file) {
-      await processFile(file, next.pageSide, { fromQueue: true })
-      processedPhotoIds.value.add(next.photoId)
-    }
+    await processFile(next.file, next.pageSide, { fromQueue: true })
   } catch (err: unknown) {
-    companionMessage.value = (err as Error).message || 'Could not scan captured photo.'
+    error.value = (err as Error).message || 'Could not scan uploaded photo.'
   } finally {
     drainingQueue.value = false
     updateQueueStatus()
@@ -287,6 +315,26 @@ watch(scanning, (isScanning, wasScanning) => {
   }
 })
 
+function queueLocalScan(pageSide: DigifiPageSide, file: File) {
+  pendingLocalScans.value = upsertPendingMobileScan(pendingLocalScans.value, pageSide, file)
+  setZonePreview(pageSide, URL.createObjectURL(file), true)
+  updateQueueStatus()
+  scheduleDrainScanQueue()
+}
+
+function shouldRunLocalScanNow(pageSide: DigifiPageSide): boolean {
+  if (scanning.value || drainingQueue.value) return false
+  const next = pickNextDesktopScanJob(
+    scanQueue.value as DesktopCompanionQueueItem[],
+    pendingLocalScans.value,
+    layout.value,
+    leftPageScanned.value
+  )
+  if (next) return false
+  if (pageSide === 'right' && layout.value === 'two-page' && !leftPageScanned.value) return false
+  return true
+}
+
 async function processFile(
   file: File | undefined,
   pageSide: DigifiPageSide,
@@ -298,20 +346,22 @@ async function processFile(
     return
   }
   if (!canScan.value) return
-  if (scanning.value && !options?.fromQueue) {
-    console.warn('[digifi] scan in progress — ignoring duplicate upload')
-    return
+
+  if (!options?.fromQueue) {
+    if (!shouldRunLocalScanNow(pageSide)) {
+      cancelQueuedScansForPage(pageSide)
+      queueLocalScan(pageSide, file)
+      return
+    }
+    cancelQueuedScansForPage(pageSide)
   }
-  if (!options?.fromQueue && !canUseDropZone(pageSide)) return
 
   const allowed = await ensureDigifiAiConsent()
   if (!allowed) return
 
   if (!options?.fromQueue) {
-    cancelQueuedScansForPage(pageSide)
+    setZonePreview(pageSide, URL.createObjectURL(file), true)
   }
-
-  setZonePreview(pageSide, URL.createObjectURL(file), true)
   successMessage.value = null
   scanningSide.value = pageSide
   updateQueueStatus()
@@ -321,11 +371,6 @@ async function processFile(
   } finally {
     scanningSide.value = null
     updateQueueStatus()
-  }
-
-  if (!error.value) {
-    const { noteDigifiScanSucceeded } = await import('~/utils/referralPrompt')
-    noteDigifiScanSucceeded()
   }
 
   if (!error.value && lastFilledCount.value > 0) {
@@ -342,11 +387,25 @@ async function processFile(
   void fetchBalance()
 }
 
+async function ingestLocalImageFiles(pageSide: DigifiPageSide, files: File[]) {
+  const images = files.filter(isAcceptedImage)
+  if (images.length === 0) {
+    error.value = 'Please use a JPEG, PNG, or WebP image.'
+    return
+  }
+  const allowed = await ensureDigifiAiConsent()
+  if (!allowed) return
+  const assignments = assignDigifiPageFiles(images, layout.value, pageSide)
+  for (const item of assignments) {
+    await processFile(item.file, item.pageSide)
+  }
+}
+
 async function onFileSelected(pageSide: DigifiPageSide, event: Event) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
+  const files = Array.from(input.files ?? [])
   input.value = ''
-  await processFile(file, pageSide)
+  await ingestLocalImageFiles(pageSide, files)
 }
 
 async function openFilePicker(pageSide: DigifiPageSide) {
@@ -380,11 +439,9 @@ function onDragLeave(pageSide: DigifiPageSide, e: DragEvent) {
 async function onDrop(pageSide: DigifiPageSide, e: DragEvent) {
   e.preventDefault()
   dragOverSide.value = null
-  const file = e.dataTransfer?.files?.[0]
-  if (!file) return
-  const allowed = await ensureDigifiAiConsent()
-  if (!allowed) return
-  await processFile(file, pageSide)
+  const files = Array.from(e.dataTransfer?.files ?? [])
+  if (files.length === 0) return
+  await ingestLocalImageFiles(pageSide, files)
 }
 
 async function prepareForNextPage() {
@@ -392,6 +449,7 @@ async function prepareForNextPage() {
   scanningSide.value = null
   queueStatus.value = null
   scanQueue.value = []
+  pendingLocalScans.value = []
   dragOverSide.value = null
   clearScanPageError()
   scanRowWarning.value = null
@@ -430,6 +488,7 @@ async function createPhoneSession() {
   knownPhotoIds.value = new Set()
   processedPhotoIds.value = new Set()
   scanQueue.value = []
+  pendingLocalScans.value = []
   await createSession()
 }
 
@@ -576,6 +635,7 @@ onUnmounted(() => {
       ref="leftInputRef"
       type="file"
       accept="image/jpeg,image/png,image/webp"
+      multiple
       class="sr-only"
       tabindex="-1"
       aria-hidden="true"
@@ -585,6 +645,7 @@ onUnmounted(() => {
       ref="rightInputRef"
       type="file"
       accept="image/jpeg,image/png,image/webp"
+      multiple
       class="sr-only"
       tabindex="-1"
       aria-hidden="true"

@@ -19,10 +19,12 @@ import {
   restoreDraftToGrid,
   saveDraftNow,
   setupBuilderDraftAutosave,
+  setupBuilderDefaultYearPersistence,
   setupBuilderDraftFlush,
   clearBuilderDraft,
   storedDraftHasContent,
   suspendDraftAutosave,
+  restoreBuilderDefaultYear,
 } from '~/composables/useLogbookBuilderDraft'
 import { useDigifiBuilderPilotNames } from '~/composables/useDigifiBuilderPilotNames'
 import { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
@@ -97,6 +99,7 @@ const pendingScans = ref<PendingMobileScan[]>([])
 let scanDrainChain: Promise<void> = Promise.resolve()
 const templatePreloaded = ref(false)
 let stopAutosave: (() => void) | null = null
+let stopDefaultYearPersistence: (() => void) | null = null
 let stopDraftFlush: (() => void) | null = null
 let pageInitDone = false
 /** True after the pilot photographs a page this spread — enables async auto-review. */
@@ -226,10 +229,6 @@ async function drainPendingScans() {
 
   pendingScans.value = pendingScans.value.filter((item) => item.pageSide !== next.pageSide)
   await scanPage(next.file, next.pageSide)
-  if (!error.value) {
-    const { noteDigifiScanSucceeded } = await import('~/utils/referralPrompt')
-    noteDigifiScanSucceeded()
-  }
   scheduleScanDrain()
 }
 
@@ -411,6 +410,7 @@ async function finishPageInit() {
 
   if (queryWantsNewSpread()) {
     clearBuilderDraft(userId)
+    restoreBuilderDefaultYear(grid, userId)
     if (userId) {
       templatePreloaded.value = await loadLastTemplateIfAny(grid, userId)
     }
@@ -419,6 +419,8 @@ async function finishPageInit() {
     resumeDraftAutosave()
     stopAutosave?.()
     stopAutosave = setupBuilderDraftAutosave(grid, userId)
+    stopDefaultYearPersistence?.()
+    stopDefaultYearPersistence = setupBuilderDefaultYearPersistence(grid, userId)
     return
   }
 
@@ -443,10 +445,13 @@ async function finishPageInit() {
       resumeDraftAutosave()
       stopAutosave?.()
       stopAutosave = setupBuilderDraftAutosave(grid, userId)
+      stopDefaultYearPersistence?.()
+      stopDefaultYearPersistence = setupBuilderDefaultYearPersistence(grid, userId)
       return
     }
   }
 
+  restoreBuilderDefaultYear(grid, userId)
   if (userId) {
     templatePreloaded.value = await loadLastTemplateIfAny(grid, userId)
     await recoverSpreadIfNeeded(userId)
@@ -460,6 +465,8 @@ async function finishPageInit() {
   resumeDraftAutosave()
   stopAutosave?.()
   stopAutosave = setupBuilderDraftAutosave(grid, userId)
+  stopDefaultYearPersistence?.()
+  stopDefaultYearPersistence = setupBuilderDefaultYearPersistence(grid, userId)
 }
 
 onMounted(async () => {
@@ -480,6 +487,7 @@ onUnmounted(() => {
     document.documentElement.classList.remove('digifi-scan-lock')
   }
   stopAutosave?.()
+  stopDefaultYearPersistence?.()
   stopDraftFlush?.()
   saveDraftNow(grid, user.value?.id)
 })

@@ -4,6 +4,16 @@ import type { Ref } from 'vue'
 import type { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
 import { DEFAULT_COLUMN_WIDTH, isBuilderSelectField } from '~/utils/logbookBuilderTypes'
 import {
+  builderColumnRenderWidth,
+  builderColumnResizeFloor,
+  builderTagsColumnMinWidth,
+} from '~/utils/logbookBuilderColumnWidth'
+import {
+  resolveBuilderTableLayout,
+  scaleBuilderColumnWidth,
+} from '~/utils/logbookBuilderTableLayout'
+import type { BuilderColumn } from '~/utils/logbookBuilderTypes'
+import {
   buildValuesMatrix,
   copyRangeUpdates,
   fillDownRange,
@@ -147,9 +157,16 @@ function handleHeaderDrop(targetColId: string) {
   draggedColumnId.value = null
 }
 
-function getColumnStyle(col: { width?: number }) {
-  const w = col.width ?? DEFAULT_COLUMN_WIDTH
-  return { width: `${w}px`, minWidth: `${w}px` }
+function getColumnStyle(col: BuilderColumn) {
+  const contentMin = builderColumnRenderWidth(col)
+  const w = scaleBuilderColumnWidth(contentMin, tableLayout.value.scale)
+  return { width: `${w}px`, minWidth: `${contentMin}px` }
+}
+
+function getTagsColumnStyle() {
+  const contentMin = builderTagsColumnMinWidth(tagsColumnWidth.value)
+  const w = scaleBuilderColumnWidth(contentMin, tableLayout.value.scale)
+  return { width: `${w}px`, minWidth: `${contentMin}px` }
 }
 
 function isCellInSelection(rowIdx: number, colIdx: number): boolean {
@@ -1345,10 +1362,18 @@ function handleKeyDown(e: KeyboardEvent) {
   }
 }
 
-function startResize(colId: string | null, startX: number, startWidth: number) {
+function startResize(
+  colId: string | null,
+  startX: number,
+  startWidth: number,
+  colForFloor: BuilderColumn | null
+) {
+  const resizeFloor = colForFloor
+    ? builderColumnResizeFloor(colForFloor, MIN_COLUMN_WIDTH)
+    : builderTagsColumnMinWidth(MIN_COLUMN_WIDTH)
   const onMove = (e: MouseEvent) => {
     const delta = e.clientX - startX
-    const newWidth = Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, startWidth + delta))
+    const newWidth = Math.min(MAX_COLUMN_WIDTH, Math.max(resizeFloor, startWidth + delta))
     if (colId) grid.setColumnWidth(colId, newWidth)
     else grid.setTagsColumnWidth(newWidth)
   }
@@ -1405,6 +1430,31 @@ const builderPilotSuggestions = computed<string[]>(() => {
 
 const tableRef = ref<HTMLTableElement | null>(null)
 const isDraggingDivider = ref(false)
+
+const TWO_PAGE_DIVIDER_PX = 16
+
+const gridContainerWidthPx = ref(0)
+let gridContainerResizeObserver: ResizeObserver | null = null
+
+const tableMinContentWidthPx = computed(() => {
+  const dataCols = visibleColumns.value.reduce(
+    (sum, col) => sum + builderColumnRenderWidth(col),
+    0
+  )
+  const tags = builderTagsColumnMinWidth(tagsColumnWidth.value)
+  const divider = isTwoPage.value ? TWO_PAGE_DIVIDER_PX : 0
+  return dataCols + tags + divider
+})
+
+const tableLayout = computed(() =>
+  resolveBuilderTableLayout(tableMinContentWidthPx.value, gridContainerWidthPx.value)
+)
+
+const tableElementStyle = computed(() => ({
+  width: tableLayout.value.tableWidthCss,
+  minWidth: `${tableLayout.value.tableMinWidthPx}px`,
+  tableLayout: 'fixed' as const,
+}))
 function startDividerDrag() {
   isDraggingDivider.value = true
   const onMove = (e: MouseEvent) => {
@@ -1552,11 +1602,21 @@ function focusCellByIndex(rowIdx: number, colIdx: number) {
 onMounted(() => {
   document.addEventListener('keydown', handleKeyDown, true)
   gridContainerRef.value?.addEventListener('mousedown', onGridMouseDown, true)
+  if (typeof ResizeObserver !== 'undefined' && gridContainerRef.value) {
+    gridContainerResizeObserver = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? 0
+      gridContainerWidthPx.value = width
+    })
+    gridContainerResizeObserver.observe(gridContainerRef.value)
+    gridContainerWidthPx.value = gridContainerRef.value.clientWidth
+  }
 })
 
 onUnmounted(() => {
   document.removeEventListener('keydown', handleKeyDown, true)
   gridContainerRef.value?.removeEventListener('mousedown', onGridMouseDown, true)
+  gridContainerResizeObserver?.disconnect()
+  gridContainerResizeObserver = null
 })
 
 defineExpose({
@@ -1577,7 +1637,11 @@ defineExpose({
       ? 'border-white/10 bg-gray-900 shadow-md shadow-black/40'
       : 'border-gray-200 bg-white shadow-sm'"
   >
-    <table ref="tableRef" class="w-full border-collapse font-quicksand text-sm" style="table-layout: fixed">
+    <table
+      ref="tableRef"
+      class="border-collapse font-quicksand text-sm"
+      :style="tableElementStyle"
+    >
       <thead
         class="sticky top-0 z-10 border-b"
         :class="isDark ? 'bg-gray-900 border-white/10 shadow-md shadow-black/40' : 'bg-gray-50 border-gray-200'"
@@ -1588,7 +1652,7 @@ defineExpose({
               v-for="col in leftColumns"
               :key="col.id"
               :class="[
-                'logbook-builder-data-col relative min-w-0 cursor-move border px-1.5 py-1 text-center text-xs font-semibold',
+                'logbook-builder-data-col relative cursor-move border px-1.5 py-1 text-center text-xs font-semibold',
                 isDark ? 'border-white/10 text-gray-300' : 'border-gray-200 text-black',
                 draggedColumnId === col.id ? (isDark ? 'opacity-50 bg-white/5' : 'opacity-50 bg-gray-200') : '',
                 draggedColumnId && draggedColumnId !== col.id ? (isDark ? 'bg-white/5' : 'bg-gray-50') : ''
@@ -1601,14 +1665,14 @@ defineExpose({
               @dragover.prevent
               @drop.prevent="handleHeaderDrop(col.id)"
             >
-              <div class="flex w-full min-w-0 items-center justify-center">
+              <div class="flex w-full items-center justify-center">
                 <LogbookBuilderHeader :column="col" @update="(_, updates) => updateColumn(col.id, updates)" />
               </div>
               <span
                 class="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-blue-400/50 dark:hover:bg-blue-500/50"
                 aria-label="Resize column"
                 title="Drag to resize column"
-                @mousedown.prevent="startResize(col.id, $event.clientX, col.width ?? DEFAULT_COLUMN_WIDTH)"
+                @mousedown.prevent="startResize(col.id, $event.clientX, builderColumnRenderWidth(col), col)"
               />
             </th>
             <th 
@@ -1628,7 +1692,7 @@ defineExpose({
               v-for="col in rightColumns"
               :key="col.id"
               :class="[
-                'logbook-builder-data-col relative min-w-0 cursor-move border px-1.5 py-1 text-center text-xs font-semibold',
+                'logbook-builder-data-col relative cursor-move border px-1.5 py-1 text-center text-xs font-semibold',
                 isDark ? 'border-white/10 text-gray-300' : 'border-gray-200 text-black',
                 draggedColumnId === col.id ? (isDark ? 'opacity-50 bg-white/5' : 'opacity-50 bg-gray-200') : '',
                 draggedColumnId && draggedColumnId !== col.id ? (isDark ? 'bg-white/5' : 'bg-gray-50') : ''
@@ -1641,14 +1705,14 @@ defineExpose({
               @dragover.prevent
               @drop.prevent="handleHeaderDrop(col.id)"
             >
-              <div class="flex w-full min-w-0 items-center justify-center">
+              <div class="flex w-full items-center justify-center">
                 <LogbookBuilderHeader :column="col" @update="(_, updates) => updateColumn(col.id, updates)" />
               </div>
               <span
                 class="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-blue-400/50 dark:hover:bg-blue-500/50"
                 aria-label="Resize column"
                 title="Drag to resize column"
-                @mousedown.prevent="startResize(col.id, $event.clientX, col.width ?? DEFAULT_COLUMN_WIDTH)"
+                @mousedown.prevent="startResize(col.id, $event.clientX, builderColumnRenderWidth(col), col)"
               />
             </th>
           </template>
@@ -1657,7 +1721,7 @@ defineExpose({
               v-for="col in visibleColumns"
               :key="col.id"
               :class="[
-                'logbook-builder-data-col relative min-w-0 cursor-move border px-1.5 py-1 text-center text-xs font-semibold',
+                'logbook-builder-data-col relative cursor-move border px-1.5 py-1 text-center text-xs font-semibold',
                 isDark ? 'border-white/10 text-gray-300' : 'border-gray-200 text-black',
                 draggedColumnId === col.id ? (isDark ? 'opacity-50 bg-white/5' : 'opacity-50 bg-gray-200') : '',
                 draggedColumnId && draggedColumnId !== col.id ? (isDark ? 'bg-white/5' : 'bg-gray-50') : ''
@@ -1670,14 +1734,14 @@ defineExpose({
               @dragover.prevent
               @drop.prevent="handleHeaderDrop(col.id)"
             >
-              <div class="flex w-full min-w-0 items-center justify-center">
+              <div class="flex w-full items-center justify-center">
                 <LogbookBuilderHeader :column="col" @update="(_, updates) => updateColumn(col.id, updates)" />
               </div>
               <span
                 class="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-blue-400/50 dark:hover:bg-blue-500/50"
                 aria-label="Resize column"
                 title="Drag to resize column"
-                @mousedown.prevent="startResize(col.id, $event.clientX, col.width ?? DEFAULT_COLUMN_WIDTH)"
+                @mousedown.prevent="startResize(col.id, $event.clientX, builderColumnRenderWidth(col), col)"
               />
             </th>
           </template>
@@ -1686,14 +1750,14 @@ defineExpose({
               'relative border px-1.5 py-1 text-center text-xs font-semibold uppercase tracking-wider',
               isDark ? 'border-white/10 text-gray-300' : 'border-gray-200 text-black'
             ]"
-            :style="{ width: tagsColumnWidth + 'px', minWidth: tagsColumnWidth + 'px' }"
+            :style="getTagsColumnStyle()"
           >
             Tags
             <span
               class="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-blue-400/50 dark:hover:bg-blue-500/50"
               aria-label="Resize tags column"
               title="Drag to resize column"
-              @mousedown.prevent="startResize(null, $event.clientX, tagsColumnWidth)"
+              @mousedown.prevent="startResize(null, $event.clientX, builderTagsColumnMinWidth(tagsColumnWidth), null)"
             />
           </th>
         </tr>
@@ -1740,6 +1804,7 @@ defineExpose({
                 :builder-row="rowIdx"
                 :builder-col="colIdx"
                 :is-editing="isCellEditing(rowIdx, colIdx)"
+                :reserve-digifi-badge="Boolean(digifiCellState(rowIdx, col.id))"
                 @update:model-value="(v) => onCellInput(rowIdx, col.id, v)"
                 @focus="onCellFocus(rowIdx, colIdx)"
                 @blur="onCellBlur"
@@ -1833,6 +1898,7 @@ defineExpose({
                 :builder-row="rowIdx"
                 :builder-col="splitIndex + colIdx"
                 :is-editing="isCellEditing(rowIdx, splitIndex + colIdx)"
+                :reserve-digifi-badge="Boolean(digifiCellState(rowIdx, col.id))"
                 @update:model-value="(v) => onCellInput(rowIdx, col.id, v)"
                 @focus="onCellFocus(rowIdx, splitIndex + colIdx)"
                 @blur="onCellBlur"
@@ -1921,6 +1987,7 @@ defineExpose({
                 :builder-row="rowIdx"
                 :builder-col="colIdx"
                 :is-editing="isCellEditing(rowIdx, colIdx)"
+                :reserve-digifi-badge="Boolean(digifiCellState(rowIdx, col.id))"
                 @update:model-value="(v) => onCellInput(rowIdx, col.id, v)"
                 @focus="onCellFocus(rowIdx, colIdx)"
                 @blur="onCellBlur"
@@ -1981,7 +2048,7 @@ defineExpose({
               'border p-0.5 text-center',
               isDark ? 'border-white/10' : 'border-gray-200'
             ]"
-            :style="{ width: tagsColumnWidth + 'px', minWidth: tagsColumnWidth + 'px' }"
+            :style="getTagsColumnStyle()"
             @focusin="setActiveRowIndex(rowIdx)"
             @focusout="setActiveRowIndex(null)"
           >
