@@ -14,6 +14,7 @@ import {
 
 export const BUILDER_DRAFT_STORAGE_KEY = ACCOUNT_SCOPED_STORAGE_KEYS.BUILDER_DRAFT
 export const BUILDER_LAST_TEMPLATE_STORAGE_KEY = ACCOUNT_SCOPED_STORAGE_KEYS.BUILDER_LAST_TEMPLATE
+export const BUILDER_DEFAULT_YEAR_STORAGE_KEY = ACCOUNT_SCOPED_STORAGE_KEYS.BUILDER_DEFAULT_YEAR
 
 export function createBuilderSpreadId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -124,6 +125,52 @@ export function writeLastTemplateId(id: string, userId?: string | null): void {
  * A network/auth error must not call this — that was wiping the last-used id.
  * The legacy global key is removed only when it is the same id.
  */
+/** Restorable builder default year (Digifi date column when user enters MM/DD only). */
+export function isValidPersistedBuilderYear(year: number, referenceDate = new Date()): boolean {
+  if (!Number.isInteger(year)) return false
+  const maxYear = referenceDate.getFullYear() + 1
+  return year >= 1900 && year <= maxYear
+}
+
+export function readSavedBuilderDefaultYear(userId?: string | null): number | null {
+  try {
+    let raw: string | null
+    if (userId) {
+      migrateGlobalToScoped(BUILDER_DEFAULT_YEAR_STORAGE_KEY, userId, false)
+      raw = getScopedItem(BUILDER_DEFAULT_YEAR_STORAGE_KEY, userId)
+    } else if (typeof localStorage !== 'undefined') {
+      raw = localStorage.getItem(BUILDER_DEFAULT_YEAR_STORAGE_KEY)
+    } else {
+      return null
+    }
+    if (!raw) return null
+    const parsed = Number.parseInt(raw, 10)
+    if (!Number.isFinite(parsed) || !isValidPersistedBuilderYear(parsed)) {
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+export function writeSavedBuilderDefaultYear(year: number, userId?: string | null): void {
+  if (!Number.isInteger(year) || year < 1900 || year > 2100) return
+  const value = String(year)
+  try {
+    if (userId) {
+      setScopedItem(BUILDER_DEFAULT_YEAR_STORAGE_KEY, userId, value)
+      if (typeof localStorage !== 'undefined' && localStorage.getItem(BUILDER_DEFAULT_YEAR_STORAGE_KEY) === value) {
+        localStorage.removeItem(BUILDER_DEFAULT_YEAR_STORAGE_KEY)
+      }
+      return
+    }
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(BUILDER_DEFAULT_YEAR_STORAGE_KEY, value)
+    }
+  } catch (_) {}
+}
+
 export function clearLastTemplateId(userId?: string | null, id?: string): void {
   try {
     if (userId) {
