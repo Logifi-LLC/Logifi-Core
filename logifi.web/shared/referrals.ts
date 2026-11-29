@@ -22,8 +22,6 @@ export const IOS_APPLE_TEAM_ID = '6VTFG8AC7Y'
 
 export const REFERRAL_STORAGE_KEY = 'logifi_ref'
 
-export const REFERRAL_PROMPT_DISMISSED_KEY = 'logifi.invitePromptDismissed'
-
 const CODE_PATTERN = new RegExp(`^[${REFERRAL_CODE_ALPHABET}]{${REFERRAL_CODE_LENGTH}}$`)
 
 export type AttributionBlock = 'invalid_code' | 'unknown_code' | 'self' | 'already_referred'

@@ -373,11 +373,6 @@ async function processFile(
     updateQueueStatus()
   }
 
-  if (!error.value) {
-    const { noteDigifiScanSucceededForSpread } = await import('~/utils/referralPrompt')
-    noteDigifiScanSucceededForSpread(layout.value, pageSide)
-  }
-
   if (!error.value && lastFilledCount.value > 0) {
     const rowsMatched = lastScanSummary.value?.rowsReturned ?? 0
     const expectedRows = lastScanSummary.value?.expectedRowCount ?? 0
