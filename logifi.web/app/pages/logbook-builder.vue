@@ -12,9 +12,11 @@ import {
   resumeDraftAutosave,
   saveDraftNow,
   setupBuilderDraftAutosave,
+  setupBuilderDefaultYearPersistence,
   setupBuilderDraftFlush,
   storedDraftHasContent,
   suspendDraftAutosave,
+  restoreBuilderDefaultYear,
 } from '~/composables/useLogbookBuilderDraft'
 import { loadLastTemplateIfAny } from '~/composables/useLogbookBuilderLastTemplate'
 import { recoverDigifiSpreadFromServer } from '~/composables/useDigifiSpreadRecovery'
@@ -50,6 +52,7 @@ const { user, isAuthenticated, getAccessToken } = useAuth()
 
 let stopAutosave: (() => void) | null = null
 let stopDraftFlush: (() => void) | null = null
+let stopDefaultYearPersistence: (() => void) | null = null
 let pageInitDone = false
 
 async function recoverSpreadIfNeeded(userId: string | undefined): Promise<void> {
@@ -85,23 +88,31 @@ async function finishPageInit() {
       resumeDraftAutosave()
       stopAutosave?.()
       stopAutosave = setupBuilderDraftAutosave(grid, userId)
+      stopDefaultYearPersistence?.()
+      stopDefaultYearPersistence = setupBuilderDefaultYearPersistence(grid, userId)
       return
     }
   }
 
   if (!isAuthenticated.value || !user.value) {
+    restoreBuilderDefaultYear(grid, userId)
     resumeDraftAutosave()
     stopAutosave?.()
     stopAutosave = setupBuilderDraftAutosave(grid, userId)
+    stopDefaultYearPersistence?.()
+    stopDefaultYearPersistence = setupBuilderDefaultYearPersistence(grid, userId)
     return
   }
 
+  restoreBuilderDefaultYear(grid, userId)
   await loadLastTemplateIfAny(grid, user.value.id)
   await recoverSpreadIfNeeded(userId)
   pageInitDone = true
   resumeDraftAutosave()
   stopAutosave?.()
   stopAutosave = setupBuilderDraftAutosave(grid, userId)
+  stopDefaultYearPersistence?.()
+  stopDefaultYearPersistence = setupBuilderDefaultYearPersistence(grid, userId)
 }
 
 onMounted(() => {
@@ -145,6 +156,7 @@ watchEffect((onCleanup) => {
 
 onUnmounted(() => {
   stopAutosave?.()
+  stopDefaultYearPersistence?.()
   stopDraftFlush?.()
 })
 

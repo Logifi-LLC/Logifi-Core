@@ -6,8 +6,10 @@ import {
   createBuilderSpreadId,
   draftHasContent,
   readDraftFromStorage,
+  readSavedBuilderDefaultYear,
   type LogbookBuilderDraft,
   writeDraftToStorage,
+  writeSavedBuilderDefaultYear,
 } from '~/utils/logbookBuilderDraft'
 import { createBuilderColumn, createEmptyBuilderRow } from '~/utils/logbookBuilderTypes'
 
@@ -104,6 +106,27 @@ export function getStoredDraft(userId?: string): LogbookBuilderDraft | null {
 export function storedDraftHasContent(userId?: string): boolean {
   const draft = readDraftFromStorage(userId)
   return draft != null && draftHasContent(draft)
+}
+
+/** Restore last-used Digifi builder year from device storage (per user when signed in). */
+export function restoreBuilderDefaultYear(grid: Grid, userId?: string): void {
+  const saved = readSavedBuilderDefaultYear(userId)
+  if (saved != null) {
+    grid.defaultYear.value = saved
+  }
+}
+
+/** Persist builder default year when the user changes it (desktop toolbar + mobile wizard). */
+export function setupBuilderDefaultYearPersistence(grid: Grid, userId?: string): () => void {
+  const stop = watch(
+    grid.defaultYear,
+    (year) => {
+      if (typeof year !== 'number' || !Number.isFinite(year)) return
+      writeSavedBuilderDefaultYear(Math.round(year), userId)
+    },
+    { flush: 'sync' }
+  )
+  return stop
 }
 
 /** Debounced autosave while the user edits the grid. */
