@@ -10,6 +10,7 @@ import {
   createBuilderColumn,
   createEmptyBuilderRow,
 } from '~/utils/logbookBuilderTypes'
+import { builderColumnResizeFloor } from '~/utils/logbookBuilderColumnWidth'
 import type { LogbookColumnKey } from '~/utils/logbookTypes'
 import type { DigifiPageSide, DigifiScanCellMeta, DigifiScanRow, DigifiScanStrategy } from '~/utils/digifiTypes'
 import { createBuilderSpreadId } from '~/utils/logbookBuilderDraft'
@@ -318,7 +319,9 @@ export function useLogbookBuilderGrid() {
   }
 
   function setColumnWidth(colId: string, widthPx: number) {
-    const w = Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, widthPx))
+    const col = columns.value.find((c) => c.id === colId)
+    const floor = builderColumnResizeFloor(col?.fieldKey ?? null, MIN_COLUMN_WIDTH)
+    const w = Math.min(MAX_COLUMN_WIDTH, Math.max(floor, widthPx))
     updateColumn(colId, { width: w })
   }
 

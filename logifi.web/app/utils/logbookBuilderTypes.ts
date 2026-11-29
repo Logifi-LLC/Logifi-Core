@@ -157,9 +157,9 @@ export const APPROACH_TYPE_OPTIONS = [
 /** Default columns for a new grid (Date, From, To, Route, PIC, Total + Tags column is fixed in UI). */
 export const DEFAULT_BUILDER_COLUMNS: Omit<BuilderColumn, 'id'>[] = [
   { fieldKey: 'date', label: 'Date', order: 0, width: 100 },
-  { fieldKey: 'departure', label: 'From', order: 1, width: 90 },
-  { fieldKey: 'destination', label: 'To', order: 2, width: 90 },
-  { fieldKey: 'route', label: 'Route', order: 3, width: 100 },
+  { fieldKey: 'departure', label: 'From', order: 1, width: 100 },
+  { fieldKey: 'destination', label: 'To', order: 2, width: 100 },
+  { fieldKey: 'route', label: 'Route', order: 3, width: 120 },
   { fieldKey: 'pic', label: 'PIC', order: 4, width: 70 },
   { fieldKey: 'total', label: 'Total', order: 5, width: 70 },
   { fieldKey: 'approach', label: 'Approach', order: 6, width: 80 },
