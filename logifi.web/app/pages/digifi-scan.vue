@@ -226,10 +226,6 @@ async function drainPendingScans() {
 
   pendingScans.value = pendingScans.value.filter((item) => item.pageSide !== next.pageSide)
   await scanPage(next.file, next.pageSide)
-  if (!error.value) {
-    const { noteDigifiScanSucceededForSpread } = await import('~/utils/referralPrompt')
-    noteDigifiScanSucceededForSpread(grid.layout.value, next.pageSide)
-  }
   scheduleScanDrain()
 }
 
