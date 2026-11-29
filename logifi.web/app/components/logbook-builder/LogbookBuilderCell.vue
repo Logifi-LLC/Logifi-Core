@@ -39,6 +39,7 @@ export default defineComponent({
     builderCol: { type: Number, default: undefined },
     isEditing: { type: Boolean, default: false },
     rowLock: { type: Boolean, default: false },
+    reserveDigifiBadge: { type: Boolean, default: false },
   },
   emits: ['update:modelValue', 'focus', 'blur', 'dropdown-commit'],
   setup(props, { emit }) {
@@ -210,13 +211,15 @@ export default defineComponent({
           : props.rowLock
             ? 'overflow-hidden text-ellipsis'
             : ''
-      const base = `block h-full w-full min-w-0 border-0 bg-transparent px-1.5 py-0.5 text-sm font-quicksand outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-blue-500 ${minH} ${align} ${colors} ${rowLockClass}`
+      const badgePad = props.reserveDigifiBadge ? 'pl-6' : ''
+      const base = `block h-full w-full min-w-0 border-0 bg-transparent px-1.5 py-0.5 text-sm font-quicksand outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-blue-500 ${badgePad} ${minH} ${align} ${colors} ${rowLockClass}`
       const mono = (isNumeric.value || isCategoryClassTimeColumn.value) ? 'font-mono' : ''
       return `${base} ${mono}`
     })
     const selectClass = computed(() => {
       const colors = isDark.value ? 'text-gray-100' : 'text-gray-900'
-      return `block h-full w-full min-w-0 border-0 bg-transparent px-1.5 py-0.5 text-center text-sm font-quicksand outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-blue-500 min-h-[44px] ${colors}`
+      const badgePad = props.reserveDigifiBadge ? 'pl-6' : ''
+      return `block h-full w-full min-w-0 border-0 bg-transparent px-1.5 py-0.5 text-center text-sm font-quicksand outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-blue-500 min-h-[44px] ${badgePad} ${colors}`
     })
 
     const listId = computed(() => {

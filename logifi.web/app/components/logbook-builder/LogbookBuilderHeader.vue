@@ -351,11 +351,11 @@ const categoryClassOptions = CATEGORY_CLASS_OPTIONS
 </script>
 
 <template>
-  <div :id="dropdownId" class="relative flex min-h-[44px] w-full min-w-0 flex-col gap-0.5" :class="{ 'lb-touch': coarsePointer }">
+  <div :id="dropdownId" class="relative flex min-h-[44px] w-full flex-col gap-0.5" :class="{ 'lb-touch': coarsePointer }">
     <button
       type="button"
       :class="[
-        'flex min-h-[44px] w-full min-w-0 items-center justify-center truncate rounded border-0 bg-transparent py-0.5 text-center text-xs font-semibold uppercase tracking-wider focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-blue-500 transition-colors',
+        'flex min-h-[44px] w-full items-center justify-center rounded border-0 bg-transparent px-0.5 py-0.5 text-center text-xs font-semibold uppercase tracking-wider leading-tight whitespace-normal break-words line-clamp-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-blue-500 transition-colors',
         isDark ? 'text-gray-400 hover:bg-white/10 hover:text-gray-300' : 'text-black hover:bg-gray-50'
       ]"
       :title="columnHeaderTitle"
