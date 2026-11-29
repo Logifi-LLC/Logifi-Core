@@ -37,6 +37,9 @@ const PRO_OUTPUT_USD_PER_M = 5
 /** Exact model overrides. Unlisted ids keep the flash/pro rates above. */
 const GEMINI_MODEL_RATES_USD_PER_M: Record<string, { input: number; output: number }> = {
   'gemini-4-hydrogen': { input: 1.5, output: 7.5 },
+  'gemini-4-neon': { input: 3.0, output: 15.0 },
+  // OpenRouter list price; 50% promo is $0.75 / $3.75 — estimates use list.
+  'gemini-3.8-flash': { input: 1.5, output: 7.5 },
 }
 
 function rateForGeminiModel(model: string): { input: number; output: number } {
