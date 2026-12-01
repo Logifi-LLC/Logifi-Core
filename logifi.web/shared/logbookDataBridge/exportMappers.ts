@@ -223,6 +223,10 @@ export const LOGIFI_NATIVE_HEADERS = [
   'Amends Entry ID',
   'Signature Pending',
   'Category Class Time',
+  'Hobbs Out',
+  'Hobbs In',
+  'Tach Out',
+  'Tach In',
 ] as const
 
 function formatLogifiBoolean(value: boolean | null | undefined): string {
@@ -526,5 +530,9 @@ export function mapEntryToLogifiNativeRow(entry: LogEntry): string[] {
     entry.amendsEntryId || '',
     formatLogifiBoolean(entry.signaturePending),
     formatLogifiHours(entry.categoryClassTime),
+    formatLogifiHours(entry.meters?.hobbsOut),
+    formatLogifiHours(entry.meters?.hobbsIn),
+    formatLogifiHours(entry.meters?.tachOut),
+    formatLogifiHours(entry.meters?.tachIn),
   ]
 }

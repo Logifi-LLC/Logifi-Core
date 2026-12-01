@@ -44,6 +44,23 @@ describe('buildVoidAmendment', () => {
     expect(voided.remarks).toContain('VOIDED: Created in error')
     expect(voided.tags).toContain('Void')
   })
+
+  it('clears meters and oooi so a void does not keep the original readings', () => {
+    const withMeters: LogEntry = {
+      ...sample,
+      meters: {
+        hobbsOut: 412.3,
+        hobbsIn: 413.6,
+        tachOut: 200.0,
+        tachIn: 201.1,
+      },
+      oooi: { out: '08:00', off: null, on: null, in: '09:12', isZulu: true },
+    }
+    const voided = buildVoidAmendment(withMeters, 'void-2', 'Wrong hobbs')
+    expect(voided.meters).toBeNull()
+    expect(voided.oooi).toBeUndefined()
+    expect(voided.flightTime.total).toBeNull()
+  })
 })
 
 describe('buildSupersededIdSet', () => {

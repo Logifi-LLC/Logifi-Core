@@ -38,6 +38,7 @@ export function buildVoidAmendment(
     performance: createEmptyPerformance(),
     categoryClassTime: null,
     oooi: undefined,
+    meters: null,
     flagged: false,
     remarks: priorRemarks ? `${voidNote}\n\n${priorRemarks}` : voidNote,
     tags: Array.isArray(original.tags)

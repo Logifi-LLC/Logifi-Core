@@ -182,6 +182,32 @@ describe('entryToPaperRow', () => {
     expect(row.crossCountry).toBe(1)
     expect(row.total).toBe(1)
   })
+
+  it('adds Hobbs and Tach to remarks only when a reading is stored', () => {
+    const withMeters = entryToPaperRow(
+      entry({
+        id: 'M',
+        date: '2024-04-01',
+        route: 'V25',
+        remarks: 'Pattern',
+        meters: { hobbsOut: 412.3, hobbsIn: 413.6, tachOut: 200.0, tachIn: 201.1 },
+      })
+    )
+    expect(withMeters.routeRemarks).toBe('V25 · Pattern · Hobbs 412.3-413.6 Tach 200.0-201.1')
+
+    const hobbsOnly = entryToPaperRow(
+      entry({
+        id: 'H',
+        date: '2024-04-02',
+        remarks: 'Local',
+        meters: { hobbsOut: 10.0, hobbsIn: null, tachOut: null, tachIn: null },
+      })
+    )
+    expect(hobbsOnly.routeRemarks).toBe('Local · Hobbs 10.0')
+
+    const none = entryToPaperRow(entry({ id: 'N', date: '2024-04-03', route: 'V25', remarks: 'Pattern' }))
+    expect(none.routeRemarks).toBe('V25 · Pattern')
+  })
 })
 
 describe('formatPaperHours', () => {

@@ -44,7 +44,7 @@ export function shouldApplyHobbsDerivedTimes(opts: {
 
 /**
  * Hobbs In minus Hobbs Out, rounded to one tenth.
- * Both readings required. Negative or non-finite → null (do not touch Total).
+ * Both readings required. Negative or non-finite: null (do not touch Total).
  */
 export function hobbsDeltaHours(
   hobbsOut: number | null | undefined,

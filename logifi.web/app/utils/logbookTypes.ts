@@ -80,7 +80,7 @@ export interface OOOITimes {
 export const OOOI_FIELD_ORDER = ['out', 'off', 'on', 'in'] as const
 
 /**
- * Tach / Hobbs meter readings for a flight. Sibling of OOOI — never both on one row.
+ * Tach / Hobbs meter readings for a flight. Sibling of OOOI. Never both on one row.
  * Decimal hours on the airplane (tenths), not clock times.
  */
 export interface MeterReadings {
@@ -90,7 +90,7 @@ export interface MeterReadings {
   tachIn: number | null
 }
 
-/** Canonical Hobbs Out → Hobbs In → Tach Out → Tach In order for display and form fields. */
+/** Canonical order: Hobbs Out, Hobbs In, Tach Out, Tach In. */
 export const METER_FIELD_ORDER = ['hobbsOut', 'hobbsIn', 'tachOut', 'tachIn'] as const
 
 export interface LogEntry {
@@ -121,8 +121,8 @@ export interface LogEntry {
   flightTime: FlightTimeBreakdown
   performance: PerformanceMetrics
   oooi?: OOOITimes
-  /** GA meter readings. Mutually exclusive with oooi. */
-  meters?: MeterReadings
+  /** GA meter readings. Mutually exclusive with oooi. Null on a void amendment. */
+  meters?: MeterReadings | null
   flagged?: boolean
   version?: number // Entry version for data integrity tracking
   // Integrity fields
