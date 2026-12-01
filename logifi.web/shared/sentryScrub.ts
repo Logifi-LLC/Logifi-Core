@@ -101,9 +101,13 @@ export function scrubSensitiveText(value: string): string {
   return value.replace(EMAIL, '[redacted]').replace(JWT, '[redacted]').replace(BEARER, '[redacted]')
 }
 
-export function sentryUserFromId(id: unknown): { id: string } | null {
+/**
+ * Sentry infers an IP and a city at ingest when `ip_address` is omitted.
+ * `null` is the documented way to turn that off (`@sentry/core` User allows it).
+ */
+export function sentryUserFromId(id: unknown): { id: string; ip_address: null } | null {
   if (typeof id !== 'string' || !USER_ID.test(id)) return null
-  return { id }
+  return { id, ip_address: null }
 }
 
 export function urlPathOnly(value: string): string {
@@ -229,8 +233,7 @@ export function scrubSentryEvent<T extends SentryScrubEvent>(event: T): T {
   if (next.tags) next.tags = scrubRecord(next.tags, new WeakSet(), 0) as Record<string, unknown>
 
   const user = sentryUserFromId(next.user?.id)
-  if (user) next.user = user
-  else delete next.user
+  next.user = user ?? { ip_address: null }
 
   if (next.breadcrumbs) {
     next.breadcrumbs = next.breadcrumbs.map((breadcrumb) => scrubSentryBreadcrumb(breadcrumb))

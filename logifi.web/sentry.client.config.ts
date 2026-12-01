@@ -27,6 +27,7 @@ if (dsn) {
     integrations: [Sentry.vueIntegration({ attachProps: false })],
     initialScope: {
       tags: { app: isCapacitorNative() ? 'ios' : 'web' },
+      user: { ip_address: null },
     },
     beforeSend,
     beforeBreadcrumb(breadcrumb) {

@@ -62,7 +62,7 @@ describe('urlPathOnly', () => {
 
 describe('sentryUserFromId', () => {
   it('accepts a uuid and rejects an email', () => {
-    expect(sentryUserFromId(USER_ID)).toEqual({ id: USER_ID })
+    expect(sentryUserFromId(USER_ID)).toEqual({ id: USER_ID, ip_address: null })
     expect(sentryUserFromId(FAKE_EMAIL)).toBeNull()
     expect(sentryUserFromId('')).toBeNull()
   })
@@ -108,12 +108,15 @@ describe('scrubSentryEvent', () => {
     expect(event.exception?.values?.[0]?.value).toBe('bad [redacted] bearer [redacted]')
     expect(event.extra).toEqual({ blockMinutes: 90, nested: { status: 'ok' } })
     expect(event.contexts).toEqual({ flight: { blockMinutes: 90 } })
-    expect(event.user).toEqual({ id: USER_ID })
+    expect(event.user).toEqual({ id: USER_ID, ip_address: null })
+    expect(event.user).not.toHaveProperty('email')
+    expect(event.user).not.toHaveProperty('username')
   })
 
-  it('drops a user when the id is not a uuid', () => {
+  it('keeps ip_address null when there is no Supabase uuid', () => {
     const event = scrubSentryEvent({ user: { id: FAKE_EMAIL, email: FAKE_EMAIL } })
-    expect(event.user).toBeUndefined()
+    expect(event.user).toEqual({ ip_address: null })
+    expect(scrubSentryEvent({}).user).toEqual({ ip_address: null })
   })
 
   it('scrubs breadcrumbs already attached to the event', () => {
@@ -190,5 +193,20 @@ describe('createSentryEventBudget', () => {
       expect(sent?.extra).toEqual({ status: i })
     }
     expect(beforeSend({ message: 'one more' })).toBeNull()
+  })
+
+  it('sends ip_address null and drops email and username', () => {
+    const beforeSend = createSentryBeforeSend()
+    const signedIn = beforeSend({
+      user: { id: USER_ID, email: FAKE_EMAIL, username: FAKE_EMAIL, ip_address: '203.0.113.5' },
+    })
+    expect(signedIn?.user).toEqual({ id: USER_ID, ip_address: null })
+    expect(signedIn?.user?.ip_address).toBeNull()
+    expect(signedIn?.user).not.toHaveProperty('email')
+    expect(signedIn?.user).not.toHaveProperty('username')
+
+    const signedOut = createSentryBeforeSend()({})
+    expect(signedOut?.user).toEqual({ ip_address: null })
+    expect(signedOut?.user?.ip_address).toBeNull()
   })
 })

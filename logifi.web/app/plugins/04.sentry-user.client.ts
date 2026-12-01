@@ -15,7 +15,7 @@ export default defineNuxtPlugin({
     watch(
       user,
       (next) => {
-        Sentry.setUser(sentryUserFromId(next?.id))
+        Sentry.setUser(sentryUserFromId(next?.id) ?? { ip_address: null })
       },
       { immediate: true },
     )

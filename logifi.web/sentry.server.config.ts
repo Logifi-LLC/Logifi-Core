@@ -22,6 +22,7 @@ if (dsn) {
     dataCollection: sentryDataCollection(),
     initialScope: {
       tags: { app: 'web' },
+      user: { ip_address: null },
     },
     beforeSend(event) {
       return scrubSentryEvent(event)
