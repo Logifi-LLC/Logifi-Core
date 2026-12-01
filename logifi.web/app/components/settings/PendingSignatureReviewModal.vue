@@ -118,6 +118,15 @@
                 >
                   OOOI Active
                 </span>
+                <span
+                  v-if="hasMeters"
+                  :class="[
+                    'text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded border ml-auto',
+                    isDarkMode ? 'bg-blue-900/30 text-blue-300 border-blue-700' : 'bg-blue-100 text-blue-700 border-blue-200'
+                  ]"
+                >
+                  Tach/Hobbs Active
+                </span>
               </div>
 
               <div v-if="hasOoi && view.oooi" class="mb-2">
@@ -133,6 +142,22 @@
                     </label>
                     <input
                       :value="view.oooi[field] || ''"
+                      type="text"
+                      readonly
+                      :class="[inputClass, 'text-center font-mono']"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="hasMeters && view.meters" class="mb-2">
+                <div class="grid gap-2 p-2 rounded border border-dashed border-gray-600/50 grid-cols-2 sm:grid-cols-4">
+                  <div v-for="field in meterFields" :key="field">
+                    <label :class="['block text-[10px] uppercase font-bold mb-1 text-center', isDarkMode ? 'text-blue-400' : 'text-blue-600']">
+                      {{ meterFieldLabels[field] }}
+                    </label>
+                    <input
+                      :value="formatHours(view.meters[field])"
                       type="text"
                       readonly
                       :class="[inputClass, 'text-center font-mono']"
@@ -397,10 +422,17 @@ import type { Database } from '~/types/database'
 import type {
   ApproachRecord,
   FlightTimeBreakdown,
+  MeterReadings,
   OOOITimes,
   PerformanceMetrics
 } from '~/utils/logbookTypes'
-import { createEmptyFlightTime, createEmptyPerformance, OOOI_FIELD_ORDER } from '~/utils/logbookTypes'
+import {
+  createEmptyFlightTime,
+  createEmptyPerformance,
+  METER_FIELD_ORDER,
+  metersHasValue,
+  OOOI_FIELD_ORDER
+} from '~/utils/logbookTypes'
 
 type LogEntryRow = Database['public']['Tables']['log_entries']['Row']
 
@@ -427,6 +459,7 @@ type ReviewView = {
   flightTime: FlightTimeBreakdown
   performance: PerformanceMetrics
   oooi?: OOOITimes
+  meters?: MeterReadings
   flagged: boolean
 }
 
@@ -500,6 +533,14 @@ const oooiFieldLabels: Record<(typeof OOOI_FIELD_ORDER)[number], string> = {
   in: 'In'
 }
 
+const meterFields = METER_FIELD_ORDER
+const meterFieldLabels: Record<(typeof METER_FIELD_ORDER)[number], string> = {
+  hobbsOut: 'Hobbs Out',
+  hobbsIn: 'Hobbs In',
+  tachOut: 'Tach Out',
+  tachIn: 'Tach In'
+}
+
 const conditionOptions = [
   { value: 'nightVfr', label: 'Night' },
   { value: 'ifr', label: 'IFR' },
@@ -567,6 +608,18 @@ function mapPerformance(raw: unknown): PerformanceMetrics {
   return base
 }
 
+function mapMeters(raw: unknown): MeterReadings | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const m = raw as Record<string, unknown>
+  const readings: MeterReadings = {
+    hobbsOut: numOrNull(m.hobbsOut),
+    hobbsIn: numOrNull(m.hobbsIn),
+    tachOut: numOrNull(m.tachOut),
+    tachIn: numOrNull(m.tachIn)
+  }
+  return metersHasValue(readings) ? readings : undefined
+}
+
 function mapOoi(raw: unknown): OOOITimes | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const o = raw as Record<string, unknown>
@@ -608,6 +661,7 @@ const view = computed<ReviewView | null>(() => {
     flightTime: mapFlightTime(e.flight_time),
     performance: mapPerformance(e.performance),
     oooi: mapOoi(e.oooi),
+    meters: mapMeters(e.meters),
     flagged: e.flagged === true
   }
 })
@@ -615,6 +669,7 @@ const view = computed<ReviewView | null>(() => {
 const isAmendedEntry = computed(() => Boolean(props.entry?.amends_entry_id))
 
 const hasOoi = computed(() => Boolean(view.value?.oooi))
+const hasMeters = computed(() => Boolean(view.value?.meters))
 
 const approaches = computed<ApproachRecord[]>(() => {
   const p = view.value?.performance

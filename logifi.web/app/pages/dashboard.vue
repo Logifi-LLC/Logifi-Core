@@ -2146,7 +2146,7 @@
 
             <!-- Flight edit layout -->
             <template v-else>
-            <div class="flex justify-between mb-2">
+            <div class="flex justify-between mb-2 gap-2 flex-wrap">
               <button
                 type="button"
                 @click="toggleEntryFlag(inlineEditEntry)"
@@ -2159,18 +2159,32 @@
               >
                 {{ inlineEditEntry.flagged ? 'Flagged' : '+ Flag' }}
               </button>
-              <button
-                v-show="showEditFormField('oooi')"
-                type="button"
-                @click="toggleInlineOOOIMode"
-                :class="['text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors',
-                  isInlineCommercialMode
-                    ? (isDarkMode ? 'bg-blue-900/30 text-blue-300 border-blue-700' : 'bg-blue-100 text-blue-700 border-blue-200')
-                    : (isDarkMode ? 'text-gray-500 border-gray-700' : 'text-gray-400 border-gray-200')
-                ]"
-              >
-                {{ isInlineCommercialMode ? 'OOOI Active' : '+ OOOI' }}
-              </button>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button
+                  v-show="showEditFormField('oooi')"
+                  type="button"
+                  @click="toggleInlineOOOIMode"
+                  :class="['inline-flex items-center min-h-11 text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors',
+                    isInlineCommercialMode
+                      ? (isDarkMode ? 'bg-blue-900/30 text-blue-300 border-blue-700' : 'bg-blue-100 text-blue-700 border-blue-200')
+                      : (isDarkMode ? 'text-gray-500 border-gray-700' : 'text-gray-400 border-gray-200')
+                  ]"
+                >
+                  {{ isInlineCommercialMode ? 'OOOI Active' : '+ OOOI' }}
+                </button>
+                <button
+                  v-show="showEditFormField('meters')"
+                  type="button"
+                  @click="toggleInlineMetersMode"
+                  :class="['inline-flex items-center min-h-11 text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors',
+                    isInlineMetersMode
+                      ? (isDarkMode ? 'bg-blue-900/30 text-blue-300 border-blue-700' : 'bg-blue-100 text-blue-700 border-blue-200')
+                      : (isDarkMode ? 'text-gray-500 border-gray-700' : 'text-gray-400 border-gray-200')
+                  ]"
+                >
+                  {{ isInlineMetersMode ? 'Tach/Hobbs Active' : '+ Tach/Hobbs' }}
+                </button>
+              </div>
             </div>
 
 
@@ -2215,6 +2229,27 @@
                   >{{ oooiOppositeClockTitle(inlineEditEntry, field) }}</span>
                 </div>
                </div>
+            </div>
+
+            <div v-if="isInlineMetersMode && inlineEditEntry?.meters" v-show="showEditFormField('meters')" class="mb-4">
+              <div :class="['grid gap-2 p-2 rounded border border-dashed border-gray-600/50', isIos ? 'entry-grid-ios-2' : 'grid-cols-2']">
+                <div v-for="field in meterFields" :key="field">
+                  <label :for="'edit-meter-' + field" :class="['block text-xs uppercase font-bold mb-1 text-center', isDarkMode ? 'text-blue-400' : 'text-blue-600']">{{ meterFieldLabels[field] }}</label>
+                  <input
+                    :id="'edit-meter-' + field"
+                    :value="inlineEditEntry.meters[field] ?? ''"
+                    type="number"
+                    inputmode="decimal"
+                    step="0.1"
+                    min="0"
+                    placeholder="412.3"
+                    :readonly="isExpandedEntrySigned"
+                    @input="(e) => onInlineMeterFieldInput(field, (e.target as HTMLInputElement).value)"
+                    @blur="(e) => onInlineMeterFieldBlur(field, (e.target as HTMLInputElement).value)"
+                    :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono pointer-events-auto focus:outline-none focus:ring-2 focus:ring-blue-500', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']"
+                  />
+                </div>
+              </div>
             </div>
 
             <div :class="['grid gap-4', isIos ? 'entry-grid-ios-2' : 'grid-cols-1 sm:grid-cols-2']">
@@ -3488,19 +3523,33 @@
 
               <!-- Flight layout -->
               <template v-else>
-              <div class="flex items-center justify-between mb-2">
-                <button
-                  v-show="showAddFormField('oooi')"
-                  type="button"
-                  @click="toggleCommercialMode"
-                  :class="['text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors', 
-                    isCommercialMode 
-                      ? (isDarkMode ? 'bg-blue-900/30 text-blue-300 border-blue-700' : 'bg-blue-100 text-blue-700 border-blue-200')
-                      : (isDarkMode ? 'text-gray-500 border-gray-700' : 'text-gray-400 border-gray-200')
-                  ]"
-                >
-                  {{ isCommercialMode ? 'OOOI Active' : '+ OOOI' }}
-                </button>
+              <div class="flex items-center justify-between mb-2 gap-2 flex-wrap">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <button
+                    v-show="showAddFormField('oooi')"
+                    type="button"
+                    @click="toggleCommercialMode"
+                    :class="['inline-flex items-center min-h-11 text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors', 
+                      isCommercialMode 
+                        ? (isDarkMode ? 'bg-blue-900/30 text-blue-300 border-blue-700' : 'bg-blue-100 text-blue-700 border-blue-200')
+                        : (isDarkMode ? 'text-gray-500 border-gray-700' : 'text-gray-400 border-gray-200')
+                    ]"
+                  >
+                    {{ isCommercialMode ? 'OOOI Active' : '+ OOOI' }}
+                  </button>
+                  <button
+                    v-show="showAddFormField('meters')"
+                    type="button"
+                    @click="toggleMetersMode"
+                    :class="['inline-flex items-center min-h-11 text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors',
+                      isMetersMode
+                        ? (isDarkMode ? 'bg-blue-900/30 text-blue-300 border-blue-700' : 'bg-blue-100 text-blue-700 border-blue-200')
+                        : (isDarkMode ? 'text-gray-500 border-gray-700' : 'text-gray-400 border-gray-200')
+                    ]"
+                  >
+                    {{ isMetersMode ? 'Tach/Hobbs Active' : '+ Tach/Hobbs' }}
+                  </button>
+                </div>
                 <button
                   v-if="duplicableLastEntry && !editingEntryId"
                   type="button"
@@ -3553,6 +3602,27 @@
                     >{{ oooiOppositeClockTitle(newEntry, field) }}</span>
                   </div>
                  </div>
+              </div>
+
+              <div v-if="isMetersMode" v-show="showAddFormField('meters')" class="mb-4">
+                <div :class="['grid gap-2 p-2 rounded border border-dashed border-gray-600/50', isIos ? 'entry-grid-ios-2' : 'grid-cols-2']">
+                  <div v-for="field in meterFields" :key="field">
+                    <label :for="'entry-meter-' + field" :class="['block text-xs uppercase font-bold mb-1 text-center', isDarkMode ? 'text-blue-400' : 'text-blue-600']">{{ meterFieldLabels[field] }}</label>
+                    <input
+                      :id="'entry-meter-' + field"
+                      v-if="newEntry.meters"
+                      :value="newEntry.meters[field] ?? ''"
+                      type="number"
+                      inputmode="decimal"
+                      step="0.1"
+                      min="0"
+                      placeholder="412.3"
+                      @input="(e) => onAddMeterFieldInput(field, (e.target as HTMLInputElement).value)"
+                      @blur="(e) => onAddMeterFieldBlur(field, (e.target as HTMLInputElement).value)"
+                      :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono focus:outline-none focus:ring-2 focus:ring-blue-500', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']"
+                    />
+                  </div>
+                </div>
               </div>
             
               <div :class="['grid gap-4', isIos ? 'entry-grid-ios-2' : 'grid-cols-1 sm:grid-cols-2']">
@@ -6810,10 +6880,13 @@ import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, react
 import {
   LOGBOOK_STORAGE_KEY,
   createEmptyFlightTime,
+  createEmptyMeters,
   createEmptyPerformance,
   createEmptyOOOI,
   getApproachesFromPerformance,
   getTotalApproachCount,
+  metersHasValue,
+  METER_FIELD_ORDER,
   OOOI_FIELD_ORDER,
 } from '../utils/logbookTypes'
 import type {
@@ -6824,6 +6897,7 @@ import type {
   LogEntry,
   LogbookColumnConfig,
   LogbookColumnKey,
+  MeterReadings,
   OOOITimes,
   PerformanceKey,
   PerformanceMetrics
@@ -6906,6 +6980,12 @@ import {
   oooiClockInputKey,
   shouldApplyOooiDerivedTimes,
 } from '../../shared/oooiDerivedTimePolicy'
+import {
+  applyHobbsDerivedFlightTimes,
+  hobbsDeltaHours,
+  hobbsMeterInputKey,
+  shouldApplyHobbsDerivedTimes,
+} from '../../shared/meterDerivedTimePolicy'
 import {
   copyPerformanceCounts,
   normalizePerformanceForDisplay,
@@ -8158,6 +8238,13 @@ const oooiFieldLabels: Record<keyof OOOITimes, string> = {
   in: 'In',
   isZulu: 'Zulu'
 }
+const meterFields = [...METER_FIELD_ORDER] as Array<keyof MeterReadings>
+const meterFieldLabels: Record<keyof MeterReadings, string> = {
+  hobbsOut: 'Hobbs Out',
+  hobbsIn: 'Hobbs In',
+  tachOut: 'Tach Out',
+  tachIn: 'Tach In',
+}
 
 const entryTagOptions = ['Checkride', 'Flight Review', 'IPC'] as const
 
@@ -8775,15 +8862,66 @@ const isSavingEntry = ref(false)
 const isSavingInlineEdit = ref(false)
 const isEntryFormOpen = ref(false)
 const isCommercialMode = ref(false)
+const isMetersMode = ref(false)
+const addHobbsDerivedTimeBaseline = ref<string | null>(null)
+const inlineHobbsDerivedTimeBaseline = ref<string | null>(null)
+
+function parseMeterReadingInput(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const n = Number(trimmed)
+  if (!Number.isFinite(n) || n < 0) return null
+  return Math.round(n * 10) / 10
+}
+
+function metersForSave(meters: MeterReadings | null | undefined): MeterReadings | undefined {
+  return metersHasValue(meters) ? { ...meters! } : undefined
+}
 
 function toggleCommercialMode(): void {
   const next = !isCommercialMode.value
-  if (next && !newEntry.oooi) {
-    newEntry.oooi = createEmptyOOOI()
+  if (next) {
+    if (!newEntry.oooi) newEntry.oooi = createEmptyOOOI()
+    // OOOI and meters are mutually exclusive
+    isMetersMode.value = false
+    newEntry.meters = undefined
   }
   isCommercialMode.value = next
   captureAddOooiDerivedTimeBaseline()
   clearAddOooiFieldTouched()
+}
+
+function toggleMetersMode(): void {
+  const next = !isMetersMode.value
+  if (next) {
+    if (!newEntry.meters) newEntry.meters = createEmptyMeters()
+    isCommercialMode.value = false
+    newEntry.oooi = createEmptyOOOI()
+  }
+  isMetersMode.value = next
+  captureAddHobbsDerivedTimeBaseline()
+}
+
+function onAddMeterFieldInput(field: keyof MeterReadings, raw: string): void {
+  if (!newEntry.meters) newEntry.meters = createEmptyMeters()
+  newEntry.meters[field] = parseMeterReadingInput(raw)
+}
+
+function onAddMeterFieldBlur(field: keyof MeterReadings, raw: string): void {
+  if (!newEntry.meters) newEntry.meters = createEmptyMeters()
+  newEntry.meters[field] = parseMeterReadingInput(raw)
+}
+
+function onInlineMeterFieldInput(field: keyof MeterReadings, raw: string): void {
+  if (!inlineEditEntry.value) return
+  if (!inlineEditEntry.value.meters) inlineEditEntry.value.meters = createEmptyMeters()
+  inlineEditEntry.value.meters[field] = parseMeterReadingInput(raw)
+}
+
+function onInlineMeterFieldBlur(field: keyof MeterReadings, raw: string): void {
+  if (!inlineEditEntry.value) return
+  if (!inlineEditEntry.value.meters) inlineEditEntry.value.meters = createEmptyMeters()
+  inlineEditEntry.value.meters[field] = parseMeterReadingInput(raw)
 }
 
 // Sticky header refs
@@ -8836,6 +8974,7 @@ function handleFlicaConnectionChanged(payload: { connected: boolean }): void {
   })
 }
 const isInlineCommercialMode = ref(false)
+const isInlineMetersMode = ref(false)
 const editingEntryId = ref<string | null>(null)
 const expandedEntryId = ref<string | null>(null)
 const inlineEditReturn = ref<DashboardInlineEditReturn | null>(null)
@@ -9151,12 +9290,40 @@ function oooiClockSnapshot(oooi: OOOITimes | null | undefined): string {
   })
 }
 
+function hobbsSnapshot(meters: MeterReadings | null | undefined): string {
+  return hobbsMeterInputKey({
+    hobbsOut: meters?.hobbsOut,
+    hobbsIn: meters?.hobbsIn,
+  })
+}
+
 function captureInlineOooiDerivedTimeBaseline(oooi: OOOITimes | null | undefined): void {
   inlineOooiDerivedTimeBaseline.value = oooiClockSnapshot(oooi)
 }
 
 function captureAddOooiDerivedTimeBaseline(): void {
   addOooiDerivedTimeBaseline.value = oooiClockSnapshot(newEntry.oooi)
+}
+
+function captureInlineHobbsDerivedTimeBaseline(meters: MeterReadings | null | undefined): void {
+  inlineHobbsDerivedTimeBaseline.value = hobbsSnapshot(meters)
+}
+
+function captureAddHobbsDerivedTimeBaseline(): void {
+  addHobbsDerivedTimeBaseline.value = hobbsSnapshot(newEntry.meters)
+}
+
+function shouldAutofillHobbsDerivedTimes(
+  baseline: string | null,
+  current: { hobbsOut: number | null | undefined; hobbsIn: number | null | undefined },
+  previous: { hobbsOut: number | null | undefined; hobbsIn: number | null | undefined } | null
+): boolean {
+  const currentKey = hobbsMeterInputKey(current)
+  return shouldApplyHobbsDerivedTimes({
+    inputsUnchangedFromOpen: baseline != null && currentKey === baseline,
+    hobbsUnchangedFromPrevious:
+      previous != null && hobbsMeterInputKey(previous) === currentKey,
+  })
 }
 
 function clocksFromOooiWatchTuple(
@@ -9196,8 +9363,10 @@ function closeInlineEditDrawer(): void {
   expandedEntryId.value = null
   inlineEditEntry.value = null
   isInlineCommercialMode.value = false
+  isInlineMetersMode.value = false
   inlineNightAutoCalcBaseline.value = null
   inlineOooiDerivedTimeBaseline.value = null
+  inlineHobbsDerivedTimeBaseline.value = null
   clearInlineOooiFieldTouched()
   showInlineCustomTagInput.value = false
   customTagInputInline.value = ''
@@ -9377,9 +9546,10 @@ async function beginInlineEditing(entry: LogEntry): Promise<void> {
     if (!Array.isArray(copy.tags)) copy.tags = []
     clearEntryFormFieldUi()
     captureInlineOooiDerivedTimeBaseline(copy.oooi)
+    captureInlineHobbsDerivedTimeBaseline(copy.meters)
     clearInlineOooiFieldTouched()
     inlineEditEntry.value = copy
-    // Auto-enable commercial mode only when existing OOOI time fields are present
+    // Auto-enable commercial or meters mode (mutually exclusive)
     const hasOOOITimes =
       !!copy.oooi &&
       !!(
@@ -9388,7 +9558,12 @@ async function beginInlineEditing(entry: LogEntry): Promise<void> {
         (copy.oooi.on && copy.oooi.on.trim()) ||
         (copy.oooi.in && copy.oooi.in.trim())
       )
-    isInlineCommercialMode.value = hasOOOITimes
+    const hasMeters = metersHasValue(copy.meters)
+    isInlineCommercialMode.value = hasOOOITimes && !hasMeters
+    isInlineMetersMode.value = hasMeters && !hasOOOITimes
+    if (isInlineMetersMode.value && !copy.meters) {
+      copy.meters = createEmptyMeters()
+    }
     inlineNightAutoCalcBaseline.value = nightAutoCalcInputKey({
       date: copy.date,
       departure: copy.departure,
@@ -9469,6 +9644,7 @@ function beginAmendSignedEntry(): void {
   logEntries.value = sortEntriesByDateAndOOOI([...logEntries.value, copy])
   expandedEntryId.value = newId
   captureInlineOooiDerivedTimeBaseline(copy.oooi)
+  captureInlineHobbsDerivedTimeBaseline(copy.meters)
   inlineEditEntry.value = copy
 
   const hasOOOITimes =
@@ -9479,7 +9655,9 @@ function beginAmendSignedEntry(): void {
       (copy.oooi.on && copy.oooi.on.trim()) ||
       (copy.oooi.in && copy.oooi.in.trim())
     )
-  isInlineCommercialMode.value = hasOOOITimes
+  const hasMeters = metersHasValue(copy.meters)
+  isInlineCommercialMode.value = hasOOOITimes && !hasMeters
+  isInlineMetersMode.value = hasMeters && !hasOOOITimes
 
   if (requiresInstructorSignature(copy)) {
     ensureDefaultSignInstructor()
@@ -9572,6 +9750,7 @@ async function beginVoidSignedEntry(): Promise<void> {
   // Snapshot for rollback if cloud/IDB persist fails
   const originalSnapshot = JSON.parse(JSON.stringify(original)) as LogEntry
   const priorCommercialMode = isInlineCommercialMode.value
+  const priorMetersMode = isInlineMetersMode.value
 
   const newId = generateEntryId()
   const voidEntry = buildVoidAmendment(original, newId, reason)
@@ -9581,8 +9760,10 @@ async function beginVoidSignedEntry(): Promise<void> {
   logEntries.value = sortEntriesByDateAndOOOI([...logEntries.value, voidEntry])
   expandedEntryId.value = newId
   captureInlineOooiDerivedTimeBaseline(voidEntry.oooi)
+  captureInlineHobbsDerivedTimeBaseline(voidEntry.meters)
   inlineEditEntry.value = voidEntry
   isInlineCommercialMode.value = false
+  isInlineMetersMode.value = false
 
   const saved = await saveInlineEdit()
   if (saved) return
@@ -9608,8 +9789,10 @@ async function beginVoidSignedEntry(): Promise<void> {
   }
   expandedEntryId.value = originalId
   captureInlineOooiDerivedTimeBaseline(originalSnapshot.oooi)
+  captureInlineHobbsDerivedTimeBaseline(originalSnapshot.meters)
   inlineEditEntry.value = originalSnapshot
   isInlineCommercialMode.value = priorCommercialMode
+  isInlineMetersMode.value = priorMetersMode
   showToast('Could not void entry — changes were not saved', { type: 'error', duration: 6000 })
 }
 
@@ -9623,12 +9806,30 @@ function ensureInlineOOOI(): void {
 function toggleInlineOOOIMode(): void {
   if (!inlineEditEntry.value) return
   const next = !isInlineCommercialMode.value
-  if (next && !inlineEditEntry.value.oooi) {
-    inlineEditEntry.value.oooi = createEmptyOOOI()
+  if (next) {
+    if (!inlineEditEntry.value.oooi) {
+      inlineEditEntry.value.oooi = createEmptyOOOI()
+    }
+    isInlineMetersMode.value = false
+    inlineEditEntry.value.meters = undefined
   }
   isInlineCommercialMode.value = next
   captureInlineOooiDerivedTimeBaseline(inlineEditEntry.value.oooi)
   clearInlineOooiFieldTouched()
+}
+
+function toggleInlineMetersMode(): void {
+  if (!inlineEditEntry.value) return
+  const next = !isInlineMetersMode.value
+  if (next) {
+    if (!inlineEditEntry.value.meters) {
+      inlineEditEntry.value.meters = createEmptyMeters()
+    }
+    isInlineCommercialMode.value = false
+    inlineEditEntry.value.oooi = createEmptyOOOI()
+  }
+  isInlineMetersMode.value = next
+  captureInlineHobbsDerivedTimeBaseline(inlineEditEntry.value.meters)
 }
 
 async function saveInlineEdit(): Promise<boolean> {
@@ -9707,7 +9908,18 @@ async function saveInlineEdit(): Promise<boolean> {
       return base
     })(),
     flightConditions: sanitizeFlightConditions([...inlineEditEntry.value.flightConditions]),
-    oooi: inlineEditEntry.value.oooi && Object.values(inlineEditEntry.value.oooi).some(v => v) ? { ...inlineEditEntry.value.oooi } : undefined,
+    oooi: (() => {
+      if (!isInlineCommercialMode.value || !inlineEditEntry.value!.oooi) return undefined
+      const hasOOOITimes =
+        (inlineEditEntry.value!.oooi.out && inlineEditEntry.value!.oooi.out.trim()) ||
+        (inlineEditEntry.value!.oooi.off && inlineEditEntry.value!.oooi.off.trim()) ||
+        (inlineEditEntry.value!.oooi.on && inlineEditEntry.value!.oooi.on.trim()) ||
+        (inlineEditEntry.value!.oooi.in && inlineEditEntry.value!.oooi.in.trim())
+      return hasOOOITimes ? { ...inlineEditEntry.value!.oooi } : undefined
+    })(),
+    meters: isInlineMetersMode.value
+      ? metersForSave(inlineEditEntry.value.meters)
+      : undefined,
     signaturePending:
       pendingSaveSigningIntent.value === 'later'
         ? true
@@ -9801,6 +10013,7 @@ async function saveInlineEdit(): Promise<boolean> {
         flight_time: updatedEntry.flightTime,
         performance: updatedEntry.performance,
         oooi: updatedEntry.oooi || null,
+        meters: updatedEntry.meters || null,
         flagged: oldEntryData?.flagged ?? updatedEntry.flagged ?? false,
         signature_pending:
           pendingSaveSigningIntent.value === 'later'
@@ -10510,6 +10723,7 @@ function prepareInlineEditFromEntry(savedEntry: LogEntry): void {
   }
   if (!Array.isArray(copy.tags)) copy.tags = []
   captureInlineOooiDerivedTimeBaseline(copy.oooi)
+  captureInlineHobbsDerivedTimeBaseline(copy.meters)
   inlineEditEntry.value = copy
   const hasOOOITimes =
     !!copy.oooi &&
@@ -10519,7 +10733,9 @@ function prepareInlineEditFromEntry(savedEntry: LogEntry): void {
       (copy.oooi.on && copy.oooi.on.trim()) ||
       (copy.oooi.in && copy.oooi.in.trim())
     )
-  isInlineCommercialMode.value = hasOOOITimes
+  const hasMeters = metersHasValue(copy.meters)
+  isInlineCommercialMode.value = hasOOOITimes && !hasMeters
+  isInlineMetersMode.value = hasMeters && !hasOOOITimes
   inlineNightAutoCalcBaseline.value = nightAutoCalcInputKey({
     date: copy.date,
     departure: copy.departure,
@@ -12068,6 +12284,7 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
       flight_time: entry.flightTime,
       performance: entry.performance,
       oooi: entry.oooi || null,
+      meters: entry.meters || null,
       flagged: entry.flagged || false,
       amends_entry_id: entry.amendsEntryId ?? null,
       is_void: entry.isVoid === true,
@@ -13850,6 +14067,7 @@ function createBlankEntry(): EditableLogEntry {
     flightTime: createEmptyFlightTime(),
     performance: createEmptyPerformance(),
     oooi: createEmptyOOOI(),
+    meters: undefined,
     flagged: false
   }
 }
@@ -13877,10 +14095,12 @@ function resetForm(): void {
   clearEntryFormFieldUi()
   Object.assign(newEntry, createBlankEntry())
   editingEntryId.value = null
+  isMetersMode.value = false
   // Reset manual XC time tracking when form is reset
   xcTimeManuallySet.value = false
   lastKnownXcTime.value = null
   captureAddOooiDerivedTimeBaseline()
+  captureAddHobbsDerivedTimeBaseline()
   clearAddOooiFieldTouched()
 }
 
@@ -13905,15 +14125,23 @@ function openNewEntryForm(draft?: EditableLogEntry): void {
   expandedEntryId.value = null
   inlineEditEntry.value = null
   isInlineCommercialMode.value = false
+  isInlineMetersMode.value = false
   inlineOooiDerivedTimeBaseline.value = null
+  inlineHobbsDerivedTimeBaseline.value = null
   successMessage.value = null
   editingEntryId.value = null
   isCommercialMode.value = false
+  isMetersMode.value = metersHasValue(draft?.meters)
   clearEntryFormFieldUi()
   Object.assign(newEntry, createBlankEntry(), draft ?? {})
+  if (isMetersMode.value) {
+    isCommercialMode.value = false
+    if (!newEntry.meters) newEntry.meters = createEmptyMeters()
+  }
   showSimSection.value = (draft?.logbookType ?? activeLogbook.value) === 'simulator'
   isEntryFormOpen.value = true
   captureAddOooiDerivedTimeBaseline()
+  captureAddHobbsDerivedTimeBaseline()
   clearAddOooiFieldTouched()
   ensureDefaultSignInstructor()
 }
@@ -15596,6 +15824,59 @@ watch(() => [newEntry.departure, newEntry.destination, newEntry.route, newEntry.
   }, 500)
 })
 
+watch(
+  () => [newEntry.meters?.hobbsOut, newEntry.meters?.hobbsIn, newEntry.role] as const,
+  (curr, prev) => {
+    if (!isMetersMode.value || !newEntry.meters) return
+    const current = { hobbsOut: curr[0], hobbsIn: curr[1] }
+    const previous = prev
+      ? { hobbsOut: prev[0], hobbsIn: prev[1] }
+      : null
+    if (!shouldAutofillHobbsDerivedTimes(addHobbsDerivedTimeBaseline.value, current, previous)) {
+      return
+    }
+    const delta = hobbsDeltaHours(newEntry.meters.hobbsOut, newEntry.meters.hobbsIn)
+    if (delta == null) return
+    applyHobbsDerivedFlightTimes(newEntry.flightTime, newEntry.role, delta)
+  }
+)
+
+watch(
+  () =>
+    [
+      inlineEditEntry.value?.meters?.hobbsOut,
+      inlineEditEntry.value?.meters?.hobbsIn,
+      inlineEditEntry.value?.role,
+    ] as const,
+  (curr, prev) => {
+    if (!isInlineMetersMode.value || !inlineEditEntry.value?.meters) return
+    const current = { hobbsOut: curr[0], hobbsIn: curr[1] }
+    const previous = prev
+      ? { hobbsOut: prev[0], hobbsIn: prev[1] }
+      : null
+    if (
+      !shouldAutofillHobbsDerivedTimes(
+        inlineHobbsDerivedTimeBaseline.value,
+        current,
+        previous
+      )
+    ) {
+      return
+    }
+    const delta = hobbsDeltaHours(
+      inlineEditEntry.value.meters.hobbsOut,
+      inlineEditEntry.value.meters.hobbsIn
+    )
+    if (delta == null) return
+    applyHobbsDerivedFlightTimes(
+      inlineEditEntry.value.flightTime,
+      inlineEditEntry.value.role,
+      delta
+    )
+    syncCrossCountryWithCommercialOooiTotal(inlineEditEntry.value, delta)
+  }
+)
+
 watch(() => [inlineEditEntry.value?.oooi?.out, inlineEditEntry.value?.oooi?.off, inlineEditEntry.value?.oooi?.on, inlineEditEntry.value?.oooi?.in, inlineEditEntry.value?.role, inlineEditEntry.value?.departure, inlineEditEntry.value?.destination, inlineEditEntry.value?.date], async (curr, prev) => {
   if (!isInlineCommercialMode.value || !inlineEditEntry.value?.oooi) return
   if (!shouldAutofillOooiDerivedTimes(inlineOooiDerivedTimeBaseline.value, curr, prev)) return
@@ -16210,14 +16491,15 @@ async function submitEntry(): Promise<void> {
       return base
     })(),
     oooi: (() => {
-      if (!newEntry.oooi) return undefined
+      if (!isCommercialMode.value || !newEntry.oooi) return undefined
       const hasOOOITimes =
         (newEntry.oooi.out && newEntry.oooi.out.trim()) ||
         (newEntry.oooi.off && newEntry.oooi.off.trim()) ||
         (newEntry.oooi.on && newEntry.oooi.on.trim()) ||
         (newEntry.oooi.in && newEntry.oooi.in.trim())
       return hasOOOITimes ? { ...newEntry.oooi } : undefined
-    })()
+    })(),
+    meters: isMetersMode.value ? metersForSave(newEntry.meters) : undefined,
   }
 
   if (inferLogbookType(baseEntry) === 'simulator') {
@@ -16391,6 +16673,7 @@ async function submitEntry(): Promise<void> {
       flight_time: baseEntry.flightTime,
       performance: baseEntry.performance,
       oooi: baseEntry.oooi || null,
+      meters: baseEntry.meters || null,
       flagged: shouldFlag,
       is_imported: false,
       signature_pending: pendingSaveSigningIntent.value === 'later',
@@ -17096,6 +17379,7 @@ function mapIdbEntryToLogEntry(
     flightTime: entry.flightTime,
     performance: entry.performance,
     oooi: entry.oooi,
+    meters: entry.meters,
     flagged: entry.flagged,
     version: entry.version,
     dataHash: entry.dataHash,
@@ -17463,6 +17747,7 @@ async function migrateSimulatorInstrumentOnLoad(): Promise<void> {
         flight_time: entry.flightTime,
         performance: entry.performance,
         oooi: entry.oooi || null,
+        meters: entry.meters || null,
         flagged: entry.flagged ?? false,
         is_imported: entry.isImported ?? false,
         import_source: entry.importSource ?? null,

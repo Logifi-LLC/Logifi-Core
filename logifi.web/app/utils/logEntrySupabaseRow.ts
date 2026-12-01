@@ -2,9 +2,11 @@ import { sanitizeFlightConditions } from './flightConditions'
 import type {
   FlightTimeBreakdown,
   LogEntry,
+  MeterReadings,
   OOOITimes,
   PerformanceMetrics,
 } from './logbookTypes'
+import { metersHasValue } from './logbookTypes'
 
 /**
  * Client LogEntry keys the canonical mapper round-trips.
@@ -34,6 +36,7 @@ export const LOG_ENTRY_MAPPED_KEYS = [
   'flightTime',
   'performance',
   'oooi',
+  'meters',
   'flagged',
   'version',
   'dataHash',
@@ -79,6 +82,7 @@ export const LOG_ENTRIES_MAPPED_COLUMNS = [
   'flight_time',
   'performance',
   'oooi',
+  'meters',
   'flagged',
   'created_at',
   'updated_at',
@@ -169,6 +173,7 @@ export function logEntryToSupabaseRow(
     flight_time: entry.flightTime,
     performance: entry.performance,
     oooi: entry.oooi || null,
+    meters: metersHasValue(entry.meters) ? entry.meters : null,
     flagged: entry.flagged ?? false,
     signature_pending: signaturePending,
     pending_instructor_id: pendingInstructorId,
@@ -211,6 +216,10 @@ export function mapSupabaseRowToLogEntry(dbEntry: LogEntrySupabaseRow | Record<s
     flightTime: dbEntry.flight_time as FlightTimeBreakdown,
     performance: dbEntry.performance as PerformanceMetrics,
     oooi: dbEntry.oooi as OOOITimes | undefined,
+    meters: (() => {
+      const raw = dbEntry.meters as MeterReadings | null | undefined
+      return metersHasValue(raw) ? raw! : undefined
+    })(),
     flagged: dbEntry.flagged || false,
     version: dbEntry.version,
     dataHash: dbEntry.data_hash || undefined,

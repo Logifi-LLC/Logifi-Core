@@ -2,7 +2,7 @@ import { formatDisplayDate, formatEntryAirportCode } from './entryFieldDisplay'
 import { formatDecimalHours } from '../../shared/logbookDataBridge/formatters'
 import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import { sortEntriesByDateAndOOOI } from '../../shared/oooiSort'
-import { getTotalApproachCount, type LogEntry } from './logbookTypes'
+import { getTotalApproachCount, metersHasValue, type LogEntry, type MeterReadings } from './logbookTypes'
 import { filterEntriesForTotalsReport, roundTenths } from './totalsReport'
 
 export const DEFAULT_ROWS_PER_PAGE = 13
@@ -169,10 +169,34 @@ export function sumPaperRows(rows: readonly PaperLogbookRow[]): PaperLogbookTota
   )
 }
 
+function formatPaperMeterReading(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return ''
+  return formatDecimalHours(value, { emptyWhenNull: true })
+}
+
+/** Compact Hobbs/Tach note for the remarks column. Empty when no reading is stored. */
+function formatPaperMetersNote(meters: MeterReadings | null | undefined): string {
+  if (!metersHasValue(meters)) return ''
+  const pair = (label: string, out: number | null | undefined, inn: number | null | undefined) => {
+    const left = formatPaperMeterReading(out)
+    const right = formatPaperMeterReading(inn)
+    if (left && right) return `${label} ${left}-${right}`
+    if (left || right) return `${label} ${left || right}`
+    return ''
+  }
+  return [
+    pair('Hobbs', meters?.hobbsOut, meters?.hobbsIn),
+    pair('Tach', meters?.tachOut, meters?.tachIn),
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
 export function entryToPaperRow(entry: LogEntry): PaperLogbookRow {
   const route = (entry.route || '').trim()
   const remarks = (entry.remarks || '').trim()
-  const routeRemarks = [route, remarks].filter(Boolean).join(' · ')
+  const meterNote = formatPaperMetersNote(entry.meters)
+  const routeRemarks = [route, remarks, meterNote].filter(Boolean).join(' · ')
   return {
     id: entry.id,
     date: formatDisplayDate(entry.date),

@@ -112,6 +112,7 @@ describe('shouldShowEntryFormField', () => {
       },
       route: 'JOT',
       flightNumber: 'AA123',
+      meters: { hobbsOut: 412.3, hobbsIn: 413.6, tachOut: null, tachIn: null },
     })
     expect(shouldShowEntryFormField({ mode: 'quick', field: 'night', entry: filled, moreFieldsOpen: false })).toBe(true)
     expect(shouldShowEntryFormField({ mode: 'quick', field: 'remarks', entry: filled, moreFieldsOpen: false })).toBe(true)
@@ -121,6 +122,13 @@ describe('shouldShowEntryFormField', () => {
     expect(shouldShowEntryFormField({ mode: 'quick', field: 'tags', entry: filled, moreFieldsOpen: false })).toBe(true)
     expect(shouldShowEntryFormField({ mode: 'quick', field: 'route', entry: filled, moreFieldsOpen: false })).toBe(true)
     expect(shouldShowEntryFormField({ mode: 'quick', field: 'flightNumber', entry: filled, moreFieldsOpen: false })).toBe(true)
+    expect(shouldShowEntryFormField({ mode: 'quick', field: 'meters', entry: filled, moreFieldsOpen: false })).toBe(true)
+  })
+
+  it('hides empty meters in Quick until More fields is open', () => {
+    const blank = entry({ meters: undefined })
+    expect(shouldShowEntryFormField({ mode: 'quick', field: 'meters', entry: blank, moreFieldsOpen: false })).toBe(false)
+    expect(shouldShowEntryFormField({ mode: 'quick', field: 'meters', entry: blank, moreFieldsOpen: true })).toBe(true)
   })
 
   it('does not treat whitespace-only extras as filled', () => {
