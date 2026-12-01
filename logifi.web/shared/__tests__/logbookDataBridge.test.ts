@@ -1575,9 +1575,14 @@ describe('Logifi-native CSV category class time and integrity fields', () => {
   }
 
   it('appends Category Class Time without reordering existing headers', () => {
-    expect(LOGIFI_NATIVE_HEADERS[LOGIFI_NATIVE_HEADERS.length - 1]).toBe(
-      'Category Class Time'
-    )
+    const catIndex = LOGIFI_NATIVE_HEADERS.indexOf('Category Class Time')
+    expect(catIndex).toBeGreaterThan(LOGIFI_NATIVE_HEADERS.indexOf('Signature Pending'))
+    expect(LOGIFI_NATIVE_HEADERS.slice(catIndex + 1)).toEqual([
+      'Hobbs Out',
+      'Hobbs In',
+      'Tach Out',
+      'Tach In',
+    ])
     expect(LOGIFI_NATIVE_HEADERS).toContain('Signature Pending')
     expect(
       LOGIFI_NATIVE_HEADERS.indexOf('Signature Pending')
@@ -1595,6 +1600,57 @@ describe('Logifi-native CSV category class time and integrity fields', () => {
     const obj = buildHeaderRowObject(LOGIFI_NATIVE_HEADERS, row)
     expect(obj['Category Class Time']).toBe('1.9')
     expect(obj['Total Flight Time']).toBe('2.0')
+  })
+
+  it('appends meter columns and restores them on native import', () => {
+    const original = createTestEntry({
+      meters: {
+        hobbsOut: 412.3,
+        hobbsIn: 413.6,
+        tachOut: 200.0,
+        tachIn: 201.1,
+      },
+    })
+    const row = mapEntryToLogifiNativeRow(original)
+    expect(row).toHaveLength(LOGIFI_NATIVE_HEADERS.length)
+    const obj = buildHeaderRowObject(LOGIFI_NATIVE_HEADERS, row)
+    expect(obj['Hobbs Out']).toBe('412.3')
+    expect(obj['Hobbs In']).toBe('413.6')
+    expect(obj['Tach Out']).toBe('200.0')
+    expect(obj['Tach In']).toBe('201.1')
+
+    const imported = mapRawRowToLogEntry(obj, { source: 'logifi-native' })
+    expect(imported?.meters).toEqual({
+      hobbsOut: 412.3,
+      hobbsIn: 413.6,
+      tachOut: 200.0,
+      tachIn: 201.1,
+    })
+  })
+
+  it('leaves meters unset when native CSV omits or blanks the meter columns', () => {
+    const omitted = mapRawRowToLogEntry(nativeBaseRow, { source: 'logifi-native' })
+    expect(omitted?.meters).toBeUndefined()
+
+    const blank = mapRawRowToLogEntry(
+      {
+        ...nativeBaseRow,
+        'Hobbs Out': '',
+        'Hobbs In': '',
+        'Tach Out': '',
+        'Tach In': '',
+      },
+      { source: 'logifi-native' }
+    )
+    expect(blank?.meters).toBeUndefined()
+  })
+
+  it('does not read meter columns unless the source is logifi-native', () => {
+    const entry = mapRawRowToLogEntry(
+      { ...nativeBaseRow, 'Hobbs Out': '10.0', 'Hobbs In': '11.2' },
+      { source: 'generic' }
+    )
+    expect(entry?.meters).toBeUndefined()
   })
 
   it('maps Category Class Time on native import and does not copy Total', () => {

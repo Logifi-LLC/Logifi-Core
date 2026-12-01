@@ -1,8 +1,10 @@
 import {
   createEmptyFlightTime,
   createEmptyPerformance,
+  metersHasValue,
   type ApproachRecord,
   type LogEntry,
+  type MeterReadings,
 } from '../../app/utils/logbookTypes'
 import type { BridgeSource } from './types'
 import {
@@ -640,6 +642,34 @@ const NATIVE_CATEGORY_CLASS_TIME_FIELDS = [
   'category_class_time',
 ]
 
+const NATIVE_METER_COLUMNS: ReadonlyArray<{
+  key: keyof MeterReadings
+  names: readonly string[]
+}> = [
+  { key: 'hobbsOut', names: ['Hobbs Out', 'hobbsOut', 'hobbs_out'] },
+  { key: 'hobbsIn', names: ['Hobbs In', 'hobbsIn', 'hobbs_in'] },
+  { key: 'tachOut', names: ['Tach Out', 'tachOut', 'tach_out'] },
+  { key: 'tachIn', names: ['Tach In', 'tachIn', 'tach_in'] },
+]
+
+/** Native CSV meter columns. Blank or omitted cells stay null. Absent when none are present. */
+function readNativeMeters(rawEntry: Record<string, unknown>): MeterReadings | undefined {
+  const meters: MeterReadings = {
+    hobbsOut: null,
+    hobbsIn: null,
+    tachOut: null,
+    tachIn: null,
+  }
+  let seen = false
+  for (const column of NATIVE_METER_COLUMNS) {
+    if (!hasField(rawEntry, [...column.names])) continue
+    seen = true
+    meters[column.key] = parseImportDuration(findFieldValue(rawEntry, [...column.names]))
+  }
+  if (!seen || !metersHasValue(meters)) return undefined
+  return meters
+}
+
 const DANGEROUS_METADATA_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 function sanitizeImportMetadata(value: unknown): Record<string, unknown> | undefined {
@@ -706,6 +736,9 @@ function applyLogifiNativeCsvFields(
       findFieldValue(rawEntry, NATIVE_CATEGORY_CLASS_TIME_FIELDS)
     )
   }
+
+  const meters = readNativeMeters(rawEntry)
+  if (meters) entry.meters = meters
 
   const isImported = parseImportBoolean(
     findFieldValue(rawEntry, ['Is Imported', 'isImported', 'is_imported'])

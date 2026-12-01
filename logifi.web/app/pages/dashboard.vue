@@ -2164,7 +2164,7 @@
                   v-show="showEditFormField('oooi')"
                   type="button"
                   @click="toggleInlineOOOIMode"
-                  :class="['text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors',
+                  :class="['inline-flex items-center min-h-11 text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors',
                     isInlineCommercialMode
                       ? (isDarkMode ? 'bg-blue-900/30 text-blue-300 border-blue-700' : 'bg-blue-100 text-blue-700 border-blue-200')
                       : (isDarkMode ? 'text-gray-500 border-gray-700' : 'text-gray-400 border-gray-200')
@@ -2176,7 +2176,7 @@
                   v-show="showEditFormField('meters')"
                   type="button"
                   @click="toggleInlineMetersMode"
-                  :class="['text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors',
+                  :class="['inline-flex items-center min-h-11 text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors',
                     isInlineMetersMode
                       ? (isDarkMode ? 'bg-blue-900/30 text-blue-300 border-blue-700' : 'bg-blue-100 text-blue-700 border-blue-200')
                       : (isDarkMode ? 'text-gray-500 border-gray-700' : 'text-gray-400 border-gray-200')
@@ -3529,7 +3529,7 @@
                     v-show="showAddFormField('oooi')"
                     type="button"
                     @click="toggleCommercialMode"
-                    :class="['text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors', 
+                    :class="['inline-flex items-center min-h-11 text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors', 
                       isCommercialMode 
                         ? (isDarkMode ? 'bg-blue-900/30 text-blue-300 border-blue-700' : 'bg-blue-100 text-blue-700 border-blue-200')
                         : (isDarkMode ? 'text-gray-500 border-gray-700' : 'text-gray-400 border-gray-200')
@@ -3541,7 +3541,7 @@
                     v-show="showAddFormField('meters')"
                     type="button"
                     @click="toggleMetersMode"
-                    :class="['text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors',
+                    :class="['inline-flex items-center min-h-11 text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded border transition-colors',
                       isMetersMode
                         ? (isDarkMode ? 'bg-blue-900/30 text-blue-300 border-blue-700' : 'bg-blue-100 text-blue-700 border-blue-200')
                         : (isDarkMode ? 'text-gray-500 border-gray-700' : 'text-gray-400 border-gray-200')

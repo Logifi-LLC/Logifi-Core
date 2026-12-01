@@ -8,7 +8,7 @@ import {
   type MeterDerivedFlightTime,
 } from '../meterDerivedTimePolicy'
 
-/** Fictional meter readings — not from a real airplane. */
+/** Fictional meter readings. Not from a real airplane. */
 const SAVED_HOBBS: HobbsMeterInputs = {
   hobbsOut: 412.3,
   hobbsIn: 413.6,
@@ -89,7 +89,7 @@ describe('hobbsDeltaHours', () => {
   })
 
   it('does not use Tach for the delta', () => {
-    // Tach readings are irrelevant — only Hobbs pair matters
+    // Tach readings are irrelevant. Only Hobbs pair matters
     expect(hobbsDeltaHours(200.0, 201.5)).toBe(1.5)
   })
 })

@@ -180,6 +180,32 @@ function fictionalRoundTripEntries(): LogEntry[] {
       updatedAt: '2025-03-07T08:30:00.000Z',
     }),
     fictionalBase({
+      id: 'fiction-hobbs-tach',
+      date: '2025-03-07',
+      departure: 'KPAO',
+      destination: 'KSQL',
+      registration: 'N172FX',
+      aircraftMakeModel: 'C172',
+      aircraftCategoryClass: 'ASEL',
+      remarks: 'Hobbs and tach readings',
+      flightTime: {
+        ...createEmptyFlightTime(),
+        total: 1.3,
+        pic: 1.3,
+      },
+      performance: {
+        ...createEmptyPerformance(),
+        dayTakeoffs: 1,
+        dayLandings: 1,
+      },
+      meters: {
+        hobbsOut: 412.3,
+        hobbsIn: 413.6,
+        tachOut: 200.0,
+        tachIn: 201.1,
+      },
+    }),
+    fictionalBase({
       id: 'fiction-blank-hours-quoted-remarks',
       date: '2025-03-05',
       departure: 'KOSH',
@@ -377,6 +403,14 @@ describe('export/import round-trip (fictional fixtures)', () => {
     expect(quoted.flightTime.dual).toBeNull()
     expect(quoted.flightTime.sic).toBeNull()
     expect(quoted.flightTime.nvg).toBe(1.1)
+    const hobbs = restored.find((entry) => entry.registration === 'N172FX')!
+    expect(hobbs.meters).toEqual({
+      hobbsOut: 412.3,
+      hobbsIn: 413.6,
+      tachOut: 200.0,
+      tachIn: 201.1,
+    })
+    expect(hobbs.oooi).toBeUndefined()
     const catClass = restored.find((entry) => entry.registration === 'N4411F')!
     expect(catClass.categoryClassTime).toBe(1.9)
     expect(catClass.flightTime.total).toBe(2.0)
