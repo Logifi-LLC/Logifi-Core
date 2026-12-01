@@ -2,10 +2,11 @@ import type {
   FlightTimeBreakdown,
   FlightTimeKey,
   LogEntry,
+  MeterReadings,
   OOOITimes,
   PerformanceMetrics,
 } from './logbookTypes'
-import { getApproachesFromPerformance } from './logbookTypes'
+import { getApproachesFromPerformance, metersHasValue } from './logbookTypes'
 
 export const ENTRY_FORM_MODES = ['full', 'quick'] as const
 export type EntryFormMode = (typeof ENTRY_FORM_MODES)[number]
@@ -63,6 +64,7 @@ export type EntryFormFieldId =
   | 'trainingInstructor'
   | 'trainingElements'
   | 'oooi'
+  | 'meters'
 
 const QUICK_CORE_FIELD_SET = new Set<string>(QUICK_CORE_FIELDS)
 
@@ -102,6 +104,7 @@ export interface EntryFormFieldSource {
   flightTime?: FlightTimeBreakdown | null
   performance?: PerformanceMetrics | null
   oooi?: OOOITimes | null
+  meters?: MeterReadings | null
 }
 
 export function parseEntryFormMode(raw: unknown): EntryFormMode {
@@ -191,6 +194,8 @@ export function isEntryFormFieldFilled(
       return approachesHaveValue(entry.performance)
     case 'oooi':
       return oooiHasValue(entry.oooi)
+    case 'meters':
+      return metersHasValue(entry.meters)
     case 'sim-type':
       return hasText(entry.aircraftCategoryClass)
     case 'sim-time':

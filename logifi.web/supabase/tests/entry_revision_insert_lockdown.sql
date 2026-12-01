@@ -53,6 +53,7 @@ CREATE TABLE public.log_entries (
   flight_time JSONB NOT NULL DEFAULT '{}'::jsonb,
   performance JSONB NOT NULL DEFAULT '{}'::jsonb,
   oooi JSONB,
+  meters JSONB,
   flagged BOOLEAN NOT NULL DEFAULT FALSE,
   is_imported BOOLEAN NOT NULL DEFAULT FALSE,
   import_source TEXT,

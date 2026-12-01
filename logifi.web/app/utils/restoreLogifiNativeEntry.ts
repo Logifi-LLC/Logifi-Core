@@ -1,4 +1,5 @@
-import type { ApproachRecord, LogEntry, OOOITimes } from '~/utils/logbookTypes'
+import type { ApproachRecord, LogEntry, MeterReadings, OOOITimes } from '~/utils/logbookTypes'
+import { metersHasValue } from '~/utils/logbookTypes'
 import {
   createEmptyFlightTime,
   createEmptyPerformance,
@@ -135,6 +136,17 @@ function restoreOooi(raw: unknown): OOOITimes | undefined {
   })
 }
 
+function restoreMeters(raw: unknown): MeterReadings | undefined {
+  if (!isPlainObject(raw)) return undefined
+  const meters: MeterReadings = {
+    hobbsOut: asDuration(raw.hobbsOut),
+    hobbsIn: asDuration(raw.hobbsIn),
+    tachOut: asDuration(raw.tachOut),
+    tachIn: asDuration(raw.tachIn),
+  }
+  return metersHasValue(meters) ? meters : undefined
+}
+
 /**
  * True when the payload is a Logifi JSON entry (backup or in-memory), not a
  * CSV header row.
@@ -145,7 +157,8 @@ export function isLogifiNativeJsonEntry(raw: unknown): boolean {
   const hasNestedFlightTime = isPlainObject(raw.flightTime)
   const hasNestedPerformance = isPlainObject(raw.performance)
   const hasNestedOooi = isPlainObject(raw.oooi)
-  return hasDate && (hasNestedFlightTime || hasNestedPerformance || hasNestedOooi)
+  const hasNestedMeters = isPlainObject(raw.meters)
+  return hasDate && (hasNestedFlightTime || hasNestedPerformance || hasNestedOooi || hasNestedMeters)
 }
 
 /**
@@ -215,6 +228,7 @@ export function restoreLogifiNativeJsonEntry(
     flightTime: restoreFlightTime(obj.flightTime),
     performance: restoredPerformance,
     oooi: restoreOooi(obj.oooi),
+    meters: restoreMeters(obj.meters),
     flagged: flagged ?? false,
   }
 

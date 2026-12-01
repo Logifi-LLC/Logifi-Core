@@ -317,8 +317,15 @@ export const useAuditTrail = () => {
     in: 'In',
     isZulu: 'Zulu (UTC)'
   }
+  const METER_LABELS: Record<string, string> = {
+    hobbsOut: 'Hobbs Out',
+    hobbsIn: 'Hobbs In',
+    tachOut: 'Tach Out',
+    tachIn: 'Tach In',
+  }
 
   const OOOI_AUDIT_FIELD_ORDER = [...OOOI_FIELD_ORDER, 'isZulu'] as const
+  const METER_AUDIT_FIELD_ORDER = ['hobbsOut', 'hobbsIn', 'tachOut', 'tachIn'] as const
 
   const getFieldDiff = (oldData: any, newData: any, changedFields: string[]) => {
     const diffs: Array<{ field: string; oldValue: any; newValue: any }> = []
@@ -367,6 +374,10 @@ export const useAuditTrail = () => {
       }
       if (field === 'oooi') {
         expandNested('oooi', oldValue && typeof oldValue === 'object' ? oldValue : null, newValue && typeof newValue === 'object' ? newValue : null, OOOI_LABELS, OOOI_AUDIT_FIELD_ORDER)
+        return
+      }
+      if (field === 'meters') {
+        expandNested('meters', oldValue && typeof oldValue === 'object' ? oldValue : null, newValue && typeof newValue === 'object' ? newValue : null, METER_LABELS, METER_AUDIT_FIELD_ORDER)
         return
       }
 

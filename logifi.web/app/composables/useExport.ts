@@ -123,6 +123,7 @@ export const useExport = () => {
       flightTime: entry.flightTime,
       performance: entry.performance,
       oooi: entry.oooi,
+      meters: entry.meters,
       flagged: entry.flagged,
       isVoid: entry.isVoid ?? false,
       amendsEntryId: entry.amendsEntryId ?? null,

@@ -30,6 +30,7 @@ export type Database = {
           flight_time: Record<string, any>
           performance: Record<string, any>
           oooi: Record<string, any> | null
+          meters: Record<string, any> | null
           flagged: boolean
           created_at: string
           updated_at: string
@@ -70,6 +71,7 @@ export type Database = {
           flight_time?: Record<string, any>
           performance?: Record<string, any>
           oooi?: Record<string, any> | null
+          meters?: Record<string, any> | null
           flagged?: boolean
           created_at?: string
           updated_at?: string
@@ -110,6 +112,7 @@ export type Database = {
           flight_time?: Record<string, any>
           performance?: Record<string, any>
           oooi?: Record<string, any> | null
+          meters?: Record<string, any> | null
           flagged?: boolean
           created_at?: string
           updated_at?: string
