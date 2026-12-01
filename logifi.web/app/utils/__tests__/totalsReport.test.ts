@@ -277,6 +277,7 @@ describe('totalsReport calendar windows', () => {
     // 2025 is not leap; 365 days before 2025-01-01 is 2024-01-02.
     expect(windowStartYmd('last365', '2025-01-01')).toBe('2024-01-02')
     expect(windowStartYmd('last12CalendarMonths', '2025-01-01')).toBe('2024-01-01')
+    expect(windowStartYmd('last24CalendarMonths', '2026-06-15')).toBe('2024-06-15')
   })
 
   it('uses logbook calendar digits, not timezone-shifted Date parsing', () => {

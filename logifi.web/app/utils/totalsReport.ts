@@ -17,8 +17,8 @@ import {
  * AirlineApps-style flight-time totals.
  *
  * Airplane columns never include FFS/FTD/ATD. Simulator hours stay in the
- * sim section. Turbine is omitted: log entries have no structured engine type
- * (do not infer turbine from make/model free text).
+ * sim section. Turbine is not a column here: callers that need it filter
+ * with effectiveIsTurbine and run this same report.
  */
 
 export type TotalsReportWindow =
@@ -26,6 +26,7 @@ export type TotalsReportWindow =
   | 'last90'
   | 'last365'
   | 'last12CalendarMonths'
+  | 'last24CalendarMonths'
   | 'all'
 
 export const TOTALS_REPORT_WINDOWS: { id: TotalsReportWindow; label: string }[] = [
@@ -187,6 +188,7 @@ export function windowStartYmd(
   if (window === 'last30') return addCalendarDays(asOf, -30)
   if (window === 'last90') return addCalendarDays(asOf, -90)
   if (window === 'last365') return addCalendarDays(asOf, -365)
+  if (window === 'last24CalendarMonths') return addCalendarMonths(asOf, -24)
   return addCalendarMonths(asOf, -12)
 }
 

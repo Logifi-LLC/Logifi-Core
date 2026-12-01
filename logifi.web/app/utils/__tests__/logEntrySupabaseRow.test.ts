@@ -115,6 +115,7 @@ function createFullyPopulatedLogEntry(): LogEntry {
       tachOut: 880.1,
       tachIn: 881.0,
     },
+    isTurbine: false,
     flagged: true,
     version: 7,
     dataHash: 'fictional-sha256-not-from-a-real-entry',

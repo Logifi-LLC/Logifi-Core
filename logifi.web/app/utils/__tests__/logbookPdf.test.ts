@@ -14,6 +14,29 @@ import {
 } from '../logbookPdfText'
 import { entryToPaperRow, paginatePaperLogbook } from '../logbookPrintLayout'
 
+async function pdfPageText(bytes: Uint8Array, pageIndex: number): Promise<string> {
+  const { PDFDocument, PDFArray, PDFRawStream, decodePDFRawStream } = await import('pdf-lib')
+  const pdf = await PDFDocument.load(bytes)
+  const contents = pdf.getPage(pageIndex).node.Contents()
+  const refs = contents instanceof PDFArray ? contents.asArray() : [contents]
+  const parts: string[] = []
+  for (const ref of refs) {
+    const lookedUp = pdf.context.lookup(ref)
+    if (!(lookedUp instanceof PDFRawStream)) continue
+    const decoded = decodePDFRawStream(lookedUp).decode()
+    parts.push(Buffer.from(decoded).toString('latin1'))
+  }
+  return parts
+    .join('\n')
+    .replace(/<([0-9A-Fa-f]+)>/g, (_match, hex: string) => {
+      let text = ''
+      for (let i = 0; i < hex.length; i += 2) {
+        text += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16))
+      }
+      return text
+    })
+}
+
 function entry(overrides: Partial<LogEntry> & { id: string; date: string }): LogEntry {
   return {
     role: 'PIC',
@@ -96,8 +119,57 @@ describe('logbookPdf', () => {
     expect(header).toBe('%PDF-')
     const { PDFDocument } = await import('pdf-lib')
     const pdf = await PDFDocument.load(bytes)
-    expect(pdf.getPageCount()).toBe(3)
+    expect(pdf.getPageCount()).toBe(5)
     expect(yields).toBe(2)
+
+    const plain = await generatePaperLogbookPdf(many, {
+      rowsPerPage: 8,
+      includeInterviewReport: false,
+    })
+    const without = await PDFDocument.load(plain)
+    expect(without.getPageCount()).toBe(3)
+  })
+
+  it('prints the close-out summary and index in front of the logbook', async () => {
+    const book = [
+      entry({
+        id: 'ride',
+        date: '2024-05-01',
+        aircraftMakeModel: 'E175',
+        registration: 'N175FX',
+        tags: ['Checkride'],
+        flightTime: { ...createEmptyFlightTime(), total: 2.2, sic: 2.2 },
+      }),
+    ]
+    const bytes = await generatePaperLogbookPdf(book, {
+      rowsPerPage: 13,
+      asOf: '2026-06-15',
+      endorsements: [
+        {
+          title: 'High performance',
+          templateCode: 'A.65',
+          renderedBody: 'Fictional endorsement.',
+          signedAt: '2024-05-02',
+          instructorFullName: 'Pat Instructor',
+          cfiNumber: 'CFI-000',
+          cfiExpiration: '2027-01-01',
+          status: 'signed',
+          isImported: false,
+        },
+      ],
+    })
+    const { PDFDocument } = await import('pdf-lib')
+    const pdf = await PDFDocument.load(bytes)
+    expect(pdf.getPageCount()).toBeGreaterThanOrEqual(3)
+    const front = await pdfPageText(bytes, 0)
+    const index = await pdfPageText(bytes, 1)
+    expect(front).toContain('Close-out summary')
+    expect(front).toContain('Turbine')
+    expect(front).toContain('Last 12 months')
+    expect(front).toContain('Last 24 months')
+    expect(index).toContain('Index')
+    expect(index).toContain('Checkride')
+    expect(index).toContain('1,000 hours')
   })
 
   it('adds continuation PDF sheets for tall remarks while keeping paper totals', async () => {

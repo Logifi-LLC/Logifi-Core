@@ -124,6 +124,7 @@ export const useExport = () => {
       performance: entry.performance,
       oooi: entry.oooi,
       meters: entry.meters,
+      isTurbine: entry.isTurbine ?? null,
       flagged: entry.flagged,
       isVoid: entry.isVoid ?? false,
       amendsEntryId: entry.amendsEntryId ?? null,

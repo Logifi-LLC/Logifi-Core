@@ -123,6 +123,10 @@ export interface LogEntry {
   oooi?: OOOITimes
   /** GA meter readings. Mutually exclusive with oooi. Null on a void amendment. */
   meters?: MeterReadings | null
+  /**
+   * Turbine override. Null or omitted means auto (type list, else a Turbine tag).
+   */
+  isTurbine?: boolean | null
   flagged?: boolean
   version?: number // Entry version for data integrity tracking
   // Integrity fields

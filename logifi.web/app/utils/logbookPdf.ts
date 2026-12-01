@@ -19,6 +19,10 @@ import {
 } from './flightSignatureDisplay'
 import type { BackupEndorsementRecord } from './logbookBackupRecords'
 import {
+  buildLogbookInterviewReport,
+  interviewReportPages,
+} from './logbookInterviewReport'
+import {
   PDF_CELL_FONT_SIZE,
   PDF_MIN_ROW_HEIGHT,
   PDF_ROW_LINE_HEIGHT,
@@ -51,6 +55,10 @@ export interface GeneratePaperLogbookPdfOptions extends PaginatePaperLogbookOpti
       | 'isImported'
     >
   >
+  /** Close-out summary and tab index. Default on. */
+  includeInterviewReport?: boolean
+  /** Calendar day the 12- and 24-month windows are measured from. */
+  asOf?: string
 }
 
 const PAGE_WIDTH = 792
@@ -558,6 +566,47 @@ export function paperLogbookFilename(options: {
   return `logifi-logbook-${day}.pdf`
 }
 
+function drawInterviewFrontMatter(
+  doc: import('pdf-lib').PDFDocument,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  pages: string[][]
+): void {
+  let insertAt = 0
+  for (const lines of pages) {
+    let page = doc.insertPage(insertAt)
+    insertAt += 1
+    page.setSize(PAGE_WIDTH, PAGE_HEIGHT)
+    let y = PAGE_HEIGHT - MARGIN_TOP
+    let first = true
+    for (const line of lines) {
+      const size = first ? 12 : 9
+      const lineHeight = first ? 18 : 12
+      first = false
+      if (!line) {
+        y -= 8
+        continue
+      }
+      if (y - lineHeight < MARGIN_BOTTOM) {
+        page = doc.insertPage(insertAt)
+        insertAt += 1
+        page.setSize(PAGE_WIDTH, PAGE_HEIGHT)
+        y = PAGE_HEIGHT - MARGIN_TOP
+      }
+      const used = size >= 12 ? bold : font
+      page.drawText(fitText(line, used, size, PAGE_WIDTH - MARGIN_X * 2), {
+        x: MARGIN_X,
+        y,
+        size,
+        font: used,
+        color: black,
+      })
+      y -= lineHeight
+    }
+  }
+}
+
 async function drawAppendixPages(
   pdfLib: PdfLib,
   doc: import('pdf-lib').PDFDocument,
@@ -566,18 +615,21 @@ async function drawAppendixPages(
   black: RGB,
   options: GeneratePaperLogbookPdfOptions,
   entries: readonly LogEntry[]
-): Promise<void> {
+): Promise<number[]> {
   const signatures = options.signatures ?? []
   const endorsements = options.endorsements ?? []
-  if (signatures.length === 0 && endorsements.length === 0) return
+  const endorsementPages: number[] = []
+  if (signatures.length === 0 && endorsements.length === 0) return endorsementPages
 
   const byId = new Map(entries.map((entry) => [entry.id, entry]))
   let page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT])
+  let appendixPage = 1
   let y = PAGE_HEIGHT - MARGIN_TOP
 
   const ensure = (need: number) => {
     if (y - need >= MARGIN_BOTTOM) return
     page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT])
+    appendixPage += 1
     y = PAGE_HEIGHT - MARGIN_TOP
   }
 
@@ -638,6 +690,7 @@ async function drawAppendixPages(
   if (endorsements.length === 0) write('None')
   for (const row of endorsements) {
     write(`${(row.signedAt || '').slice(0, 10)}  ${row.templateCode}  ${row.title}`, 9, true)
+    endorsementPages.push(appendixPage)
     write(
       formatEndorsementSignatureBlock({
         signed_at: row.signedAt,
@@ -653,6 +706,26 @@ async function drawAppendixPages(
     if (body) write(body.slice(0, 240), 8)
     y -= 6
   }
+  return endorsementPages
+}
+
+function appendInterviewReport(
+  doc: import('pdf-lib').PDFDocument,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  entries: readonly LogEntry[],
+  document: import('./logbookPrintLayout').PaperLogbookDocument,
+  options: GeneratePaperLogbookPdfOptions,
+  endorsementPages: readonly number[]
+): void {
+  if (options.includeInterviewReport === false) return
+  const report = buildLogbookInterviewReport(entries, document, {
+    asOf: options.asOf,
+    endorsements: options.endorsements,
+    endorsementPages,
+  })
+  drawInterviewFrontMatter(doc, font, bold, black, interviewReportPages(report))
 }
 
 export async function generatePaperLogbookPdf(
@@ -679,7 +752,8 @@ export async function generatePaperLogbookPdf(
       font,
       color: black,
     })
-    await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
+    const endorsementPages = await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
+    appendInterviewReport(pdf, font, bold, black, entries, document, options, endorsementPages)
     return pdf.save()
   }
 
@@ -690,6 +764,7 @@ export async function generatePaperLogbookPdf(
     if (i < pages.length - 1) await yieldFn()
   }
 
-  await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
+  const endorsementPages = await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
+  appendInterviewReport(pdf, font, bold, black, entries, document, options, endorsementPages)
   return pdf.save()
 }

@@ -37,6 +37,7 @@ export const LOG_ENTRY_MAPPED_KEYS = [
   'performance',
   'oooi',
   'meters',
+  'isTurbine',
   'flagged',
   'version',
   'dataHash',
@@ -83,6 +84,7 @@ export const LOG_ENTRIES_MAPPED_COLUMNS = [
   'performance',
   'oooi',
   'meters',
+  'is_turbine',
   'flagged',
   'created_at',
   'updated_at',
@@ -174,6 +176,7 @@ export function logEntryToSupabaseRow(
     performance: entry.performance,
     oooi: entry.oooi || null,
     meters: metersHasValue(entry.meters) ? entry.meters : null,
+    is_turbine: entry.isTurbine === true ? true : entry.isTurbine === false ? false : null,
     flagged: entry.flagged ?? false,
     signature_pending: signaturePending,
     pending_instructor_id: pendingInstructorId,
@@ -220,6 +223,7 @@ export function mapSupabaseRowToLogEntry(dbEntry: LogEntrySupabaseRow | Record<s
       const raw = dbEntry.meters as MeterReadings | null | undefined
       return metersHasValue(raw) ? raw! : undefined
     })(),
+    isTurbine: dbEntry.is_turbine === true ? true : dbEntry.is_turbine === false ? false : null,
     flagged: dbEntry.flagged || false,
     version: dbEntry.version,
     dataHash: dbEntry.data_hash || undefined,

@@ -232,6 +232,9 @@ export function restoreLogifiNativeJsonEntry(
     flagged: flagged ?? false,
   }
 
+  const turbineOverride = asBoolean(obj.isTurbine)
+  if (turbineOverride != null) entry.isTurbine = turbineOverride
+
   if (isVoid != null) entry.isVoid = isVoid
   if (signaturePending != null) entry.signaturePending = signaturePending
   const amendsEntryId = asId(obj.amendsEntryId)

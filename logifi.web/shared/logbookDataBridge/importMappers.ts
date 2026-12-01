@@ -740,6 +740,12 @@ function applyLogifiNativeCsvFields(
   const meters = readNativeMeters(rawEntry)
   if (meters) entry.meters = meters
 
+  if (hasField(rawEntry, ['Turbine', 'isTurbine', 'is_turbine'])) {
+    entry.isTurbine = parseImportBoolean(
+      findFieldValue(rawEntry, ['Turbine', 'isTurbine', 'is_turbine'])
+    )
+  }
+
   const isImported = parseImportBoolean(
     findFieldValue(rawEntry, ['Is Imported', 'isImported', 'is_imported'])
   )

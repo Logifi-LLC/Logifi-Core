@@ -227,6 +227,7 @@ export const LOGIFI_NATIVE_HEADERS = [
   'Hobbs In',
   'Tach Out',
   'Tach In',
+  'Turbine',
 ] as const
 
 function formatLogifiBoolean(value: boolean | null | undefined): string {
@@ -534,5 +535,6 @@ export function mapEntryToLogifiNativeRow(entry: LogEntry): string[] {
     formatLogifiHours(entry.meters?.hobbsIn),
     formatLogifiHours(entry.meters?.tachOut),
     formatLogifiHours(entry.meters?.tachIn),
+    formatLogifiBoolean(entry.isTurbine),
   ]
 }

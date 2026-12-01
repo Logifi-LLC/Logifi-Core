@@ -62,6 +62,7 @@ export function buildRepeatLastFlightDraft(
     flightTime: emptyHoursKeepingSimType(source),
     performance: createEmptyPerformance(),
     oooi: createEmptyOOOI(),
+    isTurbine: source.isTurbine ?? null,
     flagged: false,
   }
 }
@@ -91,6 +92,7 @@ export function buildDuplicatedDraft(source: LogEntry): EditableLogEntry {
     flightTime: emptyHoursKeepingSimType(source),
     performance: createEmptyPerformance(),
     oooi: createEmptyOOOI(),
+    isTurbine: source.isTurbine ?? null,
     flagged: false,
   }
 }

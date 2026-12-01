@@ -706,6 +706,7 @@ function buildLogbookBuilderDbRow(
     performance: entry.performance,
     oooi: entry.oooi,
     meters: entry.meters || null,
+    is_turbine: entry.isTurbine === true ? true : entry.isTurbine === false ? false : null,
     flagged: entry.flagged ?? false,
     is_imported: true,
     import_source: 'logbook_builder',

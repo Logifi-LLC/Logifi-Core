@@ -97,6 +97,19 @@
             </select>
           </div>
 
+          <label class="flex min-h-[44px] items-center gap-3 font-quicksand" :class="labelClass">
+            <input
+              id="logbook-pdf-interview"
+              v-model="includeInterviewReport"
+              type="checkbox"
+              class="h-5 w-5 shrink-0"
+            />
+            <span>
+              <span class="block text-sm font-medium">Interview summary</span>
+              <span class="block text-xs" :class="helperClass">Totals, turbine, and page index.</span>
+            </span>
+          </label>
+
           <p class="text-sm font-quicksand" :class="helperClass">
             {{ includedCount }} {{ includedCount === 1 ? 'entry' : 'entries' }}
             <span v-if="forwardedFromPrior > 0"> · {{ forwardedFromPrior }} before range</span>
@@ -178,6 +191,7 @@ const { getDrawnSignatureDisplayUrl } = useFlightSigning()
 const dateStart = ref('')
 const dateEnd = ref('')
 const rowsPerPage = ref(DEFAULT_ROWS_PER_PAGE)
+const includeInterviewReport = ref(true)
 const busy = ref(false)
 const errorMessage = ref('')
 const progressLabel = ref('')
@@ -209,6 +223,7 @@ watch(
     dateStart.value = ''
     dateEnd.value = ''
     rowsPerPage.value = DEFAULT_ROWS_PER_PAGE
+    includeInterviewReport.value = true
     errorMessage.value = ''
     progressLabel.value = ''
     busy.value = false
@@ -263,6 +278,7 @@ async function downloadPdf() {
       rowsPerPage: clampRowsPerPage(rowsPerPage.value),
       signatures,
       endorsements: props.endorsements ?? [],
+      includeInterviewReport: includeInterviewReport.value,
       onProgress: (done, total) => {
         progressLabel.value = `Page ${done} of ${total}`
       },

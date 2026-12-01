@@ -2428,7 +2428,14 @@
                 <input id="edit-route" v-model="inlineEditEntry.route" type="text" :class="['w-full rounded border px-2 py-1 text-sm font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']" @blur="inlineEditEntry.route = (inlineEditEntry.route || '').trim().toUpperCase()" />
               </div>
             </div>
-            
+            <LogbookTurbineField
+              v-if="inlineEditEntry"
+              v-model="inlineEditEntry.isTurbine"
+              :aircraft-make-model="inlineEditEntry.aircraftMakeModel"
+              :tags="inlineEditEntry.tags"
+              :is-dark-mode="isDarkMode"
+            />
+
             <!-- Flight Times Inline (main air time only; sim time is under Category/Class) -->
              <div>
               <div :class="['block text-xs uppercase font-bold mb-2', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Time</div>
@@ -3815,7 +3822,13 @@
                   <input id="entry-route" v-model="newEntry.route" type="text" :class="['w-full rounded border px-2 py-1 text-sm font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']" @input="() => nextTick(() => checkAndAutoLogCrossCountry())" @blur="newEntry.route = (newEntry.route || '').trim().toUpperCase(); checkAndAutoLogCrossCountry()" />
                 </div>
               </div>
-              
+              <LogbookTurbineField
+                v-model="newEntry.isTurbine"
+                :aircraft-make-model="newEntry.aircraftMakeModel"
+                :tags="newEntry.tags"
+                :is-dark-mode="isDarkMode"
+              />
+
               <!-- Flight Times (main air time only; sim time is under Category/Class) -->
               <div>
                 <div :class="['block text-xs uppercase font-bold mb-2', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Time</div>
@@ -14077,6 +14090,7 @@ function createBlankEntry(): EditableLogEntry {
     performance: createEmptyPerformance(),
     oooi: createEmptyOOOI(),
     meters: undefined,
+    isTurbine: null,
     flagged: false
   }
 }
