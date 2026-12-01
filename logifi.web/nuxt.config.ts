@@ -51,7 +51,7 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   /** FC View OAuth requires https:// redirect URIs; use mkcert + NUXT_DEV_HTTPS_* (see env.example). */
   devServer: devHttps ? { https: devHttps } : undefined,
-  modules: ['@nuxt/icon'],
+  modules: ['@nuxt/icon', '@sentry/nuxt/module'],
   icon: {
     provider: 'none',
     serverBundle: false,
@@ -111,6 +111,12 @@ export default defineNuxtConfig({
         (process.env.NUXT_PUBLIC_LIGHTNING_PAYMENTS_ENABLED ||
           process.env.LIGHTNING_PAYMENTS_ENABLED ||
           '') === 'true',
+      /** Public Sentry DSN. Empty disables the SDK (local, tests, CI). */
+      sentryDsn: process.env.NUXT_PUBLIC_SENTRY_DSN || '',
+      /** Vercel: production | preview | development. Baked into the client and iOS bundle. */
+      sentryEnvironment: process.env.VERCEL_ENV || '',
+      /** Vercel git SHA. Empty omits the Sentry release. */
+      sentryRelease: process.env.VERCEL_GIT_COMMIT_SHA || '',
     },
     // FC View OAuth (server-only; never expose to client)
     fcvClientId: process.env.FCV_CLIENT_ID || '',
@@ -170,6 +176,34 @@ export default defineNuxtConfig({
     /** Mock instant credit grant for beta testers. Defaults to on in dev, off in production builds. */
     creditsMockEnabled:
       process.env.NUXT_CREDITS_MOCK_ENABLED || process.env.CREDITS_MOCK_ENABLED || '',
+  },
+  /**
+   * Hidden client/server maps so browsers are not told to fetch them.
+   * Upload runs only when SENTRY_AUTH_TOKEN is set. `delete: true` removes
+   * the maps after that upload, and also when the token is absent.
+   */
+  sourcemap: {
+    client: 'hidden',
+    server: 'hidden',
+  },
+  sentry: {
+    org: process.env.SENTRY_ORG || 'logifiio',
+    project: process.env.SENTRY_PROJECT || 'logifi-pro',
+    authToken: process.env.SENTRY_AUTH_TOKEN?.trim() || undefined,
+    telemetry: false,
+    bundleSizeOptimizations: {
+      excludeTracing: true,
+      excludeDebugStatements: true,
+    },
+    /** Errors only — skip build-time tracing instrumentation of server deps. */
+    buildTimeInstrumentation: false,
+    sourcemaps: {
+      upload: Boolean(process.env.SENTRY_AUTH_TOKEN?.trim()),
+      delete: true,
+    },
+    release: process.env.VERCEL_GIT_COMMIT_SHA?.trim()
+      ? { name: process.env.VERCEL_GIT_COMMIT_SHA.trim(), inject: false }
+      : { inject: false, create: false },
   },
   // Client-side only app (uses localStorage for data persistence)
   ssr: false,
