@@ -262,6 +262,14 @@ function comparableEntry(entry: LogEntry, keepId: boolean) {
           isZulu: entry.oooi.isZulu,
         }
       : undefined,
+    meters: entry.meters
+      ? {
+          hobbsOut: entry.meters.hobbsOut,
+          hobbsIn: entry.meters.hobbsIn,
+          tachOut: entry.meters.tachOut,
+          tachIn: entry.meters.tachIn,
+        }
+      : undefined,
     isVoid: entry.isVoid ?? false,
     amendsEntryId: entry.amendsEntryId ?? null,
     signaturePending: entry.signaturePending ?? false,

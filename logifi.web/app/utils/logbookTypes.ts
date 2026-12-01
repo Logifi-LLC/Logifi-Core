@@ -79,6 +79,20 @@ export interface OOOITimes {
 /** Canonical Out → Off → On → In order for display and form fields. */
 export const OOOI_FIELD_ORDER = ['out', 'off', 'on', 'in'] as const
 
+/**
+ * Tach / Hobbs meter readings for a flight. Sibling of OOOI — never both on one row.
+ * Decimal hours on the airplane (tenths), not clock times.
+ */
+export interface MeterReadings {
+  hobbsOut: number | null
+  hobbsIn: number | null
+  tachOut: number | null
+  tachIn: number | null
+}
+
+/** Canonical Hobbs Out → Hobbs In → Tach Out → Tach In order for display and form fields. */
+export const METER_FIELD_ORDER = ['hobbsOut', 'hobbsIn', 'tachOut', 'tachIn'] as const
+
 export interface LogEntry {
   id: string
   date: string
@@ -107,6 +121,8 @@ export interface LogEntry {
   flightTime: FlightTimeBreakdown
   performance: PerformanceMetrics
   oooi?: OOOITimes
+  /** GA meter readings. Mutually exclusive with oooi. */
+  meters?: MeterReadings
   flagged?: boolean
   version?: number // Entry version for data integrity tracking
   // Integrity fields
@@ -253,6 +269,24 @@ export const createEmptyOOOI = (): OOOITimes => ({
   in: null,
   isZulu: true
 })
+
+export const createEmptyMeters = (): MeterReadings => ({
+  hobbsOut: null,
+  hobbsIn: null,
+  tachOut: null,
+  tachIn: null,
+})
+
+/** True when any meter reading is a finite number. */
+export function metersHasValue(meters: MeterReadings | null | undefined): boolean {
+  if (!meters) return false
+  return (
+    (meters.hobbsOut != null && Number.isFinite(meters.hobbsOut)) ||
+    (meters.hobbsIn != null && Number.isFinite(meters.hobbsIn)) ||
+    (meters.tachOut != null && Number.isFinite(meters.tachOut)) ||
+    (meters.tachIn != null && Number.isFinite(meters.tachIn))
+  )
+}
 
 // Currency tracking types
 export type CurrencyStatusType =

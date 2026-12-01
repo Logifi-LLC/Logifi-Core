@@ -705,6 +705,7 @@ function buildLogbookBuilderDbRow(
     flight_time: entry.flightTime,
     performance: entry.performance,
     oooi: entry.oooi,
+    meters: entry.meters || null,
     flagged: entry.flagged ?? false,
     is_imported: true,
     import_source: 'logbook_builder',

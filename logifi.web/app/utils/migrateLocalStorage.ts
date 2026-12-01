@@ -524,6 +524,7 @@ export const convertLogEntryToDb = (entry: LogEntry, userId: string) => {
     flight_time: entry.flightTime,
     performance: entry.performance,
     oooi: entry.oooi || null,
+    meters: entry.meters || null,
     flagged: entry.flagged || false,
     is_imported: true,
     import_source: 'localStorage',

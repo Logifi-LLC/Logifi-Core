@@ -109,6 +109,12 @@ function createFullyPopulatedLogEntry(): LogEntry {
       isZulu: false,
       tzUnresolved: true,
     },
+    meters: {
+      hobbsOut: 412.3,
+      hobbsIn: 413.6,
+      tachOut: 880.1,
+      tachIn: 881.0,
+    },
     flagged: true,
     version: 7,
     dataHash: 'fictional-sha256-not-from-a-real-entry',
