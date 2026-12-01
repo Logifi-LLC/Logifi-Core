@@ -28,6 +28,7 @@ const EXACT_APP_PATHS = new Set([
   '/logbook-builder',
   '/logbook-check',
   '/signup',
+  '/partner/consent',
   '/pricing',
   '/privacy',
   '/reset-password',

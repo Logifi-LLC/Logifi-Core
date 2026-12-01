@@ -1,5 +1,6 @@
 import { ref, onMounted } from 'vue'
 import { isCapacitorNative } from '~/composables/useCapacitorPlatform'
+import { partnerLoginNext } from '~/utils/partnerLoginNext'
 import { captureReferralFromSearch, storeReferralCode } from '~/utils/referralCapture'
 
 type AuthTab = 'signin' | 'signup'
@@ -33,7 +34,7 @@ export function useAuthEntryPage(defaultTab: AuthTab) {
 
     await initAuth()
     if (isAuthenticated.value) {
-      await router.replace('/dashboard')
+      await router.replace(readPartnerNext() ?? '/dashboard')
       return
     }
     showAuth.value = true
@@ -45,12 +46,17 @@ export function useAuthEntryPage(defaultTab: AuthTab) {
     if (code) storeReferralCode(code)
   }
 
+  function readPartnerNext(): string | null {
+    return partnerLoginNext(route.query.next)
+  }
+
   function handleAuthSuccess() {
+    const dest = readPartnerNext() ?? '/dashboard'
     if (isCapacitorNative()) {
-      void router.replace('/dashboard')
+      void router.replace(dest)
       return
     }
-    window.location.href = '/dashboard'
+    window.location.href = dest
   }
 
   function closeAuth() {
