@@ -7,6 +7,14 @@ export class PartnerUniqueConflict extends Error {
   }
 }
 
+/** The trigger hash was not returned, so the write must not stay half-tracked. */
+export class PartnerHashUnreadError extends Error {
+  constructor() {
+    super('partner_hash_unread')
+    this.name = 'PartnerHashUnreadError'
+  }
+}
+
 export type StoredFlight = {
   id: string
   userId: string

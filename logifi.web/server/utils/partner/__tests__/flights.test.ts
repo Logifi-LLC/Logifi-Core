@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { readPartnerPrincipal } from '../bearer'
 import { applyPartnerFlight, partnerFlightLookup, type FlightWriteContext } from '../flightApply'
@@ -6,7 +8,7 @@ import { hashBasis, type PartnerFlightInput, type PartnerFlightSnapshot } from '
 import { parsePartnerFlights } from '../flightSchema'
 import { createMemoryPartnerStore } from '../memoryStore'
 import { sha256Hex } from '../secrets'
-import type { StoredFlight } from '../flightStore'
+import { PartnerHashUnreadError, type StoredFlight } from '../flightStore'
 
 const TODAY = '2026-03-15'
 const USER = '11111111-1111-4111-8111-111111111111'
@@ -101,6 +103,73 @@ describe('partner flights', () => {
     expect(memory.flights[0]?.importMetadata?.last_partner_data_hash).toBe(memory.flights[0]?.dataHash)
     const again = await applyPartnerFlight(memory.store, context, changed, [], 0)
     expect(again.status).toBe('unchanged')
+  })
+
+  it('stores the trigger hash, updates an unedited re-POST in place, and reviews a later pilot edit', async () => {
+    const memory = createMemoryFlightStore()
+    const created = await applyPartnerFlight(memory.store, context, input(), [], 0)
+    expect(created.status).toBe('created')
+    const inserted = memory.flights[0]
+    expect(inserted).toBeTruthy()
+    const predicted = await memory.store.hashBasis(hashBasis(inserted!.snapshot, inserted!.meters, inserted!.version))
+    expect(inserted!.dataHash).not.toBe(predicted)
+    expect(inserted!.importMetadata?.last_partner_data_hash).toBe(inserted!.dataHash)
+    expect(inserted!.importMetadata?.partner_hash_stamp).toBeUndefined()
+
+    const revised = input({ remarks: 'Updated dual remarks for Alex Kim.' })
+    const updated = await applyPartnerFlight(memory.store, context, revised, [], 0)
+    expect(updated).toMatchObject({ status: 'updated', httpStatus: 200 })
+    expect(memory.flights).toHaveLength(1)
+    expect(memory.reviews).toHaveLength(0)
+    expect(memory.flights[0]?.snapshot.remarks).toBe('Updated dual remarks for Alex Kim.')
+    expect(memory.flights[0]?.importMetadata?.last_partner_data_hash).toBe(memory.flights[0]?.dataHash)
+
+    memory.flights[0]!.dataHash = 'pilot-edited-hash'
+    const review = await applyPartnerFlight(
+      memory.store,
+      context,
+      input({ remarks: 'Partner rewrite after the pilot edit.' }),
+      [],
+      0
+    )
+    expect(review).toMatchObject({ status: 'needs_review', reason: 'pilot_edited', httpStatus: 202 })
+    expect(memory.reviews).toHaveLength(1)
+    expect(memory.flights[0]?.snapshot.remarks).toBe('Updated dual remarks for Alex Kim.')
+    expect(memory.flights[0]?.dataHash).toBe('pilot-edited-hash')
+  })
+
+  it('does not keep a half-tracked row when the trigger hash cannot be read back', async () => {
+    const memory = createMemoryFlightStore()
+    memory.flags.unreadHash = true
+    await expect(applyPartnerFlight(memory.store, context, input(), [], 0)).rejects.toBeInstanceOf(PartnerHashUnreadError)
+    expect(memory.flights).toHaveLength(0)
+    expect(memory.reviews).toHaveLength(0)
+
+    memory.flags.unreadHash = false
+    await applyPartnerFlight(memory.store, context, input(), [], 0)
+    const remarks = memory.flights[0]?.snapshot.remarks
+    const baseline = memory.flights[0]?.importMetadata?.last_partner_data_hash
+    memory.flags.unreadHash = true
+    await expect(
+      applyPartnerFlight(memory.store, context, input({ remarks: 'This rewrite must not land.' }), [], 0)
+    ).rejects.toBeInstanceOf(PartnerHashUnreadError)
+    expect(memory.flights).toHaveLength(1)
+    expect(memory.flights[0]?.snapshot.remarks).toBe(remarks)
+    expect(memory.flights[0]?.importMetadata?.last_partner_data_hash).toBe(baseline)
+    expect(memory.flights[0]?.dataHash).toBe(baseline)
+    expect(memory.reviews).toHaveLength(0)
+  })
+
+  it('keeps the partner hash stamp inside the trigger and private to the service role', () => {
+    const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261202120000_partner_hash_stamp.sql'), 'utf8')
+    expect(sql).toContain("current_setting('logifi.partner_hash_stamp', true) = 'pending'")
+    expect(sql).toContain("jsonb_build_object('last_partner_data_hash', computed_hash)")
+    expect(sql).toContain("RAISE EXCEPTION 'partner_hash_unread'")
+    expect(sql).toContain('GRANT EXECUTE ON FUNCTION public.partner_commit_log_entry(text, jsonb) TO service_role')
+    expect(sql).toContain('REVOKE ALL ON FUNCTION public.partner_commit_log_entry(text, jsonb) FROM PUBLIC')
+    expect(sql).toContain('REVOKE ALL ON FUNCTION public.partner_commit_log_entry(text, jsonb) FROM anon, authenticated')
+    expect(sql).not.toContain('GRANT EXECUTE ON FUNCTION public.partner_commit_log_entry(text, jsonb) TO anon')
+    expect(sql).not.toContain('GRANT EXECUTE ON FUNCTION public.partner_commit_log_entry(text, jsonb) TO authenticated')
   })
 
   it('returns unchanged for an identical signed row and does not open a review', async () => {

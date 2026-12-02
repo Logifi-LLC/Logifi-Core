@@ -6,6 +6,7 @@ import { PARTNER_BODY_LIMIT } from '../../../utils/partner/flightModel'
 import { parsePartnerFlights } from '../../../utils/partner/flightSchema'
 import { allowPartnerRate, partnerStore, requestIp, sendPartnerJson } from '../../../utils/partner/http'
 import { readPartnerPrincipal } from '../../../utils/partner/bearer'
+import { PartnerHashUnreadError } from '../../../utils/partner/flightStore'
 import { PARTNER_RATE_LIMITS, secondsUntilUtcMidnight } from '../../../utils/partner/rateBucket'
 import { PARTNER_SCOPE_FLIGHTS } from '../../../utils/partner/scopes'
 import type { FlightWriteResult } from '../../../utils/partner/flightApply'
@@ -53,21 +54,26 @@ export default defineEventHandler(async (event) => {
   const store = createSupabaseFlightStore(admin)
   const roster = await loadActiveRoster(admin, auth.principal.userId)
   const results: FlightWriteResult[] = []
-  for (const flight of parsed.flights) {
-    results.push(
-      await applyPartnerFlight(
-        store,
-        {
-          userId: auth.principal.userId,
-          partnerAppId: auth.principal.partnerAppId,
-          connectionId: auth.principal.connectionId,
-          slug: auth.principal.slug,
-          now,
-        },
-        flight,
-        roster
+  try {
+    for (const flight of parsed.flights) {
+      results.push(
+        await applyPartnerFlight(
+          store,
+          {
+            userId: auth.principal.userId,
+            partnerAppId: auth.principal.partnerAppId,
+            connectionId: auth.principal.connectionId,
+            slug: auth.principal.slug,
+            now,
+          },
+          flight,
+          roster
+        )
       )
-    )
+    }
+  } catch (error) {
+    if (error instanceof PartnerHashUnreadError) return sendPartnerJson(event, 500, { error: 'unavailable' })
+    throw error
   }
 
   const batch = body != null && typeof body === 'object' && !Array.isArray(body) && 'flights' in body

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { partnerHeuristicCandidate } from './flightMatch'
-import { hashBasis, sameSnapshot, type PartnerFlightInput, type PartnerFlightSnapshot } from './flightModel'
+import { sameSnapshot, type PartnerFlightInput, type PartnerFlightSnapshot } from './flightModel'
 import { resolveInstructorId, type InstructorRosterRow } from './instructorHint'
 import { PartnerUniqueConflict, type PartnerFlightStore, type StoredFlight } from './flightStore'
 
@@ -128,7 +128,6 @@ async function writeFlight(
 ): Promise<StoredFlight> {
   const version = existing ? existing.version + 1 : 1
   const meters = existing?.meters ?? null
-  const dataHash = await store.hashBasis(hashBasis(input.snapshot, meters, version))
   const dual = input.snapshot.flightTime.dual ?? 0
   const signaturePending = dual > 0
   const pendingInstructorId = signaturePending
@@ -148,13 +147,12 @@ async function writeFlight(
     fcvFlightId: input.snapshot.externalId,
     importBatchId: batchId,
     importMetadata: {
-      ...(existing?.importMetadata ?? {}),
+      ...withoutPartnerBaseline(existing?.importMetadata),
       source,
       partner_app_id: context.partnerAppId,
       last_partner_write_at: context.now.toISOString(),
-      last_partner_data_hash: dataHash,
     },
-    dataHash,
+    dataHash: '',
     version,
     signed: false,
     isVoid: existing?.isVoid === true,
@@ -178,6 +176,13 @@ export function partnerFlightLookup(
     entryId: entry?.id ?? null,
     reviewId: review?.id ?? null,
   }
+}
+
+function withoutPartnerBaseline(metadata: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  const next = { ...(metadata ?? {}) }
+  delete next.last_partner_data_hash
+  delete next.partner_hash_stamp
+  return next
 }
 
 function clocksOf(snapshot: PartnerFlightSnapshot) {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { sameSnapshot, stableStringify } from './flightModel'
 import { sha256Hex } from './secrets'
-import { PartnerUniqueConflict, type PartnerFlightStore, type StoredFlight } from './flightStore'
+import { PartnerHashUnreadError, PartnerUniqueConflict, type PartnerFlightStore, type StoredFlight } from './flightStore'
 
 type ReviewRow = {
   id: string
@@ -18,7 +18,7 @@ type ReviewRow = {
 export function createMemoryFlightStore() {
   const flights: StoredFlight[] = []
   const reviews: ReviewRow[] = []
-  const flags = { signatureWrites: 0, missExactOnce: false }
+  const flags = { signatureWrites: 0, missExactOnce: false, unreadHash: false }
 
   const store: PartnerFlightStore = {
     async hashBasis(fields) {
@@ -43,14 +43,18 @@ export function createMemoryFlightStore() {
         (row) => row.userId === flight.userId && row.importSource === flight.importSource && row.fcvFlightId === flight.fcvFlightId
       )
       if (clash) throw new PartnerUniqueConflict()
-      flights.push(flight)
-      return flight
+      if (flags.unreadHash) throw new PartnerHashUnreadError()
+      const stamped = stampTriggerHash(flight)
+      flights.push(stamped)
+      return stamped
     },
     async update(flight) {
       const index = flights.findIndex((row) => row.id === flight.id)
       if (index < 0) throw new Error('missing')
-      flights[index] = flight
-      return flight
+      if (flags.unreadHash) throw new PartnerHashUnreadError()
+      const stamped = stampTriggerHash(flight)
+      flights[index] = stamped
+      return stamped
     },
     async findLatestReview(userId, partnerAppId, externalId) {
       const matches = reviews.filter(
@@ -105,4 +109,25 @@ export function createMemoryFlightStore() {
   }
 
   return { store, flights, reviews, flags }
+}
+
+/** Stand-in for the log-entry trigger: its hash is not the predicted basis. */
+function stampTriggerHash(flight: StoredFlight): StoredFlight {
+  const version = flight.version > 0 ? flight.version : 1
+  const dataHash = sha256Hex(
+    stableStringify({
+      date: flight.snapshot.date,
+      aircraftMakeModel: flight.snapshot.aircraftMakeModel,
+      registration: flight.snapshot.registration,
+      flightTime: flight.snapshot.flightTime,
+      performance: flight.snapshot.performance,
+      meters: flight.meters,
+      version,
+      writtenBy: 'log-entry-trigger',
+    })
+  )
+  const metadata = { ...(flight.importMetadata ?? {}) }
+  delete metadata.partner_hash_stamp
+  metadata.last_partner_data_hash = dataHash
+  return { ...flight, version, dataHash, importMetadata: metadata }
 }

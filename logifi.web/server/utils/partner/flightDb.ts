@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../../app/types/database'
 import { sameSnapshot, type PartnerFlightSnapshot, type PartnerOooi } from './flightModel'
 import {
+  PartnerHashUnreadError,
   PartnerUniqueConflict,
   type HashBasis,
   type PartnerFlightStore,
@@ -80,38 +81,10 @@ export function createSupabaseFlightStore(admin: Admin): PartnerFlightStore {
       return rows.map((row) => toStored(row, signed.has(row.id)))
     },
     async insert(flight) {
-      const { data, error } = await admin
-        .from('log_entries')
-        .insert(toInsert(flight) as EntryInsert)
-        .select('id, data_hash')
-        .single()
-      if (error) {
-        if (error.code === '23505') throw new PartnerUniqueConflict()
-        fail('insert')
-      }
-      if (data?.data_hash && data.data_hash !== flight.dataHash) {
-        console.error('partner flight hash did not match the trigger')
-      }
-      return { ...flight, id: data?.id ?? flight.id, dataHash: data?.data_hash || flight.dataHash }
+      return commitPartnerEntry(admin, 'insert', flight)
     },
     async update(flight) {
-      const { id: _id, ...rest } = toInsert(flight)
-      const { data, error } = await admin
-        .from('log_entries')
-        .update(rest)
-        .eq('id', flight.id)
-        .eq('user_id', flight.userId)
-        .select('id, data_hash, version')
-        .single()
-      if (error) fail('update')
-      if (data?.data_hash && data.data_hash !== flight.dataHash) {
-        console.error('partner flight hash did not match the trigger')
-      }
-      return {
-        ...flight,
-        dataHash: data?.data_hash || flight.dataHash,
-        version: data?.version ?? flight.version,
-      }
+      return commitPartnerEntry(admin, 'update', flight)
     },
     async keepMineState(userId, partnerAppId, externalId, payload) {
       const { data, error } = await admin
@@ -451,6 +424,54 @@ export async function loadActiveRoster(admin: Admin, userId: string) {
     })
   }
   return rows
+}
+
+type CommitRow = {
+  id?: string
+  data_hash?: string | null
+  version?: number
+  import_metadata?: Record<string, unknown> | null
+}
+
+async function commitPartnerEntry(admin: Admin, mode: 'insert' | 'update', flight: StoredFlight): Promise<StoredFlight> {
+  const untyped = admin as unknown as {
+    rpc(
+      name: string,
+      args: Record<string, unknown>
+    ): Promise<{ data: unknown; error: { message?: string; code?: string } | null }>
+  }
+  const { data, error } = await untyped.rpc('partner_commit_log_entry', {
+    p_mode: mode,
+    p_row: toInsert(flight),
+  })
+  if (error) {
+    if (error.code === '23505' || (error.message ?? '').includes('23505')) throw new PartnerUniqueConflict()
+    throw new PartnerHashUnreadError()
+  }
+  const recorded = recordedHash(firstCommitRow(data))
+  if (!recorded) throw new PartnerHashUnreadError()
+  return {
+    ...flight,
+    id: recorded.id,
+    dataHash: recorded.hash,
+    version: recorded.version,
+    importMetadata: recorded.metadata,
+  }
+}
+
+function firstCommitRow(data: unknown): CommitRow | null {
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row || typeof row !== 'object') return null
+  return row as CommitRow
+}
+
+function recordedHash(row: CommitRow | null): { id: string; hash: string; version: number; metadata: Record<string, unknown> } | null {
+  const hash = row?.data_hash
+  const id = typeof row?.id === 'string' ? row.id : ''
+  const metadata = row?.import_metadata && typeof row.import_metadata === 'object' ? row.import_metadata : null
+  const baseline = metadata && typeof metadata.last_partner_data_hash === 'string' ? metadata.last_partner_data_hash : ''
+  if (!id || !hash || baseline !== hash) return null
+  return { id, hash, version: row?.version ?? 1, metadata }
 }
 
 function fail(step: string): never {
