@@ -19,9 +19,16 @@ import {
 } from './flightSignatureDisplay'
 import type { BackupEndorsementRecord } from './logbookBackupRecords'
 import {
+  INTERVIEW_CHART_COLORS,
+  type InterviewChartSlice,
+  type InterviewCharts,
+} from './interviewChartData'
+import {
   buildLogbookInterviewReport,
   interviewReportPages,
+  type LogbookInterviewReport,
 } from './logbookInterviewReport'
+import { formatTotalsHours } from './totalsReport'
 import {
   PDF_CELL_FONT_SIZE,
   PDF_MIN_ROW_HEIGHT,
@@ -566,12 +573,17 @@ export function paperLogbookFilename(options: {
   return `logifi-logbook-${day}.pdf`
 }
 
+const CHART_LABEL = 12
+const CHART_BLOCK = 168
+
 function drawInterviewFrontMatter(
   doc: import('pdf-lib').PDFDocument,
+  pdfLib: PdfLib,
   font: PDFFont,
   bold: PDFFont,
   black: RGB,
-  pages: string[][]
+  pages: string[][],
+  report: LogbookInterviewReport
 ): void {
   let insertAt = 0
   for (const lines of pages) {
@@ -580,6 +592,7 @@ function drawInterviewFrontMatter(
     page.setSize(PAGE_WIDTH, PAGE_HEIGHT)
     let y = PAGE_HEIGHT - MARGIN_TOP
     let first = true
+    let chartsDrawn = false
     for (const line of lines) {
       const size = first ? 12 : 9
       const lineHeight = first ? 18 : 12
@@ -603,8 +616,203 @@ function drawInterviewFrontMatter(
         color: black,
       })
       y -= lineHeight
+      if (!chartsDrawn && line === 'Close-out summary') {
+        chartsDrawn = true
+        y = drawInterviewCharts(page, pdfLib, font, bold, black, report.charts, y)
+      }
     }
   }
+}
+
+function chartColor(pdfLib: PdfLib, index: number): RGB {
+  const [r, g, b] = INTERVIEW_CHART_COLORS[index % INTERVIEW_CHART_COLORS.length]!
+  return pdfLib.rgb(r / 255, g / 255, b / 255)
+}
+
+/** Donut and bar charts above the totals table. Returns the y under the block. */
+function drawInterviewCharts(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  charts: InterviewCharts,
+  top: number
+): number {
+  const panels: Array<'category' | 'years' | 'roles'> = []
+  if (charts.category.length > 0) panels.push('category')
+  if (charts.years.length > 0) panels.push('years')
+  if (charts.roles.length > 0) panels.push('roles')
+  if (panels.length === 0) return top
+
+  const gap = 16
+  const weights = { category: 1.05, years: 1.4, roles: 0.8 }
+  const weightSum = panels.reduce((sum, panel) => sum + weights[panel], 0)
+  const inner = PAGE_WIDTH - MARGIN_X * 2 - gap * (panels.length - 1)
+  let x = MARGIN_X
+  for (const panel of panels) {
+    const width = (inner * weights[panel]) / weightSum
+    if (panel === 'category') drawCategoryDonut(page, pdfLib, font, bold, black, charts.category, x, top, width)
+    if (panel === 'years') drawBarChart(page, pdfLib, font, bold, black, 'Hours by year', charts.years, x, top, width, false)
+    if (panel === 'roles') drawBarChart(page, pdfLib, font, bold, black, 'PIC, SIC, dual', charts.roles, x, top, width, true)
+    x += width + gap
+  }
+  return top - CHART_BLOCK
+}
+
+function drawCategoryDonut(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  slices: InterviewChartSlice[],
+  x: number,
+  top: number,
+  width: number
+): void {
+  page.drawText('Total time', {
+    x,
+    y: top,
+    size: CHART_LABEL,
+    font: bold,
+    color: black,
+  })
+  const total = slices.reduce((sum, slice) => sum + slice.hours, 0)
+  const outer = 46
+  const inner = 26
+  const cx = x + outer + 4
+  const cy = top - 18 - outer
+  if (total > 0) {
+    let angle = Math.PI / 2
+    slices.forEach((slice, index) => {
+      const sweep = (slice.hours / total) * Math.PI * 2
+      const next = angle - sweep
+      page.drawSvgPath(donutSectorPath(cx, cy, outer, inner, angle, next), {
+        x: 0,
+        y: 0,
+        color: chartColor(pdfLib, index),
+      })
+      angle = next
+    })
+  }
+  const legendX = x + outer * 2 + 16
+  const legendW = Math.max(40, x + width - legendX)
+  let legendY = top - 22
+  slices.forEach((slice, index) => {
+    page.drawRectangle({
+      x: legendX,
+      y: legendY - 1,
+      width: 10,
+      height: 10,
+      color: chartColor(pdfLib, index),
+    })
+    const label = fitText(`${slice.label}  ${formatTotalsHours(slice.hours)}`, font, CHART_LABEL, legendW - 16)
+    page.drawText(label, {
+      x: legendX + 14,
+      y: legendY,
+      size: CHART_LABEL,
+      font,
+      color: black,
+    })
+    legendY -= 16
+  })
+}
+
+function drawBarChart(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  title: string,
+  slices: InterviewChartSlice[],
+  x: number,
+  top: number,
+  width: number,
+  colorBySlice: boolean
+): void {
+  page.drawText(title, {
+    x,
+    y: top,
+    size: CHART_LABEL,
+    font: bold,
+    color: black,
+  })
+  const baseline = top - CHART_BLOCK + 30
+  const maxHeight = 84
+  const max = Math.max(...slices.map((slice) => slice.hours), 0)
+  const slot = width / slices.length
+  page.drawRectangle({
+    x,
+    y: baseline,
+    width,
+    height: 1,
+    color: pdfLib.rgb(0.8, 0.84, 0.88),
+  })
+  slices.forEach((slice, index) => {
+    const barW = Math.min(colorBySlice ? 28 : 18, Math.max(8, slot - 6))
+    const height = max > 0 ? (slice.hours / max) * maxHeight : 0
+    const bx = x + index * slot + (slot - barW) / 2
+    if (height > 0) {
+      page.drawRectangle({
+        x: bx,
+        y: baseline,
+        width: barW,
+        height,
+        color: chartColor(pdfLib, colorBySlice ? index : 1),
+      })
+    }
+    if (slice.hours > 0 || colorBySlice) {
+      const value = formatTotalsHours(slice.hours)
+      const valueWidth = font.widthOfTextAtSize(value, CHART_LABEL)
+      page.drawText(value, {
+        x: bx + barW / 2 - valueWidth / 2,
+        y: baseline + Math.max(height, 2) + 3,
+        size: CHART_LABEL,
+        font,
+        color: black,
+      })
+    }
+    const label = fitText(slice.label, font, CHART_LABEL, slot - 1)
+    const labelWidth = font.widthOfTextAtSize(label, CHART_LABEL)
+    page.drawText(label, {
+      x: bx + barW / 2 - labelWidth / 2,
+      y: baseline - 16,
+      size: CHART_LABEL,
+      font,
+      color: black,
+    })
+  })
+}
+
+/**
+ * Ring sector in PDF space. drawSvgPath flips Y, so path Y is negated.
+ * Angles are y-up radians. The sweep runs from start toward end (clockwise on the page
+ * when end is less than start).
+ */
+function donutSectorPath(
+  cx: number,
+  cy: number,
+  outer: number,
+  inner: number,
+  start: number,
+  end: number
+): string {
+  const steps = Math.max(8, Math.ceil((Math.abs(end - start) / (Math.PI * 2)) * 64))
+  const point = (radius: number, angle: number) => {
+    const pdfX = cx + radius * Math.cos(angle)
+    const pdfY = cy + radius * Math.sin(angle)
+    return `${pdfX.toFixed(2)} ${(-pdfY).toFixed(2)}`
+  }
+  const ring: string[] = []
+  for (let i = 0; i <= steps; i += 1) {
+    ring.push(point(outer, start + ((end - start) * i) / steps))
+  }
+  for (let i = steps; i >= 0; i -= 1) {
+    ring.push(point(inner, start + ((end - start) * i) / steps))
+  }
+  return `M ${ring[0]} L ${ring.slice(1).join(' L ')} Z`
 }
 
 async function drawAppendixPages(
@@ -711,6 +919,7 @@ async function drawAppendixPages(
 
 function appendInterviewReport(
   doc: import('pdf-lib').PDFDocument,
+  pdfLib: PdfLib,
   font: PDFFont,
   bold: PDFFont,
   black: RGB,
@@ -725,7 +934,7 @@ function appendInterviewReport(
     endorsements: options.endorsements,
     endorsementPages,
   })
-  drawInterviewFrontMatter(doc, font, bold, black, interviewReportPages(report))
+  drawInterviewFrontMatter(doc, pdfLib, font, bold, black, interviewReportPages(report), report)
 }
 
 export async function generatePaperLogbookPdf(
@@ -753,7 +962,7 @@ export async function generatePaperLogbookPdf(
       color: black,
     })
     const endorsementPages = await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
-    appendInterviewReport(pdf, font, bold, black, entries, document, options, endorsementPages)
+    appendInterviewReport(pdf, pdfLib, font, bold, black, entries, document, options, endorsementPages)
     return pdf.save()
   }
 
@@ -765,6 +974,6 @@ export async function generatePaperLogbookPdf(
   }
 
   const endorsementPages = await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
-  appendInterviewReport(pdf, font, bold, black, entries, document, options, endorsementPages)
+  appendInterviewReport(pdf, pdfLib, font, bold, black, entries, document, options, endorsementPages)
   return pdf.save()
 }

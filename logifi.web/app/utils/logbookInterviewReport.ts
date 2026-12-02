@@ -11,6 +11,7 @@ import {
   type TotalsReportWindow,
 } from './totalsReport'
 import { effectiveIsComplex } from './complexAircraft'
+import { buildInterviewCharts, type InterviewCharts } from './interviewChartData'
 import { effectiveIsTurbine } from './turbineAircraft'
 
 /**
@@ -26,6 +27,8 @@ export interface InterviewHours {
   total: number
   pic: number
   sic: number
+  /** Dual received. Used by the summary charts. The printed hours line does not add it. */
+  dual: number
   night: number
   /** Actual instrument, the totals-report IFR figure. */
   ifr: number
@@ -68,6 +71,7 @@ export interface LogbookInterviewReport {
   asOf: string
   windows: InterviewWindowSection[]
   index: InterviewIndexEntry[]
+  charts: InterviewCharts
 }
 
 export interface BuildLogbookInterviewReportOptions {
@@ -93,6 +97,7 @@ function hoursFromAirplane(row: AirplaneTotals): InterviewHours {
     total: row.total,
     pic: row.pic,
     sic: row.sic,
+    dual: row.dualReceived,
     night: row.night,
     ifr: row.actualInstrument,
     hood: row.simulatedInstrument,
@@ -254,7 +259,17 @@ export function buildLogbookInterviewReport(
     })
   }
 
-  return { asOf, windows, index }
+  const all = windows.find((section) => section.id === 'all') ?? windows[0]
+  return {
+    asOf,
+    windows,
+    index,
+    charts: buildInterviewCharts(entries, asOf, {
+      pic: all?.grand.pic ?? 0,
+      sic: all?.grand.sic ?? 0,
+      dual: all?.grand.dual ?? 0,
+    }),
+  }
 }
 
 function rangeLabel(section: InterviewWindowSection): string {
