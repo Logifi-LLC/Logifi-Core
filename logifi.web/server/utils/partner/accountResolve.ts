@@ -1,4 +1,5 @@
 import { savePartnerFlight, type FlightWriteContext } from './flightApply'
+import type { ReviewFieldChange } from './flightDiff'
 import type { PartnerFlightSnapshot } from './flightModel'
 import type { InstructorRosterRow } from './instructorHint'
 import { PartnerHashUnreadError, PartnerUniqueConflict, type PartnerFlightStore, type StoredFlight } from './flightStore'
@@ -16,6 +17,7 @@ export type FlightSummary = {
   registration: string
   departure: string
   destination: string
+  route: string
   role: string
   remarks: string | null
 }
@@ -39,6 +41,7 @@ export type AccountReviewView = {
   signed: boolean
   current: FlightSummary | null
   proposed: FlightSummary
+  changes: ReviewFieldChange[] | null
 }
 
 export type AccountDeps = {
@@ -74,6 +77,7 @@ export function summarizeFlight(snapshot: PartnerFlightSnapshot | null | undefin
     registration: snapshot.registration,
     departure: snapshot.departure,
     destination: snapshot.destination,
+    route: snapshot.route ?? '',
     role: snapshot.role,
     remarks: snapshot.remarks,
   }

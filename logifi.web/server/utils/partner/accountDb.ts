@@ -6,6 +6,7 @@ import {
   type AccountReview,
   type AccountReviewView,
 } from './accountResolve'
+import { reviewFieldChanges } from './flightDiff'
 import { createSupabaseFlightStore, loadActiveRoster } from './flightDb'
 import type { PartnerFlightSnapshot } from './flightModel'
 
@@ -62,7 +63,7 @@ export function createAccountDeps(admin: Admin): AccountDeps {
     async listReviews(userId) {
       const { data, error } = await admin
         .from('partner_review_items')
-        .select('id, partner_app_id, kind, external_id, existing_entry_id, proposed_payload, status')
+        .select('id, partner_app_id, kind, external_id, existing_entry_id, candidate_entry_ids, proposed_payload, status')
         .eq('user_id', userId)
         .eq('status', 'pending')
         .order('created_at', { ascending: false })
@@ -86,9 +87,11 @@ export function createAccountDeps(admin: Admin): AccountDeps {
             registration: '',
             departure: '',
             destination: '',
+            route: '',
             role: '',
             remarks: null,
           },
+          changes: reviewFieldChanges(row.kind, row.candidate_entry_ids, entry?.snapshot, row.proposed_payload),
         })
       }
       return views
@@ -165,6 +168,7 @@ type ReviewRow = {
   kind: string
   external_id: string
   existing_entry_id: string | null
+  candidate_entry_ids: string[] | null
   proposed_payload: PartnerFlightSnapshot
   status: string
 }

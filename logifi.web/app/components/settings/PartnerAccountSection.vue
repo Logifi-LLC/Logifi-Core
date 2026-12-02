@@ -23,27 +23,24 @@ type AppRow = {
   revokedAt: string | null
 }
 
+type FlightLine = {
+  date: string
+  registration: string
+  departure: string
+  destination: string
+  route?: string | null
+  role: string
+  remarks: string | null
+}
+
 type ReviewRow = {
   id: string
   externalId: string
   appName: string
   signed: boolean
-  current: {
-    date: string
-    registration: string
-    departure: string
-    destination: string
-    role: string
-    remarks: string | null
-  } | null
-  proposed: {
-    date: string
-    registration: string
-    departure: string
-    destination: string
-    role: string
-    remarks: string | null
-  }
+  current: FlightLine | null
+  proposed: FlightLine
+  changes?: { field: string; label: string; yours: string; theirs: string }[] | null
 }
 
 defineProps<{ isDarkMode: boolean }>()
