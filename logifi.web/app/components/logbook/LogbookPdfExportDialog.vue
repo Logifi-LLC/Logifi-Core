@@ -53,7 +53,47 @@
         </div>
 
         <div :class="['min-h-0 flex-1 space-y-4 overflow-y-auto', isIos ? 'p-4' : 'p-6']">
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <fieldset class="space-y-1">
+            <legend id="logbook-pdf-scope-legend" class="block text-sm font-medium font-quicksand" :class="labelClass">
+              Include
+            </legend>
+            <div class="grid grid-cols-2 gap-1" role="radiogroup" aria-labelledby="logbook-pdf-scope-legend">
+              <label
+                for="logbook-pdf-scope-whole"
+                class="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg border px-3 text-sm font-medium font-quicksand"
+                :class="scopeClass(scope === 'whole')"
+              >
+                <input
+                  id="logbook-pdf-scope-whole"
+                  v-model="scope"
+                  type="radio"
+                  name="logbook-pdf-scope"
+                  value="whole"
+                  class="h-4 w-4"
+                  aria-describedby="logbook-pdf-scope-help"
+                />
+                Whole logbook
+              </label>
+              <label
+                for="logbook-pdf-scope-range"
+                class="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg border px-3 text-sm font-medium font-quicksand"
+                :class="scopeClass(scope === 'range')"
+              >
+                <input
+                  id="logbook-pdf-scope-range"
+                  v-model="scope"
+                  type="radio"
+                  name="logbook-pdf-scope"
+                  value="range"
+                  class="h-4 w-4"
+                  aria-describedby="logbook-pdf-scope-help"
+                />
+                Date range
+              </label>
+            </div>
+          </fieldset>
+
+          <div v-if="scope === 'range'" class="grid grid-cols-1 gap-1 sm:grid-cols-2">
             <div class="space-y-1">
               <label for="logbook-pdf-start" class="block text-sm font-medium font-quicksand" :class="labelClass">
                 From
@@ -79,8 +119,8 @@
               />
             </div>
           </div>
-          <p class="text-xs font-quicksand" :class="helperClass">
-            Blank dates include every entry. Totals before From are amount forwarded.
+          <p id="logbook-pdf-scope-help" class="text-xs font-quicksand" :class="helperClass">
+            {{ scope === 'whole' ? 'Includes every entry.' : 'Entries before From are amount forwarded.' }}
           </p>
 
           <div class="space-y-1">
@@ -188,6 +228,7 @@ const emit = defineEmits<{
 
 const { getDrawnSignatureDisplayUrl } = useFlightSigning()
 
+const scope = ref<'whole' | 'range'>('whole')
 const dateStart = ref('')
 const dateEnd = ref('')
 const rowsPerPage = ref(DEFAULT_ROWS_PER_PAGE)
@@ -205,10 +246,20 @@ const inputClass = computed(() =>
     : 'border-gray-300 bg-white text-gray-900'
 )
 
+function scopeClass(selected: boolean): string {
+  if (selected) return 'border-blue-600 bg-blue-600 text-white'
+  return props.isDarkMode
+    ? 'border-gray-600 bg-gray-900 text-gray-200'
+    : 'border-gray-300 bg-white text-gray-800'
+}
+
+const exportDateStart = computed(() => (scope.value === 'whole' ? '' : dateStart.value))
+const exportDateEnd = computed(() => (scope.value === 'whole' ? '' : dateEnd.value))
+
 const preview = computed(() =>
   paginatePaperLogbook(props.entries, {
-    dateStart: dateStart.value,
-    dateEnd: dateEnd.value,
+    dateStart: exportDateStart.value,
+    dateEnd: exportDateEnd.value,
     rowsPerPage: clampRowsPerPage(rowsPerPage.value),
   })
 )
@@ -220,6 +271,7 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return
+    scope.value = 'whole'
     dateStart.value = ''
     dateEnd.value = ''
     rowsPerPage.value = DEFAULT_ROWS_PER_PAGE
@@ -273,8 +325,8 @@ async function downloadPdf() {
     const bytes = await generatePaperLogbookPdf(props.entries, {
       pilotName: props.pilotName,
       certificateNumber: props.certificateNumber,
-      dateStart: dateStart.value,
-      dateEnd: dateEnd.value,
+      dateStart: exportDateStart.value,
+      dateEnd: exportDateEnd.value,
       rowsPerPage: clampRowsPerPage(rowsPerPage.value),
       signatures,
       endorsements: props.endorsements ?? [],
@@ -285,8 +337,8 @@ async function downloadPdf() {
     })
     await saveClientFile({
       filename: paperLogbookFilename({
-        dateStart: dateStart.value,
-        dateEnd: dateEnd.value,
+        dateStart: exportDateStart.value,
+        dateEnd: exportDateEnd.value,
       }),
       mimeType: 'application/pdf',
       data: bytes,
