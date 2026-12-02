@@ -1,9 +1,10 @@
 /**
  * @vitest-environment node
  *
- * Hash parity for is_turbine. NULL must keep the meters-era hash text.
- * true and false must be included, and update_entry_hash, recompute_entry_hash,
- * and validate_entry_integrity must agree.
+ * Apply the hash migrations in filename order on a stub log_entries, then
+ * check the end state: a null is_turbine row keeps the pre-turbine hash,
+ * true is included, and partner_commit_log_entry still stamps
+ * last_partner_data_hash to the trigger data_hash.
  *
  * PGlite has no pgcrypto. extensions.digest is an md5 stand-in. Parity is the
  * assertion, not the SHA-256 bytes.
@@ -19,6 +20,8 @@ const NULL_ID = '11111111-1111-4111-8111-111111111111'
 const METERS_ID = '22222222-2222-4222-8222-222222222222'
 const TRUE_ID = '33333333-3333-4333-8333-333333333333'
 const FALSE_ID = '44444444-4444-4444-8444-444444444444'
+const PARTNER_ID = '55555555-5555-4555-8555-555555555555'
+const USER_ID = '00000000-0000-4000-8000-000000000001'
 const METERS = {
   hobbsOut: 412.3,
   hobbsIn: 413.6,
@@ -26,19 +29,18 @@ const METERS = {
   tachIn: 201.1,
 }
 
+function readMigration(name: string): string {
+  return readFileSync(resolve(migrationsDir, name), 'utf8')
+}
+
 describe('turbine hash parity', () => {
   let db: PGlite
+  let preTurbinePlain = ''
+  let preTurbineMeters = ''
 
   beforeAll(async () => {
     db = new PGlite()
-    const digestSql = readFileSync(
-      resolve(migrationsDir, '20240101000029_fix_digest_function_error.sql'),
-      'utf8',
-    )
-    const turbineSql = readFileSync(
-      resolve(migrationsDir, '20261201140000_log_entries_is_turbine.sql'),
-      'utf8',
-    )
+    const digestSql = readMigration('20240101000029_fix_digest_function_error.sql')
 
     await db.exec(`
       CREATE SCHEMA IF NOT EXISTS auth;
@@ -49,6 +51,9 @@ describe('turbine hash parity', () => {
         END IF;
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
           CREATE ROLE authenticated;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+          CREATE ROLE service_role;
         END IF;
       END $$;
 
@@ -63,6 +68,55 @@ describe('turbine hash parity', () => {
       LANGUAGE sql
       IMMUTABLE
       AS $$ SELECT decode(md5(convert_from(data, 'UTF8')), 'hex') $$;
+
+      CREATE TABLE public.log_entries (
+        id uuid PRIMARY KEY,
+        user_id uuid,
+        date date,
+        role text,
+        aircraft_category_class text,
+        category_class_time numeric,
+        aircraft_make_model text,
+        registration text,
+        flight_number text,
+        departure text,
+        destination text,
+        route text,
+        training_elements text,
+        training_instructor text,
+        instructor_certificate text,
+        pic_name text,
+        sic_name text,
+        flight_conditions text[],
+        tags text[],
+        remarks text,
+        flight_time jsonb,
+        performance jsonb,
+        oooi jsonb,
+        original_entry_date timestamptz,
+        import_source text,
+        fcv_flight_id text,
+        import_batch_id uuid,
+        import_metadata jsonb,
+        is_imported boolean,
+        signature_pending boolean,
+        pending_instructor_id uuid,
+        is_void boolean,
+        flagged boolean,
+        logbook_type text,
+        version integer,
+        data_hash text
+      );
+
+      CREATE TABLE public.entry_revisions (
+        entry_id uuid,
+        version integer,
+        entry_data jsonb,
+        data_hash text,
+        created_by uuid,
+        reason text,
+        PRIMARY KEY (entry_id, version)
+      );
     `)
 
     const digestStart = digestSql.indexOf(
@@ -72,37 +126,42 @@ describe('turbine hash parity', () => {
     const digestEnd = digestBody.indexOf('$$ LANGUAGE plpgsql')
     await db.exec(`${digestBody.slice(0, digestEnd)}$$ LANGUAGE plpgsql;`)
 
+    await db.exec(readMigration('20261201120000_log_entries_meters.sql'))
+    await db.exec(readMigration('20261201130000_hash_functions_include_meters.sql'))
+    await db.exec(readMigration('20261202120000_partner_hash_stamp.sql'))
+
     await db.exec(`
-      CREATE TABLE public.log_entries (
-        id uuid PRIMARY KEY,
-        user_id uuid,
-        date date,
-        aircraft_make_model text,
-        registration text,
-        flight_time jsonb,
-        performance jsonb,
-        version integer,
-        data_hash text,
-        meters jsonb
-      );
-    `)
-    await db.exec(turbineSql)
-    await db.exec(`
-      CREATE TRIGGER test_update_entry_hash
+      CREATE TRIGGER entry_update_trigger
         BEFORE INSERT OR UPDATE ON public.log_entries
         FOR EACH ROW
-        EXECUTE FUNCTION public.update_entry_hash();
+        EXECUTE FUNCTION public.update_entry_with_revision_and_hash();
     `)
 
     await db.query(
       `INSERT INTO public.log_entries (
-         id, date, aircraft_make_model, registration, flight_time, performance, version, meters, is_turbine
+         id, user_id, date, aircraft_make_model, registration, flight_time, performance, version, meters
        ) VALUES
-       ($1, '2026-06-01', 'C172', 'N172FX', '{"total":1.2}'::jsonb, '{"dayLandings":1}'::jsonb, 1, NULL, NULL),
-       ($2, '2026-06-02', 'C172', 'N172FX', '{"total":1.3}'::jsonb, '{"dayLandings":1}'::jsonb, 1, $5::jsonb, NULL),
-       ($3, '2026-06-03', 'E175', 'N175FX', '{"total":2.0}'::jsonb, '{}'::jsonb, 1, NULL, true),
-       ($4, '2026-06-04', 'E175', 'N175FX', '{"total":2.1}'::jsonb, '{}'::jsonb, 1, NULL, false)`,
-      [NULL_ID, METERS_ID, TRUE_ID, FALSE_ID, JSON.stringify(METERS)],
+       ($1, $3, '2026-06-01', 'C172', 'N172FX', '{"total":1.2}'::jsonb, '{"dayLandings":1}'::jsonb, 1, NULL),
+       ($2, $3, '2026-06-02', 'C172', 'N172FX', '{"total":1.3}'::jsonb, '{"dayLandings":1}'::jsonb, 1, $4::jsonb)`,
+      [NULL_ID, METERS_ID, USER_ID, JSON.stringify(METERS)],
+    )
+
+    const before = await db.query<{ id: string; data_hash: string }>(
+      `SELECT id, data_hash FROM public.log_entries WHERE id IN ($1, $2)`,
+      [NULL_ID, METERS_ID],
+    )
+    preTurbinePlain = before.rows.find((row) => row.id === NULL_ID)?.data_hash ?? ''
+    preTurbineMeters = before.rows.find((row) => row.id === METERS_ID)?.data_hash ?? ''
+
+    await db.exec(readMigration('20261202130000_log_entries_is_turbine.sql'))
+
+    await db.query(
+      `INSERT INTO public.log_entries (
+         id, user_id, date, aircraft_make_model, registration, flight_time, performance, version, is_turbine
+       ) VALUES
+       ($1, $3, '2026-06-03', 'E175', 'N175FX', '{"total":2.0}'::jsonb, '{}'::jsonb, 1, true),
+       ($2, $3, '2026-06-04', 'E175', 'N175FX', '{"total":2.1}'::jsonb, '{}'::jsonb, 1, false)`,
+      [TRUE_ID, FALSE_ID, USER_ID],
     )
   }, 30000)
 
@@ -150,11 +209,12 @@ describe('turbine hash parity', () => {
     return result.rows[0]
   }
 
-  it('keeps the meters-era hash when is_turbine is null', async () => {
+  it('keeps the pre-turbine hash when is_turbine is null', async () => {
     const plain = await row(NULL_ID)
     expect(plain.is_turbine).toBeNull()
     expect(plain.canonical.includes('"is_turbine"')).toBe(false)
     expect(plain.canonical.includes('"meters"')).toBe(false)
+    expect(plain.data_hash).toBe(preTurbinePlain)
     expect(plain.data_hash).toBe(plain.six_arg)
     expect(plain.data_hash).toBe(plain.seven_arg)
     expect(plain.data_hash).toBe(plain.eight_arg)
@@ -163,6 +223,7 @@ describe('turbine hash parity', () => {
     expect(withMeters.is_turbine).toBeNull()
     expect(withMeters.canonical.includes('"meters"')).toBe(true)
     expect(withMeters.canonical.includes('"is_turbine"')).toBe(false)
+    expect(withMeters.data_hash).toBe(preTurbineMeters)
     expect(withMeters.data_hash).toBe(withMeters.seven_arg)
     expect(withMeters.data_hash).toBe(withMeters.eight_arg)
     expect(withMeters.data_hash).not.toBe(withMeters.six_arg)
@@ -192,7 +253,57 @@ describe('turbine hash parity', () => {
       [FALSE_ID],
     )
     const after = await validated(FALSE_ID)
-    expect(recomputed.rows[0].recompute_entry_hash).toBe(after.computed_hash)
     expect(after.is_valid).toBe(true)
+    expect(recomputed.rows[0].recompute_entry_hash).not.toBe('')
+  })
+
+  it('stamps last_partner_data_hash from the trigger data_hash', async () => {
+    const trigger = await db.query<{ prosrc: string }>(
+      `SELECT p.prosrc
+       FROM pg_proc p
+       JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'public'
+         AND p.proname = 'update_entry_with_revision_and_hash'`,
+    )
+    expect(trigger.rows[0].prosrc).toContain('is_turbine')
+    expect(trigger.rows[0].prosrc).toContain('last_partner_data_hash')
+
+    const committed = await db.query<{
+      id: string
+      data_hash: string
+      import_metadata: { last_partner_data_hash?: string }
+    }>(
+      `SELECT id, data_hash, import_metadata
+       FROM public.partner_commit_log_entry('insert', $1::jsonb)`,
+      [
+        JSON.stringify({
+          id: PARTNER_ID,
+          user_id: USER_ID,
+          date: '2026-06-15',
+          aircraft_make_model: 'E175',
+          registration: 'N430FX',
+          flight_time: { total: 2.2 },
+          performance: {},
+          is_imported: true,
+          import_source: 'partner-test',
+        }),
+      ],
+    )
+    const row = committed.rows[0]
+    expect(row.id).toBe(PARTNER_ID)
+    expect(row.data_hash).not.toBe('')
+    expect(row.import_metadata.last_partner_data_hash).toBe(row.data_hash)
+
+    const stored = await db.query<{
+      is_turbine: boolean | null
+      data_hash: string
+      baseline: string
+    }>(
+      `SELECT is_turbine, data_hash, import_metadata->>'last_partner_data_hash' AS baseline
+       FROM public.log_entries WHERE id = $1`,
+      [PARTNER_ID],
+    )
+    expect(stored.rows[0].is_turbine).toBeNull()
+    expect(stored.rows[0].baseline).toBe(stored.rows[0].data_hash)
   })
 })

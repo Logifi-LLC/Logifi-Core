@@ -1,4 +1,8 @@
 -- Nullable turbine override on log_entries.
+-- Apply after 20261202120000_partner_hash_stamp.sql. This file replaces
+-- update_entry_with_revision_and_hash again: the partner baseline copy stays,
+-- and the hash passes is_turbine.
+--
 -- NULL means auto (type list, else a Turbine tag) and is omitted from the
 -- entry hash so existing signed rows keep the meters-era hash text.
 -- true/false is an explicit override and is included, alphabetically between
@@ -7,6 +11,8 @@
 -- No new table. log_entries already has RLS and table grants; a new column
 -- inherits them. Hash helpers that the meters migration left on the 7-arg
 -- call are updated here so a set override cannot hash two different ways.
+-- partner_commit_log_entry is left as defined in the partner hash stamp
+-- migration. It does not write is_turbine, so a partner row stays null (auto).
 
 ALTER TABLE public.log_entries
   ADD COLUMN IF NOT EXISTS is_turbine BOOLEAN;
@@ -128,12 +134,23 @@ BEGIN
   computed_hash := public.compute_entry_hash_from_text(hash_text);
   NEW.data_hash := computed_hash;
 
+  -- Same gate as 20261202120000_partner_hash_stamp.sql. A pilot edit cannot
+  -- refresh the partner baseline by writing import_metadata.
+  IF current_setting('logifi.partner_hash_stamp', true) = 'pending' THEN
+    IF computed_hash IS NULL OR computed_hash = '' THEN
+      RAISE EXCEPTION 'partner_hash_unread' USING ERRCODE = 'P0001';
+    END IF;
+    NEW.import_metadata :=
+      (COALESCE(NEW.import_metadata, '{}'::jsonb) - 'partner_hash_stamp')
+      || jsonb_build_object('last_partner_data_hash', computed_hash);
+  END IF;
+
   RETURN NEW;
 END;
 $$;
 
 COMMENT ON FUNCTION public.update_entry_with_revision_and_hash() IS
-  'BEFORE INSERT/UPDATE on log_entries. Writes entry_revisions as definer so clients have no INSERT.';
+  'BEFORE INSERT/UPDATE on log_entries. Writes entry_revisions as definer so clients have no INSERT. Hash includes is_turbine only when not null. Partner commits copy the computed hash into import_metadata.';
 
 REVOKE ALL ON FUNCTION public.update_entry_with_revision_and_hash() FROM PUBLIC, anon, authenticated;
 
