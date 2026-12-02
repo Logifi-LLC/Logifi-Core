@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { effectiveIsComplex } from '../complexAircraft'
+import { mapSupabaseRowToLogEntry, logEntryToSupabaseRow } from '../logEntrySupabaseRow'
+import { createEmptyFlightTime, createEmptyPerformance, type LogEntry } from '../logbookTypes'
 import {
+  QUALIFICATION_TAG_NAMES,
   absorbQualificationTags,
   appliedQualificationTags,
+  qualificationChipChecked,
+  qualificationOverrideColumns,
   setQualificationOverride,
 } from '../qualificationTags'
 
@@ -34,6 +40,61 @@ describe('qualification tags', () => {
     setQualificationOverride(entry, 'Complex', false)
     expect(entry.isComplex).toBe(false)
     expect(appliedQualificationTags(entry)).toEqual([])
+  })
+
+  it('keeps an explicit Complex false through save, reload, and a Bonanza that would otherwise auto-check', () => {
+    const entry = {
+      aircraftMakeModel: 'BE36',
+      tags: ['Complex', 'IPC'],
+      isTurbine: null as boolean | null,
+      isComplex: null as boolean | null,
+    }
+    expect(QUALIFICATION_TAG_NAMES).toEqual(['Turbine', 'Complex'])
+    expect(qualificationChipChecked(entry, 'Complex')).toBe(true)
+    setQualificationOverride(entry, 'Complex', false)
+    expect(entry.isComplex).toBe(false)
+    expect(entry.tags).toEqual(['IPC'])
+    expect(qualificationChipChecked(entry, 'Complex')).toBe(false)
+
+    const columns = qualificationOverrideColumns(entry)
+    expect(columns.is_complex).toBe(false)
+    expect(columns.tags).toEqual(['IPC'])
+
+    const saved = logEntryToSupabaseRow(
+      {
+        id: '00000000-0000-4000-8000-000000000036',
+        date: '2024-06-01',
+        role: 'PIC',
+        aircraftCategoryClass: 'ASEL',
+        categoryClassTime: null,
+        aircraftMakeModel: 'BE36',
+        registration: 'N36FX',
+        flightNumber: null,
+        departure: 'KPAO',
+        destination: 'KSQL',
+        route: '',
+        trainingElements: '',
+        trainingInstructor: '',
+        instructorCertificate: '',
+        flightConditions: [],
+        remarks: '',
+        tags: columns.tags,
+        logbookType: 'flight',
+        flightTime: { ...createEmptyFlightTime(), total: 1.2, pic: 1.2 },
+        performance: createEmptyPerformance(),
+        isTurbine: columns.is_turbine,
+        isComplex: columns.is_complex,
+        flagged: false,
+      } satisfies LogEntry,
+      '00000000-0000-4000-8000-000000000001'
+    )
+    expect(saved.is_complex).toBe(false)
+    expect(saved.tags).toEqual(['IPC'])
+
+    const reloaded = mapSupabaseRowToLogEntry(saved)
+    expect(reloaded.isComplex).toBe(false)
+    expect(effectiveIsComplex(reloaded)).toBe(false)
+    expect(qualificationChipChecked(reloaded, 'Complex')).toBe(false)
   })
 
   it('shows an auto type as selected without an override', () => {

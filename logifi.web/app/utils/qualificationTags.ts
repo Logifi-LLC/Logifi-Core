@@ -3,6 +3,8 @@
  * They are not stored again in the tags array.
  * A legacy custom tag with the same name folds into the override when that
  * override is still null, so an older Turbine tag does not draw a second chip.
+ * The entry form always shows both chips. Null stays auto. Checking sets true.
+ * Unchecking sets false, and false must be what save and sync write.
  */
 
 import { effectiveIsComplex } from './complexAircraft'
@@ -38,6 +40,28 @@ export function appliedQualificationTags(entry: QualificationEntry): Qualificati
   if (effectiveIsTurbine(entry)) applied.push('Turbine')
   if (effectiveIsComplex(entry)) applied.push('Complex')
   return applied
+}
+
+/** Checked state for the always-visible form chip. Null uses the auto rules. */
+export function qualificationChipChecked(
+  entry: QualificationEntry,
+  name: QualificationTagName
+): boolean {
+  return name === 'Turbine' ? effectiveIsTurbine(entry) : effectiveIsComplex(entry)
+}
+
+/** Columns a log_entries write must include so an explicit false is not dropped. */
+export function qualificationOverrideColumns(entry: QualificationEntry): {
+  tags: string[]
+  is_turbine: boolean | null
+  is_complex: boolean | null
+} {
+  const folded = absorbQualificationTags(entry)
+  return {
+    tags: folded.tags ?? [],
+    is_turbine: folded.isTurbine === true ? true : folded.isTurbine === false ? false : null,
+    is_complex: folded.isComplex === true ? true : folded.isComplex === false ? false : null,
+  }
 }
 
 /** Pure copy. Null override plus a legacy tag becomes an explicit true. */

@@ -7014,6 +7014,7 @@ import { effectiveIsComplex } from '../utils/complexAircraft'
 import { effectiveIsTurbine } from '../utils/turbineAircraft'
 import {
   isQualificationTag,
+  qualificationOverrideColumns,
   qualificationTagName,
   setQualificationOverride,
 } from '../utils/qualificationTags'
@@ -9895,9 +9896,15 @@ async function saveInlineEdit(): Promise<boolean> {
     flightTime: inlineEditEntry.value.flightTime
   })
 
-  // Normalize the entry like submitEntry does to ensure consistent data
+  // Normalize the entry like submitEntry does to ensure consistent data.
+  // Fold Turbine/Complex here so the cloud row, the queue, and IndexedDB
+  // all keep an explicit false instead of falling back to auto.
+  const qualification = qualificationOverrideColumns(inlineEditEntry.value)
   const updatedEntry: LogEntry = {
     ...inlineEditEntry.value,
+    tags: qualification.tags,
+    isTurbine: qualification.is_turbine,
+    isComplex: qualification.is_complex,
     aircraftCategoryClass: normalizeCategoryClassLabel((inlineEditEntry.value.aircraftCategoryClass || '').trim()),
     route: (inlineEditEntry.value.route || '').trim().toUpperCase(),
     categoryClassTime: normalizeNumber(inlineEditEntry.value.categoryClassTime),
@@ -10028,7 +10035,9 @@ async function saveInlineEdit(): Promise<boolean> {
         sic_name: (updatedEntry.sicName || '').trim() || null,
         flight_conditions: updatedEntry.flightConditions,
         remarks: updatedEntry.remarks || null,
-        tags: Array.isArray(updatedEntry.tags) ? updatedEntry.tags : [],
+        tags: qualification.tags,
+        is_turbine: qualification.is_turbine,
+        is_complex: qualification.is_complex,
         logbook_type: updatedEntry.logbookType ?? oldEntryData?.logbook_type ?? 'flight',
         flight_time: updatedEntry.flightTime,
         performance: updatedEntry.performance,
@@ -12279,6 +12288,7 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
   const storedEntries: LogEntry[] = []
 
   function buildImportDbRow(entry: LogEntry, userId: string): Record<string, unknown> {
+    const qualification = qualificationOverrideColumns(entry)
     return {
       id: entry.id,
       user_id: userId,
@@ -12299,12 +12309,14 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
       sic_name: (entry.sicName || '').trim() || null,
       flight_conditions: entry.flightConditions || [],
       remarks: entry.remarks || null,
-      tags: Array.isArray(entry.tags) ? entry.tags.filter(Boolean) : [],
+      tags: qualification.tags,
       logbook_type: entry.logbookType ?? 'flight',
       flight_time: entry.flightTime,
       performance: entry.performance,
       oooi: entry.oooi || null,
       meters: entry.meters || null,
+      is_turbine: qualification.is_turbine,
+      is_complex: qualification.is_complex,
       flagged: entry.flagged || false,
       amends_entry_id: entry.amendsEntryId ?? null,
       is_void: entry.isVoid === true,
@@ -16472,6 +16484,7 @@ async function submitEntry(): Promise<void> {
     return
   }
   
+  const qualification = qualificationOverrideColumns(newEntry)
   const baseEntry: Omit<LogEntry, 'id'> = {
     date: newEntry.date,
     role: newEntry.role,
@@ -16490,7 +16503,9 @@ async function submitEntry(): Promise<void> {
     sicName: (newEntry.sicName || '').trim() || null,
     flightConditions: sanitizeFlightConditions([...newEntry.flightConditions]),
     remarks: newEntry.remarks.trim(),
-    tags: Array.isArray(newEntry.tags) ? [...newEntry.tags].filter(Boolean) : [],
+    tags: qualification.tags,
+    isTurbine: qualification.is_turbine,
+    isComplex: qualification.is_complex,
     logbookType: activeLogbook.value,
     flightTime: flightTimeFields.reduce<FlightTimeBreakdown>((acc, field) => {
       const normalized = normalizeNumber(newEntry.flightTime[field.key])
@@ -16695,7 +16710,9 @@ async function submitEntry(): Promise<void> {
       sic_name: (baseEntry.sicName || '').trim() || null,
       flight_conditions: baseEntry.flightConditions,
       remarks: baseEntry.remarks || null,
-      tags: baseEntry.tags && baseEntry.tags.length > 0 ? baseEntry.tags : [],
+      tags: baseEntry.tags ?? [],
+      is_turbine: qualification.is_turbine,
+      is_complex: qualification.is_complex,
       logbook_type: baseEntry.logbookType ?? 'flight',
       flight_time: baseEntry.flightTime,
       performance: baseEntry.performance,

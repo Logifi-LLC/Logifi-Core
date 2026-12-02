@@ -7,7 +7,7 @@ import type {
   PerformanceMetrics,
 } from './logbookTypes'
 import { metersHasValue } from './logbookTypes'
-import { absorbQualificationTags } from './qualificationTags'
+import { qualificationOverrideColumns } from './qualificationTags'
 
 /**
  * Client LogEntry keys the canonical mapper round-trips.
@@ -152,7 +152,7 @@ export function logEntryToSupabaseRow(
     options?.pendingInstructorId !== undefined
       ? options.pendingInstructorId
       : (entry.pendingInstructorId ?? null)
-  const folded = absorbQualificationTags(entry)
+  const qualification = qualificationOverrideColumns(entry)
 
   return {
     id: entry.id,
@@ -174,14 +174,14 @@ export function logEntryToSupabaseRow(
     sic_name: (entry.sicName || '').trim() || null,
     flight_conditions: entry.flightConditions,
     remarks: entry.remarks || null,
-    tags: folded.tags ?? [],
+    tags: qualification.tags,
     logbook_type: entry.logbookType ?? 'flight',
     flight_time: entry.flightTime,
     performance: entry.performance,
     oooi: entry.oooi || null,
     meters: metersHasValue(entry.meters) ? entry.meters : null,
-    is_turbine: folded.isTurbine === true ? true : folded.isTurbine === false ? false : null,
-    is_complex: folded.isComplex === true ? true : folded.isComplex === false ? false : null,
+    is_turbine: qualification.is_turbine,
+    is_complex: qualification.is_complex,
     flagged: entry.flagged ?? false,
     signature_pending: signaturePending,
     pending_instructor_id: pendingInstructorId,
