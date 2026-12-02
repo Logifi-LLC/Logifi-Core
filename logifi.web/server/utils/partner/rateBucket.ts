@@ -26,13 +26,15 @@ export function advanceRateBucket(
   }
 }
 
-export const PARTNER_RATE_WINDOW_MS = 10 * 60 * 1000
+/** One minute. Matches the partner API starting limits. */
+export const PARTNER_RATE_WINDOW_MS = 60 * 1000
 
 export const PARTNER_RATE_LIMITS = {
   authorizeIp: 30,
-  authorizeClient: 60,
+  authorizeUser: 30,
+  authorizeClient: 30,
   tokenIp: 20,
-  tokenClient: 30,
+  tokenClient: 10,
   revokeIp: 20,
-  revokeClient: 30,
+  revokeClient: 10,
 } as const

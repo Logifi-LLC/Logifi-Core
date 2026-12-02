@@ -13,8 +13,12 @@ export default defineEventHandler(async (event) => {
   const userId = await getUserIdFromEvent(event)
   if (!userId) return sendPartnerJson(event, 401, { error: 'invalid_request' })
 
-  const ipOk = await allowPartnerRate(`authorize:ip:${requestIp(event)}`, PARTNER_RATE_LIMITS.authorizeIp)
-  if (!ipOk) return sendPartnerJson(event, 429, { error: 'temporarily_unavailable' })
+  const ipRate = await allowPartnerRate(`authorize:ip:${requestIp(event)}`, PARTNER_RATE_LIMITS.authorizeIp)
+  if (!ipRate.allowed) return sendPartnerJson(event, 429, { error: 'temporarily_unavailable' }, ipRate.retryAfter)
+  const userRate = await allowPartnerRate(`authorize:user:${userId}`, PARTNER_RATE_LIMITS.authorizeUser)
+  if (!userRate.allowed) {
+    return sendPartnerJson(event, 429, { error: 'temporarily_unavailable' }, userRate.retryAfter)
+  }
 
   const body = (await readBody(event)) as Record<string, unknown> | null
   const record = body && typeof body === 'object' ? body : {}
@@ -29,11 +33,13 @@ export default defineEventHandler(async (event) => {
   })
   if (!parsed.ok) return sendPartnerJson(event, 400, { error: 'invalid_request' })
 
-  const clientOk = await allowPartnerRate(
+  const clientRate = await allowPartnerRate(
     `authorize:client:${parsed.query.clientId}`,
     PARTNER_RATE_LIMITS.authorizeClient
   )
-  if (!clientOk) return sendPartnerJson(event, 429, { error: 'temporarily_unavailable' })
+  if (!clientRate.allowed) {
+    return sendPartnerJson(event, 429, { error: 'temporarily_unavailable' }, clientRate.retryAfter)
+  }
 
   const decision = record.decision === 'deny' ? 'deny' : record.decision === 'allow' ? 'allow' : null
   if (!decision) return sendPartnerJson(event, 400, { error: 'invalid_request' })

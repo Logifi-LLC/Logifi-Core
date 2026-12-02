@@ -39,9 +39,13 @@ export async function verifyClientSecret(secret: string, stored: string): Promis
     return false
   }
   if (salt.length < 8 || expected.length < 16) return false
-  const actual = (await scryptAsync(secret, salt, expected.length, { N, r, p })) as Buffer
-  if (actual.length !== expected.length) return false
-  return timingSafeEqual(actual, expected)
+  try {
+    const actual = (await scryptAsync(secret, salt, expected.length, { N, r, p })) as Buffer
+    if (actual.length !== expected.length) return false
+    return timingSafeEqual(actual, expected)
+  } catch {
+    return false
+  }
 }
 
 export function sha256Hex(value: string): string {

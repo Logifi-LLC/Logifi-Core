@@ -53,6 +53,7 @@ export interface PartnerStore {
     expiresAt: string
     codeChallenge: string | null
   }): Promise<void>
+  getCodeByHash(codeHash: string): Promise<PartnerCodeRecord | null>
   /** Marks the code used when it is unused and unexpired. Returns null otherwise. */
   consumeCode(codeHash: string, nowIso: string): Promise<PartnerCodeRecord | null>
   getConnection(id: string): Promise<PartnerConnectionRecord | null>

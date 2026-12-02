@@ -72,6 +72,24 @@ export function createSupabasePartnerStore(admin: Admin): PartnerStore {
       })
       if (error) fail('insertCode')
     },
+    async getCodeByHash(codeHash) {
+      const { data, error } = await admin
+        .from('partner_authorization_codes')
+        .select('id, connection_id, code_hash, redirect_uri, expires_at, used_at, code_challenge')
+        .eq('code_hash', codeHash)
+        .maybeSingle()
+      if (error) fail('getCode')
+      if (!data) return null
+      return {
+        id: data.id,
+        connectionId: data.connection_id,
+        codeHash: data.code_hash,
+        redirectUri: data.redirect_uri,
+        expiresAt: data.expires_at,
+        usedAt: data.used_at,
+        codeChallenge: data.code_challenge,
+      } satisfies PartnerCodeRecord
+    },
     async consumeCode(codeHash, nowIso) {
       const { data, error } = await admin
         .from('partner_authorization_codes')

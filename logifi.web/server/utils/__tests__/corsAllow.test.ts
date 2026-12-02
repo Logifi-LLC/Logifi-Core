@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isCapacitorApiOrigin,
+  isPartnerApiPath,
   resolveCorsAllowHeaders,
 } from '../corsAllow'
 
@@ -16,6 +17,15 @@ describe('isCapacitorApiOrigin', () => {
     expect(isCapacitorApiOrigin(undefined)).toBe(false)
     expect(isCapacitorApiOrigin('https://www.logifi.io')).toBe(false)
     expect(isCapacitorApiOrigin('https://dev.logifi.io')).toBe(false)
+  })
+})
+
+describe('isPartnerApiPath', () => {
+  it('matches the partner API and nothing else', () => {
+    expect(isPartnerApiPath('/api/partner/v1/token')).toBe(true)
+    expect(isPartnerApiPath('/api/partner')).toBe(true)
+    expect(isPartnerApiPath('/api/fcv/import')).toBe(false)
+    expect(isPartnerApiPath('/api/partners')).toBe(false)
   })
 })
 

@@ -57,6 +57,10 @@ export function createMemoryPartnerStore(apps: PartnerAppRecord[]): PartnerStore
         codeChallenge: input.codeChallenge,
       })
     },
+    async getCodeByHash(codeHash) {
+      const row = state.codes.find((item) => item.codeHash === codeHash)
+      return row ? { ...row } : null
+    },
     async consumeCode(codeHash, nowIso) {
       const row = state.codes.find((item) => item.codeHash === codeHash)
       if (!row || row.usedAt || row.expiresAt <= nowIso) return null

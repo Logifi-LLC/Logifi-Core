@@ -13,8 +13,8 @@ import {
 import { describeConsent, parseAuthorizeQuery } from '../../../utils/partner/protocol'
 
 export default defineEventHandler(async (event) => {
-  const ipOk = await allowPartnerRate(`authorize:ip:${requestIp(event)}`, PARTNER_RATE_LIMITS.authorizeIp)
-  if (!ipOk) return reject(event, 429)
+  const ipRate = await allowPartnerRate(`authorize:ip:${requestIp(event)}`, PARTNER_RATE_LIMITS.authorizeIp)
+  if (!ipRate.allowed) return reject(event, 429, ipRate.retryAfter)
 
   const query = getQuery(event)
   const parsed = parseAuthorizeQuery({
@@ -28,16 +28,18 @@ export default defineEventHandler(async (event) => {
   })
   if (!parsed.ok) return reject(event, 400)
 
-  const clientOk = await allowPartnerRate(
+  const clientRate = await allowPartnerRate(
     `authorize:client:${parsed.query.clientId}`,
     PARTNER_RATE_LIMITS.authorizeClient
   )
-  if (!clientOk) return reject(event, 429)
+  if (!clientRate.allowed) return reject(event, 429, clientRate.retryAfter)
 
   const store = partnerStore()
   if (wantsJson(event)) {
     const userId = await getUserIdFromEvent(event)
     if (!userId) return sendPartnerJson(event, 401, { error: 'invalid_request' })
+    const userRate = await allowPartnerRate(`authorize:user:${userId}`, PARTNER_RATE_LIMITS.authorizeUser)
+    if (!userRate.allowed) return reject(event, 429, userRate.retryAfter)
     const consent = await describeConsent(store, parsed.query)
     if (!consent) return sendPartnerJson(event, 400, { error: 'invalid_request' })
     return sendPartnerJson(event, 200, { name: consent.name, scope: consent.scope })
@@ -59,7 +61,14 @@ export default defineEventHandler(async (event) => {
   return sendRedirect(event, `/partner/consent?${params.toString()}`, 302)
 })
 
-function reject(event: Parameters<typeof sendPartnerHtml>[0], status: number) {
-  if (wantsJson(event)) return sendPartnerJson(event, status, { error: status === 429 ? 'temporarily_unavailable' : 'invalid_request' })
-  return sendPartnerHtml(event, status, partnerErrorHtml())
+function reject(event: Parameters<typeof sendPartnerHtml>[0], status: number, retryAfter?: number) {
+  if (wantsJson(event)) {
+    return sendPartnerJson(
+      event,
+      status,
+      { error: status === 429 ? 'temporarily_unavailable' : 'invalid_request' },
+      retryAfter
+    )
+  }
+  return sendPartnerHtml(event, status, partnerErrorHtml(), retryAfter)
 }

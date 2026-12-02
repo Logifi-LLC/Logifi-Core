@@ -12,6 +12,10 @@ import { resolveGrantedScopes } from './scopes'
 import type { PartnerStore } from './store'
 
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,128}$/
+
+export function isPartnerClientId(value: string): boolean {
+  return CLIENT_ID_RE.test(value)
+}
 const CHALLENGE_RE = /^[A-Za-z0-9\-._~]{43,128}$/
 const MAX_STATE_LENGTH = 512
 
@@ -46,6 +50,7 @@ export function parseAuthorizeQuery(input: {
   if (!redirectUri || !isHttpUrl(redirectUri)) return { ok: false, reason: 'bad_request' }
   if (responseType !== 'code') return { ok: false, reason: 'bad_request' }
   if (codeChallengeMethod && codeChallengeMethod !== 'S256') return { ok: false, reason: 'bad_request' }
+  if (codeChallenge && codeChallengeMethod !== 'S256') return { ok: false, reason: 'bad_request' }
   if (codeChallengeMethod === 'S256' && !codeChallenge) return { ok: false, reason: 'bad_request' }
   if (codeChallenge && !CHALLENGE_RE.test(codeChallenge)) return { ok: false, reason: 'bad_request' }
 
@@ -205,8 +210,8 @@ export async function revokePresentedToken(
 
   const nowIso = args.now.toISOString()
   if (row.tokenType === 'refresh') {
-    await store.revokeConnection(connection.id, nowIso)
     await store.revokeTokensForConnection(connection.id, nowIso)
+    await store.revokeConnection(connection.id, nowIso)
     return 'ok'
   }
   await store.revokeToken(row.id, nowIso, null)
@@ -239,15 +244,21 @@ async function exchangeCode(
   if (!code || !redirectUri) return { ok: false, failure: { error: 'invalid_grant' } }
 
   const nowIso = args.now.toISOString()
-  const consumed = await store.consumeCode(sha256Hex(code), nowIso)
-  if (!consumed || consumed.redirectUri !== redirectUri) {
+  const codeHash = sha256Hex(code)
+  const pending = await store.getCodeByHash(codeHash)
+  if (!pending || pending.usedAt || pending.expiresAt <= nowIso || pending.redirectUri !== redirectUri) {
     return { ok: false, failure: { error: 'invalid_grant' } }
   }
-  if (consumed.codeChallenge) {
+  if (pending.codeChallenge) {
     const verifier = oneString(args.codeVerifier)
-    if (!verifier || !CHALLENGE_RE.test(verifier) || sha256Base64Url(verifier) !== consumed.codeChallenge) {
+    if (!verifier || !CHALLENGE_RE.test(verifier) || sha256Base64Url(verifier) !== pending.codeChallenge) {
       return { ok: false, failure: { error: 'invalid_grant' } }
     }
+  }
+
+  const consumed = await store.consumeCode(codeHash, nowIso)
+  if (!consumed || consumed.redirectUri !== redirectUri) {
+    return { ok: false, failure: { error: 'invalid_grant' } }
   }
 
   const connection = await store.getConnection(consumed.connectionId)
