@@ -1108,6 +1108,50 @@ export type Database = {
           created_at?: string
         }
       }
+      import_batches: {
+        Row: {
+          id: string
+          user_id: string
+          source_type: string
+          file_name: string | null
+          file_size: number | null
+          imported_at: string
+          total_entries: number
+          successful_imports: number
+          duplicates_skipped: number
+          errors: number
+          import_metadata: Record<string, any> | null
+          validation_results: Record<string, any> | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          source_type: string
+          file_name?: string | null
+          file_size?: number | null
+          imported_at?: string
+          total_entries?: number
+          successful_imports?: number
+          duplicates_skipped?: number
+          errors?: number
+          import_metadata?: Record<string, any> | null
+          validation_results?: Record<string, any> | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          source_type?: string
+          file_name?: string | null
+          file_size?: number | null
+          imported_at?: string
+          total_entries?: number
+          successful_imports?: number
+          duplicates_skipped?: number
+          errors?: number
+          import_metadata?: Record<string, any> | null
+          validation_results?: Record<string, any> | null
+        }
+      }
       partner_apps: {
         Row: {
           id: string

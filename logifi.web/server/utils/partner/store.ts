@@ -38,6 +38,7 @@ export type PartnerTokenRecord = {
 
 export interface PartnerStore {
   getAppByClientId(clientId: string): Promise<PartnerAppRecord | null>
+  getAppById(id: string): Promise<PartnerAppRecord | null>
   getActiveConnection(userId: string, partnerAppId: string): Promise<PartnerConnectionRecord | null>
   insertConnection(input: {
     userId: string

@@ -24,6 +24,9 @@ export function createMemoryPartnerStore(apps: PartnerAppRecord[]): PartnerStore
     async getAppByClientId(clientId) {
       return state.apps.find((app) => app.clientId === clientId) ?? null
     },
+    async getAppById(id) {
+      return state.apps.find((app) => app.id === id) ?? null
+    },
     async getActiveConnection(userId, partnerAppId) {
       return (
         state.connections.find(

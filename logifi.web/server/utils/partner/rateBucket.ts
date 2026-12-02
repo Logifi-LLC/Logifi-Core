@@ -29,6 +29,11 @@ export function advanceRateBucket(
 /** One minute. Matches the partner API starting limits. */
 export const PARTNER_RATE_WINDOW_MS = 60 * 1000
 
+export function secondsUntilUtcMidnight(now: Date): number {
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
+  return Math.max(1, Math.min(86400, Math.ceil((next - now.getTime()) / 1000)))
+}
+
 export const PARTNER_RATE_LIMITS = {
   authorizeIp: 30,
   authorizeUser: 30,
@@ -37,4 +42,6 @@ export const PARTNER_RATE_LIMITS = {
   tokenClient: 10,
   revokeIp: 20,
   revokeClient: 10,
+  writePerMinute: 120,
+  writePerDay: 1000,
 } as const

@@ -17,12 +17,16 @@ export type PartnerRateDecision = { allowed: boolean; retryAfter: number }
 
 const RATE_DENIED: PartnerRateDecision = { allowed: false, retryAfter: 60 }
 
-export async function allowPartnerRate(key: string, limit: number): Promise<PartnerRateDecision> {
+export async function allowPartnerRate(
+  key: string,
+  limit: number,
+  windowSeconds = Math.round(PARTNER_RATE_WINDOW_MS / 1000)
+): Promise<PartnerRateDecision> {
   const admin = getSupabaseServiceClient()
   if (!admin || key.length < 1 || key.length > 200) return RATE_DENIED
   const { data, error } = await admin.rpc('partner_api_rate_hit', {
     p_bucket_key: key,
-    p_window_seconds: Math.round(PARTNER_RATE_WINDOW_MS / 1000),
+    p_window_seconds: windowSeconds,
     p_limit: limit,
   })
   const row = data?.[0]

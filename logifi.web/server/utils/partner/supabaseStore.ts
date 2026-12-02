@@ -12,6 +12,16 @@ type Admin = SupabaseClient<Database>
 
 export function createSupabasePartnerStore(admin: Admin): PartnerStore {
   return {
+    async getAppById(id) {
+      const { data, error } = await admin
+        .from('partner_apps')
+        .select('id, name, slug, client_id, client_secret_hash, redirect_uris, status')
+        .eq('id', id)
+        .maybeSingle()
+      if (error) fail('getAppById')
+      if (!data) return null
+      return mapApp(data)
+    },
     async getAppByClientId(clientId) {
       const { data, error } = await admin
         .from('partner_apps')
@@ -20,15 +30,7 @@ export function createSupabasePartnerStore(admin: Admin): PartnerStore {
         .maybeSingle()
       if (error) fail('getApp')
       if (!data) return null
-      return {
-        id: data.id,
-        name: data.name,
-        slug: data.slug,
-        clientId: data.client_id,
-        clientSecretHash: data.client_secret_hash,
-        redirectUris: data.redirect_uris ?? [],
-        status: data.status,
-      }
+      return mapApp(data)
     },
     async getActiveConnection(userId, partnerAppId) {
       const { data, error } = await admin
@@ -177,6 +179,26 @@ export function createSupabasePartnerStore(admin: Admin): PartnerStore {
       const { error } = await admin.from('partner_connections').update({ last_used_at: lastUsedAt }).eq('id', id)
       if (error) fail('touchConnection')
     },
+  }
+}
+
+function mapApp(row: {
+  id: string
+  name: string
+  slug: string
+  client_id: string
+  client_secret_hash: string
+  redirect_uris: string[] | null
+  status: 'active' | 'disabled'
+}): PartnerAppRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    clientId: row.client_id,
+    clientSecretHash: row.client_secret_hash,
+    redirectUris: row.redirect_uris ?? [],
+    status: row.status,
   }
 }
 
