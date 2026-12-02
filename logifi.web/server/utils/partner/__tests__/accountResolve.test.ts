@@ -153,6 +153,34 @@ describe('partner review resolve', () => {
     expect(theirs.state.review.status).toBe('use_theirs')
   })
 
+  it('does not save or close a review when the trigger hash cannot be read back', async () => {
+    const entry = stored()
+    const review: AccountReview = {
+      id: '99999999-9999-4999-8999-999999999999',
+      userId: USER,
+      partnerAppId: APP,
+      connectionId: null,
+      externalId: 'nw-leg-1001',
+      existingEntryId: entry.id,
+      status: 'pending',
+      proposed: snapshot({ remarks: 'Partner rewrite that must not land.' }),
+    }
+    const theirs = harness(review, entry)
+    theirs.memory.flags.unreadHash = true
+    const used = await resolveAccountReview(theirs.deps, USER, review.id, 'use_theirs', NOW)
+    expect(used).toMatchObject({ ok: false, status: 500, error: 'unavailable' })
+    expect(theirs.memory.flights).toHaveLength(1)
+    expect(theirs.memory.flights[0]?.snapshot.remarks).toBe('Pilot entry for Alex Kim.')
+    expect(theirs.state.review.status).toBe('pending')
+
+    const both = harness({ ...review, id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }, entry)
+    both.memory.flags.unreadHash = true
+    const keptBoth = await resolveAccountReview(both.deps, USER, both.state.review.id, 'keep_both', NOW)
+    expect(keptBoth).toMatchObject({ ok: false, status: 500, error: 'unavailable' })
+    expect(both.memory.flights).toHaveLength(1)
+    expect(both.state.review.status).toBe('pending')
+  })
+
   it('revokes a connection without deleting flights', async () => {
     const entry = stored()
     const { memory, deps } = harness(

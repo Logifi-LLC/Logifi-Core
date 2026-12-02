@@ -1,7 +1,7 @@
 import { savePartnerFlight, type FlightWriteContext } from './flightApply'
 import type { PartnerFlightSnapshot } from './flightModel'
 import type { InstructorRosterRow } from './instructorHint'
-import { PartnerUniqueConflict, type PartnerFlightStore, type StoredFlight } from './flightStore'
+import { PartnerHashUnreadError, PartnerUniqueConflict, type PartnerFlightStore, type StoredFlight } from './flightStore'
 
 export type AccountConnection = {
   id: string
@@ -135,6 +135,9 @@ export async function resolveAccountReview(
   } catch (error) {
     if (error instanceof PartnerUniqueConflict) {
       return { ok: false, status: 409, error: 'conflict', message: 'That flight is already in your logbook.' }
+    }
+    if (error instanceof PartnerHashUnreadError) {
+      return { ok: false, status: 500, error: 'unavailable', message: 'Could not save this flight.' }
     }
     throw error
   }
