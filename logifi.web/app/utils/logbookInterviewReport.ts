@@ -290,7 +290,10 @@ function hoursLine(label: string, hours: InterviewHours): string {
   ].join('  ')
 }
 
-/** Plain lines the PDF prints. Summary first, then the index on its own page. */
+/**
+ * Plain-text summary, then the index. The PDF draws the summary as tables
+ * and prints only the index page from this result.
+ */
 export function interviewReportPages(report: LogbookInterviewReport): string[][] {
   const summary: string[] = [`Close-out summary`, `As of ${report.asOf}`]
   for (const section of report.windows) {
