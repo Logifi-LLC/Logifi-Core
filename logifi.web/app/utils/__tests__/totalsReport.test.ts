@@ -403,6 +403,8 @@ describe('calculateTotalsReport — fictional logbook (hand-worked)', () => {
     expect(csv).toContain('Aircraft type')
     expect(csv).toContain('Simulator')
     expect(csv).toContain('Airplane SEL')
+    expect(csv).toContain('Last flown')
+    expect(csv).toContain('2026-11-12')
     expect(csv).toContain('18.0')
   })
 

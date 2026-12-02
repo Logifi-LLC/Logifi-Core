@@ -1,6 +1,5 @@
-import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import type { InterviewHours, LogbookInterviewReport } from './logbookInterviewReport'
-import { formatTotalsHours } from './totalsReport'
+import { formatInterviewLastFlown, formatTotalsHours } from './totalsReport'
 
 /**
  * Interview summary tables. The PDF draws these instead of the plain hours lines.
@@ -130,11 +129,6 @@ function hourCells(hours: InterviewHours): string[] {
     formatTotalsHours(hours.crossCountry),
     formatInterviewLastFlown(hours.lastFlown),
   ]
-}
-
-export function formatInterviewLastFlown(value: string | null | undefined): string {
-  if (!value) return '-'
-  return normalizeCalendarYmd(value) ?? '-'
 }
 
 /**

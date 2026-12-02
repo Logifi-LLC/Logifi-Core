@@ -296,6 +296,12 @@ export function formatTotalsHours(value: number): string {
   return formatDecimalHours(roundTenths(value))
 }
 
+/** YYYY-MM-DD, or a dash when the row has no airplane time. */
+export function formatInterviewLastFlown(value: string | null | undefined): string {
+  if (!value) return '-'
+  return normalizeCalendarYmd(value) ?? '-'
+}
+
 export function formatTotalsCount(value: number): string {
   return formatWholeNumber(value)
 }
@@ -320,6 +326,7 @@ export function buildTotalsReportCsv(report: TotalsReport): string {
     'ATD',
     'Sim (unspecified)',
     'Sim total',
+    'Last flown',
   ]
 
   const rows: string[][] = []
@@ -333,6 +340,7 @@ export function buildTotalsReportCsv(report: TotalsReport): string {
       formatTotalsHours(row.sim.atd),
       formatTotalsHours(row.sim.unspecified),
       formatTotalsHours(simTotalHours(row.sim)),
+      formatInterviewLastFlown(row.lastFlown),
     ])
   }
 

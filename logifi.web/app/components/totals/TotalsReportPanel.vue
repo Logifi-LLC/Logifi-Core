@@ -1,16 +1,26 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import {
   AIRPLANE_COLUMN_LABELS,
   airplaneFieldDisplay,
+  formatInterviewLastFlown,
   formatTotalsHours,
   simTotalHours,
   type TotalsReport,
+  type TotalsReportRow,
 } from '~/utils/totalsReport'
 
-defineProps<{
+const props = defineProps<{
   report: TotalsReport
+  turbine: TotalsReportRow
+  complex: TotalsReportRow
   isDarkMode: boolean
 }>()
+
+const qualificationRows = computed(() => [
+  { ...props.turbine, key: 'turbine', label: 'Turbine' },
+  { ...props.complex, key: 'complex', label: 'Complex' },
+])
 
 const tableWrapClass =
   'hidden md:block rounded-xl border overflow-hidden'
@@ -70,6 +80,12 @@ const simColumns = [
         <article :class="cardClass(isDarkMode)">
           <h3 class="text-sm font-semibold" :class="headingClass(isDarkMode)">{{ report.grandTotal.label }}</h3>
           <dl class="mt-1 grid grid-cols-2 gap-1">
+            <div class="col-span-2 flex items-baseline justify-between gap-1">
+              <dt class="text-xs" :class="mutedClass(isDarkMode)">Last flown</dt>
+              <dd class="text-xs font-mono tabular-nums" :class="headingClass(isDarkMode)">
+                {{ formatInterviewLastFlown(report.grandTotal.lastFlown) }}
+              </dd>
+            </div>
             <div
               v-for="column in AIRPLANE_COLUMN_LABELS"
               :key="column.key"
@@ -99,6 +115,7 @@ const simColumns = [
               >
                 {{ airplaneShort[column.key] }}
               </th>
+              <th scope="col" :class="thClass">Last flown</th>
             </tr>
           </thead>
           <tbody>
@@ -111,6 +128,73 @@ const simColumns = [
               >
                 {{ airplaneFieldDisplay(report.grandTotal.airplane, column.key) }}
               </td>
+              <td :class="tdClass">{{ formatInterviewLastFlown(report.grandTotal.lastFlown) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="mb-1 text-sm font-semibold" :class="headingClass(isDarkMode)">Turbine and complex</h2>
+
+      <div :class="cardListClass">
+        <article
+          v-for="row in qualificationRows"
+          :key="row.key"
+          :class="cardClass(isDarkMode)"
+        >
+          <h3 class="text-sm font-semibold" :class="headingClass(isDarkMode)">{{ row.label }}</h3>
+          <dl class="mt-1 grid grid-cols-2 gap-1">
+            <div class="col-span-2 flex items-baseline justify-between gap-1">
+              <dt class="text-xs" :class="mutedClass(isDarkMode)">Last flown</dt>
+              <dd class="text-xs font-mono tabular-nums">{{ formatInterviewLastFlown(row.lastFlown) }}</dd>
+            </div>
+            <div
+              v-for="column in AIRPLANE_COLUMN_LABELS"
+              :key="column.key"
+              class="flex items-baseline justify-between gap-1"
+            >
+              <dt class="text-xs" :class="mutedClass(isDarkMode)">{{ column.label }}</dt>
+              <dd class="text-xs font-mono tabular-nums">{{ airplaneFieldDisplay(row.airplane, column.key) }}</dd>
+            </div>
+          </dl>
+        </article>
+      </div>
+
+      <div :class="[tableWrapClass, borderClass(isDarkMode)]">
+        <table class="w-full table-fixed">
+          <caption class="sr-only">Turbine and complex totals</caption>
+          <thead :class="isDarkMode ? 'bg-gray-800/80' : 'bg-gray-50'">
+            <tr>
+              <th scope="col" :class="thClass">Group</th>
+              <th
+                v-for="column in AIRPLANE_COLUMN_LABELS"
+                :key="column.key"
+                scope="col"
+                :class="thClass"
+                :title="column.label"
+              >
+                {{ airplaneShort[column.key] }}
+              </th>
+              <th scope="col" :class="thClass">Last flown</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in qualificationRows"
+              :key="row.key"
+              :class="isDarkMode ? 'odd:bg-gray-900/40' : 'odd:bg-white even:bg-gray-50'"
+            >
+              <th scope="row" class="px-1 py-2 text-left text-xs font-medium">{{ row.label }}</th>
+              <td
+                v-for="column in AIRPLANE_COLUMN_LABELS"
+                :key="column.key"
+                :class="tdClass"
+              >
+                {{ airplaneFieldDisplay(row.airplane, column.key) }}
+              </td>
+              <td :class="tdClass">{{ formatInterviewLastFlown(row.lastFlown) }}</td>
             </tr>
           </tbody>
         </table>
@@ -129,6 +213,10 @@ const simColumns = [
         >
           <h3 class="text-sm font-semibold" :class="headingClass(isDarkMode)">{{ row.label }}</h3>
           <dl class="mt-1 grid grid-cols-2 gap-1">
+            <div class="col-span-2 flex items-baseline justify-between gap-1">
+              <dt class="text-xs" :class="mutedClass(isDarkMode)">Last flown</dt>
+              <dd class="text-xs font-mono tabular-nums">{{ formatInterviewLastFlown(row.lastFlown) }}</dd>
+            </div>
             <div
               v-for="column in AIRPLANE_COLUMN_LABELS"
               :key="column.key"
@@ -159,6 +247,7 @@ const simColumns = [
               >
                 {{ airplaneShort[column.key] }}
               </th>
+              <th scope="col" :class="thClass">Last flown</th>
             </tr>
           </thead>
           <tbody>
@@ -175,6 +264,7 @@ const simColumns = [
               >
                 {{ airplaneFieldDisplay(row.airplane, column.key) }}
               </td>
+              <td :class="tdClass">{{ formatInterviewLastFlown(row.lastFlown) }}</td>
             </tr>
           </tbody>
         </table>
@@ -193,6 +283,10 @@ const simColumns = [
         >
           <h3 class="text-sm font-semibold" :class="headingClass(isDarkMode)">{{ row.label }}</h3>
           <dl class="mt-1 grid grid-cols-2 gap-1">
+            <div class="col-span-2 flex items-baseline justify-between gap-1">
+              <dt class="text-xs" :class="mutedClass(isDarkMode)">Last flown</dt>
+              <dd class="text-xs font-mono tabular-nums">{{ formatInterviewLastFlown(row.lastFlown) }}</dd>
+            </div>
             <div
               v-for="column in AIRPLANE_COLUMN_LABELS"
               :key="column.key"
@@ -223,6 +317,7 @@ const simColumns = [
               >
                 {{ airplaneShort[column.key] }}
               </th>
+              <th scope="col" :class="thClass">Last flown</th>
             </tr>
           </thead>
           <tbody>
@@ -239,6 +334,7 @@ const simColumns = [
               >
                 {{ airplaneFieldDisplay(row.airplane, column.key) }}
               </td>
+              <td :class="tdClass">{{ formatInterviewLastFlown(row.lastFlown) }}</td>
             </tr>
           </tbody>
         </table>
