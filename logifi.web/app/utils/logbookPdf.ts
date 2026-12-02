@@ -33,6 +33,8 @@ import {
   INTERVIEW_TABLE_METRICS,
   barLabelBounds,
   buildInterviewSummaryTables,
+  interviewLastFlownHeader,
+  interviewSummaryColumnWidths,
   paginateInterviewTables,
   type InterviewTableSlice,
 } from './interviewSummaryTables'
@@ -720,7 +722,13 @@ function drawInterviewSlice(
   }
   const headerFill = pdfLib.rgb(0.91, 0.94, 0.98)
   const zebra = pdfLib.rgb(0.96, 0.97, 0.98)
-  y = drawSummaryGridRow(page, pdfLib, bold, black, y, metrics.header, headerFill, [...INTERVIEW_TABLE_COLUMNS])
+  const columns = interviewSummaryColumnWidths()
+  const headers = INTERVIEW_TABLE_COLUMNS.map((label) =>
+    label === 'Last flown'
+      ? interviewLastFlownHeader(bold.widthOfTextAtSize('Last flown', 12), columns.date)
+      : label
+  )
+  y = drawSummaryGridRow(page, pdfLib, bold, black, y, metrics.header, headerFill, headers)
   slice.rows.forEach((row, index) => {
     y = drawSummaryGridRow(
       page,
@@ -747,8 +755,8 @@ function drawSummaryGridRow(
   cells: readonly string[]
 ): number {
   const inner = PAGE_WIDTH - MARGIN_X * 2
-  const numberW = 64
-  const labelW = inner - numberW * 7
+  const columns = interviewSummaryColumnWidths(inner)
+  const colWidths = [columns.label, ...Array.from({ length: Math.max(0, cells.length - 2) }, () => columns.number), columns.date]
   if (fill) {
     page.drawRectangle({
       x: MARGIN_X,
@@ -766,27 +774,26 @@ function drawSummaryGridRow(
     color: pdfLib.rgb(0.75, 0.78, 0.82),
   })
   const textY = top - height + 5
-  const label = fitText(cells[0] ?? '', font, 12, labelW - 10)
-  page.drawText(label, {
-    x: MARGIN_X + 6,
-    y: textY,
-    size: 12,
-    font,
-    color: black,
-  })
-  let x = MARGIN_X + labelW
-  for (let i = 1; i < cells.length; i += 1) {
-    const value = cells[i] ?? ''
-    const width = font.widthOfTextAtSize(value, 12)
-    page.drawText(value, {
-      x: x + numberW - 6 - width,
+  const pageLeft = MARGIN_X
+  const pageRight = MARGIN_X + inner
+  let x = MARGIN_X
+  cells.forEach((cell, index) => {
+    const colW = colWidths[index] ?? columns.number
+    const isLabel = index === 0
+    const text = isLabel ? fitText(cell, font, 12, Math.max(8, colW - 10)) : cell
+    const width = font.widthOfTextAtSize(text, 12)
+    let textX = isLabel ? x + 6 : x + colW - 6 - width
+    if (textX < pageLeft) textX = pageLeft
+    if (textX + width > pageRight) textX = Math.max(pageLeft, pageRight - width)
+    page.drawText(text, {
+      x: textX,
       y: textY,
       size: 12,
       font,
       color: black,
     })
-    x += numberW
-  }
+    x += colW
+  })
   return top - height
 }
 

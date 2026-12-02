@@ -66,6 +66,8 @@ export interface TotalsReportRow {
   airplane: AirplaneTotals
   sim: SimTotals
   entryCount: number
+  /** Latest YYYY-MM-DD with airplane time in this row, or null when none. */
+  lastFlown: string | null
 }
 
 export interface TotalsReport {
@@ -234,6 +236,7 @@ export function calculateTotalsReport(
     addAirplane(grand.airplane, split.airplane)
     addSim(grand.sim, split.sim)
     grand.entryCount += 1
+    if (hasAirplaneTime(split.airplane)) noteLastFlown(grand, entry)
 
     if (hasAirplaneTime(split.airplane) || hasAirplaneCounts(split.airplane)) {
       const category = airplaneCategoryRow(entry, categoryMap)
@@ -242,6 +245,10 @@ export function calculateTotalsReport(
       const type = airplaneTypeRow(entry, typeMap)
       addAirplane(type.airplane, split.airplane)
       type.entryCount += 1
+      if (hasAirplaneTime(split.airplane)) {
+        noteLastFlown(category, entry)
+        noteLastFlown(type, entry)
+      }
     }
 
     addSimDeviceRows(simMap, split.sim)
@@ -348,6 +355,7 @@ interface RowAccumulator {
   airplane: AirplaneTotals
   sim: SimTotals
   entryCount: number
+  lastFlown: string | null
 }
 
 function createAccumulator(key: string, label: string): RowAccumulator {
@@ -357,7 +365,14 @@ function createAccumulator(key: string, label: string): RowAccumulator {
     airplane: emptyAirplaneTotals(),
     sim: emptySimTotals(),
     entryCount: 0,
+    lastFlown: null,
   }
+}
+
+function noteLastFlown(row: RowAccumulator, entry: LogEntry): void {
+  const ymd = normalizeCalendarYmd(entry.date)
+  if (!ymd) return
+  if (row.lastFlown == null || ymd > row.lastFlown) row.lastFlown = ymd
 }
 
 function splitEntryTimes(entry: LogEntry): EntrySplit {
@@ -520,6 +535,7 @@ function finalizeRow(row: RowAccumulator): TotalsReportRow {
     airplane: roundAirplane(row.airplane),
     sim: roundSim(row.sim),
     entryCount: row.entryCount,
+    lastFlown: row.lastFlown,
   }
 }
 

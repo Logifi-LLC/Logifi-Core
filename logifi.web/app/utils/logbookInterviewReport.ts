@@ -35,6 +35,8 @@ export interface InterviewHours {
   /** Simulated instrument. */
   hood: number
   crossCountry: number
+  /** Latest YYYY-MM-DD with airplane time in this row, or null when none. */
+  lastFlown: string | null
 }
 
 export interface InterviewBreakdownRow {
@@ -92,16 +94,17 @@ const WINDOW_SPECS: Array<{
   { id: 'last24', label: 'Last 24 months', window: 'last24CalendarMonths', breakdown: false },
 ]
 
-function hoursFromAirplane(row: AirplaneTotals): InterviewHours {
+function hoursFromAirplane(row: { airplane: AirplaneTotals; lastFlown: string | null }): InterviewHours {
   return {
-    total: row.total,
-    pic: row.pic,
-    sic: row.sic,
-    dual: row.dualReceived,
-    night: row.night,
-    ifr: row.actualInstrument,
-    hood: row.simulatedInstrument,
-    crossCountry: row.crossCountry,
+    total: row.airplane.total,
+    pic: row.airplane.pic,
+    sic: row.airplane.sic,
+    dual: row.airplane.dualReceived,
+    night: row.airplane.night,
+    ifr: row.airplane.actualInstrument,
+    hood: row.airplane.simulatedInstrument,
+    crossCountry: row.airplane.crossCountry,
+    lastFlown: row.lastFlown,
   }
 }
 
@@ -188,19 +191,19 @@ export function buildLogbookInterviewReport(
       label: spec.label,
       windowStart: report.windowStart,
       windowEnd: report.windowEnd,
-      grand: hoursFromAirplane(report.grandTotal.airplane),
-      turbine: hoursFromAirplane(turbine.grandTotal.airplane),
-      complex: hoursFromAirplane(complex.grandTotal.airplane),
+      grand: hoursFromAirplane(report.grandTotal),
+      turbine: hoursFromAirplane(turbine.grandTotal),
+      complex: hoursFromAirplane(complex.grandTotal),
       categories: spec.breakdown
         ? report.byCategoryClass.map((row) => ({
             label: row.label,
-            hours: hoursFromAirplane(row.airplane),
+            hours: hoursFromAirplane(row),
           }))
         : [],
       types: spec.breakdown
         ? report.byAircraftType.map((row) => ({
             label: row.label,
-            hours: hoursFromAirplane(row.airplane),
+            hours: hoursFromAirplane(row),
           }))
         : [],
     }

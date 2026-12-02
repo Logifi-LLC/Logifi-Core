@@ -1,3 +1,4 @@
+import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import type { InterviewHours, LogbookInterviewReport } from './logbookInterviewReport'
 import { formatTotalsHours } from './totalsReport'
 
@@ -16,7 +17,31 @@ export const INTERVIEW_TABLE_COLUMNS = [
   'IFR',
   'Hood',
   'XC',
+  'Last flown',
 ] as const
+
+/** Landscape letter content width used by the paper PDF. */
+export const INTERVIEW_TABLE_INNER_WIDTH = 792 - 22 * 2
+
+/**
+ * Column widths for the summary table. The date column fits YYYY-MM-DD at 12px.
+ * Number columns stay wide enough for a one-decimal total. The remainder is the label.
+ */
+export function interviewSummaryColumnWidths(inner = INTERVIEW_TABLE_INNER_WIDTH): {
+  label: number
+  number: number
+  date: number
+} {
+  const date = 80
+  const number = 54
+  const label = inner - number * 7 - date
+  return { label, number, date }
+}
+
+/** 'Last' when 'Last flown' does not fit in the date column at 12px. */
+export function interviewLastFlownHeader(textWidth: number, dateColumnWidth: number, pad = 12): string {
+  return textWidth + pad <= dateColumnWidth ? 'Last flown' : 'Last'
+}
 
 /** Pixel heights shared by the paginator and the PDF drawer. */
 export const INTERVIEW_TABLE_METRICS = {
@@ -29,7 +54,7 @@ export const INTERVIEW_TABLE_METRICS = {
 
 export interface InterviewSummaryRow {
   label: string
-  /** Total, PIC, SIC, Night, IFR, Hood, XC. One decimal each. */
+  /** Total, PIC, SIC, Night, IFR, Hood, XC, then last flown (YYYY-MM-DD or -). */
   values: string[]
 }
 
@@ -103,7 +128,13 @@ function hourCells(hours: InterviewHours): string[] {
     formatTotalsHours(hours.ifr),
     formatTotalsHours(hours.hood),
     formatTotalsHours(hours.crossCountry),
+    formatInterviewLastFlown(hours.lastFlown),
   ]
+}
+
+export function formatInterviewLastFlown(value: string | null | undefined): string {
+  if (!value) return '-'
+  return normalizeCalendarYmd(value) ?? '-'
 }
 
 /**

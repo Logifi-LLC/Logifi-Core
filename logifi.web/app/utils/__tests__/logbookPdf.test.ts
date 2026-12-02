@@ -173,6 +173,8 @@ describe('logbookPdf', () => {
     expect(front).toContain('Turbine')
     expect(front).toContain('Total')
     expect(front).toContain('Hood')
+    expect(front).toContain('Last flown')
+    expect(front).toContain('2024-05-01')
     const last24 = pages.find((text) => text.includes('Last 24 months'))
     expect(last24).toBeTruthy()
     expect(last24).toContain('Grand')
