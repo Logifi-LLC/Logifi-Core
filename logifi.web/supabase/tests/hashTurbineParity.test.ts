@@ -37,6 +37,7 @@ describe('turbine hash parity', () => {
   let db: PGlite
   let preTurbinePlain = ''
   let preTurbineMeters = ''
+  let postTurbineTrue = ''
 
   beforeAll(async () => {
     db = new PGlite()
@@ -163,6 +164,13 @@ describe('turbine hash parity', () => {
        ($2, $3, '2026-06-04', 'E175', 'N175FX', '{"total":2.1}'::jsonb, '{}'::jsonb, 1, false)`,
       [TRUE_ID, FALSE_ID, USER_ID],
     )
+
+    const afterTurbine = await db.query<{ data_hash: string }>(
+      `SELECT data_hash FROM public.log_entries WHERE id = $1`,
+      [TRUE_ID],
+    )
+    postTurbineTrue = afterTurbine.rows[0]?.data_hash ?? ''
+    await db.exec(readMigration('20261202140000_log_entries_is_complex.sql'))
   }, 30000)
 
   afterAll(async () => {
@@ -173,6 +181,7 @@ describe('turbine hash parity', () => {
     const result = await db.query<{
       data_hash: string
       is_turbine: boolean | null
+      is_complex: boolean | null
       canonical: string
       six_arg: string
       seven_arg: string
@@ -181,6 +190,7 @@ describe('turbine hash parity', () => {
       `SELECT
          data_hash,
          is_turbine,
+         is_complex,
          public.build_entry_hash_text(
            date, aircraft_make_model, registration, flight_time, performance, version, meters, is_turbine
          ) AS canonical,
@@ -212,7 +222,9 @@ describe('turbine hash parity', () => {
   it('keeps the pre-turbine hash when is_turbine is null', async () => {
     const plain = await row(NULL_ID)
     expect(plain.is_turbine).toBeNull()
+    expect(plain.is_complex).toBeNull()
     expect(plain.canonical.includes('"is_turbine"')).toBe(false)
+    expect(plain.canonical.includes('"is_complex"')).toBe(false)
     expect(plain.canonical.includes('"meters"')).toBe(false)
     expect(plain.data_hash).toBe(preTurbinePlain)
     expect(plain.data_hash).toBe(plain.six_arg)
@@ -236,6 +248,8 @@ describe('turbine hash parity', () => {
   it('includes true and false overrides and stays consistent across hash helpers', async () => {
     const on = await row(TRUE_ID)
     expect(on.canonical.includes('"is_turbine":true')).toBe(true)
+    expect(on.canonical.includes('"is_complex"')).toBe(false)
+    expect(on.data_hash).toBe(postTurbineTrue)
     expect(on.data_hash).toBe(on.eight_arg)
     expect(on.data_hash).not.toBe(on.seven_arg)
 
@@ -257,6 +271,26 @@ describe('turbine hash parity', () => {
     expect(recomputed.rows[0].recompute_entry_hash).not.toBe('')
   })
 
+  it('changes the hash when is_complex is true and leaves null unchanged', async () => {
+    const current = await row(TRUE_ID)
+    expect(current.is_complex).toBeNull()
+    expect(current.data_hash).toBe(postTurbineTrue)
+    const flipped = await db.query<{ hash_text: string; data_hash: string }>(
+      `SELECT
+         public.build_entry_hash_text(
+           date, aircraft_make_model, registration, flight_time, performance, version, meters, is_turbine, true
+         ) AS hash_text,
+         public.compute_entry_hash_from_text(public.build_entry_hash_text(
+           date, aircraft_make_model, registration, flight_time, performance, version, meters, is_turbine, true
+         )) AS data_hash
+       FROM public.log_entries
+       WHERE id = $1`,
+      [TRUE_ID],
+    )
+    expect(flipped.rows[0].hash_text).toContain('"is_complex":true')
+    expect(flipped.rows[0].data_hash).not.toBe(current.data_hash)
+  })
+
   it('stamps last_partner_data_hash from the trigger data_hash', async () => {
     const trigger = await db.query<{ prosrc: string }>(
       `SELECT p.prosrc
@@ -266,6 +300,7 @@ describe('turbine hash parity', () => {
          AND p.proname = 'update_entry_with_revision_and_hash'`,
     )
     expect(trigger.rows[0].prosrc).toContain('is_turbine')
+    expect(trigger.rows[0].prosrc).toContain('is_complex')
     expect(trigger.rows[0].prosrc).toContain('last_partner_data_hash')
 
     const committed = await db.query<{

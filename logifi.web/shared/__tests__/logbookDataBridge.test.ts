@@ -1583,6 +1583,7 @@ describe('Logifi-native CSV category class time and integrity fields', () => {
       'Tach Out',
       'Tach In',
       'Turbine',
+      'Complex',
     ])
     expect(LOGIFI_NATIVE_HEADERS).toContain('Signature Pending')
     expect(
@@ -1653,6 +1654,14 @@ describe('Logifi-native CSV category class time and integrity fields', () => {
       mapEntryToLogifiNativeRow(createTestEntry({ isTurbine: false, aircraftMakeModel: 'E175' }))
     )
     expect(exported.Turbine).toBe('No')
+    const complex = buildHeaderRowObject(
+      LOGIFI_NATIVE_HEADERS,
+      mapEntryToLogifiNativeRow(createTestEntry({ isComplex: true, aircraftMakeModel: 'PA-28R' }))
+    )
+    expect(complex.Complex).toBe('Yes')
+    expect(
+      mapRawRowToLogEntry({ ...nativeBaseRow, Complex: 'No' }, { source: 'logifi-native' })?.isComplex
+    ).toBe(false)
     expect(
       mapRawRowToLogEntry({ ...nativeBaseRow, Turbine: 'Yes' }, { source: 'generic' })?.isTurbine
     ).toBeUndefined()

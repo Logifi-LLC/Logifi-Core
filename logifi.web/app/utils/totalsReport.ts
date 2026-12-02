@@ -17,8 +17,8 @@ import {
  * AirlineApps-style flight-time totals.
  *
  * Airplane columns never include FFS/FTD/ATD. Simulator hours stay in the
- * sim section. Turbine is not a column here: callers that need it filter
- * with effectiveIsTurbine and run this same report.
+ * sim section. Turbine and complex are not columns here: callers that need
+ * them filter with effectiveIsTurbine or effectiveIsComplex and run this same report.
  */
 
 export type TotalsReportWindow =

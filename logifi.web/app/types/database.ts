@@ -32,6 +32,7 @@ export type Database = {
           oooi: Record<string, any> | null
           meters: Record<string, any> | null
           is_turbine: boolean | null
+          is_complex: boolean | null
           flagged: boolean
           created_at: string
           updated_at: string
@@ -74,6 +75,7 @@ export type Database = {
           oooi?: Record<string, any> | null
           meters?: Record<string, any> | null
           is_turbine?: boolean | null
+          is_complex?: boolean | null
           flagged?: boolean
           created_at?: string
           updated_at?: string
@@ -116,6 +118,7 @@ export type Database = {
           oooi?: Record<string, any> | null
           meters?: Record<string, any> | null
           is_turbine?: boolean | null
+          is_complex?: boolean | null
           flagged?: boolean
           created_at?: string
           updated_at?: string

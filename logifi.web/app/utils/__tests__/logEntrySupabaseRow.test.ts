@@ -70,7 +70,7 @@ function createFullyPopulatedLogEntry(): LogEntry {
     sicName: 'Sam Firstofficer',
     flightConditions: ['nightVfr', 'ifr', 'actualInstrument', 'crossCountry', 'nvg'],
     remarks: 'Fictional night IFR training flight for mapper coverage.',
-    tags: ['Checkride', 'Part 135', 'Turbine'],
+    tags: ['Checkride', 'Part 135'],
     logbookType: 'simulator',
     flightTime: {
       total: 3.7,
@@ -116,6 +116,7 @@ function createFullyPopulatedLogEntry(): LogEntry {
       tachIn: 881.0,
     },
     isTurbine: false,
+    isComplex: false,
     flagged: true,
     version: 7,
     dataHash: 'fictional-sha256-not-from-a-real-entry',
@@ -253,7 +254,8 @@ describe('convertLogEntryToDb localStorage migration', () => {
   it('writes tags and logbook_type so a migrate insert cannot drop them', () => {
     const original = createFullyPopulatedLogEntry()
     const row = convertLogEntryToDb(original, USER_ID)
-    expect(row.tags).toEqual(['Checkride', 'Part 135', 'Turbine'])
+    expect(row.tags).toEqual(['Checkride', 'Part 135'])
+    expect(row.is_turbine).toBe(false)
     expect(row.logbook_type).toBe('simulator')
   })
 })

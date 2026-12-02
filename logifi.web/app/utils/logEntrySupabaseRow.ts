@@ -7,6 +7,7 @@ import type {
   PerformanceMetrics,
 } from './logbookTypes'
 import { metersHasValue } from './logbookTypes'
+import { absorbQualificationTags } from './qualificationTags'
 
 /**
  * Client LogEntry keys the canonical mapper round-trips.
@@ -38,6 +39,7 @@ export const LOG_ENTRY_MAPPED_KEYS = [
   'oooi',
   'meters',
   'isTurbine',
+  'isComplex',
   'flagged',
   'version',
   'dataHash',
@@ -85,6 +87,7 @@ export const LOG_ENTRIES_MAPPED_COLUMNS = [
   'oooi',
   'meters',
   'is_turbine',
+  'is_complex',
   'flagged',
   'created_at',
   'updated_at',
@@ -149,6 +152,7 @@ export function logEntryToSupabaseRow(
     options?.pendingInstructorId !== undefined
       ? options.pendingInstructorId
       : (entry.pendingInstructorId ?? null)
+  const folded = absorbQualificationTags(entry)
 
   return {
     id: entry.id,
@@ -170,13 +174,14 @@ export function logEntryToSupabaseRow(
     sic_name: (entry.sicName || '').trim() || null,
     flight_conditions: entry.flightConditions,
     remarks: entry.remarks || null,
-    tags: Array.isArray(entry.tags) ? entry.tags : [],
+    tags: folded.tags ?? [],
     logbook_type: entry.logbookType ?? 'flight',
     flight_time: entry.flightTime,
     performance: entry.performance,
     oooi: entry.oooi || null,
     meters: metersHasValue(entry.meters) ? entry.meters : null,
-    is_turbine: entry.isTurbine === true ? true : entry.isTurbine === false ? false : null,
+    is_turbine: folded.isTurbine === true ? true : folded.isTurbine === false ? false : null,
+    is_complex: folded.isComplex === true ? true : folded.isComplex === false ? false : null,
     flagged: entry.flagged ?? false,
     signature_pending: signaturePending,
     pending_instructor_id: pendingInstructorId,
@@ -224,6 +229,7 @@ export function mapSupabaseRowToLogEntry(dbEntry: LogEntrySupabaseRow | Record<s
       return metersHasValue(raw) ? raw! : undefined
     })(),
     isTurbine: dbEntry.is_turbine === true ? true : dbEntry.is_turbine === false ? false : null,
+    isComplex: dbEntry.is_complex === true ? true : dbEntry.is_complex === false ? false : null,
     flagged: dbEntry.flagged || false,
     version: dbEntry.version,
     dataHash: dbEntry.data_hash || undefined,

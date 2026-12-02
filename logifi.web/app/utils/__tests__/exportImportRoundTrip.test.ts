@@ -299,6 +299,7 @@ function comparableEntry(entry: LogEntry, keepId: boolean) {
         }
       : undefined,
     isTurbine: entry.isTurbine ?? null,
+    isComplex: entry.isComplex ?? null,
     isVoid: entry.isVoid ?? false,
     amendsEntryId: entry.amendsEntryId ?? null,
     signaturePending: entry.signaturePending ?? false,

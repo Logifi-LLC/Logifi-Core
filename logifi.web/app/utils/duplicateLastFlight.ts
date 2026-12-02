@@ -63,6 +63,7 @@ export function buildRepeatLastFlightDraft(
     performance: createEmptyPerformance(),
     oooi: createEmptyOOOI(),
     isTurbine: source.isTurbine ?? null,
+    isComplex: source.isComplex ?? null,
     flagged: false,
   }
 }
@@ -93,6 +94,7 @@ export function buildDuplicatedDraft(source: LogEntry): EditableLogEntry {
     performance: createEmptyPerformance(),
     oooi: createEmptyOOOI(),
     isTurbine: source.isTurbine ?? null,
+    isComplex: source.isComplex ?? null,
     flagged: false,
   }
 }

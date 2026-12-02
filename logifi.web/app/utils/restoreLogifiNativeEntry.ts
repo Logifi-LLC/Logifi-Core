@@ -11,6 +11,7 @@ import {
 } from '../../shared/logbookDataBridge/formatters'
 import { normalizePerformanceForDisplay } from '~/utils/logEntryPerformance'
 import { formatOooiTimesForStorage } from '../../shared/oooiClock'
+import { absorbQualificationTags } from '~/utils/qualificationTags'
 
 const MAX_TEXT = 20_000
 const MAX_ID = 128
@@ -234,6 +235,12 @@ export function restoreLogifiNativeJsonEntry(
 
   const turbineOverride = asBoolean(obj.isTurbine)
   if (turbineOverride != null) entry.isTurbine = turbineOverride
+  const complexOverride = asBoolean(obj.isComplex)
+  if (complexOverride != null) entry.isComplex = complexOverride
+  const folded = absorbQualificationTags(entry)
+  entry.tags = folded.tags ?? []
+  if (folded.isTurbine !== undefined) entry.isTurbine = folded.isTurbine
+  if (folded.isComplex !== undefined) entry.isComplex = folded.isComplex
 
   if (isVoid != null) entry.isVoid = isVoid
   if (signaturePending != null) entry.signaturePending = signaturePending

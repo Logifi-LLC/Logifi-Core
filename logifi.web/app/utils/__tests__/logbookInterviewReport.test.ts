@@ -162,10 +162,32 @@ describe('interview windows and summary lines', () => {
     const [summary, index] = interviewReportPages(report)
     expect(summary[0]).toBe('Close-out summary')
     expect(summary.some((line) => line.startsWith('Turbine'))).toBe(true)
+    expect(summary.some((line) => line.startsWith('Complex'))).toBe(true)
     expect(summary.some((line) => line.startsWith('Last 12 months'))).toBe(true)
     expect(summary.some((line) => line.startsWith('Last 24 months'))).toBe(true)
     expect(index[0]).toBe('Index')
     expect(index.some((line) => line.includes('E175'))).toBe(true)
+  })
+
+  it('counts complex time from the type list', () => {
+    const rows = [
+      entry({
+        id: 'arrow',
+        date: '2026-06-01',
+        aircraftMakeModel: 'PA-28R-201',
+        flightTime: { ...createEmptyFlightTime(), total: 1.5, pic: 1.5 },
+      }),
+      entry({
+        id: 'fixed',
+        date: '2026-06-02',
+        aircraftMakeModel: 'PA-28-181',
+        flightTime: { ...createEmptyFlightTime(), total: 2, pic: 2 },
+      }),
+    ]
+    const document = paginatePaperLogbook(rows, { rowsPerPage: 13 })
+    const report = buildLogbookInterviewReport(rows, document, { asOf: AS_OF })
+    expect(report.windows[0]!.complex.total).toBe(1.5)
+    expect(report.windows[0]!.turbine.total).toBe(0)
   })
 
   it('puts the 1,000 hour flight on its logbook page', () => {

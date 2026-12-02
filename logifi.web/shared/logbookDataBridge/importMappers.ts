@@ -6,6 +6,7 @@ import {
   type LogEntry,
   type MeterReadings,
 } from '../../app/utils/logbookTypes'
+import { absorbQualificationTags } from '../../app/utils/qualificationTags'
 import type { BridgeSource } from './types'
 import {
   formatRegistrationForExport,
@@ -745,6 +746,17 @@ function applyLogifiNativeCsvFields(
       findFieldValue(rawEntry, ['Turbine', 'isTurbine', 'is_turbine'])
     )
   }
+
+  if (hasField(rawEntry, ['Complex', 'isComplex', 'is_complex'])) {
+    entry.isComplex = parseImportBoolean(
+      findFieldValue(rawEntry, ['Complex', 'isComplex', 'is_complex'])
+    )
+  }
+
+  const folded = absorbQualificationTags(entry)
+  entry.tags = folded.tags
+  if (folded.isTurbine !== undefined) entry.isTurbine = folded.isTurbine
+  if (folded.isComplex !== undefined) entry.isComplex = folded.isComplex
 
   const isImported = parseImportBoolean(
     findFieldValue(rawEntry, ['Is Imported', 'isImported', 'is_imported'])

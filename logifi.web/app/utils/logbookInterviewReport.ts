@@ -10,6 +10,7 @@ import {
   type AirplaneTotals,
   type TotalsReportWindow,
 } from './totalsReport'
+import { effectiveIsComplex } from './complexAircraft'
 import { effectiveIsTurbine } from './turbineAircraft'
 
 /**
@@ -45,6 +46,7 @@ export interface InterviewWindowSection {
   windowEnd: string
   grand: InterviewHours
   turbine: InterviewHours
+  complex: InterviewHours
   categories: InterviewBreakdownRow[]
   types: InterviewBreakdownRow[]
 }
@@ -171,9 +173,11 @@ export function buildLogbookInterviewReport(
 ): LogbookInterviewReport {
   const asOf = options.asOf || localCalendarYmd()
   const turbineEntries = entries.filter((entry) => effectiveIsTurbine(entry))
+  const complexEntries = entries.filter((entry) => effectiveIsComplex(entry))
   const windows: InterviewWindowSection[] = WINDOW_SPECS.map((spec) => {
     const report = calculateTotalsReport(entries, spec.window, asOf)
     const turbine = calculateTotalsReport(turbineEntries, spec.window, asOf)
+    const complex = calculateTotalsReport(complexEntries, spec.window, asOf)
     return {
       id: spec.id,
       label: spec.label,
@@ -181,6 +185,7 @@ export function buildLogbookInterviewReport(
       windowEnd: report.windowEnd,
       grand: hoursFromAirplane(report.grandTotal.airplane),
       turbine: hoursFromAirplane(turbine.grandTotal.airplane),
+      complex: hoursFromAirplane(complex.grandTotal.airplane),
       categories: spec.breakdown
         ? report.byCategoryClass.map((row) => ({
             label: row.label,
@@ -279,6 +284,7 @@ export function interviewReportPages(report: LogbookInterviewReport): string[][]
     summary.push(rangeLabel(section))
     summary.push(hoursLine('Grand', section.grand))
     summary.push(hoursLine('Turbine', section.turbine))
+    summary.push(hoursLine('Complex', section.complex))
     if (section.categories.length > 0) {
       summary.push('Category/class')
       for (const row of section.categories) summary.push(hoursLine(row.label, row.hours))

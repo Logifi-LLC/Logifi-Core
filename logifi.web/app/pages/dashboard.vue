@@ -2097,6 +2097,7 @@
               <div v-show="showEditFormField('tags')">
                 <div :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Tags</div>
                 <div :class="[isIos ? 'grid gap-2 entry-grid-ios-2 mb-3' : 'flex flex-wrap gap-2 mb-3 items-center']">
+                  <LogbookQualificationTags v-if="inlineEditEntry" :entry="inlineEditEntry" :is-dark-mode="isDarkMode" :is-ios="isIos" />
                   <template v-for="tag in [...allTagOptions, ...customTagsFor(inlineEditEntry)]" :key="'sim-inline-' + tag">
                     <label :class="['rounded-lg border text-sm font-quicksand cursor-pointer transition-all', isIos ? 'entry-chip-ios' : 'inline-flex items-center gap-2 px-3 py-1.5', (inlineEditEntry.tags || []).includes(tag) ? (isDarkMode ? 'border-blue-500 bg-blue-900/30 text-blue-300' : 'border-blue-500 bg-blue-50 text-blue-700') : (isDarkMode ? 'border-gray-600 bg-gray-700 text-gray-400 hover:border-gray-500' : 'border-gray-300 bg-gray-100 text-gray-600 hover:border-gray-400')]">
                       <input v-model="inlineEditEntry.tags" type="checkbox" :value="tag" :class="['rounded border transition-colors flex-shrink-0', isIos ? 'h-[18px] w-[18px]' : 'h-4 w-4', isDarkMode ? 'border-gray-500 bg-gray-700 text-blue-500 focus:ring-blue-500' : 'border-gray-400 bg-gray-100 text-blue-600 focus:ring-blue-500']" />
@@ -2428,13 +2429,6 @@
                 <input id="edit-route" v-model="inlineEditEntry.route" type="text" :class="['w-full rounded border px-2 py-1 text-sm font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']" @blur="inlineEditEntry.route = (inlineEditEntry.route || '').trim().toUpperCase()" />
               </div>
             </div>
-            <LogbookTurbineField
-              v-if="inlineEditEntry"
-              v-model="inlineEditEntry.isTurbine"
-              :aircraft-make-model="inlineEditEntry.aircraftMakeModel"
-              :tags="inlineEditEntry.tags"
-              :is-dark-mode="isDarkMode"
-            />
 
             <!-- Flight Times Inline (main air time only; sim time is under Category/Class) -->
              <div>
@@ -2560,6 +2554,7 @@
               <div v-show="showEditFormField('tags')">
               <div :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Tags</div>
               <div :class="[isIos ? 'grid gap-2 entry-grid-ios-2 mb-3' : 'flex flex-wrap gap-2 mb-3 items-center']">
+                <LogbookQualificationTags v-if="inlineEditEntry" :entry="inlineEditEntry" :is-dark-mode="isDarkMode" :is-ios="isIos" />
                 <template v-for="tag in [...allTagOptions, ...customTagsFor(inlineEditEntry)]" :key="'inline-' + tag">
                   <label
                     :class="[
@@ -3475,6 +3470,7 @@
                   <div v-show="showAddFormField('tags')">
                     <div :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Tags</div>
                     <div :class="[isIos ? 'grid gap-2 entry-grid-ios-2 mb-3' : 'flex flex-wrap gap-2 mb-3 items-center']">
+                      <LogbookQualificationTags :entry="newEntry" :is-dark-mode="isDarkMode" :is-ios="isIos" />
                       <template v-for="tag in [...allTagOptions, ...customTagsFor(newEntry)]" :key="'sim-new-' + tag">
                         <label
                           :class="[
@@ -3822,12 +3818,6 @@
                   <input id="entry-route" v-model="newEntry.route" type="text" :class="['w-full rounded border px-2 py-1 text-sm font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']" @input="() => nextTick(() => checkAndAutoLogCrossCountry())" @blur="newEntry.route = (newEntry.route || '').trim().toUpperCase(); checkAndAutoLogCrossCountry()" />
                 </div>
               </div>
-              <LogbookTurbineField
-                v-model="newEntry.isTurbine"
-                :aircraft-make-model="newEntry.aircraftMakeModel"
-                :tags="newEntry.tags"
-                :is-dark-mode="isDarkMode"
-              />
 
               <!-- Flight Times (main air time only; sim time is under Category/Class) -->
               <div>
@@ -3954,6 +3944,7 @@
               <div v-show="showAddFormField('tags')">
                 <div :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Tags</div>
                 <div :class="[isIos ? 'grid gap-2 entry-grid-ios-2 mb-3' : 'flex flex-wrap gap-2 mb-3 items-center']">
+                  <LogbookQualificationTags :entry="newEntry" :is-dark-mode="isDarkMode" :is-ios="isIos" />
                   <template v-for="tag in [...allTagOptions, ...customTagsFor(newEntry)]" :key="'new-' + tag">
                     <label
                       :class="[
@@ -7019,6 +7010,13 @@ import {
 } from '../../shared/oooiClock'
 import { sortEntriesByDateAndOOOI } from '../../shared/oooiSort'
 import { listCatalogPersonDisplayNames, tagsExcludingPersonNameMarker, isPersonCatalogNameMarker } from '../../shared/catalogPersonNames'
+import { effectiveIsComplex } from '../utils/complexAircraft'
+import { effectiveIsTurbine } from '../utils/turbineAircraft'
+import {
+  isQualificationTag,
+  qualificationTagName,
+  setQualificationOverride,
+} from '../utils/qualificationTags'
 import { DEFAULT_FLICA_AIRLINE_CODE, preferredFlicaAirlineCode } from '../../shared/flicaCarriers'
 import { collectPilotCatalogNames } from '../../shared/looksLikePersonName'
 import type { Form8710Data, AircraftCategory8710, ComplianceMetadata } from '../utils/form8710Types'
@@ -7999,14 +7997,14 @@ async function fetchUserTagPresets(): Promise<void> {
 /** All tag options to show: fixed (Checkride, Flight Review, IPC) + saved presets. */
 const allTagOptions = computed(() => {
   const fixed = [...fixedTagOptions]
-  const presets = userTagPresets.value.filter((p) => !fixed.includes(p as typeof fixedTagOptions[number]))
+  const presets = userTagPresets.value.filter((p) => !fixed.includes(p as typeof fixedTagOptions[number]) && !isQualificationTag(p))
   return [...fixed, ...presets]
 })
 
 /** Presets that are in use (on at least one entity or log entry). Shown first in Add tag. */
 const presetsInUse = computed(() => {
   const fixed = [...fixedTagOptions]
-  const presetList = userTagPresets.value.filter((p) => !fixed.includes(p as typeof fixedTagOptions[number]))
+  const presetList = userTagPresets.value.filter((p) => !fixed.includes(p as typeof fixedTagOptions[number]) && !isQualificationTag(p))
   const used = new Set<string>()
   entityTagsList.value.forEach((r) => used.add(r.tag))
   logEntries.value.forEach((entry) => (entry.tags || []).forEach((t) => used.add(t)))
@@ -8017,7 +8015,7 @@ const presetsInUse = computed(() => {
 const presetsUnused = computed(() => {
   const inUse = new Set(presetsInUse.value)
   const fixed = [...fixedTagOptions]
-  return userTagPresets.value.filter((p) => !fixed.includes(p as typeof fixedTagOptions[number]) && !inUse.has(p))
+  return userTagPresets.value.filter((p) => !fixed.includes(p as typeof fixedTagOptions[number]) && !isQualificationTag(p) && !inUse.has(p))
 })
 
 async function addTagPreset(tag: string): Promise<void> {
@@ -14034,7 +14032,12 @@ function toggleFixedTag(entry: { tags?: string[] }, tag: string): void {
   else tags.push(tag)
 }
 
-function addCustomTag(entry: { tags?: string[] }, label: string): void {
+function addCustomTag(entry: { tags?: string[]; isTurbine?: boolean | null; isComplex?: boolean | null }, label: string): void {
+  const name = qualificationTagName(label)
+  if (name) {
+    setQualificationOverride(entry, name, true)
+    return
+  }
   const t = (label || '').trim()
   if (!t) return
   const tags = entry.tags || (entry.tags = [])
@@ -14052,7 +14055,7 @@ function removeTag(entry: { tags?: string[] }, tag: string): void {
 /** Tags on entry that are not in the preset list (one-off customs). */
 function customTagsFor(entry: { tags?: string[]; trainingElements?: string }): string[] {
   const tags = visibleEntryTags(entry)
-  return tags.filter((t) => !allTagOptions.value.includes(t))
+  return tags.filter((t) => !allTagOptions.value.includes(t) && !isQualificationTag(t))
 }
 
 /** Person-catalog chips. Hides Autofi's own-name marker; the row stays in the catalog. */
@@ -14091,6 +14094,7 @@ function createBlankEntry(): EditableLogEntry {
     oooi: createEmptyOOOI(),
     meters: undefined,
     isTurbine: null,
+    isComplex: null,
     flagged: false
   }
 }
@@ -18290,8 +18294,13 @@ function entryPassesCatalogAndSearchFilters(
   if (ctx.flagged && !entry.flagged) return false
 
   if (ctx.activeTags.length > 0) {
-    const entryTagSet = new Set(entry.tags || [])
-    if (!ctx.activeTags.every((tag) => entryTagSet.has(tag))) return false
+    const entryTagSet = new Set((entry.tags || []).filter((tag) => !isQualificationTag(tag)))
+    const matches = ctx.activeTags.every((tag) => {
+      if (qualificationTagName(tag) === 'Turbine') return effectiveIsTurbine(entry)
+      if (qualificationTagName(tag) === 'Complex') return effectiveIsComplex(entry)
+      return entryTagSet.has(tag)
+    })
+    if (!matches) return false
   }
 
   return true
@@ -18478,11 +18487,18 @@ const totals = computed(() => {
 // Tags that appear in the logbook (for sidebar filter)
 const catalogTags = computed(() => {
   const set = new Set<string>()
+  let turbine = false
+  let complex = false
   logEntries.value.forEach((entry) => {
+    if (effectiveIsTurbine(entry)) turbine = true
+    if (effectiveIsComplex(entry)) complex = true
     visibleEntryTags(entry).forEach((t) => {
-      if (t?.trim()) set.add(t.trim())
+      const label = t?.trim()
+      if (label && !isQualificationTag(label)) set.add(label)
     })
   })
+  if (turbine) set.add('Turbine')
+  if (complex) set.add('Complex')
   return Array.from(set).sort((a, b) => a.localeCompare(b))
 })
 

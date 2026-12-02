@@ -1,6 +1,7 @@
 import { supabase } from '~/lib/supabase'
 import { LOGBOOK_STORAGE_KEY } from '~/utils/logbookTypes'
 import type { LogEntry } from '~/utils/logbookTypes'
+import { absorbQualificationTags } from '~/utils/qualificationTags'
 import {
   ACCOUNT_SCOPED_STORAGE_KEYS,
   getScopedItem,
@@ -500,6 +501,7 @@ export const remigrateCrewProfiles = async (userId: string): Promise<{ success: 
  * Convert LogEntry to database format
  */
 export const convertLogEntryToDb = (entry: LogEntry, userId: string) => {
+  const folded = absorbQualificationTags(entry)
   return {
     user_id: userId,
     date: entry.date,
@@ -519,13 +521,14 @@ export const convertLogEntryToDb = (entry: LogEntry, userId: string) => {
     sic_name: (entry.sicName || '').trim() || null,
     flight_conditions: entry.flightConditions || [],
     remarks: entry.remarks || null,
-    tags: Array.isArray(entry.tags) ? entry.tags : [],
+    tags: folded.tags ?? [],
     logbook_type: entry.logbookType ?? 'flight',
     flight_time: entry.flightTime,
     performance: entry.performance,
     oooi: entry.oooi || null,
     meters: entry.meters || null,
-    is_turbine: entry.isTurbine === true ? true : entry.isTurbine === false ? false : null,
+    is_turbine: folded.isTurbine === true ? true : folded.isTurbine === false ? false : null,
+    is_complex: folded.isComplex === true ? true : folded.isComplex === false ? false : null,
     flagged: entry.flagged || false,
     is_imported: true,
     import_source: 'localStorage',

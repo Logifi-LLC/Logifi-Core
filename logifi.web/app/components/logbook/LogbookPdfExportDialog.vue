@@ -106,7 +106,7 @@
             />
             <span>
               <span class="block text-sm font-medium">Interview summary</span>
-              <span class="block text-xs" :class="helperClass">Totals, turbine, and page index.</span>
+              <span class="block text-xs" :class="helperClass">Totals, turbine, complex, and page index.</span>
             </span>
           </label>
 
