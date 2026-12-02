@@ -1,12 +1,15 @@
 import { localCalendarYmd } from '../../shared/localCalendarDate'
 import type { LogEntry } from './logbookTypes'
+import { formatDisplayDate } from './entryFieldDisplay'
 import {
   DEFAULT_ROWS_PER_PAGE,
   PAPER_LOGBOOK_CERTIFICATION,
+  PAPER_NUMERIC_KEYS,
   clampRowsPerPage,
   formatPaperCount,
   formatPaperHours,
   paginatePaperLogbook,
+  paperLogbookClosingTotals,
   type PaginatePaperLogbookOptions,
   type PaperLogbookPage,
   type PaperLogbookRow,
@@ -1138,6 +1141,103 @@ async function drawAppendixPages(
   return endorsementPages
 }
 
+const TOTAL_LOGBOOK_FONT = 12
+const TOTAL_LOGBOOK_ROW = 20
+
+function selectedRangeCaption(dateStart: string | null, dateEnd: string | null): string {
+  const from = dateStart ? formatDisplayDate(dateStart) : ''
+  const to = dateEnd ? formatDisplayDate(dateEnd) : ''
+  if (from && to) return `Selected range ${from} to ${to}`
+  if (from) return `Selected range from ${from}`
+  if (to) return `Selected range through ${to}`
+  return ''
+}
+
+function appendTotalLogbookPage(
+  doc: import('pdf-lib').PDFDocument,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  gray: RGB,
+  entries: readonly LogEntry[],
+  options: GeneratePaperLogbookPdfOptions
+): void {
+  const closing = paperLogbookClosingTotals(entries, options)
+  const page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT])
+  const numeric = COLUMNS.filter((col) =>
+    (PAPER_NUMERIC_KEYS as readonly string[]).includes(col.key)
+  )
+  const showRange = closing.range != null
+  const columns: Array<{ header: string; width: number; align: 'left' | 'right' }> = [
+    { header: 'Column', width: 180, align: 'left' },
+    { header: 'Total Logbook', width: 140, align: 'right' },
+  ]
+  if (showRange) columns.push({ header: 'Selected range', width: 160, align: 'right' })
+
+  let y = PAGE_HEIGHT - MARGIN_TOP
+  page.drawText('Total Logbook', {
+    x: MARGIN_X,
+    y: y - TOTAL_LOGBOOK_FONT,
+    size: TOTAL_LOGBOOK_FONT,
+    font: bold,
+    color: black,
+  })
+  y -= TOTAL_LOGBOOK_FONT + 8
+  page.drawText('All entries', {
+    x: MARGIN_X,
+    y: y - TOTAL_LOGBOOK_FONT,
+    size: TOTAL_LOGBOOK_FONT,
+    font,
+    color: black,
+  })
+  y -= TOTAL_LOGBOOK_FONT + 4
+  if (showRange) {
+    page.drawText(selectedRangeCaption(closing.dateStart, closing.dateEnd), {
+      x: MARGIN_X,
+      y: y - TOTAL_LOGBOOK_FONT,
+      size: TOTAL_LOGBOOK_FONT,
+      font,
+      color: black,
+    })
+    y -= TOTAL_LOGBOOK_FONT + 4
+  }
+  y -= 8
+
+  const drawRow = (cells: string[], fill: RGB | undefined, useBold: boolean) => {
+    const used = useBold ? bold : font
+    const bottom = y - TOTAL_LOGBOOK_ROW
+    let x = MARGIN_X
+    cells.forEach((text, index) => {
+      const col = columns[index]!
+      page.drawRectangle({
+        x,
+        y: bottom,
+        width: col.width,
+        height: TOTAL_LOGBOOK_ROW,
+        borderWidth: 0.4,
+        borderColor: black,
+        color: fill,
+      })
+      drawAlignedText(page, text, used, TOTAL_LOGBOOK_FONT, x, col.width, bottom + 5, col.align, black)
+      x += col.width
+    })
+    y = bottom
+  }
+
+  drawRow(
+    columns.map((col) => col.header),
+    gray,
+    true
+  )
+  const zebra = pdfLib.rgb(0.95, 0.95, 0.95)
+  numeric.forEach((col, index) => {
+    const cells = [col.label, totalsCell(closing.lifetime, col.key)]
+    if (closing.range) cells.push(totalsCell(closing.range, col.key))
+    drawRow(cells, index % 2 === 0 ? zebra : undefined, false)
+  })
+}
+
 function appendInterviewReport(
   doc: import('pdf-lib').PDFDocument,
   pdfLib: PdfLib,
@@ -1184,6 +1284,7 @@ export async function generatePaperLogbookPdf(
     })
     const endorsementPages = await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
     appendInterviewReport(pdf, pdfLib, font, bold, black, entries, document, options, endorsementPages)
+    appendTotalLogbookPage(pdf, pdfLib, font, bold, black, gray, entries, options)
     return pdf.save()
   }
 
@@ -1196,5 +1297,6 @@ export async function generatePaperLogbookPdf(
 
   const endorsementPages = await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
   appendInterviewReport(pdf, pdfLib, font, bold, black, entries, document, options, endorsementPages)
+  appendTotalLogbookPage(pdf, pdfLib, font, bold, black, gray, entries, options)
   return pdf.save()
 }

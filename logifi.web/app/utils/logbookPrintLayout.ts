@@ -341,3 +341,35 @@ export function paginatePaperLogbook(
     pages,
   }
 }
+
+export interface PaperLogbookClosingTotals {
+  /** Every printable entry, including flights outside the export range. */
+  lifetime: PaperLogbookTotals
+  /** Entries inside the export range. Null when no range was selected. */
+  range: PaperLogbookTotals | null
+  dateStart: string | null
+  dateEnd: string | null
+}
+
+/**
+ * Lifetime paper-column totals, plus the selected range when one was set.
+ * Void and superseded rows stay out, same as the printed pages.
+ */
+export function paperLogbookClosingTotals(
+  entries: readonly LogEntry[],
+  options: Pick<PaginatePaperLogbookOptions, 'dateStart' | 'dateEnd'> = {}
+): PaperLogbookClosingTotals {
+  const dateStart = normalizeBound(options.dateStart)
+  const dateEnd = normalizeBound(options.dateEnd)
+  const usable = filterEntriesForPaperLogbook(entries)
+  const lifetime = sumPaperRows(usable.map(entryToPaperRow))
+  const rangeSelected = dateStart != null || dateEnd != null
+  const range = rangeSelected
+    ? sumPaperRows(
+        usable
+          .filter((entry) => entryInYmdRange(entry, dateStart, dateEnd))
+          .map(entryToPaperRow)
+      )
+    : null
+  return { lifetime, range, dateStart, dateEnd }
+}

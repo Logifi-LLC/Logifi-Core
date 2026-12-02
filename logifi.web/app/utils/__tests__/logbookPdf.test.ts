@@ -119,7 +119,7 @@ describe('logbookPdf', () => {
     expect(header).toBe('%PDF-')
     const { PDFDocument } = await import('pdf-lib')
     const pdf = await PDFDocument.load(bytes)
-    expect(pdf.getPageCount()).toBe(6)
+    expect(pdf.getPageCount()).toBe(7)
     expect(yields).toBe(2)
 
     const plain = await generatePaperLogbookPdf(many, {
@@ -127,7 +127,7 @@ describe('logbookPdf', () => {
       includeInterviewReport: false,
     })
     const without = await PDFDocument.load(plain)
-    expect(without.getPageCount()).toBe(3)
+    expect(without.getPageCount()).toBe(4)
   })
 
   it('prints the close-out summary and index in front of the logbook', async () => {
@@ -174,7 +174,7 @@ describe('logbookPdf', () => {
     expect(front).toContain('Total')
     expect(front).toContain('Hood')
     expect(front).toContain('Last flown')
-    expect(front).toContain('2024-05-01')
+    expect(front).toContain('05-01-2024')
     const last24 = pages.find((text) => text.includes('Last 24 months'))
     expect(last24).toBeTruthy()
     expect(last24).toContain('Grand')
@@ -210,5 +210,55 @@ describe('logbookPdf', () => {
     const { PDFDocument } = await import('pdf-lib')
     const pdf = await PDFDocument.load(bytes)
     expect(pdf.getPageCount()).toBeGreaterThan(1)
+  })
+
+  it('ends with Total Logbook for every printed column, including flights outside the range', async () => {
+    const book = [
+      entry({
+        id: 'before',
+        date: '2024-01-01',
+        flightTime: { ...createEmptyFlightTime(), total: 1, pic: 1 },
+      }),
+      entry({
+        id: 'in',
+        date: '2024-06-01',
+        flightTime: { ...createEmptyFlightTime(), total: 2, sic: 2 },
+      }),
+      entry({
+        id: 'after',
+        date: '2024-12-01',
+        flightTime: { ...createEmptyFlightTime(), total: 4, pic: 4 },
+      }),
+      entry({
+        id: 'voided',
+        date: '2024-06-15',
+        isVoid: true,
+        flightTime: { ...createEmptyFlightTime(), total: 9, pic: 9 },
+      }),
+    ]
+    const bytes = await generatePaperLogbookPdf(book, {
+      rowsPerPage: 13,
+      dateStart: '2024-06-01',
+      dateEnd: '2024-06-30',
+      includeInterviewReport: false,
+    })
+    const { PDFDocument } = await import('pdf-lib')
+    const pdf = await PDFDocument.load(bytes)
+    expect(pdf.getPageCount()).toBe(2)
+    const paper = await pdfPageText(bytes, 0)
+    expect(paper).toContain('Amount forwarded')
+    expect(paper).toContain('Totals this page')
+    expect(paper).toContain('Totals to date')
+    const last = await pdfPageText(bytes, 1)
+    expect(last).toContain('Total Logbook')
+    expect(last).toContain('All entries')
+    expect(last).toContain('Selected range')
+    expect(last).toContain('06/01/2024')
+    expect(last).toContain('06/30/2024')
+    expect(last).toContain('PIC')
+    expect(last).toContain('Dual G')
+    expect(last).toContain('7.0')
+    expect(last).toContain('2.0')
+    expect(last).not.toContain('9.0')
   })
 })

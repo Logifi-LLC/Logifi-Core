@@ -8,6 +8,7 @@ import {
   calculateTotalsReport,
   entryInCalendarWindow,
   filterEntriesForTotalsReport,
+  formatInterviewLastFlown,
   formatTotalsHours,
   simTotalHours,
   windowStartYmd,
@@ -396,6 +397,12 @@ describe('calculateTotalsReport — fictional logbook (hand-worked)', () => {
     expect(formatTotalsHours(0)).toBe('0.0')
   })
 
+  it('shows last flown as MM-DD-YYYY and leaves a dash when empty', () => {
+    expect(formatInterviewLastFlown('2026-11-12')).toBe('11-12-2026')
+    expect(formatInterviewLastFlown(null)).toBe('-')
+    expect(formatInterviewLastFlown('not-a-date')).toBe('-')
+  })
+
   it('exports CSV with category, type, and sim groups', () => {
     const csv = buildTotalsReportCsv(calculateTotalsReport(logbook, 'all', AS_OF))
     expect(csv).toContain('Grand total')
@@ -404,7 +411,8 @@ describe('calculateTotalsReport — fictional logbook (hand-worked)', () => {
     expect(csv).toContain('Simulator')
     expect(csv).toContain('Airplane SEL')
     expect(csv).toContain('Last flown')
-    expect(csv).toContain('2026-11-12')
+    expect(csv).toContain('11-12-2026')
+    expect(csv).not.toContain('2026-11-12')
     expect(csv).toContain('18.0')
   })
 

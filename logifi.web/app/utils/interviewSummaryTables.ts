@@ -23,7 +23,7 @@ export const INTERVIEW_TABLE_COLUMNS = [
 export const INTERVIEW_TABLE_INNER_WIDTH = 792 - 22 * 2
 
 /**
- * Column widths for the summary table. The date column fits YYYY-MM-DD at 12px.
+ * Column widths for the summary table. The date column fits MM-DD-YYYY at 12px.
  * Number columns stay wide enough for a one-decimal total. The remainder is the label.
  */
 export function interviewSummaryColumnWidths(inner = INTERVIEW_TABLE_INNER_WIDTH): {
@@ -53,7 +53,7 @@ export const INTERVIEW_TABLE_METRICS = {
 
 export interface InterviewSummaryRow {
   label: string
-  /** Total, PIC, SIC, Night, IFR, Hood, XC, then last flown (YYYY-MM-DD or -). */
+  /** Total, PIC, SIC, Night, IFR, Hood, XC, then last flown (MM-DD-YYYY or -). */
   values: string[]
 }
 

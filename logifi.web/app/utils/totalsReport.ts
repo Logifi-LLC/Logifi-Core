@@ -296,10 +296,14 @@ export function formatTotalsHours(value: number): string {
   return formatDecimalHours(roundTenths(value))
 }
 
-/** YYYY-MM-DD, or a dash when the row has no airplane time. */
+/** MM-DD-YYYY for display. Stored dates stay YYYY-MM-DD. A dash when the row has no airplane time. */
 export function formatInterviewLastFlown(value: string | null | undefined): string {
   if (!value) return '-'
-  return normalizeCalendarYmd(value) ?? '-'
+  const ymd = normalizeCalendarYmd(value)
+  if (!ymd) return '-'
+  const [year, month, day] = ymd.split('-')
+  if (!year || !month || !day) return '-'
+  return `${month}-${day}-${year}`
 }
 
 export function formatTotalsCount(value: number): string {
