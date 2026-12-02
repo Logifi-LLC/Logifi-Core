@@ -41,6 +41,7 @@ import {
   paginateInterviewTables,
   type InterviewTableSlice,
 } from './interviewSummaryTables'
+import { toWinAnsiText } from './pdfWinAnsi'
 import { formatTotalsHours } from './totalsReport'
 import {
   PDF_CELL_FONT_SIZE,
@@ -132,11 +133,23 @@ async function defaultYield(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0))
 }
 
+function measureText(font: PDFFont, text: string, size: number): number {
+  return font.widthOfTextAtSize(toWinAnsiText(text), size)
+}
+
+function paintText(
+  page: PDFPage,
+  text: string,
+  options: { x: number; y: number; size: number; font: PDFFont; color: RGB }
+): void {
+  page.drawText(toWinAnsiText(text), options)
+}
+
 function fitText(text: string, font: PDFFont, size: number, maxWidth: number): string {
-  const raw = text || ''
-  if (font.widthOfTextAtSize(raw, size) <= maxWidth) return raw
+  const raw = toWinAnsiText(text || '')
+  if (measureText(font, raw, size) <= maxWidth) return raw
   let trimmed = raw
-  while (trimmed.length > 0 && font.widthOfTextAtSize(`${trimmed}…`, size) > maxWidth) {
+  while (trimmed.length > 0 && measureText(font, `${trimmed}…`, size) > maxWidth) {
     trimmed = trimmed.slice(0, -1)
   }
   return trimmed ? `${trimmed}…` : ''
@@ -237,11 +250,11 @@ function drawAlignedText(
   const pad = 2
   const max = Math.max(4, width - pad * 2)
   const fitted = fitText(text, font, size, max)
-  const textWidth = font.widthOfTextAtSize(fitted, size)
+  const textWidth = measureText(font, fitted, size)
   let tx = x + pad
   if (align === 'right') tx = x + width - pad - textWidth
   if (align === 'center') tx = x + (width - textWidth) / 2
-  page.drawText(fitted, { x: Math.max(x + 1, tx), y, size, font, color })
+  paintText(page, fitted, { x: Math.max(x + 1, tx), y, size, font, color })
 }
 
 function drawMultiLineText(
@@ -260,7 +273,7 @@ function drawMultiLineText(
   let baseline =
     rowBottom + rowHeight - PDF_ROW_TEXT_TOP_INSET - size * 0.75
   for (const line of lines) {
-    page.drawText(line, { x: tx, y: baseline, size, font, color })
+    paintText(page, line, { x: tx, y: baseline, size, font, color })
     baseline -= PDF_ROW_LINE_HEIGHT
   }
 }
@@ -317,7 +330,7 @@ function drawDocumentBanner(
 ): void {
   const { page, font, bold, black, tableWidth } = ctx
   let y = PAGE_HEIGHT - MARGIN_TOP
-  page.drawText('PILOT LOGBOOK', {
+  paintText(page, 'PILOT LOGBOOK', {
     x: MARGIN_X,
     y: y - 10,
     size: 11,
@@ -327,8 +340,8 @@ function drawDocumentBanner(
   const pageLabel = continued
     ? `Page ${paperPage.pageNumber} of ${paperPage.pageCount} (continued)`
     : `Page ${paperPage.pageNumber} of ${paperPage.pageCount}`
-  const pageLabelWidth = font.widthOfTextAtSize(pageLabel, 9)
-  page.drawText(pageLabel, {
+  const pageLabelWidth = measureText(font, pageLabel, 9)
+  paintText(page, pageLabel, {
     x: MARGIN_X + tableWidth - pageLabelWidth,
     y: y - 10,
     size: 9,
@@ -342,13 +355,13 @@ function drawDocumentBanner(
       .filter(Boolean)
       .join('  ·  ')
     if (identity) {
-      page.drawText(identity, { x: MARGIN_X, y: y - 8, size: 8, font, color: black })
+      paintText(page, identity, { x: MARGIN_X, y: y - 8, size: 8, font, color: black })
     }
     const rangeBits = [docMeta.dateStart, docMeta.dateEnd].filter(Boolean)
     if (rangeBits.length) {
       const range = `Entries ${docMeta.dateStart || '…'} – ${docMeta.dateEnd || '…'}`
-      const rangeWidth = font.widthOfTextAtSize(range, 8)
-      page.drawText(range, {
+      const rangeWidth = measureText(font, range, 8)
+      paintText(page, range, {
         x: MARGIN_X + tableWidth - rangeWidth,
         y: y - 8,
         size: 8,
@@ -441,7 +454,7 @@ function drawSummaryRows(
 function drawCertificationFooter(ctx: PaperDrawContext): void {
   const { page, font, black } = ctx
   let y = ctx.y - 16
-  page.drawText(PAPER_LOGBOOK_CERTIFICATION, {
+  paintText(page, PAPER_LOGBOOK_CERTIFICATION, {
     x: MARGIN_X,
     y,
     size: 8,
@@ -449,14 +462,14 @@ function drawCertificationFooter(ctx: PaperDrawContext): void {
     color: black,
   })
   y -= 18
-  page.drawText('Signature', { x: MARGIN_X, y, size: 8, font, color: black })
+  paintText(page, 'Signature', { x: MARGIN_X, y, size: 8, font, color: black })
   page.drawLine({
     start: { x: MARGIN_X + 52, y: y - 1 },
     end: { x: MARGIN_X + 280, y: y - 1 },
     thickness: 0.6,
     color: black,
   })
-  page.drawText('Date', { x: MARGIN_X + 300, y, size: 8, font, color: black })
+  paintText(page, 'Date', { x: MARGIN_X + 300, y, size: 8, font, color: black })
   page.drawLine({
     start: { x: MARGIN_X + 326, y: y - 1 },
     end: { x: MARGIN_X + 440, y: y - 1 },
@@ -622,7 +635,7 @@ function drawInterviewFrontMatter(
     page.setSize(PAGE_WIDTH, PAGE_HEIGHT)
     let cursor = PAGE_HEIGHT - MARGIN_TOP
     if (i === 0) {
-      page.drawText('Close-out summary', {
+      paintText(page, 'Close-out summary', {
         x: MARGIN_X,
         y: cursor - 12,
         size: 12,
@@ -630,7 +643,7 @@ function drawInterviewFrontMatter(
         color: black,
       })
       cursor -= 18
-      page.drawText(`As of ${report.asOf}`, {
+      paintText(page, `As of ${report.asOf}`, {
         x: MARGIN_X,
         y: cursor - 12,
         size: 12,
@@ -679,7 +692,7 @@ function drawInterviewIndex(
       y = PAGE_HEIGHT - MARGIN_TOP
     }
     const used = size >= 12 ? bold : font
-    page.drawText(fitText(line, used, size, PAGE_WIDTH - MARGIN_X * 2), {
+    paintText(page, fitText(line, used, size, PAGE_WIDTH - MARGIN_X * 2), {
       x: MARGIN_X,
       y,
       size,
@@ -704,7 +717,7 @@ function drawInterviewSlice(
   const inner = PAGE_WIDTH - MARGIN_X * 2
   let y = top
   if (slice.heading) {
-    page.drawText(fitText(slice.heading, bold, 12, inner), {
+    paintText(page, fitText(slice.heading, bold, 12, inner), {
       x: MARGIN_X,
       y: y - 12,
       size: 12,
@@ -714,7 +727,7 @@ function drawInterviewSlice(
     y -= metrics.heading
   }
   if (slice.range) {
-    page.drawText(fitText(slice.range, font, 12, inner), {
+    paintText(page, fitText(slice.range, font, 12, inner), {
       x: MARGIN_X,
       y: y - 12,
       size: 12,
@@ -728,7 +741,7 @@ function drawInterviewSlice(
   const columns = interviewSummaryColumnWidths()
   const headers = INTERVIEW_TABLE_COLUMNS.map((label) =>
     label === 'Last flown'
-      ? interviewLastFlownHeader(bold.widthOfTextAtSize('Last flown', 12), columns.date)
+      ? interviewLastFlownHeader(measureText(bold, 'Last flown', 12), columns.date)
       : label
   )
   y = drawSummaryGridRow(page, pdfLib, bold, black, y, metrics.header, headerFill, headers)
@@ -784,11 +797,11 @@ function drawSummaryGridRow(
     const colW = colWidths[index] ?? columns.number
     const isLabel = index === 0
     const text = isLabel ? fitText(cell, font, 12, Math.max(8, colW - 10)) : cell
-    const width = font.widthOfTextAtSize(text, 12)
+    const width = measureText(font, text, 12)
     let textX = isLabel ? x + 6 : x + colW - 6 - width
     if (textX < pageLeft) textX = pageLeft
     if (textX + width > pageRight) textX = Math.max(pageLeft, pageRight - width)
-    page.drawText(text, {
+    paintText(page, text, {
       x: textX,
       y: textY,
       size: 12,
@@ -867,7 +880,7 @@ function drawCategoryDonut(
   top: number,
   width: number
 ): void {
-  page.drawText('Total time', {
+  paintText(page, 'Total time', {
     x,
     y: top,
     size: CHART_LABEL,
@@ -904,7 +917,7 @@ function drawCategoryDonut(
       color: chartColor(pdfLib, index),
     })
     const label = fitText(`${slice.label}  ${formatTotalsHours(slice.hours)}`, font, CHART_LABEL, legendW - 16)
-    page.drawText(label, {
+    paintText(page, label, {
       x: legendX + 14,
       y: legendY,
       size: CHART_LABEL,
@@ -931,8 +944,8 @@ function drawBarChart(
 ): void {
   const minX = MARGIN_X
   const maxX = PAGE_WIDTH - MARGIN_X
-  const titleWidth = bold.widthOfTextAtSize(title, CHART_LABEL)
-  page.drawText(title, {
+  const titleWidth = measureText(bold, title, CHART_LABEL)
+  paintText(page, title, {
     x: clampChartText(x, titleWidth, minX, maxX),
     y: top,
     size: CHART_LABEL,
@@ -966,7 +979,7 @@ function drawBarChart(
     }
     if (slice.hours > 0 || colorBySlice) {
       const value = formatTotalsHours(slice.hours)
-      const valueWidth = font.widthOfTextAtSize(value, CHART_LABEL)
+      const valueWidth = measureText(font, value, CHART_LABEL)
       const valueX = barLabelBounds({
         chartX: x,
         chartWidth: width,
@@ -976,7 +989,7 @@ function drawBarChart(
         minX,
         maxX,
       }).x
-      page.drawText(value, {
+      paintText(page, value, {
         x: valueX,
         y: baseline + Math.max(height, 2) + 3,
         size: CHART_LABEL,
@@ -984,7 +997,7 @@ function drawBarChart(
         color: black,
       })
     }
-    const labelWidth = font.widthOfTextAtSize(slice.label, CHART_LABEL)
+    const labelWidth = measureText(font, slice.label, CHART_LABEL)
     const labelX = barLabelBounds({
       chartX: x,
       chartWidth: width,
@@ -994,7 +1007,7 @@ function drawBarChart(
       minX,
       maxX,
     }).x
-    page.drawText(slice.label, {
+    paintText(page, slice.label, {
       x: labelX,
       y: baseline - 14,
       size: CHART_LABEL,
@@ -1067,7 +1080,7 @@ async function drawAppendixPages(
 
   const write = (text: string, size = 9, useBold = false) => {
     ensure(size + 8)
-    page.drawText(text.slice(0, 180), {
+    paintText(page, text.slice(0, 180), {
       x: MARGIN_X,
       y,
       size,
@@ -1176,7 +1189,7 @@ function appendTotalLogbookPage(
   if (showRange) columns.push({ header: 'Selected range', width: 160, align: 'right' })
 
   let y = PAGE_HEIGHT - MARGIN_TOP
-  page.drawText('Total Logbook', {
+  paintText(page, 'Total Logbook', {
     x: MARGIN_X,
     y: y - TOTAL_LOGBOOK_FONT,
     size: TOTAL_LOGBOOK_FONT,
@@ -1184,7 +1197,7 @@ function appendTotalLogbookPage(
     color: black,
   })
   y -= TOTAL_LOGBOOK_FONT + 8
-  page.drawText('All entries', {
+  paintText(page, 'All entries', {
     x: MARGIN_X,
     y: y - TOTAL_LOGBOOK_FONT,
     size: TOTAL_LOGBOOK_FONT,
@@ -1193,7 +1206,7 @@ function appendTotalLogbookPage(
   })
   y -= TOTAL_LOGBOOK_FONT + 4
   if (showRange) {
-    page.drawText(selectedRangeCaption(closing.dateStart, closing.dateEnd), {
+    paintText(page, selectedRangeCaption(closing.dateStart, closing.dateEnd), {
       x: MARGIN_X,
       y: y - TOTAL_LOGBOOK_FONT,
       size: TOTAL_LOGBOOK_FONT,
@@ -1275,7 +1288,7 @@ export async function generatePaperLogbookPdf(
   const pages = document.pages
   if (pages.length === 0) {
     const empty = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT])
-    empty.drawText('No entries in this range.', {
+    paintText(empty, 'No entries in this range.', {
       x: MARGIN_X,
       y: PAGE_HEIGHT - 48,
       size: 12,

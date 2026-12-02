@@ -13,6 +13,7 @@ import {
   wrapTextToLines,
 } from '../logbookPdfText'
 import { entryToPaperRow, paginatePaperLogbook } from '../logbookPrintLayout'
+import { toWinAnsiText } from '../pdfWinAnsi'
 
 async function pdfPageText(bytes: Uint8Array, pageIndex: number): Promise<string> {
   const { PDFDocument, PDFArray, PDFRawStream, decodePDFRawStream } = await import('pdf-lib')
@@ -260,5 +261,48 @@ describe('logbookPdf', () => {
     expect(last).toContain('7.0')
     expect(last).toContain('2.0')
     expect(last).not.toContain('9.0')
+  })
+
+  it('prints a book when remarks and tags contain a check mark, emoji, and CJK', async () => {
+    expect(toWinAnsiText('✓')).toBe('X')
+    expect(toWinAnsiText('✔')).toBe('X')
+    expect(toWinAnsiText('é')).toBe('é')
+    expect(toWinAnsiText('Note ✓ 😀 中文')).toBe('Note X ? ??')
+
+    const odd = entry({
+      id: 'odd',
+      date: '2024-06-01',
+      aircraftMakeModel: 'C172 ✓',
+      remarks: 'Note ✓ 😀 中文',
+      tags: ['Line ✓', '夜间'],
+      flightTime: { ...createEmptyFlightTime(), total: 1.1, pic: 1.1 },
+    })
+    const other = entry({
+      id: 'other',
+      date: '2024-01-01',
+      flightTime: { ...createEmptyFlightTime(), total: 0.5, pic: 0.5 },
+    })
+    const { PDFDocument, StandardFonts } = await import('pdf-lib')
+    const probe = await PDFDocument.create()
+    const font = await probe.embedFont(StandardFonts.Helvetica)
+    expect(() => font.encodeText(toWinAnsiText('Note ✓ 😀 中文'))).not.toThrow()
+
+    const whole = await generatePaperLogbookPdf([odd, other], { rowsPerPage: 13 })
+    expect(String.fromCharCode(...whole.slice(0, 5))).toBe('%PDF-')
+    const wholePdf = await PDFDocument.load(whole)
+    const wholeText = (
+      await Promise.all(wholePdf.getPages().map((_, index) => pdfPageText(whole, index)))
+    ).join('\n')
+    expect(wholeText).toContain('C172 X')
+    expect(wholeText).toContain('?')
+
+    const ranged = await generatePaperLogbookPdf([odd, other], {
+      rowsPerPage: 13,
+      dateStart: '2024-06-01',
+      dateEnd: '2024-06-30',
+    })
+    expect(String.fromCharCode(...ranged.slice(0, 5))).toBe('%PDF-')
+    const rangedPdf = await PDFDocument.load(ranged)
+    expect(rangedPdf.getPageCount()).toBeGreaterThan(0)
   })
 })

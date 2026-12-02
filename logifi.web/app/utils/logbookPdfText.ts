@@ -1,4 +1,5 @@
 import type { PDFFont } from 'pdf-lib'
+import { toWinAnsiText } from './pdfWinAnsi'
 
 export const PDF_CELL_FONT_SIZE = 6.5
 export const PDF_MIN_ROW_HEIGHT = 13
@@ -78,6 +79,7 @@ export function wrapTextToLinesWithFont(
   size: number,
   maxWidth: number
 ): string[] {
+  text = toWinAnsiText(text)
   return wrapTextToLines(text, maxWidth, (chunk) => font.widthOfTextAtSize(chunk, size))
 }
 
