@@ -728,6 +728,7 @@ export type Database = {
           instructor_full_name: string | null
           is_imported: boolean
           import_source: string | null
+          import_external_id: string | null
           created_at: string
           updated_at: string
         }
@@ -750,6 +751,7 @@ export type Database = {
           instructor_full_name?: string | null
           is_imported?: boolean
           import_source?: string | null
+          import_external_id?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -772,6 +774,7 @@ export type Database = {
           instructor_full_name?: string | null
           is_imported?: boolean
           import_source?: string | null
+          import_external_id?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -1105,6 +1108,239 @@ export type Database = {
           created_at?: string
         }
       }
+      import_batches: {
+        Row: {
+          id: string
+          user_id: string
+          source_type: string
+          file_name: string | null
+          file_size: number | null
+          imported_at: string
+          total_entries: number
+          successful_imports: number
+          duplicates_skipped: number
+          errors: number
+          import_metadata: Record<string, any> | null
+          validation_results: Record<string, any> | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          source_type: string
+          file_name?: string | null
+          file_size?: number | null
+          imported_at?: string
+          total_entries?: number
+          successful_imports?: number
+          duplicates_skipped?: number
+          errors?: number
+          import_metadata?: Record<string, any> | null
+          validation_results?: Record<string, any> | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          source_type?: string
+          file_name?: string | null
+          file_size?: number | null
+          imported_at?: string
+          total_entries?: number
+          successful_imports?: number
+          duplicates_skipped?: number
+          errors?: number
+          import_metadata?: Record<string, any> | null
+          validation_results?: Record<string, any> | null
+        }
+      }
+      partner_apps: {
+        Row: {
+          id: string
+          name: string
+          slug: string
+          client_id: string
+          client_secret_hash: string
+          redirect_uris: string[]
+          status: 'active' | 'disabled'
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          slug: string
+          client_id: string
+          client_secret_hash: string
+          redirect_uris?: string[]
+          status?: 'active' | 'disabled'
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          slug?: string
+          client_id?: string
+          client_secret_hash?: string
+          redirect_uris?: string[]
+          status?: 'active' | 'disabled'
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      partner_connections: {
+        Row: {
+          id: string
+          user_id: string
+          partner_app_id: string
+          scope: string
+          granted_at: string
+          revoked_at: string | null
+          last_used_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          partner_app_id: string
+          scope?: string
+          granted_at?: string
+          revoked_at?: string | null
+          last_used_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          partner_app_id?: string
+          scope?: string
+          granted_at?: string
+          revoked_at?: string | null
+          last_used_at?: string | null
+        }
+      }
+      partner_authorization_codes: {
+        Row: {
+          id: string
+          connection_id: string
+          code_hash: string
+          redirect_uri: string
+          expires_at: string
+          used_at: string | null
+          code_challenge: string | null
+        }
+        Insert: {
+          id?: string
+          connection_id: string
+          code_hash: string
+          redirect_uri: string
+          expires_at: string
+          used_at?: string | null
+          code_challenge?: string | null
+        }
+        Update: {
+          id?: string
+          connection_id?: string
+          code_hash?: string
+          redirect_uri?: string
+          expires_at?: string
+          used_at?: string | null
+          code_challenge?: string | null
+        }
+      }
+      partner_tokens: {
+        Row: {
+          id: string
+          connection_id: string
+          token_type: 'access' | 'refresh'
+          token_hash: string
+          expires_at: string
+          revoked_at: string | null
+          replaced_by: string | null
+        }
+        Insert: {
+          id?: string
+          connection_id: string
+          token_type: 'access' | 'refresh'
+          token_hash: string
+          expires_at: string
+          revoked_at?: string | null
+          replaced_by?: string | null
+        }
+        Update: {
+          id?: string
+          connection_id?: string
+          token_type?: 'access' | 'refresh'
+          token_hash?: string
+          expires_at?: string
+          revoked_at?: string | null
+          replaced_by?: string | null
+        }
+      }
+      partner_api_rate_buckets: {
+        Row: {
+          bucket_key: string
+          count: number
+          window_starts_at: string
+          expires_at: string
+        }
+        Insert: {
+          bucket_key: string
+          count?: number
+          window_starts_at: string
+          expires_at: string
+        }
+        Update: {
+          bucket_key?: string
+          count?: number
+          window_starts_at?: string
+          expires_at?: string
+        }
+      }
+      partner_review_items: {
+        Row: {
+          id: string
+          user_id: string
+          partner_app_id: string
+          connection_id: string | null
+          kind: 'heuristic_duplicate' | 'partner_update'
+          external_id: string
+          existing_entry_id: string | null
+          candidate_entry_ids: string[]
+          proposed_payload: Record<string, any>
+          status: 'pending' | 'keep_both' | 'keep_mine' | 'use_theirs'
+          resolved_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          partner_app_id: string
+          connection_id?: string | null
+          kind: 'heuristic_duplicate' | 'partner_update'
+          external_id: string
+          existing_entry_id?: string | null
+          candidate_entry_ids?: string[]
+          proposed_payload: Record<string, any>
+          status?: 'pending' | 'keep_both' | 'keep_mine' | 'use_theirs'
+          resolved_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          partner_app_id?: string
+          connection_id?: string | null
+          kind?: 'heuristic_duplicate' | 'partner_update'
+          external_id?: string
+          existing_entry_id?: string | null
+          candidate_entry_ids?: string[]
+          proposed_payload?: Record<string, any>
+          status?: 'pending' | 'keep_both' | 'keep_mine' | 'use_theirs'
+          resolved_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+      }
     }
     Views: {
       // Views will be added here
@@ -1122,6 +1358,17 @@ export type Database = {
           p_user_id: string
         }
         Returns: undefined
+      }
+      partner_api_rate_hit: {
+        Args: {
+          p_bucket_key: string
+          p_window_seconds: number
+          p_limit: number
+        }
+        Returns: {
+          allowed: boolean
+          retry_after: number
+        }[]
       }
       validate_entry_integrity: {
         Args: {

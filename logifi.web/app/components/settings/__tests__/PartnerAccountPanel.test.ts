@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+import PartnerAccountPanel from '../PartnerAccountPanel.vue'
+
+const flight = {
+  date: '2026-03-15',
+  registration: 'N123AB',
+  departure: 'KORD',
+  destination: 'KORD',
+  role: 'Dual Received',
+  remarks: 'Partner lesson for Alex Kim.',
+}
+
+describe('PartnerAccountPanel', () => {
+  it('shows an empty state', () => {
+    const wrapper = mount(PartnerAccountPanel, {
+      props: { isDarkMode: false, apps: [], reviews: [] },
+    })
+    expect(wrapper.text()).toContain('No connected apps.')
+    expect(wrapper.text()).toContain('No flights to review.')
+  })
+
+  it('offers three actions, and only two when the flight is signed', async () => {
+    const wrapper = mount(PartnerAccountPanel, {
+      props: {
+        isDarkMode: false,
+        apps: [
+          {
+            id: '44444444-4444-4444-8444-444444444444',
+            name: 'Northwind Training',
+            grantedAt: '2026-03-01T00:00:00.000Z',
+            lastUsedAt: '2026-03-15T00:00:00.000Z',
+            revokedAt: null,
+          },
+        ],
+        reviews: [
+          {
+            id: '99999999-9999-4999-8999-999999999999',
+            externalId: 'nw-leg-1001',
+            appName: 'Northwind Training',
+            signed: false,
+            current: { ...flight, remarks: 'Pilot entry for Alex Kim.' },
+            proposed: flight,
+          },
+        ],
+      },
+    })
+    expect(wrapper.text()).toContain('Northwind Training')
+    expect(wrapper.text()).toContain('Your logbook')
+    expect(wrapper.text()).toContain('Pilot entry for Alex Kim.')
+    const actions = wrapper.findAll('button').map((button) => button.text())
+    expect(actions).toEqual(['Revoke', 'Keep both', 'Keep mine', 'Use theirs'])
+    expect(wrapper.html()).toContain('flex-col')
+    expect(wrapper.html()).toContain('md:flex-row')
+    expect(wrapper.html()).toContain('min-h-11')
+
+    await wrapper.setProps({
+      reviews: [
+        {
+          id: '99999999-9999-4999-8999-999999999999',
+          externalId: 'nw-leg-1001',
+          appName: 'Northwind Training',
+          signed: true,
+          current: flight,
+          proposed: flight,
+        },
+      ],
+    })
+    expect(wrapper.text()).toContain('This flight is signed. Keep both or keep yours.')
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Revoke', 'Keep both', 'Keep mine'])
+  })
+})

@@ -2677,6 +2677,9 @@
               <p :class="['text-xs', isDarkMode ? 'text-gray-400' : 'text-gray-500']">
                 Dual Received time is set. Sign now on this device, or request a signature from a linked instructor.
               </p>
+              <p v-if="expandedPartnerDraftLabel" :class="['text-xs', isDarkMode ? 'text-gray-300' : 'text-gray-700']">
+                {{ expandedPartnerDraftLabel }}
+              </p>
               <label for="edit-sign-instructor" class="block text-sm">
                 <span :class="isDarkMode ? 'text-gray-300' : 'text-gray-700'">Instructor</span>
                 <select id="edit-sign-instructor"
@@ -7042,7 +7045,7 @@ import { useOffline } from '../composables/useOffline'
 import { useToast } from '../composables/useToast'
 import { useFlightSigning } from '../composables/useFlightSigning'
 import { useRoster } from '../composables/useRoster'
-import { requiresInstructorSignature } from '../utils/flightSigning'
+import { partnerUnsignedDraftLabel, requiresInstructorSignature } from '../utils/flightSigning'
 import {
   cfiCertificateNumberError,
   cfiExpirationError,
@@ -9077,6 +9080,12 @@ const isExpandedEntryPending = computed(() => {
 
 const expandedEntryNeedsSignature = computed(() =>
   requiresInstructorSignature(inlineEditEntry.value) && !isExpandedEntrySigned.value
+)
+
+const expandedPartnerDraftLabel = computed(() =>
+  expandedEntryNeedsSignature.value
+    ? partnerUnsignedDraftLabel(inlineEditEntry.value?.importSource)
+    : null
 )
 
 const newEntryNeedsSignature = computed(() =>
