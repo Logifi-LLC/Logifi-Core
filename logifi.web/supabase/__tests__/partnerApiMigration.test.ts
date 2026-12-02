@@ -55,6 +55,28 @@ describe('partner API migration file', () => {
     expect(migration).toContain('DELETE FROM partner_connections')
     expect(migration).toContain("coalesce(auth.role(), '') <> 'service_role'")
   })
+
+  it('constrains slug, token replacement, and review connection nullability', () => {
+    expect(migration).toContain("slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'")
+    expect(migration).toContain('replaced_by UUID REFERENCES public.partner_tokens(id) ON DELETE SET NULL')
+    expect(migration).toContain(
+      'connection_id UUID REFERENCES public.partner_connections(id) ON DELETE SET NULL'
+    )
+  })
+
+  it('keeps the rate counter atomic and service-role only', () => {
+    expect(migration).toContain('CREATE OR REPLACE FUNCTION public.partner_api_rate_hit')
+    expect(migration).toContain('ON CONFLICT (bucket_key) DO UPDATE')
+    expect(migration).toContain(
+      'REVOKE ALL ON FUNCTION public.partner_api_rate_hit(TEXT, INTEGER, INTEGER) FROM PUBLIC'
+    )
+    expect(migration).toContain(
+      'GRANT EXECUTE ON FUNCTION public.partner_api_rate_hit(TEXT, INTEGER, INTEGER) TO service_role'
+    )
+    expect(migration).not.toContain(
+      'GRANT EXECUTE ON FUNCTION public.partner_api_rate_hit(TEXT, INTEGER, INTEGER) TO authenticated'
+    )
+  })
 })
 
 describe('partner API database types', () => {
@@ -67,5 +89,7 @@ describe('partner API database types', () => {
     expect(databaseTypes).toContain('partner_api_rate_buckets:')
     expect(databaseTypes).toContain('partner_review_items:')
     expect(databaseTypes).toContain("'heuristic_duplicate' | 'partner_update'")
+    expect(databaseTypes).toContain('partner_api_rate_hit:')
+    expect(databaseTypes).toContain('connection_id: string | null')
   })
 })

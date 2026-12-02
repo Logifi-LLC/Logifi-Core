@@ -1255,7 +1255,7 @@ export type Database = {
           id: string
           user_id: string
           partner_app_id: string
-          connection_id: string
+          connection_id: string | null
           kind: 'heuristic_duplicate' | 'partner_update'
           external_id: string
           existing_entry_id: string | null
@@ -1270,7 +1270,7 @@ export type Database = {
           id?: string
           user_id: string
           partner_app_id: string
-          connection_id: string
+          connection_id?: string | null
           kind: 'heuristic_duplicate' | 'partner_update'
           external_id: string
           existing_entry_id?: string | null
@@ -1285,7 +1285,7 @@ export type Database = {
           id?: string
           user_id?: string
           partner_app_id?: string
-          connection_id?: string
+          connection_id?: string | null
           kind?: 'heuristic_duplicate' | 'partner_update'
           external_id?: string
           existing_entry_id?: string | null
@@ -1314,6 +1314,17 @@ export type Database = {
           p_user_id: string
         }
         Returns: undefined
+      }
+      partner_api_rate_hit: {
+        Args: {
+          p_bucket_key: string
+          p_window_seconds: number
+          p_limit: number
+        }
+        Returns: {
+          allowed: boolean
+          retry_after: number
+        }[]
       }
       validate_entry_integrity: {
         Args: {

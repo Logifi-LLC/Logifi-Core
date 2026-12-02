@@ -22,7 +22,8 @@ CREATE TABLE public.partner_apps (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT partner_apps_slug_unique UNIQUE (slug),
-  CONSTRAINT partner_apps_client_id_unique UNIQUE (client_id)
+  CONSTRAINT partner_apps_client_id_unique UNIQUE (client_id),
+  CONSTRAINT partner_apps_slug_format CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$')
 );
 
 COMMENT ON TABLE public.partner_apps IS
@@ -61,6 +62,9 @@ CREATE UNIQUE INDEX partner_connections_active_user_app_unique
 
 CREATE INDEX partner_connections_user_id_idx
   ON public.partner_connections (user_id);
+
+CREATE INDEX partner_connections_partner_app_id_idx
+  ON public.partner_connections (partner_app_id);
 
 COMMENT ON TABLE public.partner_connections IS
   'Pilot grant to a partner app. user_id is the logbook owner. Service role only.';
@@ -113,12 +117,15 @@ CREATE TABLE public.partner_tokens (
   token_hash TEXT NOT NULL,
   expires_at TIMESTAMPTZ NOT NULL,
   revoked_at TIMESTAMPTZ,
-  replaced_by UUID,
+  replaced_by UUID REFERENCES public.partner_tokens(id) ON DELETE SET NULL,
   CONSTRAINT partner_tokens_token_hash_unique UNIQUE (token_hash)
 );
 
 CREATE INDEX partner_tokens_connection_id_idx
   ON public.partner_tokens (connection_id);
+
+CREATE INDEX partner_tokens_replaced_by_idx
+  ON public.partner_tokens (replaced_by);
 
 COMMENT ON TABLE public.partner_tokens IS
   'Opaque access and refresh tokens. token_hash is SHA-256. Plaintext is never stored.';
@@ -155,7 +162,7 @@ CREATE TABLE public.partner_review_items (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   partner_app_id UUID NOT NULL REFERENCES public.partner_apps(id),
-  connection_id UUID NOT NULL REFERENCES public.partner_connections(id) ON DELETE CASCADE,
+  connection_id UUID REFERENCES public.partner_connections(id) ON DELETE SET NULL,
   kind TEXT NOT NULL
     CHECK (kind IN ('heuristic_duplicate', 'partner_update')),
   external_id TEXT NOT NULL,
@@ -171,6 +178,15 @@ CREATE TABLE public.partner_review_items (
 
 CREATE INDEX partner_review_items_user_status_created_idx
   ON public.partner_review_items (user_id, status, created_at DESC);
+
+CREATE INDEX partner_review_items_partner_app_id_idx
+  ON public.partner_review_items (partner_app_id);
+
+CREATE INDEX partner_review_items_connection_id_idx
+  ON public.partner_review_items (connection_id);
+
+CREATE INDEX partner_review_items_existing_entry_id_idx
+  ON public.partner_review_items (existing_entry_id);
 
 CREATE UNIQUE INDEX partner_review_items_pending_external_unique
   ON public.partner_review_items (user_id, partner_app_id, external_id, kind)
@@ -356,3 +372,69 @@ GRANT EXECUTE ON FUNCTION public.purge_user_data_for_account_deletion(UUID) TO s
 
 COMMENT ON FUNCTION public.purge_user_data_for_account_deletion(UUID) IS
   'Prepares user-owned / user-referenced data so auth.admin.deleteUser can succeed. Service role only. Includes partner connections and review items.';
+
+-- ============================================================================
+-- Atomic fixed-window counter. Read-then-write from the API would race.
+-- Service role only. Keys are short server-built strings, never SQL.
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.partner_api_rate_hit(
+  p_bucket_key TEXT,
+  p_window_seconds INTEGER,
+  p_limit INTEGER
+)
+RETURNS TABLE (allowed BOOLEAN, retry_after INTEGER)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_now TIMESTAMPTZ := NOW();
+  v_count INTEGER;
+  v_expires TIMESTAMPTZ;
+BEGIN
+  IF coalesce(auth.role(), '') <> 'service_role' THEN
+    RAISE EXCEPTION 'Only service_role may hit partner rate buckets'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  IF p_bucket_key IS NULL
+     OR length(p_bucket_key) < 1
+     OR length(p_bucket_key) > 200
+     OR p_window_seconds < 1
+     OR p_window_seconds > 86400
+     OR p_limit < 1
+     OR p_limit > 100000 THEN
+    RAISE EXCEPTION 'invalid partner rate arguments';
+  END IF;
+
+  INSERT INTO public.partner_api_rate_buckets AS b (bucket_key, count, window_starts_at, expires_at)
+  VALUES (p_bucket_key, 1, v_now, v_now + make_interval(secs => p_window_seconds))
+  ON CONFLICT (bucket_key) DO UPDATE
+  SET
+    count = CASE
+      WHEN b.expires_at <= v_now THEN 1
+      ELSE LEAST(b.count + 1, p_limit + 1)
+    END,
+    window_starts_at = CASE
+      WHEN b.expires_at <= v_now THEN v_now
+      ELSE b.window_starts_at
+    END,
+    expires_at = CASE
+      WHEN b.expires_at <= v_now THEN v_now + make_interval(secs => p_window_seconds)
+      ELSE b.expires_at
+    END
+  RETURNING b.count, b.expires_at INTO v_count, v_expires;
+
+  allowed := v_count <= p_limit;
+  retry_after := GREATEST(1, CEIL(EXTRACT(EPOCH FROM (v_expires - v_now)))::INTEGER);
+  RETURN NEXT;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.partner_api_rate_hit(TEXT, INTEGER, INTEGER) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.partner_api_rate_hit(TEXT, INTEGER, INTEGER) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.partner_api_rate_hit(TEXT, INTEGER, INTEGER) TO service_role;
+
+COMMENT ON FUNCTION public.partner_api_rate_hit(TEXT, INTEGER, INTEGER) IS
+  'Atomic partner API rate counter. Service role only. Returns whether this hit is inside the limit.';
