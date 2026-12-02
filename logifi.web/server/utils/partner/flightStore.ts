@@ -56,6 +56,7 @@ export type HashBasis = {
 export interface PartnerFlightStore {
   hashBasis(fields: HashBasis): Promise<string>
   findExact(userId: string, importSource: string, externalId: string): Promise<StoredFlight | null>
+  findById(userId: string, entryId: string): Promise<StoredFlight | null>
   listOnDate(userId: string, date: string): Promise<StoredFlight[]>
   insert(flight: StoredFlight): Promise<StoredFlight>
   update(flight: StoredFlight): Promise<StoredFlight>

@@ -24,6 +24,9 @@ export function createMemoryFlightStore() {
     async hashBasis(fields) {
       return sha256Hex(stableStringify(fields))
     },
+    async findById(userId, entryId) {
+      return flights.find((row) => row.userId === userId && row.id === entryId) ?? null
+    },
     async findExact(userId, importSource, externalId) {
       if (flags.missExactOnce) {
         flags.missExactOnce = false

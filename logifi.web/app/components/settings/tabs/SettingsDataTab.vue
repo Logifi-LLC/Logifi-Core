@@ -169,6 +169,7 @@
       />
       <div class="border-t px-4 py-3" :class="isDarkMode ? 'border-gray-700' : 'border-gray-100'">
         <FcvSync mode="connect" :is-dark-mode="isDarkMode" @connection-changed="$emit('flica-connection-changed', $event)" />
+        <PartnerAccountSection :is-dark-mode="isDarkMode" />
       </div>
     </SettingsListGroup>
 
@@ -276,6 +277,7 @@ import SettingsListGroup from '../SettingsListGroup.vue'
 import SettingsListRow from '../SettingsListRow.vue'
 import { useSettingsClasses } from '../useSettingsClasses'
 import FcvSync from '~/components/fcv/FcvSync.vue'
+import PartnerAccountSection from '../PartnerAccountSection.vue'
 import LogbookImportModal from '~/components/import/LogbookImportModal.vue'
 import LogbookTransferRequestSheet from '~/components/import/LogbookTransferRequestSheet.vue'
 import type { ImportProviderKey } from '../../../../shared/import'

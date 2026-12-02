@@ -130,8 +130,11 @@ async function writeFlight(
   const meters = existing?.meters ?? null
   const dual = input.snapshot.flightTime.dual ?? 0
   const signaturePending = dual > 0
-  const pendingInstructorId = signaturePending
+  const resolvedInstructor = signaturePending
     ? resolveInstructorId(roster, { email: input.instructorEmail, cfiNumber: input.instructorCfiNumber })
+    : null
+  const pendingInstructorId = signaturePending
+    ? (resolvedInstructor ?? existing?.pendingInstructorId ?? null)
     : null
   const batchId = await store.ensureBatch(
     context.userId,
@@ -162,6 +165,24 @@ async function writeFlight(
     snapshot: input.snapshot,
   }
   return existing ? store.update(flight) : store.insert(flight)
+}
+
+/** Insert or update a snapshot the pilot already accepted in Settings. */
+export async function savePartnerFlight(
+  store: PartnerFlightStore,
+  context: FlightWriteContext,
+  snapshot: PartnerFlightSnapshot,
+  roster: InstructorRosterRow[],
+  existing: StoredFlight | null
+): Promise<StoredFlight> {
+  return writeFlight(
+    store,
+    context,
+    { snapshot, instructorEmail: null, instructorCfiNumber: null },
+    roster,
+    existing,
+    `partner:${context.slug}`
+  )
 }
 
 export function partnerFlightLookup(

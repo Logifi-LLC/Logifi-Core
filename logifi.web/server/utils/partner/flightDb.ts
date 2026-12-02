@@ -54,6 +54,19 @@ export function createSupabaseFlightStore(admin: Admin): PartnerFlightStore {
     async hashBasis(fields) {
       return hashWithDatabase(admin, fields)
     },
+    async findById(userId, entryId) {
+      const { data, error } = await admin
+        .from('log_entries')
+        .select(ENTRY_COLUMNS)
+        .eq('user_id', userId)
+        .eq('id', entryId)
+        .maybeSingle()
+      if (error) fail('findById')
+      if (!data) return null
+      const row = data as unknown as EntryRow
+      const signed = await signedIds(admin, [row.id])
+      return toStored(row, signed.has(row.id))
+    },
     async findExact(userId, importSource, externalId) {
       const { data, error } = await admin
         .from('log_entries')
