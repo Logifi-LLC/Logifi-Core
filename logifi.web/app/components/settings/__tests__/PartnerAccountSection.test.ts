@@ -88,6 +88,26 @@ describe('PartnerAccountSection resolve', () => {
     expect(wrapper.text()).not.toContain('Keep mine')
     expect(wrapper.text()).toContain('Kept yours.')
     expect(wrapper.text()).not.toContain('Could not save that choice.')
+    expect(wrapper.emitted('logbook-entry-applied')).toBeUndefined()
+  })
+
+  it('asks the logbook to pull an entry the resolve saved', async () => {
+    const entryId = '11111111-1111-4111-8111-111111111111'
+    let posted = false
+    apiFetchMock.mockImplementation((url: string, opts?: { method?: string }) => {
+      if (opts?.method === 'POST') {
+        posted = true
+        return Promise.resolve({ status: 'use_theirs', entryId })
+      }
+      if (posted) return lists([])(String(url))
+      return lists([review])(String(url))
+    })
+
+    const wrapper = mount(PartnerAccountSection, { props: { isDarkMode: true } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Use theirs')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('logbook-entry-applied')).toEqual([[entryId]])
   })
 
   it('keeps the card gone when the refresh after a saved choice fails', async () => {

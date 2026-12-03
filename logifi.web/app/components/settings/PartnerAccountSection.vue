@@ -49,6 +49,10 @@ type ReviewRow = {
 
 defineProps<{ isDarkMode: boolean }>()
 
+const emit = defineEmits<{
+  'logbook-entry-applied': [entryId: string]
+}>()
+
 type ReviewAction = 'keep_mine' | 'use_theirs'
 
 const { session } = useAuth()
@@ -113,11 +117,13 @@ async function resolve(id: string, action: ReviewAction) {
   pendingId.value = id
   pendingAction.value = action
   try {
-    await apiFetch(`/api/account/partner-reviews/${id}/resolve`, {
+    const saved = await apiFetch<{ entryId?: string | null }>(`/api/account/partner-reviews/${id}/resolve`, {
       method: 'POST',
       headers: headers(),
       body: { action },
     })
+    const entryId = typeof saved?.entryId === 'string' ? saved.entryId.trim() : ''
+    if (entryId) emit('logbook-entry-applied', entryId)
     reviews.value = reviews.value.filter((row) => row.id !== id)
     message.value = savedLabel(action)
     messageReviewId.value = null

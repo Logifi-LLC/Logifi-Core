@@ -4467,6 +4467,7 @@
       @download-logbook-pdf="openLogbookPdfDialog"
       @import-fcv="handleOpenFcvImportFromSettings"
       @flica-connection-changed="handleFlicaConnectionChanged"
+      @logbook-entry-applied="handleEntryRestored"
     />
 
     <LogbookImportModal

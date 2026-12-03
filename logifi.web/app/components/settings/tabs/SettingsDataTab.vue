@@ -169,7 +169,7 @@
       />
       <div class="border-t px-4 py-3" :class="isDarkMode ? 'border-gray-700' : 'border-gray-100'">
         <FcvSync mode="connect" :is-dark-mode="isDarkMode" @connection-changed="$emit('flica-connection-changed', $event)" />
-        <PartnerAccountSection :is-dark-mode="isDarkMode" />
+        <PartnerAccountSection :is-dark-mode="isDarkMode" @logbook-entry-applied="emit('logbook-entry-applied', $event)" />
       </div>
     </SettingsListGroup>
 
@@ -319,6 +319,7 @@ const emit = defineEmits<{
   'download-logbook-pdf': []
   'import-fcv': []
   'flica-connection-changed': [{ connected: boolean }]
+  'logbook-entry-applied': [entryId: string]
   close: []
 }>()
 

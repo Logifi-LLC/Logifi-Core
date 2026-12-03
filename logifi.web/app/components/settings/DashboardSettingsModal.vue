@@ -167,6 +167,7 @@
       @download-logbook-pdf="$emit('download-logbook-pdf')"
       @import-fcv="$emit('import-fcv')"
       @flica-connection-changed="$emit('flica-connection-changed', $event)"
+      @logbook-entry-applied="$emit('logbook-entry-applied', $event)"
       @close="$emit('close')"
     />
 
@@ -302,6 +303,7 @@ defineEmits<{
   'download-logbook-pdf': []
   'import-fcv': []
   'flica-connection-changed': [{ connected: boolean }]
+  'logbook-entry-applied': [entryId: string]
 }>()
 
 const currentFrame = computed(() => props.stack[props.stack.length - 1] ?? 'root')
