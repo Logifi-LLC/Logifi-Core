@@ -4,6 +4,8 @@
     :apps="apps"
     :reviews="reviews"
     :message="message"
+    :pending-id="pendingId"
+    :pending-action="pendingAction"
     @revoke="revoke"
     @resolve="resolve"
   />
@@ -45,10 +47,15 @@ type ReviewRow = {
 
 defineProps<{ isDarkMode: boolean }>()
 
+type ReviewAction = 'keep_both' | 'keep_mine' | 'use_theirs'
+
 const { session } = useAuth()
 const apps = ref<AppRow[]>([])
 const reviews = ref<ReviewRow[]>([])
 const message = ref('')
+const pendingId = ref<string | null>(null)
+const pendingAction = ref<ReviewAction | null>(null)
+let listEpoch = 0
 
 function headers(): Record<string, string> {
   const token = session.value?.access_token
@@ -57,10 +64,12 @@ function headers(): Record<string, string> {
 
 async function load() {
   if (!session.value?.access_token) return
+  const epoch = ++listEpoch
   const [appRes, reviewRes] = await Promise.all([
     apiFetch<{ apps?: AppRow[] }>('/api/account/connected-apps', { headers: headers() }),
     apiFetch<{ reviews?: ReviewRow[] }>('/api/account/partner-reviews', { headers: headers() }),
   ])
+  if (epoch !== listEpoch) return
   apps.value = appRes.apps ?? []
   reviews.value = reviewRes.reviews ?? []
 }
@@ -71,7 +80,24 @@ async function revoke(id: string) {
   await load()
 }
 
-async function resolve(id: string, action: 'keep_both' | 'keep_mine' | 'use_theirs') {
+function savedLabel(action: ReviewAction): string {
+  if (action === 'keep_both') return 'Kept both.'
+  if (action === 'keep_mine') return 'Kept yours.'
+  return 'Used theirs.'
+}
+
+function resolveErrorMessage(error: unknown): string {
+  if (error && typeof error === 'object' && 'data' in error) {
+    const messageText = (error as { data?: { message?: unknown } }).data?.message
+    if (typeof messageText === 'string' && messageText.trim()) return messageText.trim()
+  }
+  return 'Could not save that choice.'
+}
+
+async function resolve(id: string, action: ReviewAction) {
+  if (pendingId.value) return
+  pendingId.value = id
+  pendingAction.value = action
   message.value = ''
   try {
     await apiFetch(`/api/account/partner-reviews/${id}/resolve`, {
@@ -79,10 +105,18 @@ async function resolve(id: string, action: 'keep_both' | 'keep_mine' | 'use_thei
       headers: headers(),
       body: { action },
     })
-    await load()
+    reviews.value = reviews.value.filter((row) => row.id !== id)
+    message.value = savedLabel(action)
+    try {
+      await load()
+    } catch {
+      // The choice is already saved. Leave this card off the list.
+    }
   } catch (error) {
-    const data = (error as { data?: { message?: string } }).data
-    message.value = data?.message || 'Could not save that choice.'
+    message.value = resolveErrorMessage(error)
+  } finally {
+    pendingId.value = null
+    pendingAction.value = null
   }
 }
 

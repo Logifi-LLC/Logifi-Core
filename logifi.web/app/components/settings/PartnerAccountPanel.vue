@@ -35,12 +35,12 @@
       <li
         v-for="review in reviews"
         :key="review.id"
-        class="min-w-0 overflow-x-hidden border p-3"
+        class="min-w-0 border p-3"
         :class="isDarkMode ? 'border-gray-700' : 'border-gray-200'"
       >
-        <p class="mb-3 text-xs" :class="mutedClass">{{ review.appName }}</p>
+        <p class="mb-3 break-words text-xs" :class="mutedClass">{{ review.appName }}</p>
         <div v-if="review.changes" class="min-w-0">
-          <p class="text-sm font-medium">{{ identity(review) }}</p>
+          <p class="break-words text-sm font-medium">{{ identity(review) }}</p>
           <p v-if="review.changes.length === 0" class="mt-2 text-sm" :class="mutedClass">No field differences</p>
           <div v-else class="mt-2">
             <div
@@ -81,31 +81,44 @@
         <p v-if="review.signed" class="mt-3 text-xs" :class="isDarkMode ? 'text-gray-300' : 'text-gray-700'">
           This flight is signed. Keep both or keep yours.
         </p>
-        <div class="mt-3 flex flex-col gap-2 md:flex-row">
-          <button type="button" class="min-h-11 border px-4 text-sm" :class="buttonClass" @click="$emit('resolve', review.id, 'keep_both')">
-            Keep both
+        <div class="mt-3 flex w-full min-w-0 flex-col gap-2 md:flex-row md:flex-wrap">
+          <button
+            type="button"
+            class="min-h-11 w-full shrink-0 touch-manipulation border px-4 text-sm disabled:opacity-50 md:w-auto"
+            :class="buttonClass"
+            :disabled="busy"
+            @click="choose(review.id, 'keep_both')"
+          >
+            {{ actionLabel(review.id, 'keep_both', 'Keep both') }}
           </button>
-          <button type="button" class="min-h-11 border px-4 text-sm" :class="buttonClass" @click="$emit('resolve', review.id, 'keep_mine')">
-            Keep mine
+          <button
+            type="button"
+            class="min-h-11 w-full shrink-0 touch-manipulation border px-4 text-sm disabled:opacity-50 md:w-auto"
+            :class="buttonClass"
+            :disabled="busy"
+            @click="choose(review.id, 'keep_mine')"
+          >
+            {{ actionLabel(review.id, 'keep_mine', 'Keep mine') }}
           </button>
           <button
             v-if="!review.signed"
             type="button"
-            class="min-h-11 border px-4 text-sm"
+            class="min-h-11 w-full shrink-0 touch-manipulation border px-4 text-sm disabled:opacity-50 md:w-auto"
             :class="buttonClass"
-            @click="$emit('resolve', review.id, 'use_theirs')"
+            :disabled="busy"
+            @click="choose(review.id, 'use_theirs')"
           >
-            Use theirs
+            {{ actionLabel(review.id, 'use_theirs', 'Use theirs') }}
           </button>
         </div>
       </li>
     </ul>
-    <p v-if="message" class="mt-3 text-sm" :class="isDarkMode ? 'text-gray-300' : 'text-gray-700'">{{ message }}</p>
+    <p v-if="message" role="status" class="mt-3 text-sm" :class="isDarkMode ? 'text-gray-300' : 'text-gray-700'">{{ message }}</p>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 type AppRow = {
   id: string
@@ -142,20 +155,44 @@ type ReviewRow = {
   changes?: ReviewChange[] | null
 }
 
+type ReviewAction = 'keep_both' | 'keep_mine' | 'use_theirs'
+
 const props = defineProps<{
   isDarkMode: boolean
   apps: AppRow[]
   reviews: ReviewRow[]
   message?: string
+  pendingId?: string | null
+  pendingAction?: ReviewAction | null
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   revoke: [id: string]
-  resolve: [id: string, action: 'keep_both' | 'keep_mine' | 'use_theirs']
+  resolve: [id: string, action: ReviewAction]
 }>()
 
 const buttonClass = computed(() => (props.isDarkMode ? 'border-gray-500' : 'border-gray-300'))
 const mutedClass = computed(() => (props.isDarkMode ? 'text-gray-400' : 'text-gray-600'))
+const locked = ref(false)
+const busy = computed(() => locked.value || Boolean(props.pendingId))
+
+watch(
+  () => props.pendingId,
+  (id) => {
+    if (!id) locked.value = false
+  },
+  { flush: 'sync' }
+)
+
+function choose(id: string, action: ReviewAction) {
+  if (busy.value) return
+  locked.value = true
+  emit('resolve', id, action)
+}
+
+function actionLabel(id: string, action: ReviewAction, text: string): string {
+  return props.pendingId === id && props.pendingAction === action ? 'Saving...' : text
+}
 
 function day(value: string): string {
   return value.slice(0, 10)

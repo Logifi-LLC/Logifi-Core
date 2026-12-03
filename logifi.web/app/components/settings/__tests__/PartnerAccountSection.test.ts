@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import PartnerAccountSection from '../PartnerAccountSection.vue'
+
+const apiFetchMock = vi.hoisted(() => vi.fn())
+const session = vi.hoisted(() => ({ value: { access_token: 'fiction-token' as string | undefined } }))
+
+vi.mock('~/utils/apiFetch', () => ({
+  apiFetch: (...args: unknown[]) => apiFetchMock(...args),
+}))
+
+vi.mock('~/composables/useAuth', () => ({
+  useAuth: () => ({ session }),
+}))
+
+const reviewId = '99999999-9999-4999-8999-999999999999'
+
+const review = {
+  id: reviewId,
+  externalId: 'nw-leg-1001',
+  appName: 'Northwind Training',
+  signed: false,
+  current: {
+    date: '2026-03-15',
+    registration: 'N123AB',
+    departure: 'KORD',
+    destination: 'KMDW',
+    route: 'KORD DCT KMDW',
+    role: 'PIC',
+    remarks: 'Trip 1001',
+  },
+  proposed: {
+    date: '2026-03-15',
+    registration: 'N123AB',
+    departure: 'KORD',
+    destination: 'KMDW',
+    route: 'KORD DCT KMDW',
+    role: 'PIC',
+    remarks: 'Trip 1001',
+  },
+  changes: [{ field: 'out', label: 'Out', yours: '1415Z', theirs: '1430Z' }],
+}
+
+function lists(reviews: unknown[]) {
+  return (url: string) => {
+    if (String(url).includes('connected-apps')) return Promise.resolve({ apps: [] })
+    return Promise.resolve({ reviews })
+  }
+}
+
+describe('PartnerAccountSection resolve', () => {
+  beforeEach(() => {
+    apiFetchMock.mockReset()
+    session.value = { access_token: 'fiction-token' }
+  })
+
+  it('posts the review id once, then drops the card', async () => {
+    let release: (value: unknown) => void = () => {}
+    const posts: { url: string; body: unknown; authorization: string | undefined }[] = []
+    apiFetchMock.mockImplementation((url: string, opts?: { method?: string; body?: unknown; headers?: Record<string, string> }) => {
+      if (opts?.method === 'POST') {
+        posts.push({ url: String(url), body: opts.body, authorization: opts.headers?.Authorization })
+        return new Promise((resolve) => {
+          release = resolve
+        })
+      }
+      if (posts.length > 0) return lists([])(String(url))
+      return lists([review])(String(url))
+    })
+
+    const wrapper = mount(PartnerAccountSection, { props: { isDarkMode: true } })
+    await flushPromises()
+    const keep = wrapper.findAll('button').find((button) => button.text() === 'Keep both')
+    const first = keep?.trigger('click')
+    await keep?.trigger('click')
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toEqual({
+      url: `/api/account/partner-reviews/${reviewId}/resolve`,
+      body: { action: 'keep_both' },
+      authorization: 'Bearer fiction-token',
+    })
+    expect(wrapper.text()).toContain('Saving...')
+
+    release({})
+    await first
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Keep both')
+    expect(wrapper.text()).toContain('Kept both.')
+    expect(wrapper.text()).not.toContain('Could not save that choice.')
+  })
+
+  it('keeps the card gone when the refresh after a saved choice fails', async () => {
+    let saved = false
+    apiFetchMock.mockImplementation((url: string, opts?: { method?: string }) => {
+      if (opts?.method === 'POST') {
+        saved = true
+        return Promise.resolve({})
+      }
+      if (String(url).includes('connected-apps')) return Promise.resolve({ apps: [] })
+      if (saved) return Promise.reject(new Error('reload failed'))
+      return Promise.resolve({ reviews: [review] })
+    })
+
+    const wrapper = mount(PartnerAccountSection, { props: { isDarkMode: false } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Keep mine')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Kept yours.')
+    expect(wrapper.text()).not.toContain('Could not save that choice.')
+    expect(wrapper.text()).not.toContain('Keep mine')
+  })
+
+  it('shows the server message and enables the buttons again', async () => {
+    let posts = 0
+    apiFetchMock.mockImplementation((url: string, opts?: { method?: string }) => {
+      if (opts?.method === 'POST') {
+        posts += 1
+        return Promise.reject(Object.assign(new Error('conflict'), { data: { message: 'That flight is already in your logbook.' } }))
+      }
+      return lists([review])(String(url))
+    })
+
+    const wrapper = mount(PartnerAccountSection, { props: { isDarkMode: false } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Use theirs')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('That flight is already in your logbook.')
+    const again = wrapper.findAll('button').find((button) => button.text() === 'Use theirs')
+    expect(again?.attributes('disabled')).toBeUndefined()
+    await again?.trigger('click')
+    await flushPromises()
+    expect(posts).toBe(2)
+  })
+})

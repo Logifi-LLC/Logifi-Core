@@ -130,4 +130,49 @@ describe('PartnerAccountPanel', () => {
     expect(same.text()).toContain('No field differences')
     expect(same.text()).toContain('2026-03-15 N123AB KORD to KORD')
   })
+
+  it('emits the review id once and keeps the actions out of a scroll box', async () => {
+    const id = '99999999-9999-4999-8999-999999999999'
+    const wrapper = mount(PartnerAccountPanel, {
+      props: {
+        isDarkMode: true,
+        apps: [],
+        reviews: [
+          {
+            id,
+            externalId: 'nw-leg-1001',
+            appName: 'Northwind Training',
+            signed: false,
+            current: { ...flight, route: 'KORD DCT KMDW' },
+            proposed: flight,
+            changes: [{ field: 'out', label: 'Out', yours: '1415Z', theirs: '1430Z' }],
+          },
+        ],
+      },
+    })
+    const card = wrapper.find('li')
+    expect(card.classes().join(' ')).not.toContain('overflow-x')
+    expect(card.html()).not.toContain('overflow-x-hidden')
+    const keep = wrapper.findAll('button').find((button) => button.text() === 'Keep both')
+    expect(keep?.classes()).toContain('min-h-11')
+    expect(keep?.classes()).toContain('touch-manipulation')
+    expect(card.html()).toContain('md:flex-wrap')
+
+    await keep?.trigger('click')
+    await keep?.trigger('click')
+    expect(wrapper.emitted('resolve')).toEqual([[id, 'keep_both']])
+
+    await wrapper.setProps({ pendingId: id, pendingAction: 'keep_both' })
+    const saving = wrapper.findAll('button').find((button) => button.text() === 'Saving...')
+    expect(saving?.attributes('disabled')).toBeDefined()
+    await saving?.trigger('click')
+    expect(wrapper.emitted('resolve')).toHaveLength(1)
+
+    await wrapper.setProps({ pendingId: null, pendingAction: null })
+    await wrapper.findAll('button').find((button) => button.text() === 'Keep both')?.trigger('click')
+    expect(wrapper.emitted('resolve')).toEqual([
+      [id, 'keep_both'],
+      [id, 'keep_both'],
+    ])
+  })
 })
