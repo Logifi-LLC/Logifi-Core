@@ -30,7 +30,7 @@
           v-if="authPanel === 'form' && activeTab === 'signup'"
           :class="['text-sm font-quicksand mt-1', isDarkMode ? 'text-gray-400' : 'text-gray-500']"
         >
-          Includes {{ welcomeCredits }} free Digifi spreads
+          Includes {{ welcomeCredits }} free Digifi pages
         </p>
         
         <button

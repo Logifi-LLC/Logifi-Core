@@ -67,6 +67,7 @@
               >
                 <span class="relative z-10">See how Digifi works</span>
               </NuxtLink>
+              <div class="mt-3 min-h-11" aria-hidden="true"></div>
             </article>
           </div>
 
