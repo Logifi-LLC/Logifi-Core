@@ -55,6 +55,7 @@
               <p class="mt-6 text-5xl font-bold text-gray-100">{{ stripePrice }}</p>
               <p class="mt-2 text-sm text-gray-400">per page after {{ welcomeCredits }} free</p>
               <p class="mt-1 text-sm text-gray-400">or {{ lightningPrice }} with Bitcoin Lightning</p>
+              <p class="mt-1 text-sm text-gray-400">~$50 per 1,000 hours</p>
               <ul class="mt-6 flex-1 space-y-3">
                 <li v-for="line in digifiChecks" :key="line" class="flex gap-3 text-[15px] leading-snug text-gray-300">
                   <Icon name="ri:check-line" class="mt-0.5 shrink-0 text-blue-400" size="18" aria-hidden="true" />
