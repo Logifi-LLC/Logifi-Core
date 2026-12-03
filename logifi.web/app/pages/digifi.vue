@@ -103,37 +103,7 @@
         </div>
       </section>
 
-      <section class="relative py-12 lg:py-16 bg-[#0a0e1a]">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 class="text-3xl sm:text-4xl font-bold text-gray-100 mb-4">What it costs to digitize a paper logbook</h2>
-          <p class="text-lg text-gray-300 mb-6">A 1,000 hour paper logbook is about 100 pages.</p>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="rounded-xl border border-gray-800/50 bg-[#141a28] p-6">
-              <h3 class="text-xl font-bold text-gray-100">Entry services</h3>
-              <p class="mt-4 text-3xl font-bold text-gray-100">roughly $200 to $500</p>
-              <p class="mt-4 text-base leading-relaxed text-gray-300">
-                Most ask you to send photos or scans and wait for someone else to type the book.
-              </p>
-            </div>
-            <div class="rounded-xl border border-gray-800/50 bg-[#141a28] p-6">
-              <h3 class="text-xl font-bold text-gray-100">Digifi</h3>
-              <p class="mt-4 text-3xl font-bold text-gray-100">about $50</p>
-              <p class="mt-4 text-base leading-relaxed text-gray-300">
-                Done on your phone, and your logbook never leaves your hands.
-              </p>
-            </div>
-          </div>
-          <p class="mt-6 text-base leading-relaxed text-gray-300">
-            Your first 10 pages are free. After that it's 50 cents a page, and you review every entry before it saves.
-          </p>
-          <NuxtLink
-            to="/paper-logbook-conversion"
-            class="mt-4 inline-flex min-h-11 items-center text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors"
-          >
-            Paper logbook conversion
-          </NuxtLink>
-        </div>
-      </section>
+      <MarketingDigifiCostComparison />
 
       <!-- How it Works -->
       <section class="relative py-20 lg:py-28 overflow-hidden bg-[#0a0e1a]">
@@ -205,6 +175,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
+import MarketingDigifiCostComparison from '~/components/MarketingDigifiCostComparison.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import ProductSwitcher from '~/components/ProductSwitcher.vue'
