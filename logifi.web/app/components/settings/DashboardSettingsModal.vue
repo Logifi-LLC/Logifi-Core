@@ -193,7 +193,7 @@ import SettingsDataTab from './tabs/SettingsDataTab.vue'
 import SettingsComplianceTab from './tabs/SettingsComplianceTab.vue'
 import type { SettingsStackFrame } from './settingsNav'
 import type { Theme } from '~/composables/useTheme'
-import type { LogbookColumnConfig, LogbookColumnKey } from '~/utils/logbookTypes'
+import type { LogbookColumnConfig, LogbookColumnKey, LogEntry } from '~/utils/logbookTypes'
 import type { ImportProviderKey } from '../../../shared/import'
 import type { EntryCardPreset, EntryCardPresetId } from '~/utils/entryCardPresets'
 import type { EntryFormMode } from '~/utils/entryFormMode'
@@ -303,7 +303,7 @@ defineEmits<{
   'download-logbook-pdf': []
   'import-fcv': []
   'flica-connection-changed': [{ connected: boolean }]
-  'logbook-entry-applied': [entryId: string]
+  'logbook-entry-applied': [entry: LogEntry]
 }>()
 
 const currentFrame = computed(() => props.stack[props.stack.length - 1] ?? 'root')

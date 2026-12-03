@@ -278,6 +278,7 @@ import SettingsListRow from '../SettingsListRow.vue'
 import { useSettingsClasses } from '../useSettingsClasses'
 import FcvSync from '~/components/fcv/FcvSync.vue'
 import PartnerAccountSection from '../PartnerAccountSection.vue'
+import type { LogEntry } from '~/utils/logbookTypes'
 import LogbookImportModal from '~/components/import/LogbookImportModal.vue'
 import LogbookTransferRequestSheet from '~/components/import/LogbookTransferRequestSheet.vue'
 import type { ImportProviderKey } from '../../../../shared/import'
@@ -319,7 +320,7 @@ const emit = defineEmits<{
   'download-logbook-pdf': []
   'import-fcv': []
   'flica-connection-changed': [{ connected: boolean }]
-  'logbook-entry-applied': [entryId: string]
+  'logbook-entry-applied': [entry: LogEntry]
   close: []
 }>()
 

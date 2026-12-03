@@ -17,7 +17,9 @@
 import { onMounted, ref } from 'vue'
 import PartnerAccountPanel from './PartnerAccountPanel.vue'
 import { apiFetch } from '~/utils/apiFetch'
+import { pullAndStoreResolvedEntry } from '~/utils/applyResolvedLogEntry'
 import { useAuth } from '~/composables/useAuth'
+import type { LogEntry } from '~/utils/logbookTypes'
 
 type AppRow = {
   id: string
@@ -50,12 +52,12 @@ type ReviewRow = {
 defineProps<{ isDarkMode: boolean }>()
 
 const emit = defineEmits<{
-  'logbook-entry-applied': [entryId: string]
+  'logbook-entry-applied': [entry: LogEntry]
 }>()
 
 type ReviewAction = 'keep_mine' | 'use_theirs'
 
-const { session } = useAuth()
+const { session, user } = useAuth()
 const apps = ref<AppRow[]>([])
 const reviews = ref<ReviewRow[]>([])
 const message = ref('')
@@ -123,7 +125,15 @@ async function resolve(id: string, action: ReviewAction) {
       body: { action },
     })
     const entryId = typeof saved?.entryId === 'string' ? saved.entryId.trim() : ''
-    if (entryId) emit('logbook-entry-applied', entryId)
+    const userId = user.value?.id
+    if (entryId && userId) {
+      try {
+        const stored = await pullAndStoreResolvedEntry(entryId, userId)
+        if (stored.applied && stored.entry) emit('logbook-entry-applied', stored.entry)
+      } catch {
+        // The choice is already saved. The next full sync can still pick the row up.
+      }
+    }
     reviews.value = reviews.value.filter((row) => row.id !== id)
     message.value = savedLabel(action)
     messageReviewId.value = null

@@ -3,14 +3,20 @@ import { mount, flushPromises } from '@vue/test-utils'
 import PartnerAccountSection from '../PartnerAccountSection.vue'
 
 const apiFetchMock = vi.hoisted(() => vi.fn())
+const pullMock = vi.hoisted(() => vi.fn(async () => ({ applied: false, entry: null })))
 const session = vi.hoisted(() => ({ value: { access_token: 'fiction-token' as string | undefined } }))
+const authUser = vi.hoisted(() => ({ value: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } as { id: string } | null }))
 
 vi.mock('~/utils/apiFetch', () => ({
   apiFetch: (...args: unknown[]) => apiFetchMock(...args),
 }))
 
+vi.mock('~/utils/applyResolvedLogEntry', () => ({
+  pullAndStoreResolvedEntry: (...args: unknown[]) => pullMock(...args),
+}))
+
 vi.mock('~/composables/useAuth', () => ({
-  useAuth: () => ({ session }),
+  useAuth: () => ({ session, user: authUser }),
 }))
 
 const reviewId = '99999999-9999-4999-8999-999999999999'
@@ -51,7 +57,10 @@ function lists(reviews: unknown[]) {
 describe('PartnerAccountSection resolve', () => {
   beforeEach(() => {
     apiFetchMock.mockReset()
+    pullMock.mockReset()
+    pullMock.mockResolvedValue({ applied: false, entry: null })
     session.value = { access_token: 'fiction-token' }
+    authUser.value = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }
   })
 
   it('posts the review id once, then drops the card', async () => {
@@ -88,11 +97,14 @@ describe('PartnerAccountSection resolve', () => {
     expect(wrapper.text()).not.toContain('Keep mine')
     expect(wrapper.text()).toContain('Kept yours.')
     expect(wrapper.text()).not.toContain('Could not save that choice.')
+    expect(pullMock).not.toHaveBeenCalled()
     expect(wrapper.emitted('logbook-entry-applied')).toBeUndefined()
   })
 
-  it('asks the logbook to pull an entry the resolve saved', async () => {
+  it('stores the saved entry for the next logbook open', async () => {
     const entryId = '11111111-1111-4111-8111-111111111111'
+    const entry = { id: entryId, flightTime: { total: 2.4 }, oooi: { out: '1445', in: '1710' }, version: 7 }
+    pullMock.mockResolvedValue({ applied: true, entry })
     let posted = false
     apiFetchMock.mockImplementation((url: string, opts?: { method?: string }) => {
       if (opts?.method === 'POST') {
@@ -107,7 +119,8 @@ describe('PartnerAccountSection resolve', () => {
     await flushPromises()
     await wrapper.findAll('button').find((button) => button.text() === 'Use theirs')?.trigger('click')
     await flushPromises()
-    expect(wrapper.emitted('logbook-entry-applied')).toEqual([[entryId]])
+    expect(pullMock).toHaveBeenCalledWith(entryId, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+    expect(wrapper.emitted('logbook-entry-applied')).toEqual([[entry]])
   })
 
   it('keeps the card gone when the refresh after a saved choice fails', async () => {
