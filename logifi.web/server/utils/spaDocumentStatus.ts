@@ -36,6 +36,7 @@ const EXACT_APP_PATHS = new Set([
   '/totals-report',
   '/faq',
   '/how-to-digitize-a-paper-pilot-logbook',
+  '/paper-logbook-conversion',
   '/import-foreflight-logten-logbook',
   '/airline-pilot-logbook-app',
 ])

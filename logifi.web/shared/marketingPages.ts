@@ -11,6 +11,7 @@ export const MARKETING_ARTICLE_DATE = '2026-11-21'
 export type MarketingCopyActivePage =
   | 'faq'
   | 'digitize-logbook'
+  | 'paper-conversion'
   | 'import-logbook'
   | 'airline-logbook'
 
@@ -41,6 +42,7 @@ export type MarketingPage = {
 const ACTIVE_PAGE: Record<string, MarketingCopyActivePage> = {
   '/faq': 'faq',
   '/how-to-digitize-a-paper-pilot-logbook': 'digitize-logbook',
+  '/paper-logbook-conversion': 'paper-conversion',
   '/import-foreflight-logten-logbook': 'import-logbook',
   '/airline-pilot-logbook-app': 'airline-logbook',
 }
@@ -201,6 +203,7 @@ export function renderCrawlableHtml(blocks: Block[]): string {
 const CRAWLABLE_GUIDE_LINKS = [
   { href: '/faq', label: 'FAQ' },
   { href: '/how-to-digitize-a-paper-pilot-logbook', label: 'Digitize a paper logbook' },
+  { href: '/paper-logbook-conversion', label: 'Paper logbook conversion' },
   { href: '/import-foreflight-logten-logbook', label: 'Import ForeFlight or LogTen' },
   { href: '/airline-pilot-logbook-app', label: 'Airline pilot logbook' },
 ] as const
@@ -261,6 +264,56 @@ function articleJsonLd(headline: string, description: string): Record<string, un
   }
 }
 
+/** Q/A paragraphs under the FAQ heading. Other h2s stay out of the FAQPage entity. */
+export function faqPairsFromBlocks(blocks: Block[]): Array<{ name: string; text: string }> {
+  const start = blocks.findIndex((block) => block.type === 'h2' && block.text === 'FAQ')
+  if (start < 0) return []
+  const pairs: Array<{ name: string; text: string }> = []
+  let pending: string | null = null
+  for (const block of blocks.slice(start + 1)) {
+    if (block.type === 'h2') break
+    if (block.type !== 'p') continue
+    const text = inlineText(block.inlines).trim()
+    if (text.startsWith('Q:')) {
+      pending = text.slice(2).trim()
+      continue
+    }
+    if (pending && text.startsWith('A:')) {
+      pairs.push({ name: pending, text: text.slice(2).trim() })
+      pending = null
+    }
+  }
+  return pairs
+}
+
+function articleWithFaqJsonLd(
+  headline: string,
+  description: string,
+  blocks: Block[],
+  datePublished: string,
+): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Article',
+        headline,
+        description,
+        datePublished,
+        publisher: { '@type': 'Organization', name: 'Logifi' },
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: faqPairsFromBlocks(blocks).map((pair) => ({
+          '@type': 'Question',
+          name: pair.name,
+          acceptedAnswer: { '@type': 'Answer', text: pair.text },
+        })),
+      },
+    ],
+  }
+}
+
 function buildPage(source: (typeof MARKETING_PAGE_SOURCES)[number]): MarketingPage {
   const blocks = parseBlocks(source.markdown)
   const headline = blocks.find((block) => block.type === 'h1')
@@ -278,7 +331,9 @@ function buildPage(source: (typeof MARKETING_PAGE_SOURCES)[number]): MarketingPa
     jsonLd:
       source.kind === 'faq'
         ? faqJsonLd(blocks)
-        : articleJsonLd(headline.text, source.description),
+        : source.kind === 'article-faq'
+          ? articleWithFaqJsonLd(headline.text, source.description, blocks, '2026-12-03')
+          : articleJsonLd(headline.text, source.description),
   }
 }
 
@@ -338,7 +393,7 @@ export function patchMarketingHead(headHtml: string, pathname: string): string |
   return patchMarketingMetaHead(headHtml, {
     title: page.title,
     description: page.description,
-    ogType: page.kind === 'article' ? 'article' : 'website',
+    ogType: page.kind === 'faq' ? 'website' : 'article',
     ogUrl: page.canonical,
     jsonLd: page.jsonLd,
   })

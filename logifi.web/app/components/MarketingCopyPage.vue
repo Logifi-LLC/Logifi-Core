@@ -145,7 +145,7 @@ useSeoMeta({
   description: computed(() => page.value.description),
   ogTitle: computed(() => page.value.title),
   ogDescription: computed(() => page.value.description),
-  ogType: computed(() => (page.value.kind === 'article' ? 'article' : 'website')),
+  ogType: computed(() => (page.value.kind === 'faq' ? 'website' : 'article')),
   ogUrl: computed(() => page.value.canonical),
   twitterTitle: computed(() => page.value.title),
   twitterDescription: computed(() => page.value.description),

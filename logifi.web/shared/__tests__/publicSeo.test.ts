@@ -36,7 +36,7 @@ const root = path.resolve(process.cwd())
 
 describe('public marketing pages', () => {
   it('lists the public pages and skips app routes', () => {
-    expect(PUBLIC_MARKETING_PATHS).toHaveLength(13)
+    expect(PUBLIC_MARKETING_PATHS).toHaveLength(14)
     expect(publicCanonicalUrls()).toEqual([
       `${CANONICAL_ORIGIN}/`,
       `${CANONICAL_ORIGIN}/integrations`,
@@ -49,6 +49,7 @@ describe('public marketing pages', () => {
       `${CANONICAL_ORIGIN}/digifi`,
       `${CANONICAL_ORIGIN}/faq`,
       `${CANONICAL_ORIGIN}/how-to-digitize-a-paper-pilot-logbook`,
+      `${CANONICAL_ORIGIN}/paper-logbook-conversion`,
       `${CANONICAL_ORIGIN}/import-foreflight-logten-logbook`,
       `${CANONICAL_ORIGIN}/airline-pilot-logbook-app`,
     ])

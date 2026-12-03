@@ -19,6 +19,7 @@ The iOS app is on the App Store: https://apps.apple.com/us/app/logifi-pilot-logb
 - [Digifi](https://www.logifi.io/digifi): Photograph a paper logbook, review the transcription, and import the flights.
 - [FAQ](https://www.logifi.io/faq): Is Logifi free, how Digifi credits work, imports, Autofi, export, and data questions.
 - [How to digitize a paper pilot logbook](https://www.logifi.io/how-to-digitize-a-paper-pilot-logbook): Step-by-step Digifi guide, what to photograph, and what to check before import.
+- [Paper logbook conversion](https://www.logifi.io/paper-logbook-conversion): Do the conversion yourself with Digifi. First 10 pages are free, then 50 cents a page.
 - [Import a ForeFlight or LogTen logbook](https://www.logifi.io/import-foreflight-logten-logbook): Export steps for ForeFlight, LogTen Pro, and MyFlightbook, plus the free transfer service.
 - [Airline pilot logbook app](https://www.logifi.io/airline-pilot-logbook-app): Logifi for 121 flying, and Autofi for Republic pilots in beta.
 - [Integrations](https://www.logifi.io/integrations): Autofi / FLICA and Digifi transcription.
