@@ -79,18 +79,17 @@
           </article>
         </div>
         <p v-if="review.signed" class="mt-3 text-xs" :class="isDarkMode ? 'text-gray-300' : 'text-gray-700'">
-          This flight is signed. Keep both or keep yours.
+          This flight is signed. Keep yours.
+        </p>
+        <p
+          v-if="message && messageReviewId === review.id"
+          role="status"
+          class="mt-3 text-sm"
+          :class="messageError ? (isDarkMode ? 'text-red-400' : 'text-red-700') : isDarkMode ? 'text-gray-300' : 'text-gray-700'"
+        >
+          {{ message }}
         </p>
         <div class="mt-3 flex w-full min-w-0 flex-col gap-2 md:flex-row md:flex-wrap">
-          <button
-            type="button"
-            class="min-h-11 w-full shrink-0 touch-manipulation border px-4 text-sm disabled:opacity-50 md:w-auto"
-            :class="buttonClass"
-            :disabled="busy"
-            @click="choose(review.id, 'keep_both')"
-          >
-            {{ actionLabel(review.id, 'keep_both', 'Keep both') }}
-          </button>
           <button
             type="button"
             class="min-h-11 w-full shrink-0 touch-manipulation border px-4 text-sm disabled:opacity-50 md:w-auto"
@@ -113,12 +112,12 @@
         </div>
       </li>
     </ul>
-    <p v-if="message" role="status" class="mt-3 text-sm" :class="isDarkMode ? 'text-gray-300' : 'text-gray-700'">{{ message }}</p>
+    <p v-if="message && !messageReviewId" role="status" class="mt-3 text-sm" :class="isDarkMode ? 'text-gray-300' : 'text-gray-700'">{{ message }}</p>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 
 type AppRow = {
   id: string
@@ -155,13 +154,15 @@ type ReviewRow = {
   changes?: ReviewChange[] | null
 }
 
-type ReviewAction = 'keep_both' | 'keep_mine' | 'use_theirs'
+type ReviewAction = 'keep_mine' | 'use_theirs'
 
 const props = defineProps<{
   isDarkMode: boolean
   apps: AppRow[]
   reviews: ReviewRow[]
   message?: string
+  messageReviewId?: string | null
+  messageError?: boolean
   pendingId?: string | null
   pendingAction?: ReviewAction | null
 }>()
@@ -173,20 +174,10 @@ const emit = defineEmits<{
 
 const buttonClass = computed(() => (props.isDarkMode ? 'border-gray-500' : 'border-gray-300'))
 const mutedClass = computed(() => (props.isDarkMode ? 'text-gray-400' : 'text-gray-600'))
-const locked = ref(false)
-const busy = computed(() => locked.value || Boolean(props.pendingId))
-
-watch(
-  () => props.pendingId,
-  (id) => {
-    if (!id) locked.value = false
-  },
-  { flush: 'sync' }
-)
+const busy = computed(() => Boolean(props.pendingId))
 
 function choose(id: string, action: ReviewAction) {
-  if (busy.value) return
-  locked.value = true
+  if (props.pendingId) return
   emit('resolve', id, action)
 }
 

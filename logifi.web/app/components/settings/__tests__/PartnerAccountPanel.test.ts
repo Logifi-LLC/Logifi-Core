@@ -49,7 +49,8 @@ describe('PartnerAccountPanel', () => {
     expect(wrapper.text()).toContain('Your logbook')
     expect(wrapper.text()).toContain('Pilot entry for Alex Kim.')
     const actions = wrapper.findAll('button').map((button) => button.text())
-    expect(actions).toEqual(['Revoke', 'Keep both', 'Keep mine', 'Use theirs'])
+    expect(actions).toEqual(['Revoke', 'Keep mine', 'Use theirs'])
+    expect(wrapper.text()).not.toContain('Keep both')
     expect(wrapper.html()).toContain('flex-col')
     expect(wrapper.html()).toContain('md:flex-row')
     expect(wrapper.html()).toContain('min-h-11')
@@ -66,8 +67,8 @@ describe('PartnerAccountPanel', () => {
         },
       ],
     })
-    expect(wrapper.text()).toContain('This flight is signed. Keep both or keep yours.')
-    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Revoke', 'Keep both', 'Keep mine'])
+    expect(wrapper.text()).toContain('This flight is signed. Keep yours.')
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Revoke', 'Keep mine'])
   })
 
   it('lists only the fields that differ, and says when none do', () => {
@@ -153,26 +154,36 @@ describe('PartnerAccountPanel', () => {
     const card = wrapper.find('li')
     expect(card.classes().join(' ')).not.toContain('overflow-x')
     expect(card.html()).not.toContain('overflow-x-hidden')
-    const keep = wrapper.findAll('button').find((button) => button.text() === 'Keep both')
+    const keep = wrapper.findAll('button').find((button) => button.text() === 'Keep mine')
     expect(keep?.classes()).toContain('min-h-11')
     expect(keep?.classes()).toContain('touch-manipulation')
     expect(card.html()).toContain('md:flex-wrap')
+    expect(wrapper.text()).not.toContain('Keep both')
 
     await keep?.trigger('click')
-    await keep?.trigger('click')
-    expect(wrapper.emitted('resolve')).toEqual([[id, 'keep_both']])
+    expect(wrapper.emitted('resolve')).toEqual([[id, 'keep_mine']])
 
-    await wrapper.setProps({ pendingId: id, pendingAction: 'keep_both' })
+    await wrapper.setProps({ pendingId: id, pendingAction: 'keep_mine' })
     const saving = wrapper.findAll('button').find((button) => button.text() === 'Saving...')
     expect(saving?.attributes('disabled')).toBeDefined()
     await saving?.trigger('click')
     expect(wrapper.emitted('resolve')).toHaveLength(1)
 
-    await wrapper.setProps({ pendingId: null, pendingAction: null })
-    await wrapper.findAll('button').find((button) => button.text() === 'Keep both')?.trigger('click')
+    await wrapper.setProps({
+      pendingId: null,
+      pendingAction: null,
+      message: 'That flight is already in your logbook.',
+      messageReviewId: id,
+      messageError: true,
+    })
+    expect(card.text()).toContain('That flight is already in your logbook.')
+    expect(wrapper.get('li').html()).toContain('text-red-400')
+    const again = wrapper.findAll('button').find((button) => button.text() === 'Keep mine')
+    expect(again?.attributes('disabled')).toBeUndefined()
+    await again?.trigger('click')
     expect(wrapper.emitted('resolve')).toEqual([
-      [id, 'keep_both'],
-      [id, 'keep_both'],
+      [id, 'keep_mine'],
+      [id, 'keep_mine'],
     ])
   })
 })

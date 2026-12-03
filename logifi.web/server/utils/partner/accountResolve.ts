@@ -114,7 +114,7 @@ export async function resolveAccountReview(
         ok: false,
         status: 409,
         error: 'signed',
-        message: 'This flight is signed. Keep both or keep yours.',
+        message: 'This flight is signed. Keep yours.',
       }
     }
   }

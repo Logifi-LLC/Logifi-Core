@@ -110,7 +110,7 @@ describe('partner review resolve', () => {
     expect(signed).toMatchObject({
       ok: false,
       status: 409,
-      message: 'This flight is signed. Keep both or keep yours.',
+      message: 'This flight is signed. Keep yours.',
     })
     expect(memory.flights[0]?.snapshot.remarks).toBe('Pilot entry for Alex Kim.')
     expect(memory.flights).toHaveLength(1)

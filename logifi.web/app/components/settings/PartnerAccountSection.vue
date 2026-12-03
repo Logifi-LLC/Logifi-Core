@@ -4,6 +4,8 @@
     :apps="apps"
     :reviews="reviews"
     :message="message"
+    :message-review-id="messageReviewId"
+    :message-error="messageError"
     :pending-id="pendingId"
     :pending-action="pendingAction"
     @revoke="revoke"
@@ -47,12 +49,14 @@ type ReviewRow = {
 
 defineProps<{ isDarkMode: boolean }>()
 
-type ReviewAction = 'keep_both' | 'keep_mine' | 'use_theirs'
+type ReviewAction = 'keep_mine' | 'use_theirs'
 
 const { session } = useAuth()
 const apps = ref<AppRow[]>([])
 const reviews = ref<ReviewRow[]>([])
 const message = ref('')
+const messageReviewId = ref<string | null>(null)
+const messageError = ref(false)
 const pendingId = ref<string | null>(null)
 const pendingAction = ref<ReviewAction | null>(null)
 let listEpoch = 0
@@ -81,24 +85,33 @@ async function revoke(id: string) {
 }
 
 function savedLabel(action: ReviewAction): string {
-  if (action === 'keep_both') return 'Kept both.'
-  if (action === 'keep_mine') return 'Kept yours.'
-  return 'Used theirs.'
+  return action === 'keep_mine' ? 'Kept yours.' : 'Used theirs.'
 }
 
 function resolveErrorMessage(error: unknown): string {
-  if (error && typeof error === 'object' && 'data' in error) {
-    const messageText = (error as { data?: { message?: unknown } }).data?.message
-    if (typeof messageText === 'string' && messageText.trim()) return messageText.trim()
+  if (error && typeof error === 'object') {
+    const record = error as { data?: { message?: unknown; statusMessage?: unknown }; statusMessage?: unknown }
+    const candidates = [record.data?.message, record.data?.statusMessage, record.statusMessage]
+    for (const candidate of candidates) {
+      if (typeof candidate === 'string' && candidate.trim()) return candidate.trim()
+    }
   }
   return 'Could not save that choice.'
 }
 
 async function resolve(id: string, action: ReviewAction) {
   if (pendingId.value) return
+  message.value = ''
+  messageError.value = false
+  messageReviewId.value = null
+  if (!session.value?.access_token) {
+    message.value = 'Sign in again to save this choice.'
+    messageError.value = true
+    messageReviewId.value = id
+    return
+  }
   pendingId.value = id
   pendingAction.value = action
-  message.value = ''
   try {
     await apiFetch(`/api/account/partner-reviews/${id}/resolve`, {
       method: 'POST',
@@ -107,6 +120,7 @@ async function resolve(id: string, action: ReviewAction) {
     })
     reviews.value = reviews.value.filter((row) => row.id !== id)
     message.value = savedLabel(action)
+    messageReviewId.value = null
     try {
       await load()
     } catch {
@@ -114,6 +128,8 @@ async function resolve(id: string, action: ReviewAction) {
     }
   } catch (error) {
     message.value = resolveErrorMessage(error)
+    messageError.value = true
+    messageReviewId.value = id
   } finally {
     pendingId.value = null
     pendingAction.value = null

@@ -70,13 +70,14 @@ describe('PartnerAccountSection resolve', () => {
 
     const wrapper = mount(PartnerAccountSection, { props: { isDarkMode: true } })
     await flushPromises()
-    const keep = wrapper.findAll('button').find((button) => button.text() === 'Keep both')
+    expect(wrapper.text()).not.toContain('Keep both')
+    const keep = wrapper.findAll('button').find((button) => button.text() === 'Keep mine')
     const first = keep?.trigger('click')
     await keep?.trigger('click')
     expect(posts).toHaveLength(1)
     expect(posts[0]).toEqual({
       url: `/api/account/partner-reviews/${reviewId}/resolve`,
-      body: { action: 'keep_both' },
+      body: { action: 'keep_mine' },
       authorization: 'Bearer fiction-token',
     })
     expect(wrapper.text()).toContain('Saving...')
@@ -84,8 +85,8 @@ describe('PartnerAccountSection resolve', () => {
     release({})
     await first
     await flushPromises()
-    expect(wrapper.text()).not.toContain('Keep both')
-    expect(wrapper.text()).toContain('Kept both.')
+    expect(wrapper.text()).not.toContain('Keep mine')
+    expect(wrapper.text()).toContain('Kept yours.')
     expect(wrapper.text()).not.toContain('Could not save that choice.')
   })
 
@@ -124,11 +125,51 @@ describe('PartnerAccountSection resolve', () => {
     await flushPromises()
     await wrapper.findAll('button').find((button) => button.text() === 'Use theirs')?.trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('That flight is already in your logbook.')
+    const card = wrapper.find('li')
+    expect(card.text()).toContain('That flight is already in your logbook.')
+    expect(card.html()).toContain('text-red-700')
+    expect(wrapper.text()).toContain('Use theirs')
     const again = wrapper.findAll('button').find((button) => button.text() === 'Use theirs')
     expect(again?.attributes('disabled')).toBeUndefined()
     await again?.trigger('click')
     await flushPromises()
     expect(posts).toBe(2)
+  })
+
+  it('shows a server statusMessage on the card when the body has no message', async () => {
+    apiFetchMock.mockImplementation((url: string, opts?: { method?: string }) => {
+      if (opts?.method === 'POST') {
+        return Promise.reject(Object.assign(new Error('conflict'), { data: { statusMessage: 'Could not save this flight.' } }))
+      }
+      return lists([review])(String(url))
+    })
+
+    const wrapper = mount(PartnerAccountSection, { props: { isDarkMode: true } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Use theirs')?.trigger('click')
+    await flushPromises()
+    const card = wrapper.find('li')
+    expect(card.text()).toContain('Could not save this flight.')
+    expect(card.html()).toContain('text-red-400')
+    expect(wrapper.text()).toContain('Use theirs')
+  })
+
+  it('does not post when the session has no token', async () => {
+    let posts = 0
+    apiFetchMock.mockImplementation((url: string, opts?: { method?: string }) => {
+      if (opts?.method === 'POST') {
+        posts += 1
+        return Promise.resolve({})
+      }
+      return lists([review])(String(url))
+    })
+    const wrapper = mount(PartnerAccountSection, { props: { isDarkMode: false } })
+    await flushPromises()
+    session.value = { access_token: undefined }
+    await wrapper.findAll('button').find((button) => button.text() === 'Keep mine')?.trigger('click')
+    await flushPromises()
+    expect(posts).toBe(0)
+    expect(wrapper.find('li').text()).toContain('Sign in again to save this choice.')
+    expect(wrapper.text()).toContain('Keep mine')
   })
 })
