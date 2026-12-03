@@ -4,10 +4,12 @@ import { createEmptyFlightTime, createEmptyPerformance } from '../logbookTypes'
 import { buildLogbookInterviewReport, type InterviewHours, type InterviewWindowSection, type LogbookInterviewReport } from '../logbookInterviewReport'
 import { paginatePaperLogbook } from '../logbookPrintLayout'
 import {
+  INTERVIEW_INDEX_METRICS,
   INTERVIEW_TABLE_COLUMNS,
   INTERVIEW_TABLE_INNER_WIDTH,
   INTERVIEW_TABLE_METRICS,
   barLabelBounds,
+  buildInterviewIndexTables,
   buildInterviewSummaryTables,
   interviewLastFlownHeader,
   interviewSummaryColumnWidths,
@@ -200,6 +202,142 @@ function flownEntry(overrides: Partial<LogEntry> & { id: string; date: string })
     ...overrides,
   }
 }
+
+describe('interview index tables', () => {
+  it('uses a table for checkrides, a None endorsement row, and both milestones', async () => {
+    const rides = [
+      flownEntry({
+        id: 'ride',
+        date: '2019-02-15',
+        aircraftMakeModel: 'C172',
+        registration: 'N652PA',
+        tags: ['Checkride'],
+        flightTime: { ...createEmptyFlightTime(), total: 1.2, pic: 1.2 },
+      }),
+    ]
+    const crossings = [
+      flownEntry({
+        id: 'thousand',
+        date: '2023-03-06',
+        aircraftMakeModel: 'SR20',
+        registration: 'N467CA',
+        flightTime: { ...createEmptyFlightTime(), total: 1000, pic: 1000 },
+      }),
+      flownEntry({
+        id: 'fifteen',
+        date: '2023-08-01',
+        aircraftMakeModel: 'BE36',
+        registration: 'N36BE',
+        flightTime: { ...createEmptyFlightTime(), total: 500, pic: 500 },
+      }),
+    ]
+    const document = paginatePaperLogbook([...rides, ...crossings], { rowsPerPage: 13 })
+    const report = buildLogbookInterviewReport([...rides, ...crossings], document, { asOf: '2026-06-15' })
+    const tables = buildInterviewIndexTables(report)
+
+    expect(tables.map((table) => table.heading)).toEqual(['Checkrides', 'Endorsements', 'Total time'])
+    expect(tables[0]!.columns.map((column) => column.header)).toEqual(['Date', 'Aircraft', 'Tail', 'Page'])
+    expect(tables[1]!.columns.map((column) => column.header)).toEqual([
+      'Date',
+      'Endorsement',
+      'Instructor',
+      'Page',
+    ])
+    expect(tables[2]!.columns.map((column) => column.header)).toEqual([
+      'Milestone',
+      'Date',
+      'Aircraft',
+      'Tail',
+      'Total',
+      'Page',
+    ])
+    for (const table of tables) {
+      expect(table.columns.reduce((sum, column) => sum + column.width, 0)).toBe(INTERVIEW_TABLE_INNER_WIDTH)
+    }
+    expect(tables[2]!.columns.filter((column) => column.align === 'right').map((column) => column.header)).toEqual([
+      'Total',
+      'Page',
+    ])
+    expect(tables[0]!.rows).toEqual([['2019-02-15', 'C172', 'N652PA', 'Page 1']])
+    expect(tables[1]!.rows).toEqual([['None', '', '', '']])
+    expect(tables[2]!.rows[0]).toEqual(['1,000 hours', '2023-03-06', 'SR20', 'N467CA', '1001.2', 'Page 1'])
+    expect(tables[2]!.rows[1]).toEqual(['1,500 hours', '2023-08-01', 'BE36', 'N36BE', '1501.2', 'Page 1'])
+
+    const { PDFDocument, StandardFonts } = await import('pdf-lib')
+    const probe = await PDFDocument.create()
+    const font = await probe.embedFont(StandardFonts.Helvetica)
+    const bold = await probe.embedFont(StandardFonts.HelveticaBold)
+    const pageColumn = tables[0]!.columns.find((column) => column.header === 'Page')!
+    const milestonePage = tables[2]!.columns.find((column) => column.header === 'Page')!
+    const milestoneLabel = tables[2]!.columns.find((column) => column.header === 'Milestone')!
+    for (const label of ['Before this export', 'Not in this export', 'Appendix p.12']) {
+      expect(font.widthOfTextAtSize(label, 12) + 12).toBeLessThanOrEqual(pageColumn.width)
+      expect(font.widthOfTextAtSize(label, 12) + 12).toBeLessThanOrEqual(milestonePage.width)
+    }
+    expect(bold.widthOfTextAtSize('1,500 hours', 12) + 12).toBeLessThanOrEqual(milestoneLabel.width)
+  })
+
+  it('keeps the checkride heading with the first rows and repeats the header on the next page', () => {
+    const rides = Array.from({ length: 8 }, (_, index) =>
+      flownEntry({
+        id: `ride-${index}`,
+        date: `2024-02-${String(index + 1).padStart(2, '0')}`,
+        registration: `N20${index}AA`,
+        tags: ['Checkride'],
+        flightTime: { ...createEmptyFlightTime(), total: 0.2, pic: 0.2 },
+      })
+    )
+    const document = paginatePaperLogbook(rides, { rowsPerPage: 13 })
+    const report = buildLogbookInterviewReport(rides, document, { asOf: '2026-06-15' })
+    const tables = buildInterviewIndexTables(report)
+    const metrics = INTERVIEW_INDEX_METRICS
+    const pages = paginateInterviewTables(
+      tables.map((table) => ({
+        key: table.key,
+        heading: table.heading,
+        range: '',
+        rows: table.rows.map((cells) => ({ label: cells[0] ?? '', values: cells.slice(1) })),
+      })),
+      {
+        firstPageBudget: metrics.heading + metrics.header + 3 * metrics.row + metrics.gap,
+        nextPageBudget: metrics.header + 3 * metrics.row + metrics.gap,
+        metrics,
+      }
+    )
+
+    expect(pages[0]![0]!.heading).toBe('Checkrides')
+    expect(pages[0]![0]!.key).toBe('checkrides')
+    expect(pages[0]![0]!.showHeader).toBe(true)
+    expect(pages[0]![0]!.rows).toHaveLength(3)
+    const continued = pages[1]![0]!
+    expect(continued.heading).toBeUndefined()
+    expect(continued.range).toBeUndefined()
+    expect(continued.key).toBe('checkrides')
+    expect(continued.showHeader).toBe(true)
+    expect(continued.rows.length).toBeGreaterThan(0)
+    const placed = pages.flatMap((page) => page.flatMap((slice) => slice.rows.map((row) => row.label)))
+    expect(placed.filter((label) => label.startsWith('2024-02'))).toHaveLength(8)
+  })
+
+  it('puts the instructor on the endorsement row', () => {
+    const book = [flownEntry({ id: 'a', date: '2024-01-01' })]
+    const document = paginatePaperLogbook(book, { rowsPerPage: 13 })
+    const report = buildLogbookInterviewReport(book, document, {
+      asOf: '2026-06-15',
+      endorsements: [
+        {
+          title: 'Complex',
+          templateCode: 'A.65',
+          signedAt: '2024-01-02',
+          instructorFullName: 'Pat Instructor',
+        },
+      ],
+      endorsementPages: [1],
+    })
+    const table = buildInterviewIndexTables(report).find((row) => row.key === 'endorsements')!
+    expect(table.rows).toEqual([['2024-01-02', 'A.65 Complex', 'Pat Instructor', 'Appendix p.1']])
+  })
+})
 
 describe('last flown dates', () => {
   it('uses the latest entry with time in that row and window', () => {

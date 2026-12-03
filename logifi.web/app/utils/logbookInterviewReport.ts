@@ -61,12 +61,15 @@ export interface InterviewIndexEntry {
   label: string
   detail: string
   pageLabel: string
+  /** Cells for the index table, in column order. */
+  cells: string[]
 }
 
 export interface InterviewEndorsementRef {
   title: string
   templateCode: string
   signedAt?: string | null
+  instructorFullName?: string | null
 }
 
 export interface LogbookInterviewReport {
@@ -138,11 +141,17 @@ function flightPageLabel(
   return 'Not in this export'
 }
 
+function flightParts(entry: LogEntry): { date: string; type: string; ident: string } {
+  return {
+    date: normalizeCalendarYmd(entry.date) || (entry.date || '').slice(0, 10),
+    type: (entry.aircraftMakeModel || '').trim() || 'Aircraft',
+    ident: (entry.registration || '').trim(),
+  }
+}
+
 function flightDetail(entry: LogEntry): string {
-  const date = normalizeCalendarYmd(entry.date) || (entry.date || '').slice(0, 10)
-  const type = (entry.aircraftMakeModel || '').trim() || 'Aircraft'
-  const ident = (entry.registration || '').trim()
-  return [date, type, ident].filter(Boolean).join('  ')
+  const parts = flightParts(entry)
+  return [parts.date, parts.type, parts.ident].filter(Boolean).join('  ')
 }
 
 function milestoneLabel(hours: number): string {
@@ -215,50 +224,74 @@ export function buildLogbookInterviewReport(
 
   const checkrides = eligible.filter((entry) => hasExactTag(entry.tags, 'Checkride'))
   if (checkrides.length === 0) {
-    index.push({ kind: 'checkride', label: 'Checkrides', detail: 'None', pageLabel: '' })
+    index.push({
+      kind: 'checkride',
+      label: 'Checkrides',
+      detail: 'None',
+      pageLabel: '',
+      cells: ['None', '', '', ''],
+    })
   } else {
     for (const entry of checkrides) {
+      const parts = flightParts(entry)
+      const pageLabel = flightPageLabel(entry, pages, document)
       index.push({
         kind: 'checkride',
         label: 'Checkride',
         detail: flightDetail(entry),
-        pageLabel: flightPageLabel(entry, pages, document),
+        pageLabel,
+        cells: [parts.date, parts.type, parts.ident, pageLabel],
       })
     }
   }
 
   const endorsements = options.endorsements ?? []
   if (endorsements.length === 0) {
-    index.push({ kind: 'endorsement', label: 'Endorsements', detail: 'None', pageLabel: '' })
+    index.push({
+      kind: 'endorsement',
+      label: 'Endorsements',
+      detail: 'None',
+      pageLabel: '',
+      cells: ['None', '', '', ''],
+    })
   } else {
     endorsements.forEach((row, i) => {
       const page = options.endorsementPages?.[i]
       const date = (row.signedAt || '').slice(0, 10)
       const detail = [date, row.templateCode, row.title].filter(Boolean).join('  ')
+      const pageLabel = page ? `Appendix p.${page}` : 'Appendix'
+      const name = [row.templateCode, row.title].filter(Boolean).join(' ').trim() || 'Endorsement'
       index.push({
         kind: 'endorsement',
         label: 'Endorsement',
         detail: detail || 'Endorsement',
-        pageLabel: page ? `Appendix p.${page}` : 'Appendix',
+        pageLabel,
+        cells: [date, name, (row.instructorFullName || '').trim(), pageLabel],
       })
     })
   }
 
   for (const crossing of findTotalTimeCrossings(entries)) {
+    const label = milestoneLabel(crossing.milestone)
     if (!crossing.entry || crossing.cumulative == null) {
       index.push({
         kind: 'milestone',
-        label: milestoneLabel(crossing.milestone),
+        label,
         detail: 'Not reached',
         pageLabel: '',
+        cells: [label, 'Not reached', '', '', '', ''],
       })
       continue
     }
+    const parts = flightParts(crossing.entry)
+    const total = formatTotalsHours(crossing.cumulative)
+    const pageLabel = flightPageLabel(crossing.entry, pages, document)
     index.push({
       kind: 'milestone',
-      label: milestoneLabel(crossing.milestone),
-      detail: `${flightDetail(crossing.entry)}  ${formatTotalsHours(crossing.cumulative)}`,
-      pageLabel: flightPageLabel(crossing.entry, pages, document),
+      label,
+      detail: `${flightDetail(crossing.entry)}  ${total}`,
+      pageLabel,
+      cells: [label, parts.date, parts.type, parts.ident, total, pageLabel],
     })
   }
 
@@ -294,8 +327,8 @@ function hoursLine(label: string, hours: InterviewHours): string {
 }
 
 /**
- * Plain-text summary, then the index. The PDF draws the summary as tables
- * and prints only the index page from this result.
+ * Plain-text summary, then the index. The PDF draws both as tables and does
+ * not print these lines.
  */
 export function interviewReportPages(report: LogbookInterviewReport): string[][] {
   const summary: string[] = [`Close-out summary`, `As of ${report.asOf}`]

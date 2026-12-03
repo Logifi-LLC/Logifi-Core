@@ -28,17 +28,19 @@ import {
 } from './interviewChartData'
 import {
   buildLogbookInterviewReport,
-  interviewReportPages,
   type LogbookInterviewReport,
 } from './logbookInterviewReport'
 import {
+  INTERVIEW_INDEX_METRICS,
   INTERVIEW_TABLE_COLUMNS,
   INTERVIEW_TABLE_METRICS,
   barLabelBounds,
+  buildInterviewIndexTables,
   buildInterviewSummaryTables,
   interviewLastFlownHeader,
   interviewSummaryColumnWidths,
   paginateInterviewTables,
+  type InterviewIndexColumn,
   type InterviewTableSlice,
 } from './interviewSummaryTables'
 import { toWinAnsiText } from './pdfWinAnsi'
@@ -661,46 +663,157 @@ function drawInterviewFrontMatter(
     }
   }
 
-  drawInterviewIndex(doc, font, bold, black, interviewReportPages(report)[1] ?? [], insertAt)
+  drawInterviewIndex(doc, pdfLib, font, bold, black, report, insertAt)
 }
+
+const INDEX_TITLE_BLOCK = 22
 
 function drawInterviewIndex(
   doc: import('pdf-lib').PDFDocument,
+  pdfLib: PdfLib,
   font: PDFFont,
   bold: PDFFont,
   black: RGB,
-  lines: readonly string[],
+  report: LogbookInterviewReport,
   insertAt: number
 ): void {
-  let page = doc.insertPage(insertAt)
-  let nextAt = insertAt + 1
-  page.setSize(PAGE_WIDTH, PAGE_HEIGHT)
-  let y = PAGE_HEIGHT - MARGIN_TOP
-  let first = true
-  for (const line of lines) {
-    const size = first ? 12 : 9
-    const lineHeight = first ? 18 : 12
-    first = false
-    if (!line) {
-      y -= 8
-      continue
+  const tables = buildInterviewIndexTables(report)
+  const columnsByKey = new Map(tables.map((table) => [table.key, table.columns]))
+  const pages = paginateInterviewTables(
+    tables.map((table) => ({
+      key: table.key,
+      heading: table.heading,
+      range: '',
+      rows: table.rows.map((cells) => ({ label: cells[0] ?? '', values: cells.slice(1) })),
+    })),
+    {
+      firstPageBudget: PAGE_HEIGHT - MARGIN_TOP - INDEX_TITLE_BLOCK - MARGIN_BOTTOM,
+      nextPageBudget: PAGE_HEIGHT - MARGIN_TOP - MARGIN_BOTTOM,
+      metrics: INTERVIEW_INDEX_METRICS,
     }
-    if (y - lineHeight < MARGIN_BOTTOM) {
-      page = doc.insertPage(nextAt)
-      nextAt += 1
-      page.setSize(PAGE_WIDTH, PAGE_HEIGHT)
-      y = PAGE_HEIGHT - MARGIN_TOP
+  )
+  const pageCount = Math.max(pages.length, 1)
+  let nextAt = insertAt
+  for (let i = 0; i < pageCount; i += 1) {
+    const page = doc.insertPage(nextAt)
+    nextAt += 1
+    page.setSize(PAGE_WIDTH, PAGE_HEIGHT)
+    let y = PAGE_HEIGHT - MARGIN_TOP
+    if (i === 0) {
+      paintText(page, 'Index', {
+        x: MARGIN_X,
+        y: y - 12,
+        size: 12,
+        font: bold,
+        color: black,
+      })
+      y -= INDEX_TITLE_BLOCK
     }
-    const used = size >= 12 ? bold : font
-    paintText(page, fitText(line, used, size, PAGE_WIDTH - MARGIN_X * 2), {
+    for (const slice of pages[i] ?? []) {
+      y = drawIndexSlice(page, pdfLib, font, bold, black, slice, columnsByKey.get(slice.key ?? '') ?? [], y)
+    }
+  }
+}
+
+function drawIndexSlice(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  slice: InterviewTableSlice,
+  columns: readonly InterviewIndexColumn[],
+  top: number
+): number {
+  const metrics = INTERVIEW_INDEX_METRICS
+  let y = top
+  if (slice.heading) {
+    paintText(page, fitText(slice.heading, bold, 12, PAGE_WIDTH - MARGIN_X * 2), {
       x: MARGIN_X,
-      y,
-      size,
-      font: used,
+      y: y - 12,
+      size: 12,
+      font: bold,
       color: black,
     })
-    y -= lineHeight
+    y -= metrics.heading
   }
+  const headerFill = pdfLib.rgb(0.91, 0.94, 0.98)
+  const zebra = pdfLib.rgb(0.96, 0.97, 0.98)
+  y = drawIndexGridRow(
+    page,
+    pdfLib,
+    bold,
+    black,
+    y,
+    metrics.header,
+    headerFill,
+    columns,
+    columns.map((column) => column.header)
+  )
+  slice.rows.forEach((row, index) => {
+    y = drawIndexGridRow(
+      page,
+      pdfLib,
+      font,
+      black,
+      y,
+      metrics.row,
+      index % 2 === 0 ? zebra : undefined,
+      columns,
+      [row.label, ...row.values]
+    )
+  })
+  return y - metrics.gap
+}
+
+function drawIndexGridRow(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  black: RGB,
+  top: number,
+  height: number,
+  fill: RGB | undefined,
+  columns: readonly InterviewIndexColumn[],
+  cells: readonly string[]
+): number {
+  const inner = PAGE_WIDTH - MARGIN_X * 2
+  if (fill) {
+    page.drawRectangle({
+      x: MARGIN_X,
+      y: top - height,
+      width: inner,
+      height,
+      color: fill,
+    })
+  }
+  page.drawRectangle({
+    x: MARGIN_X,
+    y: top - height,
+    width: inner,
+    height: 0.6,
+    color: pdfLib.rgb(0.75, 0.78, 0.82),
+  })
+  const textY = top - height + 5
+  const pageLeft = MARGIN_X
+  const pageRight = MARGIN_X + inner
+  let x = MARGIN_X
+  columns.forEach((column, index) => {
+    const text = fitText(cells[index] ?? '', font, 12, Math.max(8, column.width - 10))
+    const width = measureText(font, text, 12)
+    let textX = column.align === 'right' ? x + column.width - 6 - width : x + 6
+    if (textX < pageLeft) textX = pageLeft
+    if (textX + width > pageRight) textX = Math.max(pageLeft, pageRight - width)
+    paintText(page, text, {
+      x: textX,
+      y: textY,
+      size: 12,
+      font,
+      color: black,
+    })
+    x += column.width
+  })
+  return top - height
 }
 
 function drawInterviewSlice(

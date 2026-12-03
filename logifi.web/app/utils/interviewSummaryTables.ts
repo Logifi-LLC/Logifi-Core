@@ -1,4 +1,4 @@
-import type { InterviewHours, LogbookInterviewReport } from './logbookInterviewReport'
+import type { InterviewHours, InterviewIndexEntry, LogbookInterviewReport } from './logbookInterviewReport'
 import { formatInterviewLastFlown, formatTotalsHours } from './totalsReport'
 
 /**
@@ -51,6 +51,23 @@ export const INTERVIEW_TABLE_METRICS = {
   gap: 12,
 } as const
 
+export interface InterviewTableMetrics {
+  heading: number
+  range: number
+  header: number
+  row: number
+  gap: number
+}
+
+/** Index tables have a heading and a header, and no date-range line. */
+export const INTERVIEW_INDEX_METRICS: InterviewTableMetrics = {
+  heading: 18,
+  range: 0,
+  header: 20,
+  row: 20,
+  gap: 12,
+}
+
 export interface InterviewSummaryRow {
   label: string
   /** Total, PIC, SIC, Night, IFR, Hood, XC, then last flown (MM-DD-YYYY or -). */
@@ -61,12 +78,15 @@ export interface InterviewSummaryTable {
   heading: string
   range: string
   rows: InterviewSummaryRow[]
+  /** Carried onto every slice, including a continued page. */
+  key?: string
 }
 
 export interface InterviewTableSlice {
   /** Set on the first piece of a section. Omitted when the table continues. */
   heading?: string
   range?: string
+  key?: string
   showHeader: true
   rows: InterviewSummaryRow[]
 }
@@ -141,7 +161,7 @@ export function paginateInterviewTables(
   options: {
     firstPageBudget: number
     nextPageBudget: number
-    metrics?: typeof INTERVIEW_TABLE_METRICS
+    metrics?: InterviewTableMetrics
   }
 ): InterviewTableSlice[][] {
   const metrics = options.metrics ?? INTERVIEW_TABLE_METRICS
@@ -182,6 +202,7 @@ export function paginateInterviewTables(
       slices.push({
         heading: withHeading ? table.heading : undefined,
         range: withHeading ? table.range : undefined,
+        key: table.key,
         showHeader: true,
         rows,
       })
@@ -195,6 +216,88 @@ export function paginateInterviewTables(
 
   if (slices.length > 0) pages.push(slices)
   return pages
+}
+
+export interface InterviewIndexColumn {
+  header: string
+  width: number
+  align: 'left' | 'right'
+}
+
+export interface InterviewIndexTable {
+  key: 'checkrides' | 'endorsements' | 'milestones'
+  heading: string
+  columns: InterviewIndexColumn[]
+  rows: string[][]
+}
+
+function indexColumns(
+  parts: ReadonlyArray<{ header: string; width: number; align: 'left' | 'right' }>
+): InterviewIndexColumn[] {
+  return parts.map((part) => ({ ...part }))
+}
+
+const CHECKRIDE_COLUMNS = indexColumns([
+  { header: 'Date', width: 108, align: 'left' },
+  { header: 'Aircraft', width: 320, align: 'left' },
+  { header: 'Tail', width: 150, align: 'left' },
+  { header: 'Page', width: 170, align: 'right' },
+])
+
+const ENDORSEMENT_COLUMNS = indexColumns([
+  { header: 'Date', width: 108, align: 'left' },
+  { header: 'Endorsement', width: 300, align: 'left' },
+  { header: 'Instructor', width: 170, align: 'left' },
+  { header: 'Page', width: 170, align: 'right' },
+])
+
+const MILESTONE_COLUMNS = indexColumns([
+  { header: 'Milestone', width: 118, align: 'left' },
+  { header: 'Date', width: 108, align: 'left' },
+  { header: 'Aircraft', width: 212, align: 'left' },
+  { header: 'Tail', width: 120, align: 'left' },
+  { header: 'Total', width: 70, align: 'right' },
+  { header: 'Page', width: 120, align: 'right' },
+])
+
+function noneRow(columns: readonly InterviewIndexColumn[]): string[] {
+  return columns.map((_, index) => (index === 0 ? 'None' : ''))
+}
+
+function cellsFor(entry: InterviewIndexEntry, columns: readonly InterviewIndexColumn[]): string[] {
+  const cells = entry.cells ?? []
+  return columns.map((_, index) => cells[index] ?? '')
+}
+
+/** Index sections as tables. An empty checkride or endorsement list is one None row. */
+export function buildInterviewIndexTables(report: LogbookInterviewReport): InterviewIndexTable[] {
+  const byKind = (kind: InterviewIndexEntry['kind']) => report.index.filter((row) => row.kind === kind)
+  const checkrides = byKind('checkride')
+  const endorsements = byKind('endorsement')
+  const milestones = byKind('milestone')
+  return [
+    {
+      key: 'checkrides',
+      heading: 'Checkrides',
+      columns: CHECKRIDE_COLUMNS,
+      rows: checkrides.length === 0 ? [noneRow(CHECKRIDE_COLUMNS)] : checkrides.map((row) => cellsFor(row, CHECKRIDE_COLUMNS)),
+    },
+    {
+      key: 'endorsements',
+      heading: 'Endorsements',
+      columns: ENDORSEMENT_COLUMNS,
+      rows:
+        endorsements.length === 0
+          ? [noneRow(ENDORSEMENT_COLUMNS)]
+          : endorsements.map((row) => cellsFor(row, ENDORSEMENT_COLUMNS)),
+    },
+    {
+      key: 'milestones',
+      heading: 'Total time',
+      columns: MILESTONE_COLUMNS,
+      rows: milestones.map((row) => cellsFor(row, MILESTONE_COLUMNS)),
+    },
+  ]
 }
 
 /** Left edge of a label centered on `centerX`, kept inside [minX, maxX]. */
