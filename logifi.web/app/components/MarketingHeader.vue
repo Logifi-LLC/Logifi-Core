@@ -172,6 +172,7 @@ export type MarketingActivePage =
   | 'data-sources'
   | 'faq'
   | 'digitize-logbook'
+  | 'paper-conversion'
   | 'import-logbook'
   | 'airline-logbook'
 

@@ -66,7 +66,7 @@
 
     <!-- Hero Section -->
     <main>
-      <section class="relative pt-32 pb-20 lg:pt-48 lg:pb-28 overflow-hidden">
+      <section class="relative pt-32 pb-20 lg:pt-40 lg:pb-28 overflow-hidden">
         <!-- Subtle grid background pattern (orange/amber theme) -->
         <div class="absolute inset-0 z-0 opacity-[0.03]" style="background-image: linear-gradient(rgba(251, 146, 60, 0.4) 1px, transparent 1px), linear-gradient(90deg, rgba(251, 146, 60, 0.4) 1px, transparent 1px); background-size: 40px 40px;"></div>
         
@@ -82,7 +82,7 @@
             Scan your <span class="text-[#fdba74]">paper logbook</span>
           </h1>
           
-          <p class="max-w-2xl mx-auto text-xl text-gray-400 mb-12 leading-relaxed">
+          <p class="max-w-2xl mx-auto text-xl text-gray-300 mb-12 leading-relaxed">
             Photograph your logbook pages. Digifi transcribes them for you to review and import.
           </p>
           
@@ -102,6 +102,8 @@
           </div>
         </div>
       </section>
+
+      <MarketingDigifiCostComparison />
 
       <!-- How it Works -->
       <section class="relative py-20 lg:py-28 overflow-hidden bg-[#0a0e1a]">
@@ -173,6 +175,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
+import MarketingDigifiCostComparison from '~/components/MarketingDigifiCostComparison.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import ProductSwitcher from '~/components/ProductSwitcher.vue'

@@ -11,6 +11,7 @@ export const PUBLIC_MARKETING_PATHS = [
   '/digifi',
   '/faq',
   '/how-to-digitize-a-paper-pilot-logbook',
+  '/paper-logbook-conversion',
   '/import-foreflight-logten-logbook',
   '/airline-pilot-logbook-app',
 ] as const
@@ -63,12 +64,16 @@ export const ROBOTS_NOINDEX = 'noindex'
 /** Article + FAQ pages shipped with release #233. */
 export const SITEMAP_MARKETING_COPY_LASTMOD = '2026-11-21'
 
+/** Paper logbook conversion page. */
+export const SITEMAP_PAPER_CONVERSION_LASTMOD = '2026-12-03'
+
 /** Older public marketing routes (pre-Nov 2026 article set). */
 export const SITEMAP_CORE_LASTMOD = '2026-09-14'
 
 const SITEMAP_LASTMOD: Record<string, string> = {
   '/faq': SITEMAP_MARKETING_COPY_LASTMOD,
   '/how-to-digitize-a-paper-pilot-logbook': SITEMAP_MARKETING_COPY_LASTMOD,
+  '/paper-logbook-conversion': SITEMAP_PAPER_CONVERSION_LASTMOD,
   '/import-foreflight-logten-logbook': SITEMAP_MARKETING_COPY_LASTMOD,
   '/airline-pilot-logbook-app': SITEMAP_MARKETING_COPY_LASTMOD,
 }

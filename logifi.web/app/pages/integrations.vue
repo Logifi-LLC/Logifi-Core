@@ -2,84 +2,90 @@
   <MarketingSecondaryPageShell>
     <MarketingHeader active-page="integrations" @open-auth="openAuth" />
 
-    <main class="pt-32 pb-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto">
-      <h1 class="text-4xl font-bold text-gray-100 mb-4">Integrations</h1>
-      <p class="text-gray-400 mb-6 text-lg font-medium">
-        Logifi connects to external services for logbook import and paper-to-digital scanning.
-      </p>
+    <main>
+      <section class="px-4 pb-16 pt-32 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-[1040px]">
+          <p class="text-xs font-bold uppercase tracking-widest text-[#93c5fd]">Integrations</p>
+          <h1 class="mt-3 text-[40px] font-bold leading-tight text-gray-100">Integrations</h1>
+          <p class="mt-4 max-w-2xl text-lg text-gray-400">
+            Logifi connects to external services for logbook import and paper-to-digital scanning.
+          </p>
 
-      <nav class="flex flex-wrap gap-3 mb-10 text-sm font-medium">
-        <a href="#schedule" class="text-blue-400 hover:text-blue-300 transition-colors">Airline schedule</a>
-        <span class="text-gray-600">·</span>
-        <a href="#gemini" class="text-blue-400 hover:text-blue-300 transition-colors">Google Gemini (Digifi)</a>
-      </nav>
+          <nav class="mt-6 flex flex-wrap gap-x-5 gap-y-2" aria-label="On this page">
+            <a
+              href="#schedule"
+              class="inline-flex min-h-11 items-center text-sm font-bold text-blue-400 transition-colors hover:text-blue-300"
+            >
+              Airline schedule
+            </a>
+            <a
+              href="#gemini"
+              class="inline-flex min-h-11 items-center text-sm font-bold text-blue-400 transition-colors hover:text-blue-300"
+            >
+              Google Gemini (Digifi)
+            </a>
+          </nav>
 
-      <!-- Airline schedule (FLICA) -->
-      <section id="schedule" class="scroll-mt-28 mb-10">
-        <div class="flex flex-wrap items-center gap-3 mb-4">
-          <h2 class="text-2xl font-bold text-gray-100 m-0">Airline schedule import</h2>
-          <AutofiBetaPill tone="marketing" />
-        </div>
-        <p class="text-gray-400 mb-6 text-lg font-medium">
-          {{ AUTOFI_BETA_LINE }} Connect your FLICA portal to preview and import scheduled flights.
-        </p>
+          <div class="mt-10 grid grid-cols-1 items-stretch gap-6 md:grid-cols-2">
+            <article
+              id="schedule"
+              class="relative flex h-full scroll-mt-28 flex-col rounded-2xl border border-blue-500/40 bg-[#12203a] p-8 transition-transform hover:-translate-y-0.5"
+            >
+              <p
+                class="absolute left-8 top-0 -translate-y-1/2 rounded-full bg-blue-600 px-3 py-1 text-xs font-bold text-white"
+              >
+                {{ betaPill }}
+              </p>
+              <h2 class="text-xl font-bold text-gray-100">Airline schedule import</h2>
+              <p class="mt-2 text-sm text-gray-400">Republic pilots via FLICA.</p>
+              <div class="mt-6 flex-1 space-y-4 text-[15px] leading-relaxed text-gray-300">
+                <p>Connect FLICA in Settings, pick a date range, and review the legs before they import.</p>
+                <p>For record-keeping only, not flight planning or dispatch.</p>
+              </div>
+            </article>
 
-        <div
-          class="relative overflow-hidden rounded-xl border border-gray-800/50 bg-gray-900/40 backdrop-blur-sm shadow-lg p-6 sm:p-8 lg:px-10 lg:pt-10 lg:pb-8"
-        >
-          <div class="prose prose-invert max-w-none text-gray-300 space-y-4">
-            <p class="text-lg leading-relaxed">
-              After you connect FLICA in Settings, Logifi fetches schedule legs for the date range you choose.
-              You review a preview (including optional duplicate warnings) before import.
-            </p>
-            <p class="text-lg leading-relaxed">
-              This is for <strong class="text-gray-100">logbook record-keeping only</strong>. Logifi does not use schedule data for flight planning, dispatch, weather or NOTAM briefing, or any operational decision-making.
-            </p>
-            <p class="text-lg leading-relaxed">
-              Read more in <NuxtLink to="/airline-pilot-logbook-app" class="text-blue-400 font-bold hover:text-blue-300 transition-colors">Airline pilot logbook app</NuxtLink>.
-              More detail: <NuxtLink to="/data-sources?from=landing" class="text-blue-400 font-bold hover:text-blue-300 transition-colors">Data sources &amp; third-party APIs</NuxtLink>.
-            </p>
+            <article
+              id="gemini"
+              class="flex h-full scroll-mt-28 flex-col rounded-2xl border border-gray-800 bg-[#141a28] p-8 transition-transform hover:-translate-y-0.5"
+            >
+              <h2 class="text-xl font-bold text-gray-100">Google Gemini</h2>
+              <p class="mt-2 text-sm text-gray-400">Powers Digifi paper logbook scanning.</p>
+              <div class="mt-6 flex-1 space-y-4 text-[15px] leading-relaxed text-gray-300">
+                <p>Gemini reads your page photos; you review every entry before import.</p>
+                <p>Scan images are deleted within 48 hours, and airline credentials are never sent to any AI provider.</p>
+                <p>
+                  10 free pages, then see
+                  <NuxtLink to="/pricing" class="font-bold text-blue-400 transition-colors hover:text-blue-300">Pricing</NuxtLink>.
+                </p>
+              </div>
+              <NuxtLink
+                to="/how-to-digitize-a-paper-pilot-logbook"
+                class="mt-6 inline-flex min-h-11 items-center text-sm font-bold text-blue-400 transition-colors hover:text-blue-300"
+              >
+                How to digitize a paper logbook
+              </NuxtLink>
+            </article>
           </div>
-        </div>
-      </section>
 
-      <!-- Google Gemini (powers Digifi) -->
-      <section id="gemini" class="scroll-mt-28">
-        <h2 class="text-2xl font-bold text-gray-100 mb-4">Google Gemini</h2>
-        <p class="text-gray-400 mb-6 text-lg font-medium">
-          Logifi integrates with <strong class="text-gray-100">Google Gemini</strong> to power
-          <strong class="text-gray-100">Digifi</strong>—our paper logbook scanning feature. Upload photos of handwritten pages; Gemini transcribes entries for you to review and import.
-        </p>
-
-        <div
-          class="relative overflow-hidden rounded-xl border border-gray-800/50 bg-gray-900/40 backdrop-blur-sm shadow-lg p-6 sm:p-8 lg:px-10 lg:pt-10 lg:pb-8"
-        >
-          <div class="prose prose-invert max-w-none text-gray-300 space-y-4">
-            <p class="text-lg leading-relaxed">
-              Logifi sends your logbook scan images to <strong class="text-gray-100">Google Gemini</strong> for transcription.
-              You review and edit before importing.
-            </p>
-            <p class="text-lg leading-relaxed">
-              Scan images are kept in private storage and deleted within <strong class="text-gray-100">48 hours</strong>.
-              We do not send airline portal credentials or schedule tokens to Gemini or any other AI provider.
-            </p>
-            <p class="text-lg leading-relaxed">
-              Digifi uses a pay-per-page credit model. Every account includes <strong class="text-gray-100">10 free Digifi pages</strong> to get started—see
-              <NuxtLink to="/pricing" class="text-blue-400 font-bold hover:text-blue-300 transition-colors">Pricing</NuxtLink>
-              for additional rates.
-              Step-by-step:
-              <NuxtLink to="/how-to-digitize-a-paper-pilot-logbook" class="text-blue-400 font-bold hover:text-blue-300 transition-colors">How to digitize a paper logbook</NuxtLink>.
-            </p>
-            <p class="text-lg leading-relaxed">
-              More detail: <NuxtLink to="/data-sources?from=landing" class="text-blue-400 font-bold hover:text-blue-300 transition-colors">Data sources &amp; third-party APIs</NuxtLink>
-              and our <NuxtLink to="/privacy?from=landing#digifi" class="text-blue-400 font-bold hover:text-blue-300 transition-colors">Privacy Policy</NuxtLink>.
-            </p>
-          </div>
+          <p class="mt-8 flex flex-wrap gap-x-5 text-sm text-gray-400">
+            <NuxtLink
+              to="/privacy?from=landing#digifi"
+              class="inline-flex min-h-11 items-center font-bold text-blue-400 transition-colors hover:text-blue-300"
+            >
+              Privacy Policy
+            </NuxtLink>
+            <NuxtLink
+              to="/data-sources?from=landing"
+              class="inline-flex min-h-11 items-center font-bold text-blue-400 transition-colors hover:text-blue-300"
+            >
+              Data sources
+            </NuxtLink>
+          </p>
         </div>
       </section>
     </main>
 
-    <MarketingFooter active-page="integrations" class="mt-12" />
+    <MarketingFooter active-page="integrations" />
 
     <ClientOnly>
       <AuthModal
@@ -95,12 +101,13 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount, watch } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
-import AutofiBetaPill from '~/components/fcv/AutofiBetaPill.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import MarketingSecondaryPageShell from '~/components/MarketingSecondaryPageShell.vue'
-import { AUTOFI_BETA_LINE } from '~/utils/autofiBeta'
+import { AUTOFI_BETA_PILL } from '~/utils/autofiBeta'
 import { MARKETING_SHELL_SEO } from '../../shared/publicSeo'
+
+const betaPill = AUTOFI_BETA_PILL
 
 const { theme, isDark, applyDocumentTheme } = useTheme()
 
