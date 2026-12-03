@@ -439,6 +439,13 @@ export async function loadActiveRoster(admin: Admin, userId: string) {
   return rows
 }
 
+export function isPartnerUniqueViolation(error: { code?: string | null; message?: string | null } | null): boolean {
+  if (!error) return false
+  if (error.code === '23505') return true
+  const message = error.message ?? ''
+  return message.includes('23505') || /duplicate key|unique constraint/i.test(message)
+}
+
 type CommitRow = {
   id?: string
   data_hash?: string | null
@@ -458,7 +465,7 @@ async function commitPartnerEntry(admin: Admin, mode: 'insert' | 'update', fligh
     p_row: toInsert(flight),
   })
   if (error) {
-    if (error.code === '23505' || (error.message ?? '').includes('23505')) throw new PartnerUniqueConflict()
+    if (isPartnerUniqueViolation(error)) throw new PartnerUniqueConflict()
     throw new PartnerHashUnreadError()
   }
   const recorded = recordedHash(firstCommitRow(data))

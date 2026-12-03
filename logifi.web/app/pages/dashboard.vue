@@ -4471,6 +4471,7 @@
       @download-logbook-pdf="openLogbookPdfDialog"
       @import-fcv="handleOpenFcvImportFromSettings"
       @flica-connection-changed="handleFlicaConnectionChanged"
+      @logbook-entry-applied="handlePartnerEntryApplied"
     />
 
     <LogbookImportModal
@@ -16911,6 +16912,24 @@ function openAuditTrail(entryId: string) {
   showAuditTrail.value = true
 }
 
+async function handlePartnerEntryApplied(entry: LogEntry): Promise<void> {
+  const userId = user.value?.id
+  if (!userId || !entry?.id) return
+  const queue = await getSyncQueue(userId)
+  if (queue.some((item) => item.entryId === entry.id && item.operation !== 'delete')) return
+  const normalized = normalizeLogEntryForDisplay(entry)
+  pinnedResolvedEntry.value = normalized
+  logEntries.value = sortEntriesByDateAndOOOI(
+    logEntries.value.some((row) => row.id === normalized.id)
+      ? logEntries.value.map((row) => (row.id === normalized.id ? normalized : row))
+      : [...logEntries.value, normalized]
+  )
+  if (expandedEntryId.value === normalized.id) {
+    captureInlineOooiDerivedTimeBaseline(normalized.oooi)
+    inlineEditEntry.value = { ...normalized }
+  }
+}
+
 async function handleEntryRestored(entryId: string) {
   // Reload the entry from Supabase to get updated data
   await loadEntries({ mode: 'delta' })
@@ -17076,9 +17095,22 @@ async function fetchRemainingSupabaseLogEntries(
 }
 
 const deferredLogEntries = shallowRef<LogEntry[] | null>(null)
+const pinnedResolvedEntry = shallowRef<LogEntry | null>(null)
+
+function preferPinnedResolvedEntry(entries: LogEntry[]): LogEntry[] {
+  const pinned = pinnedResolvedEntry.value
+  if (!pinned) return entries
+  const current = entries.find((entry) => entry.id === pinned.id)
+  if (current && (current.version ?? 0) >= (pinned.version ?? 0)) {
+    pinnedResolvedEntry.value = null
+    return entries
+  }
+  if (!current) return [...entries, pinned]
+  return entries.map((entry) => (entry.id === pinned.id ? pinned : entry))
+}
 
 function assignLogEntries(entries: LogEntry[]): void {
-  const sorted = sortEntriesByDateAndOOOI(entries)
+  const sorted = sortEntriesByDateAndOOOI(preferPinnedResolvedEntry(entries))
   if (isIos.value && (isCatalogDrawerOpen.value || showSettingsModal.value)) {
     deferredLogEntries.value = sorted
     return
