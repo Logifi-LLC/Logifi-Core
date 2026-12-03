@@ -37,22 +37,10 @@
                 {{ betaPill }}
               </p>
               <h2 class="text-xl font-bold text-gray-100">Airline schedule import</h2>
-              <p class="mt-2 text-sm text-gray-400">
-                Public beta for Republic pilots via FLICA. Other airlines are not available yet.
-              </p>
+              <p class="mt-2 text-sm text-gray-400">Republic pilots via FLICA.</p>
               <div class="mt-6 flex-1 space-y-4 text-[15px] leading-relaxed text-gray-300">
-                <p>
-                  Connect your FLICA portal to preview and import scheduled flights. After you connect FLICA in Settings, Logifi fetches schedule legs for the date range you choose. You review a preview (including optional duplicate warnings) before import.
-                </p>
-                <p>
-                  This is for <strong class="text-gray-100">logbook record-keeping only</strong>. Logifi does not use schedule data for flight planning, dispatch, weather or NOTAM briefing, or any operational decision-making.
-                </p>
-                <p>
-                  Read more in
-                  <NuxtLink to="/airline-pilot-logbook-app" class="font-bold text-blue-400 transition-colors hover:text-blue-300">Airline pilot logbook app</NuxtLink>.
-                  More detail:
-                  <NuxtLink to="/data-sources?from=landing" class="font-bold text-blue-400 transition-colors hover:text-blue-300">Data sources &amp; third-party APIs</NuxtLink>.
-                </p>
+                <p>Connect FLICA in Settings, pick a date range, and review the legs before they import.</p>
+                <p>For record-keeping only, not flight planning or dispatch.</p>
               </div>
             </article>
 
@@ -61,31 +49,38 @@
               class="flex h-full scroll-mt-28 flex-col rounded-2xl border border-gray-800 bg-[#141a28] p-8 transition-transform hover:-translate-y-0.5"
             >
               <h2 class="text-xl font-bold text-gray-100">Google Gemini</h2>
-              <p class="mt-2 text-sm text-gray-400">
-                Logifi integrates with Google Gemini to power Digifi, our paper logbook scanning feature. Upload photos of handwritten pages. Gemini transcribes entries for you to review and import.
-              </p>
+              <p class="mt-2 text-sm text-gray-400">Powers Digifi paper logbook scanning.</p>
               <div class="mt-6 flex-1 space-y-4 text-[15px] leading-relaxed text-gray-300">
+                <p>Gemini reads your page photos; you review every entry before import.</p>
+                <p>Scan images are deleted within 48 hours, and airline credentials are never sent to any AI provider.</p>
                 <p>
-                  Logifi sends your logbook scan images to <strong class="text-gray-100">Google Gemini</strong> for transcription. You review and edit before importing.
-                </p>
-                <p>
-                  Scan images are kept in private storage and deleted within <strong class="text-gray-100">48 hours</strong>. We do not send airline portal credentials or schedule tokens to Gemini or any other AI provider.
-                </p>
-                <p>
-                  Digifi uses a pay-per-page credit model. Every account includes <strong class="text-gray-100">10 free Digifi pages</strong> to get started. See
-                  <NuxtLink to="/pricing" class="font-bold text-blue-400 transition-colors hover:text-blue-300">Pricing</NuxtLink>
-                  for additional rates. Step-by-step:
-                  <NuxtLink to="/how-to-digitize-a-paper-pilot-logbook" class="font-bold text-blue-400 transition-colors hover:text-blue-300">How to digitize a paper logbook</NuxtLink>.
-                </p>
-                <p>
-                  More detail:
-                  <NuxtLink to="/data-sources?from=landing" class="font-bold text-blue-400 transition-colors hover:text-blue-300">Data sources &amp; third-party APIs</NuxtLink>
-                  and our
-                  <NuxtLink to="/privacy?from=landing#digifi" class="font-bold text-blue-400 transition-colors hover:text-blue-300">Privacy Policy</NuxtLink>.
+                  10 free pages, then see
+                  <NuxtLink to="/pricing" class="font-bold text-blue-400 transition-colors hover:text-blue-300">Pricing</NuxtLink>.
                 </p>
               </div>
+              <NuxtLink
+                to="/how-to-digitize-a-paper-pilot-logbook"
+                class="mt-6 inline-flex min-h-11 items-center text-sm font-bold text-blue-400 transition-colors hover:text-blue-300"
+              >
+                How to digitize a paper logbook
+              </NuxtLink>
             </article>
           </div>
+
+          <p class="mt-8 flex flex-wrap gap-x-5 text-sm text-gray-400">
+            <NuxtLink
+              to="/privacy?from=landing#digifi"
+              class="inline-flex min-h-11 items-center font-bold text-blue-400 transition-colors hover:text-blue-300"
+            >
+              Privacy Policy
+            </NuxtLink>
+            <NuxtLink
+              to="/data-sources?from=landing"
+              class="inline-flex min-h-11 items-center font-bold text-blue-400 transition-colors hover:text-blue-300"
+            >
+              Data sources
+            </NuxtLink>
+          </p>
         </div>
       </section>
     </main>
