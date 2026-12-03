@@ -69,6 +69,7 @@ function fictionalRoundTripEntries(): LogEntry[] {
       flightConditions: ['ifr', 'crossCountry'],
       remarks: 'Local clocks with explicit total',
       tags: ['Checkride'],
+      isTurbine: false,
       flightTime: {
         ...createEmptyFlightTime(),
         total: 3.5,
@@ -204,6 +205,7 @@ function fictionalRoundTripEntries(): LogEntry[] {
         tachOut: 200.0,
         tachIn: 201.1,
       },
+      isTurbine: true,
     }),
     fictionalBase({
       id: 'fiction-blank-hours-quoted-remarks',
@@ -296,6 +298,8 @@ function comparableEntry(entry: LogEntry, keepId: boolean) {
           tachIn: entry.meters.tachIn,
         }
       : undefined,
+    isTurbine: entry.isTurbine ?? null,
+    isComplex: entry.isComplex ?? null,
     isVoid: entry.isVoid ?? false,
     amendsEntryId: entry.amendsEntryId ?? null,
     signaturePending: entry.signaturePending ?? false,

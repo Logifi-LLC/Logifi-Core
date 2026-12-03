@@ -1,6 +1,7 @@
 import { supabase } from '~/lib/supabase'
 import type { Database } from '~/types/database'
 import type { LogEntry } from '~/utils/logbookTypes'
+import { absorbQualificationTags } from '~/utils/qualificationTags'
 
 type AuditLog = Database['public']['Tables']['audit_logs']['Row']
 
@@ -99,6 +100,7 @@ export const useExport = () => {
     entry: LogEntry,
     auditLogs?: AuditLog[]
   ): any => {
+    const folded = absorbQualificationTags(entry)
     const exportEntry: any = {
       id: entry.id,
       date: entry.date,
@@ -118,12 +120,14 @@ export const useExport = () => {
       sicName: entry.sicName ?? null,
       flightConditions: entry.flightConditions,
       remarks: entry.remarks,
-      tags: entry.tags ?? [],
+      tags: folded.tags ?? [],
       logbookType: entry.logbookType ?? 'flight',
       flightTime: entry.flightTime,
       performance: entry.performance,
       oooi: entry.oooi,
       meters: entry.meters,
+      isTurbine: folded.isTurbine ?? null,
+      isComplex: folded.isComplex ?? null,
       flagged: entry.flagged,
       isVoid: entry.isVoid ?? false,
       amendsEntryId: entry.amendsEntryId ?? null,

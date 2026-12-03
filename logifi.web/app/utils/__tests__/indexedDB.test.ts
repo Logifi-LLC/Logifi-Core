@@ -96,6 +96,28 @@ describe('indexedDB sync helpers', () => {
     await Promise.all(queue.map((item) => removeFromSyncQueue(item.id)))
   })
 
+  it('keeps an explicit complex false in IndexedDB and the sync queue', async () => {
+    const entry = buildEntry('be36-off')
+    entry.aircraftMakeModel = 'BE36'
+    entry.registration = 'N36FX'
+    entry.isComplex = false
+    entry.tags = ['IPC']
+
+    await saveEntryToIndexedDB(entry, USER_A)
+    const stored = await getEntryFromIndexedDB(entry.id)
+    expect(stored?.isComplex).toBe(false)
+    expect(stored?.tags).toEqual(['IPC'])
+
+    await addToSyncQueue('update', entry.id, USER_A, {
+      id: entry.id,
+      tags: ['IPC'],
+      is_complex: false,
+      is_turbine: null,
+    })
+    const queued = await getSyncQueue(USER_A)
+    expect(queued.find((item) => item.entryId === entry.id)?.entryData?.is_complex).toBe(false)
+  })
+
   it('stores confirmed server entries as synced', async () => {
     const entry = buildEntry('synced-entry')
 

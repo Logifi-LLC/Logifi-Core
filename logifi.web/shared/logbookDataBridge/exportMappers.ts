@@ -10,6 +10,7 @@ import {
   splitMakeModel,
 } from './formatters'
 import type { LogEntry } from '../../app/utils/logbookTypes'
+import { absorbQualificationTags } from '../../app/utils/qualificationTags'
 import {
   getApproachesFromPerformance,
   getTotalApproachCount,
@@ -227,6 +228,8 @@ export const LOGIFI_NATIVE_HEADERS = [
   'Hobbs In',
   'Tach Out',
   'Tach In',
+  'Turbine',
+  'Complex',
 ] as const
 
 function formatLogifiBoolean(value: boolean | null | undefined): string {
@@ -472,6 +475,7 @@ export function mapEntryToGenericRow(entry: LogEntry): string[] {
 
 export function mapEntryToLogifiNativeRow(entry: LogEntry): string[] {
   const approachTotal = getTotalApproachCount(entry.performance)
+  const folded = absorbQualificationTags(entry)
   return [
     formatLogifiNativeDate(entry.date),
     entry.role || '',
@@ -489,7 +493,7 @@ export function mapEntryToLogifiNativeRow(entry: LogEntry): string[] {
     entry.instructorCertificate || '',
     (entry.flightConditions || []).join('; '),
     entry.remarks || '',
-    (entry.tags || []).join(', '),
+    (folded.tags || []).join(', '),
     entry.oooi?.out || '',
     entry.oooi?.off || '',
     entry.oooi?.on || '',
@@ -534,5 +538,7 @@ export function mapEntryToLogifiNativeRow(entry: LogEntry): string[] {
     formatLogifiHours(entry.meters?.hobbsIn),
     formatLogifiHours(entry.meters?.tachOut),
     formatLogifiHours(entry.meters?.tachIn),
+    formatLogifiBoolean(folded.isTurbine),
+    formatLogifiBoolean(folded.isComplex),
   ]
 }

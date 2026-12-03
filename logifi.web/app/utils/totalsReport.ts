@@ -17,8 +17,8 @@ import {
  * AirlineApps-style flight-time totals.
  *
  * Airplane columns never include FFS/FTD/ATD. Simulator hours stay in the
- * sim section. Turbine is omitted: log entries have no structured engine type
- * (do not infer turbine from make/model free text).
+ * sim section. Turbine and complex are not columns here: callers that need
+ * them filter with effectiveIsTurbine or effectiveIsComplex and run this same report.
  */
 
 export type TotalsReportWindow =
@@ -26,6 +26,7 @@ export type TotalsReportWindow =
   | 'last90'
   | 'last365'
   | 'last12CalendarMonths'
+  | 'last24CalendarMonths'
   | 'all'
 
 export const TOTALS_REPORT_WINDOWS: { id: TotalsReportWindow; label: string }[] = [
@@ -65,6 +66,8 @@ export interface TotalsReportRow {
   airplane: AirplaneTotals
   sim: SimTotals
   entryCount: number
+  /** Latest YYYY-MM-DD with airplane time in this row, or null when none. */
+  lastFlown: string | null
 }
 
 export interface TotalsReport {
@@ -187,6 +190,7 @@ export function windowStartYmd(
   if (window === 'last30') return addCalendarDays(asOf, -30)
   if (window === 'last90') return addCalendarDays(asOf, -90)
   if (window === 'last365') return addCalendarDays(asOf, -365)
+  if (window === 'last24CalendarMonths') return addCalendarMonths(asOf, -24)
   return addCalendarMonths(asOf, -12)
 }
 
@@ -232,6 +236,7 @@ export function calculateTotalsReport(
     addAirplane(grand.airplane, split.airplane)
     addSim(grand.sim, split.sim)
     grand.entryCount += 1
+    if (hasAirplaneTime(split.airplane)) noteLastFlown(grand, entry)
 
     if (hasAirplaneTime(split.airplane) || hasAirplaneCounts(split.airplane)) {
       const category = airplaneCategoryRow(entry, categoryMap)
@@ -240,6 +245,10 @@ export function calculateTotalsReport(
       const type = airplaneTypeRow(entry, typeMap)
       addAirplane(type.airplane, split.airplane)
       type.entryCount += 1
+      if (hasAirplaneTime(split.airplane)) {
+        noteLastFlown(category, entry)
+        noteLastFlown(type, entry)
+      }
     }
 
     addSimDeviceRows(simMap, split.sim)
@@ -287,6 +296,16 @@ export function formatTotalsHours(value: number): string {
   return formatDecimalHours(roundTenths(value))
 }
 
+/** MM-DD-YYYY for display. Stored dates stay YYYY-MM-DD. A dash when the row has no airplane time. */
+export function formatInterviewLastFlown(value: string | null | undefined): string {
+  if (!value) return '-'
+  const ymd = normalizeCalendarYmd(value)
+  if (!ymd) return '-'
+  const [year, month, day] = ymd.split('-')
+  if (!year || !month || !day) return '-'
+  return `${month}-${day}-${year}`
+}
+
 export function formatTotalsCount(value: number): string {
   return formatWholeNumber(value)
 }
@@ -311,6 +330,7 @@ export function buildTotalsReportCsv(report: TotalsReport): string {
     'ATD',
     'Sim (unspecified)',
     'Sim total',
+    'Last flown',
   ]
 
   const rows: string[][] = []
@@ -324,6 +344,7 @@ export function buildTotalsReportCsv(report: TotalsReport): string {
       formatTotalsHours(row.sim.atd),
       formatTotalsHours(row.sim.unspecified),
       formatTotalsHours(simTotalHours(row.sim)),
+      formatInterviewLastFlown(row.lastFlown),
     ])
   }
 
@@ -346,6 +367,7 @@ interface RowAccumulator {
   airplane: AirplaneTotals
   sim: SimTotals
   entryCount: number
+  lastFlown: string | null
 }
 
 function createAccumulator(key: string, label: string): RowAccumulator {
@@ -355,7 +377,14 @@ function createAccumulator(key: string, label: string): RowAccumulator {
     airplane: emptyAirplaneTotals(),
     sim: emptySimTotals(),
     entryCount: 0,
+    lastFlown: null,
   }
+}
+
+function noteLastFlown(row: RowAccumulator, entry: LogEntry): void {
+  const ymd = normalizeCalendarYmd(entry.date)
+  if (!ymd) return
+  if (row.lastFlown == null || ymd > row.lastFlown) row.lastFlown = ymd
 }
 
 function splitEntryTimes(entry: LogEntry): EntrySplit {
@@ -518,6 +547,7 @@ function finalizeRow(row: RowAccumulator): TotalsReportRow {
     airplane: roundAirplane(row.airplane),
     sim: roundSim(row.sim),
     entryCount: row.entryCount,
+    lastFlown: row.lastFlown,
   }
 }
 

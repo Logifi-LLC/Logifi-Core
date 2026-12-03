@@ -1582,6 +1582,8 @@ describe('Logifi-native CSV category class time and integrity fields', () => {
       'Hobbs In',
       'Tach Out',
       'Tach In',
+      'Turbine',
+      'Complex',
     ])
     expect(LOGIFI_NATIVE_HEADERS).toContain('Signature Pending')
     expect(
@@ -1626,6 +1628,43 @@ describe('Logifi-native CSV category class time and integrity fields', () => {
       tachOut: 200.0,
       tachIn: 201.1,
     })
+  })
+
+  it('appends a Turbine override column and restores Yes, No, and blank', () => {
+    const on = mapRawRowToLogEntry(
+      { ...nativeBaseRow, Turbine: 'Yes' },
+      { source: 'logifi-native' }
+    )
+    const off = mapRawRowToLogEntry(
+      { ...nativeBaseRow, Turbine: 'No' },
+      { source: 'logifi-native' }
+    )
+    const blank = mapRawRowToLogEntry(
+      { ...nativeBaseRow, Turbine: '' },
+      { source: 'logifi-native' }
+    )
+    const omitted = mapRawRowToLogEntry(nativeBaseRow, { source: 'logifi-native' })
+    expect(on?.isTurbine).toBe(true)
+    expect(off?.isTurbine).toBe(false)
+    expect(blank?.isTurbine).toBeNull()
+    expect(omitted?.isTurbine).toBeUndefined()
+
+    const exported = buildHeaderRowObject(
+      LOGIFI_NATIVE_HEADERS,
+      mapEntryToLogifiNativeRow(createTestEntry({ isTurbine: false, aircraftMakeModel: 'E175' }))
+    )
+    expect(exported.Turbine).toBe('No')
+    const complex = buildHeaderRowObject(
+      LOGIFI_NATIVE_HEADERS,
+      mapEntryToLogifiNativeRow(createTestEntry({ isComplex: true, aircraftMakeModel: 'PA-28R' }))
+    )
+    expect(complex.Complex).toBe('Yes')
+    expect(
+      mapRawRowToLogEntry({ ...nativeBaseRow, Complex: 'No' }, { source: 'logifi-native' })?.isComplex
+    ).toBe(false)
+    expect(
+      mapRawRowToLogEntry({ ...nativeBaseRow, Turbine: 'Yes' }, { source: 'generic' })?.isTurbine
+    ).toBeUndefined()
   })
 
   it('leaves meters unset when native CSV omits or blanks the meter columns', () => {

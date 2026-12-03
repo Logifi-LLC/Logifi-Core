@@ -1,12 +1,15 @@
 import { localCalendarYmd } from '../../shared/localCalendarDate'
 import type { LogEntry } from './logbookTypes'
+import { formatDisplayDate } from './entryFieldDisplay'
 import {
   DEFAULT_ROWS_PER_PAGE,
   PAPER_LOGBOOK_CERTIFICATION,
+  PAPER_NUMERIC_KEYS,
   clampRowsPerPage,
   formatPaperCount,
   formatPaperHours,
   paginatePaperLogbook,
+  paperLogbookClosingTotals,
   type PaginatePaperLogbookOptions,
   type PaperLogbookPage,
   type PaperLogbookRow,
@@ -18,6 +21,30 @@ import {
   type FlightSignatureDisplay,
 } from './flightSignatureDisplay'
 import type { BackupEndorsementRecord } from './logbookBackupRecords'
+import {
+  INTERVIEW_CHART_COLORS,
+  type InterviewChartSlice,
+  type InterviewCharts,
+} from './interviewChartData'
+import {
+  buildLogbookInterviewReport,
+  type LogbookInterviewReport,
+} from './logbookInterviewReport'
+import {
+  INTERVIEW_INDEX_METRICS,
+  INTERVIEW_TABLE_COLUMNS,
+  INTERVIEW_TABLE_METRICS,
+  barLabelBounds,
+  buildInterviewIndexTables,
+  buildInterviewSummaryTables,
+  interviewLastFlownHeader,
+  interviewSummaryColumnWidths,
+  paginateInterviewTables,
+  type InterviewIndexColumn,
+  type InterviewTableSlice,
+} from './interviewSummaryTables'
+import { toWinAnsiText } from './pdfWinAnsi'
+import { formatTotalsHours } from './totalsReport'
 import {
   PDF_CELL_FONT_SIZE,
   PDF_MIN_ROW_HEIGHT,
@@ -51,6 +78,10 @@ export interface GeneratePaperLogbookPdfOptions extends PaginatePaperLogbookOpti
       | 'isImported'
     >
   >
+  /** Close-out summary and tab index. Default on. */
+  includeInterviewReport?: boolean
+  /** Calendar day the 12- and 24-month windows are measured from. */
+  asOf?: string
 }
 
 const PAGE_WIDTH = 792
@@ -104,11 +135,23 @@ async function defaultYield(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0))
 }
 
+function measureText(font: PDFFont, text: string, size: number): number {
+  return font.widthOfTextAtSize(toWinAnsiText(text), size)
+}
+
+function paintText(
+  page: PDFPage,
+  text: string,
+  options: { x: number; y: number; size: number; font: PDFFont; color: RGB }
+): void {
+  page.drawText(toWinAnsiText(text), options)
+}
+
 function fitText(text: string, font: PDFFont, size: number, maxWidth: number): string {
-  const raw = text || ''
-  if (font.widthOfTextAtSize(raw, size) <= maxWidth) return raw
+  const raw = toWinAnsiText(text || '')
+  if (measureText(font, raw, size) <= maxWidth) return raw
   let trimmed = raw
-  while (trimmed.length > 0 && font.widthOfTextAtSize(`${trimmed}…`, size) > maxWidth) {
+  while (trimmed.length > 0 && measureText(font, `${trimmed}…`, size) > maxWidth) {
     trimmed = trimmed.slice(0, -1)
   }
   return trimmed ? `${trimmed}…` : ''
@@ -209,11 +252,11 @@ function drawAlignedText(
   const pad = 2
   const max = Math.max(4, width - pad * 2)
   const fitted = fitText(text, font, size, max)
-  const textWidth = font.widthOfTextAtSize(fitted, size)
+  const textWidth = measureText(font, fitted, size)
   let tx = x + pad
   if (align === 'right') tx = x + width - pad - textWidth
   if (align === 'center') tx = x + (width - textWidth) / 2
-  page.drawText(fitted, { x: Math.max(x + 1, tx), y, size, font, color })
+  paintText(page, fitted, { x: Math.max(x + 1, tx), y, size, font, color })
 }
 
 function drawMultiLineText(
@@ -232,7 +275,7 @@ function drawMultiLineText(
   let baseline =
     rowBottom + rowHeight - PDF_ROW_TEXT_TOP_INSET - size * 0.75
   for (const line of lines) {
-    page.drawText(line, { x: tx, y: baseline, size, font, color })
+    paintText(page, line, { x: tx, y: baseline, size, font, color })
     baseline -= PDF_ROW_LINE_HEIGHT
   }
 }
@@ -289,7 +332,7 @@ function drawDocumentBanner(
 ): void {
   const { page, font, bold, black, tableWidth } = ctx
   let y = PAGE_HEIGHT - MARGIN_TOP
-  page.drawText('PILOT LOGBOOK', {
+  paintText(page, 'PILOT LOGBOOK', {
     x: MARGIN_X,
     y: y - 10,
     size: 11,
@@ -299,8 +342,8 @@ function drawDocumentBanner(
   const pageLabel = continued
     ? `Page ${paperPage.pageNumber} of ${paperPage.pageCount} (continued)`
     : `Page ${paperPage.pageNumber} of ${paperPage.pageCount}`
-  const pageLabelWidth = font.widthOfTextAtSize(pageLabel, 9)
-  page.drawText(pageLabel, {
+  const pageLabelWidth = measureText(font, pageLabel, 9)
+  paintText(page, pageLabel, {
     x: MARGIN_X + tableWidth - pageLabelWidth,
     y: y - 10,
     size: 9,
@@ -314,13 +357,13 @@ function drawDocumentBanner(
       .filter(Boolean)
       .join('  ·  ')
     if (identity) {
-      page.drawText(identity, { x: MARGIN_X, y: y - 8, size: 8, font, color: black })
+      paintText(page, identity, { x: MARGIN_X, y: y - 8, size: 8, font, color: black })
     }
     const rangeBits = [docMeta.dateStart, docMeta.dateEnd].filter(Boolean)
     if (rangeBits.length) {
       const range = `Entries ${docMeta.dateStart || '…'} – ${docMeta.dateEnd || '…'}`
-      const rangeWidth = font.widthOfTextAtSize(range, 8)
-      page.drawText(range, {
+      const rangeWidth = measureText(font, range, 8)
+      paintText(page, range, {
         x: MARGIN_X + tableWidth - rangeWidth,
         y: y - 8,
         size: 8,
@@ -413,7 +456,7 @@ function drawSummaryRows(
 function drawCertificationFooter(ctx: PaperDrawContext): void {
   const { page, font, black } = ctx
   let y = ctx.y - 16
-  page.drawText(PAPER_LOGBOOK_CERTIFICATION, {
+  paintText(page, PAPER_LOGBOOK_CERTIFICATION, {
     x: MARGIN_X,
     y,
     size: 8,
@@ -421,14 +464,14 @@ function drawCertificationFooter(ctx: PaperDrawContext): void {
     color: black,
   })
   y -= 18
-  page.drawText('Signature', { x: MARGIN_X, y, size: 8, font, color: black })
+  paintText(page, 'Signature', { x: MARGIN_X, y, size: 8, font, color: black })
   page.drawLine({
     start: { x: MARGIN_X + 52, y: y - 1 },
     end: { x: MARGIN_X + 280, y: y - 1 },
     thickness: 0.6,
     color: black,
   })
-  page.drawText('Date', { x: MARGIN_X + 300, y, size: 8, font, color: black })
+  paintText(page, 'Date', { x: MARGIN_X + 300, y, size: 8, font, color: black })
   page.drawLine({
     start: { x: MARGIN_X + 326, y: y - 1 },
     end: { x: MARGIN_X + 440, y: y - 1 },
@@ -558,6 +601,570 @@ export function paperLogbookFilename(options: {
   return `logifi-logbook-${day}.pdf`
 }
 
+const CHART_LABEL = 12
+const CHART_ROW_GAP = 12
+const CHART_TOP_ROW = 148
+const CHART_YEAR_ROW = 132
+
+function interviewChartBlockHeight(charts: InterviewCharts): number {
+  const topRow = charts.category.length > 0 || charts.roles.length > 0
+  const yearRow = charts.years.length > 0
+  if (!topRow && !yearRow) return 0
+  return (topRow ? CHART_TOP_ROW : 0) + (yearRow ? CHART_YEAR_ROW : 0) + (topRow && yearRow ? CHART_ROW_GAP : 0)
+}
+
+function drawInterviewFrontMatter(
+  doc: import('pdf-lib').PDFDocument,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  report: LogbookInterviewReport
+): void {
+  const chartH = interviewChartBlockHeight(report.charts)
+  const tableTop =
+    PAGE_HEIGHT - MARGIN_TOP - 18 - 16 - (chartH > 0 ? 12 + chartH + 10 : 0)
+  const tablePages = paginateInterviewTables(buildInterviewSummaryTables(report), {
+    firstPageBudget: tableTop - MARGIN_BOTTOM,
+    nextPageBudget: PAGE_HEIGHT - MARGIN_TOP - MARGIN_BOTTOM,
+  })
+  const summaryCount = Math.max(tablePages.length, 1)
+
+  let insertAt = 0
+  for (let i = 0; i < summaryCount; i += 1) {
+    const page = doc.insertPage(insertAt)
+    insertAt += 1
+    page.setSize(PAGE_WIDTH, PAGE_HEIGHT)
+    let cursor = PAGE_HEIGHT - MARGIN_TOP
+    if (i === 0) {
+      paintText(page, 'Close-out summary', {
+        x: MARGIN_X,
+        y: cursor - 12,
+        size: 12,
+        font: bold,
+        color: black,
+      })
+      cursor -= 18
+      paintText(page, `As of ${report.asOf}`, {
+        x: MARGIN_X,
+        y: cursor - 12,
+        size: 12,
+        font,
+        color: black,
+      })
+      cursor -= 16
+      if (chartH > 0) {
+        const after = drawInterviewCharts(page, pdfLib, font, bold, black, report.charts, cursor - 12)
+        cursor = after - 10
+      }
+    }
+    for (const slice of tablePages[i] ?? []) {
+      cursor = drawInterviewSlice(page, pdfLib, font, bold, black, slice, cursor)
+    }
+  }
+
+  drawInterviewIndex(doc, pdfLib, font, bold, black, report, insertAt)
+}
+
+const INDEX_TITLE_BLOCK = 22
+
+function drawInterviewIndex(
+  doc: import('pdf-lib').PDFDocument,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  report: LogbookInterviewReport,
+  insertAt: number
+): void {
+  const tables = buildInterviewIndexTables(report)
+  const columnsByKey = new Map(tables.map((table) => [table.key, table.columns]))
+  const pages = paginateInterviewTables(
+    tables.map((table) => ({
+      key: table.key,
+      heading: table.heading,
+      range: '',
+      rows: table.rows.map((cells) => ({ label: cells[0] ?? '', values: cells.slice(1) })),
+    })),
+    {
+      firstPageBudget: PAGE_HEIGHT - MARGIN_TOP - INDEX_TITLE_BLOCK - MARGIN_BOTTOM,
+      nextPageBudget: PAGE_HEIGHT - MARGIN_TOP - MARGIN_BOTTOM,
+      metrics: INTERVIEW_INDEX_METRICS,
+    }
+  )
+  const pageCount = Math.max(pages.length, 1)
+  let nextAt = insertAt
+  for (let i = 0; i < pageCount; i += 1) {
+    const page = doc.insertPage(nextAt)
+    nextAt += 1
+    page.setSize(PAGE_WIDTH, PAGE_HEIGHT)
+    let y = PAGE_HEIGHT - MARGIN_TOP
+    if (i === 0) {
+      paintText(page, 'Index', {
+        x: MARGIN_X,
+        y: y - 12,
+        size: 12,
+        font: bold,
+        color: black,
+      })
+      y -= INDEX_TITLE_BLOCK
+    }
+    for (const slice of pages[i] ?? []) {
+      y = drawIndexSlice(page, pdfLib, font, bold, black, slice, columnsByKey.get(slice.key ?? '') ?? [], y)
+    }
+  }
+}
+
+function drawIndexSlice(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  slice: InterviewTableSlice,
+  columns: readonly InterviewIndexColumn[],
+  top: number
+): number {
+  const metrics = INTERVIEW_INDEX_METRICS
+  let y = top
+  if (slice.heading) {
+    paintText(page, fitText(slice.heading, bold, 12, PAGE_WIDTH - MARGIN_X * 2), {
+      x: MARGIN_X,
+      y: y - 12,
+      size: 12,
+      font: bold,
+      color: black,
+    })
+    y -= metrics.heading
+  }
+  const headerFill = pdfLib.rgb(0.91, 0.94, 0.98)
+  const zebra = pdfLib.rgb(0.96, 0.97, 0.98)
+  y = drawIndexGridRow(
+    page,
+    pdfLib,
+    bold,
+    black,
+    y,
+    metrics.header,
+    headerFill,
+    columns,
+    columns.map((column) => column.header)
+  )
+  slice.rows.forEach((row, index) => {
+    y = drawIndexGridRow(
+      page,
+      pdfLib,
+      font,
+      black,
+      y,
+      metrics.row,
+      index % 2 === 0 ? zebra : undefined,
+      columns,
+      [row.label, ...row.values]
+    )
+  })
+  return y - metrics.gap
+}
+
+function drawIndexGridRow(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  black: RGB,
+  top: number,
+  height: number,
+  fill: RGB | undefined,
+  columns: readonly InterviewIndexColumn[],
+  cells: readonly string[]
+): number {
+  const inner = PAGE_WIDTH - MARGIN_X * 2
+  if (fill) {
+    page.drawRectangle({
+      x: MARGIN_X,
+      y: top - height,
+      width: inner,
+      height,
+      color: fill,
+    })
+  }
+  page.drawRectangle({
+    x: MARGIN_X,
+    y: top - height,
+    width: inner,
+    height: 0.6,
+    color: pdfLib.rgb(0.75, 0.78, 0.82),
+  })
+  const textY = top - height + 5
+  const pageLeft = MARGIN_X
+  const pageRight = MARGIN_X + inner
+  let x = MARGIN_X
+  columns.forEach((column, index) => {
+    const text = fitText(cells[index] ?? '', font, 12, Math.max(8, column.width - 10))
+    const width = measureText(font, text, 12)
+    let textX = column.align === 'right' ? x + column.width - 6 - width : x + 6
+    if (textX < pageLeft) textX = pageLeft
+    if (textX + width > pageRight) textX = Math.max(pageLeft, pageRight - width)
+    paintText(page, text, {
+      x: textX,
+      y: textY,
+      size: 12,
+      font,
+      color: black,
+    })
+    x += column.width
+  })
+  return top - height
+}
+
+function drawInterviewSlice(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  slice: InterviewTableSlice,
+  top: number
+): number {
+  const metrics = INTERVIEW_TABLE_METRICS
+  const muted = pdfLib.rgb(0.29, 0.34, 0.4)
+  const inner = PAGE_WIDTH - MARGIN_X * 2
+  let y = top
+  if (slice.heading) {
+    paintText(page, fitText(slice.heading, bold, 12, inner), {
+      x: MARGIN_X,
+      y: y - 12,
+      size: 12,
+      font: bold,
+      color: black,
+    })
+    y -= metrics.heading
+  }
+  if (slice.range) {
+    paintText(page, fitText(slice.range, font, 12, inner), {
+      x: MARGIN_X,
+      y: y - 12,
+      size: 12,
+      font,
+      color: muted,
+    })
+    y -= metrics.range
+  }
+  const headerFill = pdfLib.rgb(0.91, 0.94, 0.98)
+  const zebra = pdfLib.rgb(0.96, 0.97, 0.98)
+  const columns = interviewSummaryColumnWidths()
+  const headers = INTERVIEW_TABLE_COLUMNS.map((label) =>
+    label === 'Last flown'
+      ? interviewLastFlownHeader(measureText(bold, 'Last flown', 12), columns.date)
+      : label
+  )
+  y = drawSummaryGridRow(page, pdfLib, bold, black, y, metrics.header, headerFill, headers)
+  slice.rows.forEach((row, index) => {
+    y = drawSummaryGridRow(
+      page,
+      pdfLib,
+      font,
+      black,
+      y,
+      metrics.row,
+      index % 2 === 0 ? zebra : undefined,
+      [row.label, ...row.values]
+    )
+  })
+  return y - metrics.gap
+}
+
+function drawSummaryGridRow(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  black: RGB,
+  top: number,
+  height: number,
+  fill: RGB | undefined,
+  cells: readonly string[]
+): number {
+  const inner = PAGE_WIDTH - MARGIN_X * 2
+  const columns = interviewSummaryColumnWidths(inner)
+  const colWidths = [columns.label, ...Array.from({ length: Math.max(0, cells.length - 2) }, () => columns.number), columns.date]
+  if (fill) {
+    page.drawRectangle({
+      x: MARGIN_X,
+      y: top - height,
+      width: inner,
+      height,
+      color: fill,
+    })
+  }
+  page.drawRectangle({
+    x: MARGIN_X,
+    y: top - height,
+    width: inner,
+    height: 0.6,
+    color: pdfLib.rgb(0.75, 0.78, 0.82),
+  })
+  const textY = top - height + 5
+  const pageLeft = MARGIN_X
+  const pageRight = MARGIN_X + inner
+  let x = MARGIN_X
+  cells.forEach((cell, index) => {
+    const colW = colWidths[index] ?? columns.number
+    const isLabel = index === 0
+    const text = isLabel ? fitText(cell, font, 12, Math.max(8, colW - 10)) : cell
+    const width = measureText(font, text, 12)
+    let textX = isLabel ? x + 6 : x + colW - 6 - width
+    if (textX < pageLeft) textX = pageLeft
+    if (textX + width > pageRight) textX = Math.max(pageLeft, pageRight - width)
+    paintText(page, text, {
+      x: textX,
+      y: textY,
+      size: 12,
+      font,
+      color: black,
+    })
+    x += colW
+  })
+  return top - height
+}
+
+function chartColor(pdfLib: PdfLib, index: number): RGB {
+  const [r, g, b] = INTERVIEW_CHART_COLORS[index % INTERVIEW_CHART_COLORS.length]!
+  return pdfLib.rgb(r / 255, g / 255, b / 255)
+}
+
+/** Donut and bar charts above the totals tables. Returns the y under the block. */
+function drawInterviewCharts(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  charts: InterviewCharts,
+  top: number
+): number {
+  const height = interviewChartBlockHeight(charts)
+  if (height === 0) return top
+
+  const inner = PAGE_WIDTH - MARGIN_X * 2
+  const gap = 16
+  const hasCategory = charts.category.length > 0
+  const hasRoles = charts.roles.length > 0
+  let cursor = top
+  if (hasCategory || hasRoles) {
+    const panels = (hasCategory ? 1 : 0) + (hasRoles ? 1 : 0)
+    const panelW = (inner - gap * (panels - 1)) / panels
+    let x = MARGIN_X
+    if (hasCategory) {
+      drawCategoryDonut(page, pdfLib, font, bold, black, charts.category, x, cursor, panelW)
+      x += panelW + gap
+    }
+    if (hasRoles) {
+      drawBarChart(page, pdfLib, font, bold, black, 'PIC, SIC, dual', charts.roles, x, cursor, panelW, true, CHART_TOP_ROW)
+    }
+    cursor -= CHART_TOP_ROW
+    if (charts.years.length > 0) cursor -= CHART_ROW_GAP
+  }
+  if (charts.years.length > 0) {
+    drawBarChart(
+      page,
+      pdfLib,
+      font,
+      bold,
+      black,
+      'Hours by year',
+      charts.years,
+      MARGIN_X,
+      cursor,
+      inner,
+      false,
+      CHART_YEAR_ROW
+    )
+  }
+  return top - height
+}
+
+function drawCategoryDonut(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  slices: InterviewChartSlice[],
+  x: number,
+  top: number,
+  width: number
+): void {
+  paintText(page, 'Total time', {
+    x,
+    y: top,
+    size: CHART_LABEL,
+    font: bold,
+    color: black,
+  })
+  const total = slices.reduce((sum, slice) => sum + slice.hours, 0)
+  const outer = 46
+  const inner = 26
+  const cx = x + outer + 4
+  const cy = top - 18 - outer
+  if (total > 0) {
+    let angle = Math.PI / 2
+    slices.forEach((slice, index) => {
+      const sweep = (slice.hours / total) * Math.PI * 2
+      const next = angle - sweep
+      page.drawSvgPath(donutSectorPath(cx, cy, outer, inner, angle, next), {
+        x: 0,
+        y: 0,
+        color: chartColor(pdfLib, index),
+      })
+      angle = next
+    })
+  }
+  const legendX = x + outer * 2 + 16
+  const legendW = Math.max(40, x + width - legendX)
+  let legendY = top - 22
+  slices.forEach((slice, index) => {
+    page.drawRectangle({
+      x: legendX,
+      y: legendY - 1,
+      width: 10,
+      height: 10,
+      color: chartColor(pdfLib, index),
+    })
+    const label = fitText(`${slice.label}  ${formatTotalsHours(slice.hours)}`, font, CHART_LABEL, legendW - 16)
+    paintText(page, label, {
+      x: legendX + 14,
+      y: legendY,
+      size: CHART_LABEL,
+      font,
+      color: black,
+    })
+    legendY -= 16
+  })
+}
+
+function drawBarChart(
+  page: PDFPage,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  title: string,
+  slices: InterviewChartSlice[],
+  x: number,
+  top: number,
+  width: number,
+  colorBySlice: boolean,
+  rowHeight: number
+): void {
+  const minX = MARGIN_X
+  const maxX = PAGE_WIDTH - MARGIN_X
+  const titleWidth = measureText(bold, title, CHART_LABEL)
+  paintText(page, title, {
+    x: clampChartText(x, titleWidth, minX, maxX),
+    y: top,
+    size: CHART_LABEL,
+    font: bold,
+    color: black,
+  })
+  const labelBand = 22
+  const baseline = top - rowHeight + labelBand
+  const maxHeight = Math.max(24, rowHeight - 16 - 16 - labelBand)
+  const max = Math.max(...slices.map((slice) => slice.hours), 0)
+  const slot = slices.length > 0 ? width / slices.length : width
+  page.drawRectangle({
+    x,
+    y: baseline,
+    width,
+    height: 1,
+    color: pdfLib.rgb(0.8, 0.84, 0.88),
+  })
+  slices.forEach((slice, index) => {
+    const barW = Math.min(colorBySlice ? 28 : 22, Math.max(8, slot - 8))
+    const height = max > 0 ? (slice.hours / max) * maxHeight : 0
+    const bx = x + index * slot + (slot - barW) / 2
+    if (height > 0) {
+      page.drawRectangle({
+        x: bx,
+        y: baseline,
+        width: barW,
+        height,
+        color: chartColor(pdfLib, colorBySlice ? index : 1),
+      })
+    }
+    if (slice.hours > 0 || colorBySlice) {
+      const value = formatTotalsHours(slice.hours)
+      const valueWidth = measureText(font, value, CHART_LABEL)
+      const valueX = barLabelBounds({
+        chartX: x,
+        chartWidth: width,
+        slotIndex: index,
+        slotCount: slices.length,
+        labelWidth: valueWidth,
+        minX,
+        maxX,
+      }).x
+      paintText(page, value, {
+        x: valueX,
+        y: baseline + Math.max(height, 2) + 3,
+        size: CHART_LABEL,
+        font,
+        color: black,
+      })
+    }
+    const labelWidth = measureText(font, slice.label, CHART_LABEL)
+    const labelX = barLabelBounds({
+      chartX: x,
+      chartWidth: width,
+      slotIndex: index,
+      slotCount: slices.length,
+      labelWidth,
+      minX,
+      maxX,
+    }).x
+    paintText(page, slice.label, {
+      x: labelX,
+      y: baseline - 14,
+      size: CHART_LABEL,
+      font,
+      color: black,
+    })
+  })
+}
+
+function clampChartText(x: number, textWidth: number, minX: number, maxX: number): number {
+  if (x < minX) return minX
+  if (x + textWidth > maxX) return Math.max(minX, maxX - textWidth)
+  return x
+}
+
+/**
+ * Ring sector in PDF space. drawSvgPath flips Y, so path Y is negated.
+ * Angles are y-up radians. The sweep runs from start toward end (clockwise on the page
+ * when end is less than start).
+ */
+function donutSectorPath(
+  cx: number,
+  cy: number,
+  outer: number,
+  inner: number,
+  start: number,
+  end: number
+): string {
+  const steps = Math.max(8, Math.ceil((Math.abs(end - start) / (Math.PI * 2)) * 64))
+  const point = (radius: number, angle: number) => {
+    const pdfX = cx + radius * Math.cos(angle)
+    const pdfY = cy + radius * Math.sin(angle)
+    return `${pdfX.toFixed(2)} ${(-pdfY).toFixed(2)}`
+  }
+  const ring: string[] = []
+  for (let i = 0; i <= steps; i += 1) {
+    ring.push(point(outer, start + ((end - start) * i) / steps))
+  }
+  for (let i = steps; i >= 0; i -= 1) {
+    ring.push(point(inner, start + ((end - start) * i) / steps))
+  }
+  return `M ${ring[0]} L ${ring.slice(1).join(' L ')} Z`
+}
+
 async function drawAppendixPages(
   pdfLib: PdfLib,
   doc: import('pdf-lib').PDFDocument,
@@ -566,24 +1173,27 @@ async function drawAppendixPages(
   black: RGB,
   options: GeneratePaperLogbookPdfOptions,
   entries: readonly LogEntry[]
-): Promise<void> {
+): Promise<number[]> {
   const signatures = options.signatures ?? []
   const endorsements = options.endorsements ?? []
-  if (signatures.length === 0 && endorsements.length === 0) return
+  const endorsementPages: number[] = []
+  if (signatures.length === 0 && endorsements.length === 0) return endorsementPages
 
   const byId = new Map(entries.map((entry) => [entry.id, entry]))
   let page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT])
+  let appendixPage = 1
   let y = PAGE_HEIGHT - MARGIN_TOP
 
   const ensure = (need: number) => {
     if (y - need >= MARGIN_BOTTOM) return
     page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT])
+    appendixPage += 1
     y = PAGE_HEIGHT - MARGIN_TOP
   }
 
   const write = (text: string, size = 9, useBold = false) => {
     ensure(size + 8)
-    page.drawText(text.slice(0, 180), {
+    paintText(page, text.slice(0, 180), {
       x: MARGIN_X,
       y,
       size,
@@ -638,6 +1248,7 @@ async function drawAppendixPages(
   if (endorsements.length === 0) write('None')
   for (const row of endorsements) {
     write(`${(row.signedAt || '').slice(0, 10)}  ${row.templateCode}  ${row.title}`, 9, true)
+    endorsementPages.push(appendixPage)
     write(
       formatEndorsementSignatureBlock({
         signed_at: row.signedAt,
@@ -653,6 +1264,124 @@ async function drawAppendixPages(
     if (body) write(body.slice(0, 240), 8)
     y -= 6
   }
+  return endorsementPages
+}
+
+const TOTAL_LOGBOOK_FONT = 12
+const TOTAL_LOGBOOK_ROW = 20
+
+function selectedRangeCaption(dateStart: string | null, dateEnd: string | null): string {
+  const from = dateStart ? formatDisplayDate(dateStart) : ''
+  const to = dateEnd ? formatDisplayDate(dateEnd) : ''
+  if (from && to) return `Selected range ${from} to ${to}`
+  if (from) return `Selected range from ${from}`
+  if (to) return `Selected range through ${to}`
+  return ''
+}
+
+function appendTotalLogbookPage(
+  doc: import('pdf-lib').PDFDocument,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  gray: RGB,
+  entries: readonly LogEntry[],
+  options: GeneratePaperLogbookPdfOptions
+): void {
+  const closing = paperLogbookClosingTotals(entries, options)
+  const page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT])
+  const numeric = COLUMNS.filter((col) =>
+    (PAPER_NUMERIC_KEYS as readonly string[]).includes(col.key)
+  )
+  const showRange = closing.range != null
+  const columns: Array<{ header: string; width: number; align: 'left' | 'right' }> = [
+    { header: 'Column', width: 180, align: 'left' },
+    { header: 'Total Logbook', width: 140, align: 'right' },
+  ]
+  if (showRange) columns.push({ header: 'Selected range', width: 160, align: 'right' })
+
+  let y = PAGE_HEIGHT - MARGIN_TOP
+  paintText(page, 'Total Logbook', {
+    x: MARGIN_X,
+    y: y - TOTAL_LOGBOOK_FONT,
+    size: TOTAL_LOGBOOK_FONT,
+    font: bold,
+    color: black,
+  })
+  y -= TOTAL_LOGBOOK_FONT + 8
+  paintText(page, 'All entries', {
+    x: MARGIN_X,
+    y: y - TOTAL_LOGBOOK_FONT,
+    size: TOTAL_LOGBOOK_FONT,
+    font,
+    color: black,
+  })
+  y -= TOTAL_LOGBOOK_FONT + 4
+  if (showRange) {
+    paintText(page, selectedRangeCaption(closing.dateStart, closing.dateEnd), {
+      x: MARGIN_X,
+      y: y - TOTAL_LOGBOOK_FONT,
+      size: TOTAL_LOGBOOK_FONT,
+      font,
+      color: black,
+    })
+    y -= TOTAL_LOGBOOK_FONT + 4
+  }
+  y -= 8
+
+  const drawRow = (cells: string[], fill: RGB | undefined, useBold: boolean) => {
+    const used = useBold ? bold : font
+    const bottom = y - TOTAL_LOGBOOK_ROW
+    let x = MARGIN_X
+    cells.forEach((text, index) => {
+      const col = columns[index]!
+      page.drawRectangle({
+        x,
+        y: bottom,
+        width: col.width,
+        height: TOTAL_LOGBOOK_ROW,
+        borderWidth: 0.4,
+        borderColor: black,
+        color: fill,
+      })
+      drawAlignedText(page, text, used, TOTAL_LOGBOOK_FONT, x, col.width, bottom + 5, col.align, black)
+      x += col.width
+    })
+    y = bottom
+  }
+
+  drawRow(
+    columns.map((col) => col.header),
+    gray,
+    true
+  )
+  const zebra = pdfLib.rgb(0.95, 0.95, 0.95)
+  numeric.forEach((col, index) => {
+    const cells = [col.label, totalsCell(closing.lifetime, col.key)]
+    if (closing.range) cells.push(totalsCell(closing.range, col.key))
+    drawRow(cells, index % 2 === 0 ? zebra : undefined, false)
+  })
+}
+
+function appendInterviewReport(
+  doc: import('pdf-lib').PDFDocument,
+  pdfLib: PdfLib,
+  font: PDFFont,
+  bold: PDFFont,
+  black: RGB,
+  entries: readonly LogEntry[],
+  document: import('./logbookPrintLayout').PaperLogbookDocument,
+  options: GeneratePaperLogbookPdfOptions,
+  endorsementPages: readonly number[]
+): void {
+  if (options.includeInterviewReport === false) return
+  const report = buildLogbookInterviewReport(entries, document, {
+    asOf: options.asOf,
+    endorsements: options.endorsements,
+    endorsementPages,
+  })
+  drawInterviewFrontMatter(doc, pdfLib, font, bold, black, report)
 }
 
 export async function generatePaperLogbookPdf(
@@ -672,14 +1401,16 @@ export async function generatePaperLogbookPdf(
   const pages = document.pages
   if (pages.length === 0) {
     const empty = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT])
-    empty.drawText('No entries in this range.', {
+    paintText(empty, 'No entries in this range.', {
       x: MARGIN_X,
       y: PAGE_HEIGHT - 48,
       size: 12,
       font,
       color: black,
     })
-    await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
+    const endorsementPages = await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
+    appendInterviewReport(pdf, pdfLib, font, bold, black, entries, document, options, endorsementPages)
+    appendTotalLogbookPage(pdf, pdfLib, font, bold, black, gray, entries, options)
     return pdf.save()
   }
 
@@ -690,6 +1421,8 @@ export async function generatePaperLogbookPdf(
     if (i < pages.length - 1) await yieldFn()
   }
 
-  await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
+  const endorsementPages = await drawAppendixPages(pdfLib, pdf, font, bold, black, options, entries)
+  appendInterviewReport(pdf, pdfLib, font, bold, black, entries, document, options, endorsementPages)
+  appendTotalLogbookPage(pdf, pdfLib, font, bold, black, gray, entries, options)
   return pdf.save()
 }
