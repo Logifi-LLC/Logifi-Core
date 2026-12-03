@@ -71,35 +71,6 @@
             </article>
           </div>
 
-          <div class="mt-10 space-y-4 text-sm leading-relaxed text-gray-400">
-            <p>
-              1 credit equals 1 logbook page, the left and right sides of the paper book. The credit is charged when the right-page scan is saved. The left page alone is not charged. A single-page scan uses one credit when that scan is saved. If a scan fails, no credit is used. A credit is used once the scan result is saved, even if you do not import it.
-            </p>
-            <p>
-              Card purchases are {{ stripePrice }} per credit, {{ stripeMinCredits }} credit minimum. Bitcoin Lightning is {{ lightningPrice }} per credit, {{ lightningMinCredits }} credit minimum.
-            </p>
-            <p>
-              In the iOS app, credit packs are in-app purchases at {{ stripePrice }} per credit: 25 for $12.49, 50 for $24.99, 100 for $49.99, 250 for $124.99, and 500 for $249.99.
-            </p>
-            <p>
-              Credits are a one-time purchase. They are not a subscription and do not auto-renew. They have no cash value and are not transferable.
-            </p>
-            <p>
-              Autofi is included and free during the current public beta, for Republic (RJET) pilots who connect FLICA. It is not available for other airlines yet.
-            </p>
-          </div>
-
-          <nav class="mt-6 flex flex-wrap gap-x-5 gap-y-2" aria-label="Related pages">
-            <NuxtLink
-              v-for="link in relatedLinks"
-              :key="link.to"
-              :to="link.to"
-              class="inline-flex min-h-11 items-center text-sm font-bold text-blue-400 transition-colors hover:text-blue-300"
-            >
-              {{ link.label }}
-            </NuxtLink>
-          </nav>
-
           <div class="mt-12">
             <h2 class="text-lg font-bold text-gray-100">New here?</h2>
             <div class="mt-4 border-y border-gray-800">
@@ -131,8 +102,6 @@
           </div>
         </div>
       </section>
-
-      <MarketingDigifiCostComparison />
     </main>
 
     <MarketingFooter active-page="pricing" />
@@ -151,14 +120,10 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount, watch } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
-import MarketingDigifiCostComparison from '~/components/MarketingDigifiCostComparison.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import MarketingSecondaryPageShell from '~/components/MarketingSecondaryPageShell.vue'
-import {
-  rateDollarsForMethod,
-  minPagesForMethod,
-} from '~/utils/creditsPricing'
+import { rateDollarsForMethod } from '~/utils/creditsPricing'
 import { WELCOME_CREDITS } from '../../shared/creditsWelcome'
 import { MARKETING_SHELL_SEO } from '../../shared/publicSeo'
 
@@ -166,8 +131,6 @@ const welcomeCredits = WELCOME_CREDITS
 
 const stripeRateDollars = rateDollarsForMethod('stripe')
 const lightningRateDollars = rateDollarsForMethod('lightning')
-const stripeMinCredits = minPagesForMethod('stripe')
-const lightningMinCredits = minPagesForMethod('lightning')
 const stripePrice = `$${stripeRateDollars.toFixed(2)}`
 const lightningPrice = `$${lightningRateDollars.toFixed(2)}`
 
@@ -185,13 +148,6 @@ const digifiChecks = [
   'You review every cell before anything is imported',
   'Re-scanning a page that was already charged is free',
   'Works on iPhone and the web',
-]
-
-const relatedLinks = [
-  { to: '/faq', label: 'FAQ' },
-  { to: '/how-to-digitize-a-paper-pilot-logbook', label: 'How to digitize a paper logbook' },
-  { to: '/integrations', label: 'Integrations' },
-  { to: '/paper-logbook-conversion', label: 'Paper logbook conversion' },
 ]
 
 const newHere = [
