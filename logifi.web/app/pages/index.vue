@@ -15,18 +15,7 @@
         
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
           <div class="flex flex-col items-center gap-2 mb-6">
-            <p
-              id="landing-product-switcher-hint"
-              class="text-xs font-medium text-gray-300"
-            >
-              See: <span class="text-gray-200">Logbook</span>
-              <span aria-hidden="true"> · </span>
-              <span class="text-gray-200">Digifi scanner</span>
-            </p>
-            <ProductSwitcher
-              active-product="logifi"
-              labelled-by="landing-product-switcher-hint"
-            />
+            <ProductSwitcher active-product="logifi" />
             <div class="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#12203a] border border-blue-800/40 text-[#93c5fd] text-xs font-semibold mt-1">
               Free · Open source
             </div>
@@ -37,7 +26,7 @@
           </h1>
           
           <p class="max-w-2xl mx-auto text-xl text-gray-300 mb-4 leading-relaxed">
-            Built for 121 CA and FO flying — pairings, legs, and hours that match the job.
+            Built for 121 CA and FO flying: pairings, legs, and hours that match the job.
           </p>
           <p class="max-w-2xl mx-auto text-base text-gray-300 mb-8 leading-relaxed">
             Built by a Republic captain who got tired of the alternatives.

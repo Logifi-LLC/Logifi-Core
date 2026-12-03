@@ -66,7 +66,7 @@
 
     <!-- Hero Section -->
     <main>
-      <section class="relative pt-32 pb-20 lg:pt-48 lg:pb-28 overflow-hidden">
+      <section class="relative pt-32 pb-20 lg:pt-40 lg:pb-28 overflow-hidden">
         <!-- Subtle grid background pattern (orange/amber theme) -->
         <div class="absolute inset-0 z-0 opacity-[0.03]" style="background-image: linear-gradient(rgba(251, 146, 60, 0.4) 1px, transparent 1px), linear-gradient(90deg, rgba(251, 146, 60, 0.4) 1px, transparent 1px); background-size: 40px 40px;"></div>
         
@@ -82,7 +82,7 @@
             Scan your <span class="text-[#fdba74]">paper logbook</span>
           </h1>
           
-          <p class="max-w-2xl mx-auto text-xl text-gray-400 mb-12 leading-relaxed">
+          <p class="max-w-2xl mx-auto text-xl text-gray-300 mb-12 leading-relaxed">
             Photograph your logbook pages. Digifi transcribes them for you to review and import.
           </p>
           
@@ -100,6 +100,38 @@
               How to digitize a paper logbook
             </NuxtLink>
           </div>
+        </div>
+      </section>
+
+      <section class="relative py-12 lg:py-16 bg-[#0a0e1a]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <h2 class="text-3xl sm:text-4xl font-bold text-gray-100 mb-4">What it costs to digitize a paper logbook</h2>
+          <p class="text-lg text-gray-300 mb-6">A 1,000 hour paper logbook is about 100 pages.</p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-xl border border-gray-800/50 bg-[#141a28] p-6">
+              <h3 class="text-xl font-bold text-gray-100">Entry services</h3>
+              <p class="mt-4 text-3xl font-bold text-gray-100">roughly $200 to $500</p>
+              <p class="mt-4 text-base leading-relaxed text-gray-300">
+                Most ask you to send photos or scans and wait for someone else to type the book.
+              </p>
+            </div>
+            <div class="rounded-xl border border-gray-800/50 bg-[#141a28] p-6">
+              <h3 class="text-xl font-bold text-gray-100">Digifi</h3>
+              <p class="mt-4 text-3xl font-bold text-gray-100">about $50</p>
+              <p class="mt-4 text-base leading-relaxed text-gray-300">
+                Done on your phone, and your logbook never leaves your hands.
+              </p>
+            </div>
+          </div>
+          <p class="mt-6 text-base leading-relaxed text-gray-300">
+            Your first 10 pages are free. After that it's 50 cents a page, and you review every entry before it saves.
+          </p>
+          <NuxtLink
+            to="/paper-logbook-conversion"
+            class="mt-4 inline-flex min-h-11 items-center text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors"
+          >
+            Paper logbook conversion
+          </NuxtLink>
         </div>
       </section>
 

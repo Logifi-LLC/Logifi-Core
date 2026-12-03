@@ -79,6 +79,7 @@ describe('marketing copy pages', () => {
       '/how-to-digitize-a-paper-pilot-logbook',
       '/import-foreflight-logten-logbook',
       '/airline-pilot-logbook-app',
+      '/paper-logbook-conversion',
     ])
     for (const source of MARKETING_PAGE_SOURCES) {
       const page = getMarketingPage(source.path)
@@ -138,6 +139,39 @@ describe('marketing copy pages', () => {
       expect(JSON.stringify(page.jsonLd)).not.toContain('Derek Farmer')
     }
     expect(MARKETING_ARTICLE_DATE).toBe('2026-11-21')
+  })
+
+  it('builds FAQPage JSON-LD from the paper conversion Q and A block only', () => {
+    const page = getMarketingPage('/paper-logbook-conversion')
+    expect(page?.kind).toBe('article-faq')
+    expect(page?.title).toBe('Paper Logbook Conversion You Do Yourself | Logifi')
+    const graph = page?.jsonLd['@graph'] as Array<{
+      '@type': string
+      mainEntity?: Array<{ name: string; acceptedAnswer: { text: string } }>
+    }>
+    expect(graph?.map((node) => node['@type'])).toEqual(['Article', 'FAQPage'])
+    const questions = graph?.[1]?.mainEntity ?? []
+    expect(questions.map((question) => question.name)).toEqual([
+      'Does Logifi offer a paper logbook conversion service?',
+      'How much does a pilot logbook conversion service cost?',
+      'How much does Digifi cost?',
+      'Do I have to mail my logbook?',
+      'Do I still need to review the entries?',
+    ])
+    expect(questions[0]?.acceptedAnswer.text.startsWith('No.')).toBe(true)
+    expect(questions[4]?.acceptedAnswer.text).toContain('more accurate')
+    expect(questions[4]?.acceptedAnswer.text).not.toContain('faster')
+    const body = blockPlainLines(page?.blocks ?? []).join('\n')
+    expect(body).toContain('both sides of a page in one flow')
+    expect(body).toContain('send the reviewed flights to another logbook')
+    expect(body).toContain('even if you do not import it')
+    expect(body).not.toContain('one pass')
+    expect(body).not.toContain('faster')
+    const head = patchMarketingHead(SHELL_HEAD, '/paper-logbook-conversion')
+    expect(head).toContain('FAQPage')
+    expect(head).toContain('property="og:type" content="article"')
+    const faq = getMarketingPage('/faq')
+    expect(JSON.stringify(faq?.blocks)).toContain('paper-logbook-conversion')
   })
 
   it('escapes crawlable HTML and drops unsafe links', () => {

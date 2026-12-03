@@ -3,6 +3,7 @@
     class="inline-flex rounded-xl border shadow-sm overflow-hidden font-quicksand"
     :class="borderClass"
     role="group"
+    :aria-label="labelledBy ? undefined : 'Logifi and Digifi'"
     :aria-labelledby="labelledBy || undefined"
   >
     <NuxtLink
