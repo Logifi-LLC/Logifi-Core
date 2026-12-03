@@ -7,6 +7,7 @@ import type {
   PerformanceMetrics,
 } from './logbookTypes'
 import { metersHasValue } from './logbookTypes'
+import { qualificationOverrideColumns } from './qualificationTags'
 
 /**
  * Client LogEntry keys the canonical mapper round-trips.
@@ -37,6 +38,8 @@ export const LOG_ENTRY_MAPPED_KEYS = [
   'performance',
   'oooi',
   'meters',
+  'isTurbine',
+  'isComplex',
   'flagged',
   'version',
   'dataHash',
@@ -83,6 +86,8 @@ export const LOG_ENTRIES_MAPPED_COLUMNS = [
   'performance',
   'oooi',
   'meters',
+  'is_turbine',
+  'is_complex',
   'flagged',
   'created_at',
   'updated_at',
@@ -147,6 +152,7 @@ export function logEntryToSupabaseRow(
     options?.pendingInstructorId !== undefined
       ? options.pendingInstructorId
       : (entry.pendingInstructorId ?? null)
+  const qualification = qualificationOverrideColumns(entry)
 
   return {
     id: entry.id,
@@ -168,12 +174,14 @@ export function logEntryToSupabaseRow(
     sic_name: (entry.sicName || '').trim() || null,
     flight_conditions: entry.flightConditions,
     remarks: entry.remarks || null,
-    tags: Array.isArray(entry.tags) ? entry.tags : [],
+    tags: qualification.tags,
     logbook_type: entry.logbookType ?? 'flight',
     flight_time: entry.flightTime,
     performance: entry.performance,
     oooi: entry.oooi || null,
     meters: metersHasValue(entry.meters) ? entry.meters : null,
+    is_turbine: qualification.is_turbine,
+    is_complex: qualification.is_complex,
     flagged: entry.flagged ?? false,
     signature_pending: signaturePending,
     pending_instructor_id: pendingInstructorId,
@@ -220,6 +228,8 @@ export function mapSupabaseRowToLogEntry(dbEntry: LogEntrySupabaseRow | Record<s
       const raw = dbEntry.meters as MeterReadings | null | undefined
       return metersHasValue(raw) ? raw! : undefined
     })(),
+    isTurbine: dbEntry.is_turbine === true ? true : dbEntry.is_turbine === false ? false : null,
+    isComplex: dbEntry.is_complex === true ? true : dbEntry.is_complex === false ? false : null,
     flagged: dbEntry.flagged || false,
     version: dbEntry.version,
     dataHash: dbEntry.data_hash || undefined,

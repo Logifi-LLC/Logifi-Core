@@ -9,6 +9,8 @@ import { useToast } from '~/composables/useToast'
 import { getAllEntriesFromIndexedDB } from '~/utils/indexedDB'
 import { copyToClipboard } from '~/utils/logtenHandoff'
 import type { LogEntry } from '~/utils/logbookTypes'
+import { effectiveIsComplex } from '~/utils/complexAircraft'
+import { effectiveIsTurbine } from '~/utils/turbineAircraft'
 import {
   TOTALS_REPORT_WINDOWS,
   buildTotalsReportCsv,
@@ -28,6 +30,20 @@ const windowId = ref<TotalsReportWindow>('all')
 const copyState = ref<'idle' | 'copied' | 'failed'>('idle')
 
 const report = computed(() => calculateTotalsReport(entries.value, windowId.value))
+const turbineRow = computed(() => ({
+  ...calculateTotalsReport(
+    entries.value.filter((entry) => effectiveIsTurbine(entry)),
+    windowId.value
+  ).grandTotal,
+  label: 'Turbine',
+}))
+const complexRow = computed(() => ({
+  ...calculateTotalsReport(
+    entries.value.filter((entry) => effectiveIsComplex(entry)),
+    windowId.value
+  ).grandTotal,
+  label: 'Complex',
+}))
 
 const windowHint = computed(() => {
   if (report.value.window === 'all') return 'All logbook dates'
@@ -167,7 +183,13 @@ const btnActive = computed(() =>
         Sign in from the logbook to see totals.
       </p>
       <p v-else-if="entries.length === 0" class="text-sm" :class="muted">No logbook entries on this device.</p>
-      <TotalsReportPanel v-else :report="report" :is-dark-mode="isDark" />
+      <TotalsReportPanel
+        v-else
+        :report="report"
+        :turbine="turbineRow"
+        :complex="complexRow"
+        :is-dark-mode="isDark"
+      />
     </main>
   </div>
 </template>

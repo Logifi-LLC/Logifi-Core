@@ -15,6 +15,11 @@ export function isCapacitorApiOrigin(origin: string | undefined): origin is stri
   return !!origin && CAPACITOR_API_ORIGINS.has(origin)
 }
 
+/** Partner token routes are server-to-server. Do not reflect an Origin onto them. */
+export function isPartnerApiPath(pathname: string): boolean {
+  return pathname === '/api/partner' || pathname.startsWith('/api/partner/')
+}
+
 /**
  * Safari/WKWebView often lists `Accept` on the preflight even though it is
  * CORS-safelisted. A fixed Allow-Headers list that omits a requested name

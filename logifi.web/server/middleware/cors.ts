@@ -5,7 +5,7 @@ import {
   setResponseHeader,
   setResponseStatus,
 } from 'h3'
-import { isCapacitorApiOrigin, resolveCorsAllowHeaders } from '../utils/corsAllow'
+import { isCapacitorApiOrigin, isPartnerApiPath, resolveCorsAllowHeaders } from '../utils/corsAllow'
 
 /**
  * CORS for the native app. The Capacitor iOS WebView serves the app from `https://localhost`
@@ -16,6 +16,7 @@ import { isCapacitorApiOrigin, resolveCorsAllowHeaders } from '../utils/corsAllo
 export default defineEventHandler((event) => {
   const { pathname } = getRequestURL(event)
   if (!pathname.startsWith('/api/')) return
+  if (isPartnerApiPath(pathname)) return
 
   const origin = getRequestHeader(event, 'origin')
   if (!isCapacitorApiOrigin(origin)) return

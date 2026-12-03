@@ -9,6 +9,7 @@ import {
   filterEntriesForPaperLogbook,
   formatPaperHours,
   paginatePaperLogbook,
+  paperLogbookClosingTotals,
 } from '../logbookPrintLayout'
 
 /**
@@ -336,5 +337,25 @@ describe('paginatePaperLogbook', () => {
     const doc = paginatePaperLogbook(book, { rowsPerPage: 8 })
     expect(doc.pages[0]!.pageTotals.total).toBe(0.3)
     expect(doc.pages[0]!.pageTotals.pic).toBe(0.3)
+  })
+
+  it('totals the whole book and the selected range separately', () => {
+    const all = paperLogbookClosingTotals(fictionalLogbook())
+    expect(all.range).toBeNull()
+    expect(all.lifetime.total).toBe(8.0)
+    expect(all.lifetime.pic).toBe(1.8)
+    expect(all.lifetime.sic).toBe(4.7)
+    expect(all.lifetime.dualReceived).toBe(1.5)
+
+    const ranged = paperLogbookClosingTotals(fictionalLogbook(), {
+      dateStart: '2024-03-10',
+      dateEnd: '2024-03-11',
+    })
+    expect(ranged.lifetime.total).toBe(8.0)
+    expect(ranged.range?.total).toBe(4.7)
+    expect(ranged.range?.sic).toBe(4.7)
+    expect(ranged.range?.pic).toBe(0)
+    expect(ranged.dateStart).toBe('2024-03-10')
+    expect(ranged.dateEnd).toBe('2024-03-11')
   })
 })

@@ -1,5 +1,6 @@
 import { unref } from 'vue'
 import type { LogEntry } from '~/utils/logbookTypes'
+import { absorbQualificationTags } from '~/utils/qualificationTags'
 import {
   createEmptyFlightTime,
   createEmptyPerformance,
@@ -680,6 +681,7 @@ function buildLogbookBuilderDbRow(
   importBatchId: string | null,
   importedAt: string
 ): Record<string, unknown> {
+  const folded = absorbQualificationTags(entry)
   return {
     id: entry.id,
     user_id: userId,
@@ -699,13 +701,15 @@ function buildLogbookBuilderDbRow(
     pic_name: (entry.picName || '').trim() || null,
     sic_name: (entry.sicName || '').trim() || null,
     flight_conditions: entry.flightConditions,
-    tags: entry.tags ?? [],
+    tags: folded.tags ?? [],
     remarks: entry.remarks,
     logbook_type: entry.logbookType ?? 'flight',
     flight_time: entry.flightTime,
     performance: entry.performance,
     oooi: entry.oooi,
     meters: entry.meters || null,
+    is_turbine: folded.isTurbine === true ? true : folded.isTurbine === false ? false : null,
+    is_complex: folded.isComplex === true ? true : folded.isComplex === false ? false : null,
     flagged: entry.flagged ?? false,
     is_imported: true,
     import_source: 'logbook_builder',
