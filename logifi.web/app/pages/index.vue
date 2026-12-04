@@ -156,6 +156,8 @@
         </div>
       </section>
 
+      <MarketingOwnLogbook />
+
       <MarketingFooter />
     </main>
     </div>
@@ -179,6 +181,7 @@ import AuthModal from '~/components/AuthModal.vue'
 import AutofiBetaPill from '~/components/fcv/AutofiBetaPill.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
+import MarketingOwnLogbook from '~/components/MarketingOwnLogbook.vue'
 import MarketingPaperPlanes from '~/components/MarketingPaperPlanes.vue'
 import ProductSwitcher from '~/components/ProductSwitcher.vue'
 import { MARKETING_HERO_SCREENSHOT_SRC } from '~/utils/marketingHeroScreenshot'
