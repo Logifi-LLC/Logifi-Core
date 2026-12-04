@@ -134,6 +134,8 @@
         </div>
       </section>
 
+      <MarketingFeatureSections />
+
       <!-- The book -->
       <section class="relative py-12 lg:py-16 overflow-hidden">
         <!-- Grid pattern -->
@@ -177,6 +179,7 @@
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
 import AutofiBetaPill from '~/components/fcv/AutofiBetaPill.vue'
+import MarketingFeatureSections from '~/components/MarketingFeatureSections.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import MarketingPaperPlanes from '~/components/MarketingPaperPlanes.vue'
