@@ -8,7 +8,7 @@ const features = [
   {
     eyebrow: 'TOTALS',
     headline: 'Your hours, the moment you open the app.',
-    body: 'All time, PIC, night, instrument, and landings sit on the first screen, with 90 day, night, and IFR currency right underneath.',
+    body: 'All time, PIC, night, instrument, and landings sit on the first screen, with 90 day, night, and IFR currency right underneath. Customize which totals you see.',
     webp: '/images/section-totals.webp',
     png: '/images/section-totals.png',
     alt: 'iPhone showing the Logifi Totals Overview: 3411.4 total hours, 2183.1 PIC, 432.0 night, 239.7 instrument, 1230 landings, with 90 day, night and IFR currency chips below.',
