@@ -4,9 +4,9 @@
       v-for="feature in features"
       :key="feature.id"
       :aria-labelledby="`feature-${feature.id}`"
-      class="relative z-10 bg-[#0a0e1a] py-[72px] font-quicksand lg:py-28"
+      class="relative bg-[#0a0e1a] py-[72px] font-quicksand lg:py-28"
     >
-      <div class="mx-auto grid w-full max-w-7xl items-center gap-10 px-6 lg:grid-cols-2 lg:gap-16 lg:px-8">
+      <div class="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-10 px-6 lg:grid-cols-2 lg:gap-16 lg:px-8">
         <div :class="feature.phoneOnLeft ? 'lg:order-2' : undefined" class="w-full max-w-[520px]">
           <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#93c5fd] lg:text-[13px]">
             {{ feature.eyebrow }}
