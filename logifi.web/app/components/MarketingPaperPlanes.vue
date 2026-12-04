@@ -51,6 +51,30 @@
         <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-400" style="opacity: 0.38" />
       </svg>
     </div>
+
+    <div class="paper-plane plane-9">
+      <svg width="54" height="54" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-400" style="opacity: 0.44" />
+      </svg>
+    </div>
+
+    <div class="paper-plane plane-10">
+      <svg width="62" height="62" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-300" style="opacity: 0.42" />
+      </svg>
+    </div>
+
+    <div class="paper-plane plane-11">
+      <svg width="50" height="50" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-400" style="opacity: 0.4" />
+      </svg>
+    </div>
+
+    <div class="paper-plane plane-12">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-500" style="opacity: 0.38" />
+      </svg>
+    </div>
   </div>
 </template>
 
@@ -208,6 +232,74 @@
   }
 }
 
+.plane-9 {
+  top: 22%;
+  left: -8%;
+  offset-path: path('M 0 0 Q 220 -70 480 -30 Q 700 40 920 0');
+  offset-rotate: auto;
+  animation: path-9 47s ease-in-out infinite;
+}
+
+@keyframes path-9 {
+  0% {
+    offset-distance: 0%;
+  }
+  100% {
+    offset-distance: 100%;
+  }
+}
+
+.plane-10 {
+  top: 66%;
+  right: -8%;
+  offset-path: path('M 0 0 Q -220 60 -480 40 Q -720 -30 -960 -80');
+  offset-rotate: auto;
+  animation: path-10 56s ease-in-out infinite;
+}
+
+@keyframes path-10 {
+  0% {
+    offset-distance: 0%;
+  }
+  100% {
+    offset-distance: 100%;
+  }
+}
+
+.plane-11 {
+  top: 84%;
+  left: -8%;
+  offset-path: path('M 0 0 Q 260 -90 540 -40 Q 780 20 1000 60');
+  offset-rotate: auto;
+  animation: path-11 49s ease-in-out infinite;
+}
+
+@keyframes path-11 {
+  0% {
+    offset-distance: 0%;
+  }
+  100% {
+    offset-distance: 100%;
+  }
+}
+
+.plane-12 {
+  top: 93%;
+  right: -6%;
+  offset-path: path('M 0 0 Q -180 -50 -420 -90 Q -640 -40 -880 10');
+  offset-rotate: auto;
+  animation: path-12 54s ease-in-out infinite;
+}
+
+@keyframes path-12 {
+  0% {
+    offset-distance: 0%;
+  }
+  100% {
+    offset-distance: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .paper-plane {
     animation: none !important;
@@ -253,6 +345,32 @@
     top: 75%;
     right: 25%;
     transform: rotate(200deg);
+  }
+  .plane-9 {
+    top: 22%;
+    left: 12%;
+    transform: rotate(40deg);
+  }
+  .plane-10 {
+    top: 66%;
+    right: 14%;
+    transform: rotate(170deg);
+  }
+  .plane-11 {
+    top: 84%;
+    left: 20%;
+    transform: rotate(80deg);
+  }
+  .plane-12 {
+    top: 93%;
+    right: 18%;
+    transform: rotate(200deg);
+  }
+}
+
+@media (max-width: 767px) {
+  .plane-12 {
+    top: 83%;
   }
 }
 </style>
