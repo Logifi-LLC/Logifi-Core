@@ -380,7 +380,8 @@ export const useAuth = () => {
 
       clearOfflineSessionSnapshot()
 
-      const { error: signOutError } = await supabase.auth.signOut()
+      // Default scope is global and revokes every refresh token, including iOS.
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
 
       if (signOutError) {
         throw signOutError
