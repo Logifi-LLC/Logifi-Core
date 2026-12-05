@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
+import { restoreDraftToGrid } from '~/composables/useLogbookBuilderDraft'
 import {
   builderColumnRenderWidth,
   builderColumnResizeFloor,
   builderColumnHeaderMinWidth,
+  builderTagsColumnMinWidth,
   BUILDER_FIELD_MIN_COLUMN_WIDTH,
 } from '~/utils/logbookBuilderColumnWidth'
-import { DEFAULT_COLUMN_WIDTH } from '~/utils/logbookBuilderTypes'
+import { DEFAULT_COLUMN_WIDTH, DEFAULT_TAGS_COLUMN_WIDTH } from '~/utils/logbookBuilderTypes'
+import type { LogbookBuilderDraft } from '~/utils/logbookBuilderDraft'
 
 describe('logbookBuilderColumnWidth', () => {
   it('enforces field minimum render widths for From/To/Route', () => {
@@ -55,5 +59,58 @@ describe('logbookBuilderColumnWidth', () => {
     expect(
       builderColumnRenderWidth({ fieldKey: null, label: 'Notes', width: 60 })
     ).toBeGreaterThanOrEqual(builderColumnHeaderMinWidth('Notes'))
+  })
+
+  it('keeps the tags column at least 300px so preset chips stay on one line', () => {
+    expect(DEFAULT_TAGS_COLUMN_WIDTH).toBe(300)
+    expect(builderTagsColumnMinWidth(180)).toBe(300)
+    expect(builderTagsColumnMinWidth(40)).toBe(300)
+    expect(builderTagsColumnMinWidth(Number.NaN)).toBe(300)
+    expect(builderTagsColumnMinWidth(420)).toBe(420)
+  })
+})
+
+function narrowDraft(tagsColumnWidth: number): LogbookBuilderDraft {
+  return {
+    version: 1,
+    savedAt: '2026-01-01T00:00:00.000Z',
+    spreadId: 'spread-1',
+    columns: [{ id: 'date-col', fieldKey: 'date', label: 'Date', order: 0, width: 120 }],
+    layout: 'single',
+    rowCount: 1,
+    twoPageSplitIndex: 1,
+    tagsColumnWidth,
+    defaultImportRole: 'PIC',
+    defaultYear: 2026,
+    rows: [{ cells: { 'date-col': '' } }],
+    leftPageScanned: false,
+    singleLayoutRightStartRow: 0,
+  }
+}
+
+describe('tags column width on load', () => {
+  it('raises a saved template and a local draft up to the floor', () => {
+    const grid = useLogbookBuilderGrid()
+    expect(grid.tagsColumnWidth.value).toBe(300)
+
+    grid.loadTemplate({
+      layout: 'single',
+      columns: [{ id: 'date-col', label: 'Date', fieldKey: 'date', order: 0 }],
+      tags_column_width: 180,
+    })
+    expect(grid.tagsColumnWidth.value).toBe(300)
+
+    grid.loadTemplate({
+      layout: 'single',
+      columns: [{ id: 'date-col', label: 'Date', fieldKey: 'date', order: 0 }],
+      tags_column_width: 420,
+    })
+    expect(grid.tagsColumnWidth.value).toBe(420)
+
+    restoreDraftToGrid(grid, narrowDraft(180))
+    expect(grid.tagsColumnWidth.value).toBe(300)
+
+    restoreDraftToGrid(grid, narrowDraft(450))
+    expect(grid.tagsColumnWidth.value).toBe(450)
   })
 })
