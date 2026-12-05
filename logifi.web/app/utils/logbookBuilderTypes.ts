@@ -59,8 +59,8 @@ export const DEFAULT_BUILDER_ROW_COUNT = 10
 
 /** Default width for data columns (px); wide enough so headers like "IDENTIFICATION" don't overlap. */
 export const DEFAULT_COLUMN_WIDTH = 120
-/** Default width for Tags column (px). */
-export const DEFAULT_TAGS_COLUMN_WIDTH = 180
+/** Default Tags column width (px). Preset chips plus + Tag fit on one line. */
+export const DEFAULT_TAGS_COLUMN_WIDTH = 300
 
 /** Category/Class options for the builder (match main logbook Add Entry). */
 export const CATEGORY_CLASS_OPTIONS = [
