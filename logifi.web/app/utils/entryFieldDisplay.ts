@@ -5,6 +5,7 @@ import {
   type LogEntry,
 } from './logbookTypes'
 import { getDisplayConditions } from './flightConditions'
+import { isPartnerImport } from './flightSigning'
 
 function isAirlineScheduleImport(source: string | undefined): boolean {
   return source === 'fc_view' || source === 'flica_aerodatabox'
@@ -133,7 +134,7 @@ export function getEntryFieldDisplay(entry: LogEntry, key: LogbookColumnKey): En
 }
 
 export function getTotalTimeColorClass(entry: LogEntry, isDarkMode: boolean): string {
-  if (isAirlineScheduleImport(entry.importSource)) {
+  if (isAirlineScheduleImport(entry.importSource) || isPartnerImport(entry.importSource)) {
     return isDarkMode ? 'text-amber-400' : 'text-amber-600'
   }
   if (entry.importSource === 'logbook_builder') {

@@ -45,6 +45,12 @@ describe('getTotalTimeColorClass', () => {
     expect(getTotalTimeColorClass(entry(), true)).toBe('text-amber-400')
   })
 
+  it('uses amber for partner imports', () => {
+    const partner = entry({ importSource: 'partner:northwind' })
+    expect(getTotalTimeColorClass(partner, false)).toBe('text-amber-600')
+    expect(getTotalTimeColorClass(partner, true)).toBe('text-amber-400')
+  })
+
   it('uses amber for FC View imports', () => {
     expect(
       getTotalTimeColorClass(entry({ importSource: 'fc_view' }), false)
