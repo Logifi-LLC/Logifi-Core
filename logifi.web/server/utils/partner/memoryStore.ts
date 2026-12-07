@@ -73,7 +73,7 @@ export function createMemoryPartnerStore(apps: PartnerAppRecord[]): PartnerStore
         clientSecretHash: input.clientSecretHash,
         redirectUris: input.redirectUris,
         status: 'active',
-        tokenEndpointAuthMethod: 'none',
+        tokenEndpointAuthMethod: input.tokenEndpointAuthMethod ?? 'none',
       }
       state.apps.push(row)
       return row
