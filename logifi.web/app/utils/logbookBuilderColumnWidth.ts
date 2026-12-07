@@ -1,5 +1,5 @@
 import type { BuilderColumn } from '~/utils/logbookBuilderTypes'
-import { DEFAULT_COLUMN_WIDTH } from '~/utils/logbookBuilderTypes'
+import { DEFAULT_COLUMN_WIDTH, DEFAULT_TAGS_COLUMN_WIDTH } from '~/utils/logbookBuilderTypes'
 import type { LogbookColumnKey } from '~/utils/logbookTypes'
 
 /** Minimum render and resize floor for specific mapped fields (From/To/Route). */
@@ -60,5 +60,6 @@ export function builderColumnRenderWidth(
 
 export function builderTagsColumnMinWidth(storedWidthPx: number): number {
   const headerFloor = builderColumnHeaderMinWidth(BUILDER_TAGS_COLUMN_LABEL)
-  return Math.max(storedWidthPx, headerFloor, 40)
+  const stored = Number.isFinite(storedWidthPx) ? storedWidthPx : 0
+  return Math.max(stored, headerFloor, DEFAULT_TAGS_COLUMN_WIDTH)
 }

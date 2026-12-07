@@ -362,7 +362,10 @@ export function useLogbookBuilderGrid() {
       twoPageSplitIndex.value = Math.ceil(cols.length / 2) || 1
     }
     if (template.tags_column_width != null) {
-      tagsColumnWidth.value = Math.min(MAX_COLUMN_WIDTH, Math.max(MIN_COLUMN_WIDTH, template.tags_column_width))
+      tagsColumnWidth.value = Math.min(
+        MAX_COLUMN_WIDTH,
+        builderTagsColumnMinWidth(Number(template.tags_column_width))
+      )
     }
     if (template.default_import_role != null && template.default_import_role !== '') {
       defaultImportRole.value = template.default_import_role

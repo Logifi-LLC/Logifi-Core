@@ -11,6 +11,7 @@ import {
   writeDraftToStorage,
   writeSavedBuilderDefaultYear,
 } from '~/utils/logbookBuilderDraft'
+import { builderTagsColumnMinWidth } from '~/utils/logbookBuilderColumnWidth'
 import { createBuilderColumn, createEmptyBuilderRow } from '~/utils/logbookBuilderTypes'
 
 type Grid = ReturnType<typeof useLogbookBuilderGrid>
@@ -52,7 +53,7 @@ export function restoreDraftToGrid(grid: Grid, draft: LogbookBuilderDraft): void
   grid.layout.value = draft.layout
   grid.rowCount.value = draft.rowCount
   grid.twoPageSplitIndex.value = draft.twoPageSplitIndex
-  grid.tagsColumnWidth.value = draft.tagsColumnWidth
+  grid.tagsColumnWidth.value = builderTagsColumnMinWidth(Number(draft.tagsColumnWidth))
   grid.defaultImportRole.value = draft.defaultImportRole
   grid.defaultYear.value = draft.defaultYear
   const ids = cols.map((c) => c.id)

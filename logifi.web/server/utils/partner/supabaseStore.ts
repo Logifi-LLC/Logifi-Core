@@ -13,24 +13,27 @@ type Admin = SupabaseClient<Database>
 export function createSupabasePartnerStore(admin: Admin): PartnerStore {
   return {
     async getAppById(id) {
-      const { data, error } = await admin
-        .from('partner_apps')
-        .select('id, name, slug, client_id, client_secret_hash, redirect_uris, status')
-        .eq('id', id)
-        .maybeSingle()
-      if (error) fail('getAppById')
-      if (!data) return null
-      return mapApp(data)
+      return readApp(admin, 'id', id, 'getAppById')
     },
     async getAppByClientId(clientId) {
+      return readApp(admin, 'client_id', clientId, 'getApp')
+    },
+    async insertPublicApp(input) {
       const { data, error } = await admin
         .from('partner_apps')
-        .select('id, name, slug, client_id, client_secret_hash, redirect_uris, status')
-        .eq('client_id', clientId)
-        .maybeSingle()
-      if (error) fail('getApp')
-      if (!data) return null
-      return mapApp(data)
+        .insert({
+          name: input.name,
+          slug: input.slug,
+          client_id: input.clientId,
+          client_secret_hash: input.clientSecretHash,
+          redirect_uris: input.redirectUris,
+          status: 'active',
+          token_endpoint_auth_method: 'none',
+        })
+        .select('id, name, slug, client_id, client_secret_hash, redirect_uris, status, token_endpoint_auth_method')
+        .single()
+      if (error || !data) fail('insertPublicApp')
+      return mapApp(data!)
     },
     async getActiveConnection(userId, partnerAppId) {
       const { data, error } = await admin
@@ -65,53 +68,43 @@ export function createSupabasePartnerStore(admin: Admin): PartnerStore {
       if (error) fail('updateConnection')
     },
     async insertCode(input) {
-      const { error } = await admin.from('partner_authorization_codes').insert({
+      const row = {
         connection_id: input.connectionId,
         code_hash: input.codeHash,
         redirect_uri: input.redirectUri,
         expires_at: input.expiresAt,
         code_challenge: input.codeChallenge,
-      })
+        ...(input.resource ? { resource: input.resource } : {}),
+      }
+      const { error } = await admin.from('partner_authorization_codes').insert(row)
       if (error) fail('insertCode')
     },
     async getCodeByHash(codeHash) {
-      const { data, error } = await admin
-        .from('partner_authorization_codes')
-        .select('id, connection_id, code_hash, redirect_uri, expires_at, used_at, code_challenge')
-        .eq('code_hash', codeHash)
-        .maybeSingle()
-      if (error) fail('getCode')
-      if (!data) return null
-      return {
-        id: data.id,
-        connectionId: data.connection_id,
-        codeHash: data.code_hash,
-        redirectUri: data.redirect_uri,
-        expiresAt: data.expires_at,
-        usedAt: data.used_at,
-        codeChallenge: data.code_challenge,
-      } satisfies PartnerCodeRecord
+      return readCode(admin, codeHash, 'getCode')
     },
     async consumeCode(codeHash, nowIso) {
-      const { data, error } = await admin
+      const first = await admin
         .from('partner_authorization_codes')
         .update({ used_at: nowIso })
         .eq('code_hash', codeHash)
         .is('used_at', null)
         .gt('expires_at', nowIso)
-        .select('id, connection_id, code_hash, redirect_uri, expires_at, used_at, code_challenge')
+        .select('id, connection_id, code_hash, redirect_uri, expires_at, used_at, code_challenge, resource')
         .maybeSingle()
-      if (error) fail('consumeCode')
-      if (!data) return null
-      return {
-        id: data.id,
-        connectionId: data.connection_id,
-        codeHash: data.code_hash,
-        redirectUri: data.redirect_uri,
-        expiresAt: data.expires_at,
-        usedAt: data.used_at,
-        codeChallenge: data.code_challenge,
-      } satisfies PartnerCodeRecord
+      if (first.error && columnMissing(first.error.message, 'resource')) {
+        const second = await admin
+          .from('partner_authorization_codes')
+          .update({ used_at: nowIso })
+          .eq('code_hash', codeHash)
+          .is('used_at', null)
+          .gt('expires_at', nowIso)
+          .select('id, connection_id, code_hash, redirect_uri, expires_at, used_at, code_challenge')
+          .maybeSingle()
+        if (second.error) fail('consumeCode')
+        return second.data ? mapCode({ ...second.data, resource: null }) : null
+      }
+      if (first.error) fail('consumeCode')
+      return first.data ? mapCode(first.data) : null
     },
     async getConnection(id) {
       const { data, error } = await admin
@@ -182,6 +175,42 @@ export function createSupabasePartnerStore(admin: Admin): PartnerStore {
   }
 }
 
+const APP_BASE = 'id, name, slug, client_id, client_secret_hash, redirect_uris, status'
+const APP_FULL = `${APP_BASE}, token_endpoint_auth_method`
+const CODE_BASE = 'id, connection_id, code_hash, redirect_uri, expires_at, used_at, code_challenge'
+const CODE_FULL = `${CODE_BASE}, resource`
+
+function columnMissing(message: string, column: string): boolean {
+  return message.includes(column)
+}
+
+async function readApp(
+  admin: Admin,
+  column: 'id' | 'client_id',
+  value: string,
+  failStep: string
+): Promise<PartnerAppRecord | null> {
+  const first = await admin.from('partner_apps').select(APP_FULL).eq(column, value).maybeSingle()
+  if (first.error && columnMissing(first.error.message, 'token_endpoint_auth_method')) {
+    const second = await admin.from('partner_apps').select(APP_BASE).eq(column, value).maybeSingle()
+    if (second.error) fail(failStep)
+    return second.data ? mapApp({ ...second.data, token_endpoint_auth_method: 'client_secret_basic' }) : null
+  }
+  if (first.error) fail(failStep)
+  return first.data ? mapApp(first.data) : null
+}
+
+async function readCode(admin: Admin, codeHash: string, failStep: string): Promise<PartnerCodeRecord | null> {
+  const first = await admin.from('partner_authorization_codes').select(CODE_FULL).eq('code_hash', codeHash).maybeSingle()
+  if (first.error && columnMissing(first.error.message, 'resource')) {
+    const second = await admin.from('partner_authorization_codes').select(CODE_BASE).eq('code_hash', codeHash).maybeSingle()
+    if (second.error) fail(failStep)
+    return second.data ? mapCode({ ...second.data, resource: null }) : null
+  }
+  if (first.error) fail(failStep)
+  return first.data ? mapCode(first.data) : null
+}
+
 function mapApp(row: {
   id: string
   name: string
@@ -190,6 +219,7 @@ function mapApp(row: {
   client_secret_hash: string
   redirect_uris: string[] | null
   status: 'active' | 'disabled'
+  token_endpoint_auth_method?: 'client_secret_basic' | 'none' | null
 }): PartnerAppRecord {
   return {
     id: row.id,
@@ -199,6 +229,29 @@ function mapApp(row: {
     clientSecretHash: row.client_secret_hash,
     redirectUris: row.redirect_uris ?? [],
     status: row.status,
+    tokenEndpointAuthMethod: row.token_endpoint_auth_method === 'none' ? 'none' : 'client_secret_basic',
+  }
+}
+
+function mapCode(row: {
+  id: string
+  connection_id: string
+  code_hash: string
+  redirect_uri: string
+  expires_at: string
+  used_at: string | null
+  code_challenge: string | null
+  resource?: string | null
+}): PartnerCodeRecord {
+  return {
+    id: row.id,
+    connectionId: row.connection_id,
+    codeHash: row.code_hash,
+    redirectUri: row.redirect_uri,
+    expiresAt: row.expires_at,
+    usedAt: row.used_at,
+    codeChallenge: row.code_challenge,
+    resource: row.resource ?? null,
   }
 }
 

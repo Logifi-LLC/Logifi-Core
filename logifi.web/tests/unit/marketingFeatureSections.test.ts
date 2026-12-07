@@ -17,7 +17,7 @@ const features = [
   {
     eyebrow: 'ENTRIES',
     headline: 'Every entry is color coded by where it came from.',
-    body: "Each entry's time is colored by source: typed in, imported, scanned from paper with Digifi, or auto logged with Autofi.",
+    body: "Each entry's time is colored by source: typed in, imported, scanned from paper with Digifi, or auto logged by Autofi or a connected app.",
     webp: '/images/section-entries.webp',
     png: '/images/section-entries.png',
     alt: 'iPhone showing a Logifi logbook entry list with PIC legs on ERJ-170/175. Flight times are shown in blue, which means those entries were typed in by hand.',
@@ -26,7 +26,7 @@ const features = [
       'Blue: typed in by hand',
       'Red: imported from another logbook',
       'Green: scanned from paper with Digifi',
-      'Amber: auto logged with Autofi',
+      'Amber: auto logged by Autofi or a connected app',
     ],
     note: 'Autofi is in public beta for Republic pilots.',
   },

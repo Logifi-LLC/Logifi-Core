@@ -25,6 +25,7 @@ export default defineEventHandler(async (event) => {
     scope: query.scope,
     codeChallenge: query.code_challenge,
     codeChallengeMethod: query.code_challenge_method,
+    resource: query.resource,
   })
   if (!parsed.ok) return reject(event, 400)
 
@@ -58,6 +59,7 @@ export default defineEventHandler(async (event) => {
   if (parsed.query.scope) params.set('scope', parsed.query.scope)
   if (parsed.query.codeChallenge) params.set('code_challenge', parsed.query.codeChallenge)
   if (query.code_challenge_method === 'S256') params.set('code_challenge_method', 'S256')
+  if (parsed.query.resource) params.set('resource', parsed.query.resource)
   return sendRedirect(event, `/partner/consent?${params.toString()}`, 302)
 })
 

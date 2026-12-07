@@ -1,0 +1,229 @@
+import type { LogEntry } from '../../../app/utils/logbookTypes'
+import {
+  calculateFlightReview,
+  calculateInstrumentCurrency,
+  calculateNightCurrency,
+} from '../../../app/utils/currencyCalculator'
+import { filterEntriesForTotalsReport, calculateTotalsReport, type TotalsReport } from '../../../app/utils/totalsReport'
+import { encodeCursor, type ReadQuery } from './readQuery'
+
+export type PublicEntry = {
+  id: string
+  date: string
+  role: string
+  aircraft: string
+  tail: string
+  route: string
+  flightNumber: string | null
+  times: {
+    total: number | null
+    pic: number | null
+    sic: number | null
+    dual: number | null
+    solo: number | null
+    night: number | null
+    actualInstrument: number | null
+    simulatedInstrument: number | null
+    dualGiven: number | null
+    crossCountry: number | null
+  }
+  remarks: string
+  importSource: string | null
+}
+
+export type PublicEndorsement = {
+  id: string
+  title: string
+  templateCode: string
+  regulationRefs: string
+  status: string
+  renderedBody: string
+  signedAt: string | null
+  expiresAt: string | null
+  importSource: string | null
+  createdAt: string
+}
+
+export type EndorsementRow = {
+  id: string
+  title: string
+  template_code: string
+  regulation_refs: string
+  status: string
+  rendered_body: string
+  signed_at: string | null
+  expires_at: string | null
+  import_source: string | null
+  created_at: string
+  student_id?: string
+}
+
+export function selectEntries(entries: readonly LogEntry[], query: Pick<ReadQuery, 'from' | 'to' | 'role' | 'excludeFlightNumberPrefix'>): LogEntry[] {
+  const prefix = query.excludeFlightNumberPrefix?.toUpperCase() ?? ''
+  return entries.filter((entry) => {
+    if (query.from && entry.date < query.from) return false
+    if (query.to && entry.date > query.to) return false
+    if (query.role && entry.role !== query.role) return false
+    if (prefix) {
+      const flightNumber = (entry.flightNumber ?? '').trim().toUpperCase()
+      if (flightNumber.startsWith(prefix)) return false
+    }
+    return true
+  })
+}
+
+export function pageEntries(entries: readonly LogEntry[], query: ReadQuery): { entries: PublicEntry[]; nextCursor: string | null } {
+  const sorted = [...selectEntries(entries, query)].sort(byDateDesc)
+  let start = 0
+  if (query.cursor) {
+    const index = sorted.findIndex((entry) => entry.date === query.cursor!.date && entry.id === query.cursor!.id)
+    start = index >= 0 ? index + 1 : sorted.length
+  }
+  const slice = sorted.slice(start, start + query.limit)
+  const last = slice[slice.length - 1]
+  const more = start + query.limit < sorted.length
+  return {
+    entries: slice.map(toPublicEntry),
+    nextCursor: more && last ? encodeCursor(last.date, last.id) : null,
+  }
+}
+
+export function totalsFor(entries: readonly LogEntry[], query: ReadQuery, asOf: string): TotalsReport {
+  return calculateTotalsReport(selectEntries(entries, query), query.window, asOf)
+}
+
+export function currencyFor(entries: readonly LogEntry[], asOf: string) {
+  const usable = filterEntriesForTotalsReport(entries)
+  const ref = new Date(`${asOf}T12:00:00.000Z`)
+  return {
+    asOf,
+    night: publicCurrency(calculateNightCurrency(usable, ref)),
+    flightReview: publicCurrency(calculateFlightReview(usable, ref)),
+    instrument: publicCurrency(calculateInstrumentCurrency(usable, ref)),
+  }
+}
+
+export function pageEndorsements(
+  rows: readonly EndorsementRow[],
+  query: ReadQuery,
+  ownerId: string
+): { endorsements: PublicEndorsement[]; nextCursor: string | null } {
+  const own = rows.filter((row) => row.student_id == null || row.student_id === ownerId)
+  const filtered = own.filter((row) => {
+    const day = row.created_at.slice(0, 10)
+    if (query.from && day < query.from) return false
+    if (query.to && day > query.to) return false
+    return true
+  })
+  const sorted = [...filtered].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.id < b.id ? 1 : -1))
+  let start = 0
+  if (query.cursor) {
+    const index = sorted.findIndex((row) => row.created_at.slice(0, 10) === query.cursor!.date && row.id === query.cursor!.id)
+    start = index >= 0 ? index + 1 : sorted.length
+  }
+  const slice = sorted.slice(start, start + query.limit)
+  const last = slice[slice.length - 1]
+  const more = start + query.limit < sorted.length
+  return {
+    endorsements: slice.map(toPublicEndorsement),
+    nextCursor: more && last ? encodeCursor(last.created_at.slice(0, 10), last.id) : null,
+  }
+}
+
+export function toPublicEntry(entry: LogEntry): PublicEntry {
+  const times = entry.flightTime
+  return {
+    id: entry.id,
+    date: entry.date,
+    role: entry.role,
+    aircraft: entry.aircraftMakeModel,
+    tail: entry.registration,
+    route: publicRoute(entry),
+    flightNumber: entry.flightNumber?.trim() ? entry.flightNumber.trim() : null,
+    times: {
+      total: hour(times?.total),
+      pic: hour(times?.pic),
+      sic: hour(times?.sic),
+      dual: hour(times?.dual),
+      solo: hour(times?.solo),
+      night: hour(times?.night),
+      actualInstrument: hour(times?.actualInstrument),
+      simulatedInstrument: hour(times?.simulatedInstrument),
+      dualGiven: hour(times?.dualGiven),
+      crossCountry: hour(times?.crossCountry),
+    },
+    remarks: entry.remarks ?? '',
+    importSource: entry.importSource?.trim() ? entry.importSource : null,
+  }
+}
+
+function toPublicEndorsement(row: EndorsementRow): PublicEndorsement {
+  return {
+    id: row.id,
+    title: row.title,
+    templateCode: row.template_code,
+    regulationRefs: row.regulation_refs,
+    status: row.status,
+    renderedBody: row.rendered_body,
+    signedAt: row.signed_at,
+    expiresAt: row.expires_at,
+    importSource: row.import_source,
+    createdAt: row.created_at,
+  }
+}
+
+function publicCurrency(status: {
+  isCurrent: boolean
+  status: string
+  expirationDate: Date
+  daysRemaining?: number
+  monthsRemaining?: number
+  takeoffs?: number
+  landings?: number
+  approaches?: number
+  holdingProcedures?: number
+  needsIpc?: boolean
+  restoredByIpc?: boolean
+  gracePeriodEndsAt?: Date
+}) {
+  return {
+    isCurrent: status.isCurrent,
+    status: status.status,
+    expirationDate: isoDay(status.expirationDate),
+    daysRemaining: status.daysRemaining ?? null,
+    monthsRemaining: status.monthsRemaining == null ? null : Math.round(status.monthsRemaining * 10) / 10,
+    takeoffs: status.takeoffs ?? null,
+    landings: status.landings ?? null,
+    approaches: status.approaches ?? null,
+    holdingProcedures: status.holdingProcedures ?? null,
+    needsIpc: status.needsIpc ?? null,
+    restoredByIpc: status.restoredByIpc ?? null,
+    gracePeriodEndsAt: status.gracePeriodEndsAt ? isoDay(status.gracePeriodEndsAt) : null,
+  }
+}
+
+function publicRoute(entry: LogEntry): string {
+  const route = entry.route?.trim()
+  if (route) return route
+  const from = entry.departure?.trim()
+  const to = entry.destination?.trim()
+  if (from && to) return `${from}-${to}`
+  return from || to || ''
+}
+
+function hour(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function isoDay(value: Date): string {
+  return value.toISOString().slice(0, 10)
+}
+
+function byDateDesc(a: LogEntry, b: LogEntry): number {
+  if (a.date !== b.date) return a.date < b.date ? 1 : -1
+  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0
+}
+
+export function readAsOfDay(now = new Date()): string {
+  return now.toISOString().slice(0, 10)
+}

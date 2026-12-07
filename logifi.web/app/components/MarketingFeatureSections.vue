@@ -79,7 +79,7 @@ const entryKey: ColorKeyItem[] = [
   { label: 'Blue: typed in by hand', dotClass: 'bg-blue-400' },
   { label: 'Red: imported from another logbook', dotClass: 'bg-red-400' },
   { label: 'Green: scanned from paper with Digifi', dotClass: 'bg-green-400' },
-  { label: 'Amber: auto logged with Autofi', dotClass: 'bg-amber-400' },
+  { label: 'Amber: auto logged by Autofi or a connected app', dotClass: 'bg-amber-400' },
 ]
 
 const features: FeatureSection[] = [
@@ -97,7 +97,7 @@ const features: FeatureSection[] = [
     id: 'entries',
     eyebrow: 'ENTRIES',
     headline: 'Every entry is color coded by where it came from.',
-    body: "Each entry's time is colored by source: typed in, imported, scanned from paper with Digifi, or auto logged with Autofi.",
+    body: "Each entry's time is colored by source: typed in, imported, scanned from paper with Digifi, or auto logged by Autofi or a connected app.",
     webp: '/images/section-entries.webp',
     png: '/images/section-entries.png',
     alt: 'iPhone showing a Logifi logbook entry list with PIC legs on ERJ-170/175. Flight times are shown in blue, which means those entries were typed in by hand.',

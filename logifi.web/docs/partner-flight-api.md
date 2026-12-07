@@ -13,7 +13,7 @@ Base URL: `https://www.logifi.io/api/partner/v1`
 
 ## What you cannot do
 
-- Read the logbook, or delete a flight or endorsement.
+- Read the logbook with a write token. Reading is a separate grant. See `partner-read-api.md`.
 - Apply a CFI signature. The instructor signs in Logifi.
 - Change a flight after the pilot edits or signs it. Logifi keeps the pilot's version and opens a review.
 - Merge a flight into an existing row. If the date, tail, airports, and out/in times look like the same leg, the pilot chooses keep both, keep mine, or use yours.

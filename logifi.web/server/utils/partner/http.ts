@@ -58,7 +58,7 @@ export function sendPartnerHtml(event: H3Event, status: number, html: string, re
 export function sendPartnerJson(
   event: H3Event,
   status: number,
-  body: Record<string, unknown>,
+  body: object,
   retryAfter?: number
 ) {
   setResponseStatus(event, status)

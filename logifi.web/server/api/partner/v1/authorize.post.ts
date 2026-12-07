@@ -1,4 +1,4 @@
-import { defineEventHandler, readBody } from 'h3'
+import { defineEventHandler, getHeader, readBody } from 'h3'
 import { getUserIdFromEvent } from '../../../utils/supabase'
 import { PARTNER_RATE_LIMITS } from '../../../utils/partner/rateBucket'
 import {
@@ -7,6 +7,7 @@ import {
   requestIp,
   sendPartnerJson,
 } from '../../../utils/partner/http'
+import { partnerIssuer } from '../../../utils/partner/oauthMeta'
 import { completeAuthorize, parseAuthorizeQuery } from '../../../utils/partner/protocol'
 
 export default defineEventHandler(async (event) => {
@@ -30,6 +31,7 @@ export default defineEventHandler(async (event) => {
     scope: record.scope,
     codeChallenge: record.code_challenge,
     codeChallengeMethod: record.code_challenge_method,
+    resource: record.resource,
   })
   if (!parsed.ok) return sendPartnerJson(event, 400, { error: 'invalid_request' })
 
@@ -49,6 +51,7 @@ export default defineEventHandler(async (event) => {
     query: parsed.query,
     decision,
     now: new Date(),
+    issuer: partnerIssuer(getHeader(event, 'host')),
   })
   if (outcome.kind === 'error_page') return sendPartnerJson(event, 400, { error: 'invalid_request' })
   return sendPartnerJson(event, 200, { redirectTo: outcome.location })
