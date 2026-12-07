@@ -1,3 +1,5 @@
+import { roundImportHours } from './logbookDataBridge/formatters'
+
 /**
  * When dashboard OOOI watchers may overwrite total/pic/sic (and then XC /
  * categoryClassTime). Opening or hydrating an existing entry must not rewrite
@@ -55,17 +57,19 @@ export function applyOooiDerivedFlightTimes(
   role: string | null | undefined,
   blockHours: number
 ): void {
-  flightTime.total = blockHours
+  const hours = roundImportHours(blockHours)
+  if (hours == null) return
+  flightTime.total = hours
   if (role === 'PIC') {
-    flightTime.pic = blockHours
+    flightTime.pic = hours
     flightTime.sic = null
   } else if (role === 'SIC') {
-    flightTime.sic = blockHours
+    flightTime.sic = hours
     flightTime.pic = null
   } else if (role === 'Dual Received') {
-    flightTime.dual = blockHours
+    flightTime.dual = hours
   } else if (role === 'Solo') {
-    flightTime.solo = blockHours
-    flightTime.pic = blockHours
+    flightTime.solo = hours
+    flightTime.pic = hours
   }
 }

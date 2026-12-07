@@ -7,6 +7,7 @@
  * time only and never writes Total.
  */
 
+import { roundImportHours } from './logbookDataBridge/formatters'
 import {
   applyOooiDerivedFlightTimes,
   type OooiDerivedFlightTime,
@@ -54,7 +55,7 @@ export function hobbsDeltaHours(
   if (!Number.isFinite(hobbsOut) || !Number.isFinite(hobbsIn)) return null
   const delta = hobbsIn - hobbsOut
   if (delta < 0) return null
-  return Math.round(delta * 10) / 10
+  return roundImportHours(delta)
 }
 
 /** Fill total and role columns from a Hobbs delta (same role rules as OOOI). */

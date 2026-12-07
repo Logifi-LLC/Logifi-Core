@@ -76,6 +76,16 @@ describe('oooiClock', () => {
     ).toBe(1.0)
   })
 
+  it('rounds a 2:52 block to 2.9 hours', () => {
+    expect(
+      oooiPairDurationHours({
+        start: '1000',
+        end: '1252',
+        isZulu: true,
+      })
+    ).toBe(2.9)
+  })
+
   it('Zulu duration is unchanged for same-zone converted clocks', () => {
     expect(
       oooiPairDurationHours({

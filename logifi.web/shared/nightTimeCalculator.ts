@@ -15,6 +15,7 @@
  */
 
 import { DateTime } from 'luxon'
+import { roundImportHours } from './logbookDataBridge/formatters'
 import { getCivilTwilight } from './solarCalculator'
 
 export interface NightTimeParams {
@@ -122,7 +123,7 @@ function overlapMs(start1: number, end1: number, start2: number, end2: number): 
 }
 
 function roundHours(hours: number): number {
-  return Math.round(hours * 10) / 10
+  return roundImportHours(hours) ?? 0
 }
 
 function sameCoords(

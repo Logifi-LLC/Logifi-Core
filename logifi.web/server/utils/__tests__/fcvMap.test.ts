@@ -118,9 +118,9 @@ describe('mapFcvFlightToEntry', () => {
     })
     expect(e.role).toBe('PIC')
     expect(e.flight_time).toMatchObject({
-      total: 1 + 21 / 60,
-      pic: 1 + 21 / 60,
-      crossCountry: 1 + 21 / 60,
+      total: 1.4,
+      pic: 1.4,
+      crossCountry: 1.4,
     })
     expect(e.training_elements).toBe('ROE, RICHARD')
     expect(e.training_instructor).toBe('First Officer')
@@ -233,8 +233,10 @@ describe('mapFcvFlightToEntry', () => {
     })
   })
 
-  it('parseFcvBlockToHours unchanged', () => {
-    expect(parseFcvBlockToHours('0135')).toBeCloseTo(1 + 35 / 60)
+  it('parseFcvBlockToHours rounds HHMM to tenths', () => {
+    expect(parseFcvBlockToHours('0135')).toBe(1.6)
+    expect(parseFcvBlockToHours('0252')).toBe(2.9)
+    expect(parseFcvBlockToHours('0100')).toBe(1)
   })
 
   it('gateDurationHoursFromFcvLocalPair matches commercial OOOI rounding', () => {
@@ -359,10 +361,8 @@ describe('mapFcvFlightToEntry', () => {
   })
 
   it('resolveFcvBlockHours falls back to block HHMM when gate ends missing', () => {
-    expect(resolveFcvBlockHours({ block: '0154' })).toBeCloseTo(1 + 54 / 60)
-    expect(resolveFcvBlockHours({ scheduled_out_local: '2026-04-01 08:00:00', block: '0135' })).toBeCloseTo(
-      1 + 35 / 60
-    )
+    expect(resolveFcvBlockHours({ block: '0154' })).toBe(1.9)
+    expect(resolveFcvBlockHours({ scheduled_out_local: '2026-04-01 08:00:00', block: '0135' })).toBe(1.6)
   })
 
   it('normalizes E75S to canonical ERJ-175 model', () => {

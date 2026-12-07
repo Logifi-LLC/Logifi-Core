@@ -1,3 +1,4 @@
+import { roundImportHours } from '../../shared/logbookDataBridge/formatters'
 import { toCatalogAirportCodeServer } from './airportCanonical'
 import {
   parseAirlineOwnSeat,
@@ -78,7 +79,7 @@ function unmatchedReasonForLeg(
 
 function blockMinutesToHours(minutes: number | null): number | null {
   if (minutes == null || !Number.isFinite(minutes) || minutes <= 0) return null
-  return Math.round((minutes / 60) * 10) / 10
+  return roundImportHours(minutes / 60)
 }
 
 function legHasActualGateTimes(leg: AirlineLeg): boolean {

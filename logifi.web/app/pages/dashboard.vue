@@ -7111,6 +7111,7 @@ import {
   clockDurationTruncationWarning,
   detectImportDurationFormat,
   parseImportDuration,
+  roundImportHours,
 } from '../../shared/logbookDataBridge/formatters'
 import { normalizeImportedEntry as normalizeImportedLogEntry } from '../utils/normalizeImportedEntry'
 import { parseBridgeFile } from '../../shared/logbookDataBridge/fileParser'
@@ -16166,7 +16167,8 @@ function syncCrossCountryWithCommercialOooiTotal(entry: LogEntry, blockHours: nu
   if (!entry.departure?.trim() || !entry.destination?.trim()) return
   if (entry.departure === 'UNKNOWN' || entry.destination === 'UNKNOWN') return
 
-  const xcValue = Math.round(blockHours * 10) / 10
+  const xcValue = roundImportHours(blockHours)
+  if (xcValue == null) return
   const hasCcCondition = (entry.flightConditions || []).includes('crossCountry')
   const distanceNm = getCrossCountryDistanceFromCache(entry)
 

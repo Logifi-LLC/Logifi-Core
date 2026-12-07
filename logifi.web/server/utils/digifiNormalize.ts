@@ -9,7 +9,7 @@ import {
 } from '../../app/utils/digifiSpreadYear'
 import type { LogbookColumnKey } from '../../app/utils/logbookTypes'
 import { normalizeDigifiRemarksCell } from '../../app/utils/digifiRemarksNormalize'
-import { parseImportDuration } from '../../shared/logbookDataBridge/formatters'
+import { parseImportDuration, roundImportHours } from '../../shared/logbookDataBridge/formatters'
 
 const NUMERIC_KEYS: Set<LogbookColumnKey> = new Set([
   'pic',
@@ -48,8 +48,9 @@ function normalizeNumeric(val: string): string {
     return hours == null ? s : String(hours)
   }
   const n = parseFloat(s)
-  if (!Number.isFinite(n) || n < 0) return s
-  return String(Math.round(n * 10) / 10)
+  const rounded = Number.isFinite(n) ? roundImportHours(n) : null
+  if (rounded == null) return s
+  return String(rounded)
 }
 
 function normalizeAirport(val: string, fieldKey: LogbookColumnKey): string {

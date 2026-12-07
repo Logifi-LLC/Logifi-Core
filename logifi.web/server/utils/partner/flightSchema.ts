@@ -1,5 +1,6 @@
 import { CATEGORY_CLASS_OPTIONS, ROLE_OPTIONS } from '../../../app/utils/logbookBuilderTypes'
 import { sanitizeFlightConditions } from '../../../app/utils/flightConditions'
+import { roundImportHours } from '../../../shared/logbookDataBridge/formatters'
 import { normalizeOooiOutForMatch } from '../../../shared/duplicateEntryMatch'
 import {
   FLIGHT_TIME_KEYS,
@@ -173,7 +174,9 @@ function readHours(value: unknown): Record<string, number> | null | 'bad' {
     if (!(key in record) || record[key] == null) continue
     const number = record[key]
     if (typeof number !== 'number' || !Number.isFinite(number) || number < 0 || number > 1000) return 'bad'
-    hours[key] = number
+    const rounded = roundImportHours(number)
+    if (rounded == null) return 'bad'
+    hours[key] = rounded
   }
   return hours
 }
@@ -261,7 +264,7 @@ function readTags(value: unknown): string[] | 'bad' {
 function readCategoryTime(value: unknown): number | null | 'bad' {
   if (value == null || value === '') return null
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 999.99) return 'bad'
-  return value
+  return roundImportHours(value)
 }
 
 function readTimestamp(value: unknown): string | null | 'bad' {

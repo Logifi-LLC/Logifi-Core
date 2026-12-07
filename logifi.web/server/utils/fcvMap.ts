@@ -18,6 +18,7 @@ import {
   normalizeRegistrationDisplay,
   normalizeRegistrationKey,
 } from './fcvAlignment'
+import { roundImportHours } from '../../shared/logbookDataBridge/formatters'
 import { applyAirlineNightToMappedEntry } from './airlineNight'
 
 /**
@@ -118,7 +119,7 @@ export function parseFcvBlockToHours(block: unknown): number | null {
   const h = parseInt(padded.slice(0, 2), 10)
   const m = parseInt(padded.slice(2, 4), 10)
   if (Number.isNaN(h) || Number.isNaN(m)) return null
-  return h + m / 60
+  return roundImportHours(h + m / 60)
 }
 
 function pickOutLocalDatetimeForGateDuration(f: FcvFlight): string | undefined {
@@ -188,8 +189,8 @@ function gateDurationMinutesTimezoneAware(
   return diffMin
 }
 
-function roundBlockHoursFromMinutes(diffMin: number): number {
-  return Math.round((diffMin / 60) * 10) / 10
+function roundBlockHoursFromMinutes(diffMin: number): number | null {
+  return roundImportHours(diffMin / 60)
 }
 
 /**

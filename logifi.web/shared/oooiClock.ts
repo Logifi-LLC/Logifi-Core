@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon'
+import { roundImportHours } from './logbookDataBridge/formatters'
 import { getAirportIanaTimezone } from './airportTimezone'
 import { parseOOOITime } from './oooiSort'
 
@@ -186,7 +187,7 @@ function simpleDurationHours(start: string, end: string): number | null {
   if (s === null || e === null) return null
   let diff = e - s
   if (diff < 0) diff += 24 * 60
-  return Math.round((diff / 60) * 10) / 10
+  return roundImportHours(diff / 60)
 }
 
 /**
@@ -223,7 +224,7 @@ export function oooiPairDurationHours(opts: {
   let diffMin = endDt.toUTC().diff(startDt.toUTC(), 'minutes').minutes
   if (diffMin < 0) diffMin += 24 * 60
   if (diffMin <= 0 || diffMin > 24 * 60) return null
-  return Math.round((diffMin / 60) * 10) / 10
+  return roundImportHours(diffMin / 60)
 }
 
 /**

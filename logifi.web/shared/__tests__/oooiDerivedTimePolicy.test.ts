@@ -125,6 +125,31 @@ describe('oooiDerivedTimePolicy', () => {
     expect(result.categoryClassTime).toBe(1.2)
   })
 
+  it('rounds a computed block to tenths and leaves an exact tenth unchanged', () => {
+    const computed: OooiDerivedFlightTime = {
+      total: 1.2,
+      pic: 1.2,
+      sic: null,
+      dual: null,
+      solo: null,
+    }
+    applyOooiDerivedFlightTimes(computed, 'PIC', 172 / 60)
+    expect(computed.total).toBe(2.9)
+    expect(computed.pic).toBe(2.9)
+
+    const typed: OooiDerivedFlightTime = {
+      total: null,
+      pic: null,
+      sic: null,
+      dual: null,
+      solo: null,
+    }
+    applyOooiDerivedFlightTimes(typed, 'SIC', 1.2)
+    expect(typed.total).toBe(1.2)
+    expect(typed.sic).toBe(1.2)
+    expect(typed.pic).toBeNull()
+  })
+
   it('still auto-fills a new entry when OOOI clocks go from empty to filled', () => {
     const empty: OooiClockInputs = { out: null, off: null, on: null, in: null }
     const baseline = oooiClockInputKey(empty)

@@ -310,7 +310,8 @@ const NON_DURATION_CLOCK_KEYS = new Set([
   'time in',
 ])
 
-function roundImportHours(value: number): number | null {
+/** Tenths of an hour. Null when the value is not a finite, non-negative number. */
+export function roundImportHours(value: number): number | null {
   if (!Number.isFinite(value) || value < 0) return null
   return Math.round(value * 10) / 10
 }

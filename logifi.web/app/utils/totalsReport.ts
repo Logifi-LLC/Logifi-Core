@@ -3,6 +3,7 @@ import {
   buildCsvContent,
   formatDecimalHours,
   formatWholeNumber,
+  roundImportHours,
 } from '../../shared/logbookDataBridge/formatters'
 import { localCalendarYmd, normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import { mapCategoryTo8710, type AircraftCategory8710 } from './form8710Types'
@@ -142,6 +143,7 @@ const MULTI_ENGINE_CATEGORIES = new Set<AircraftCategory8710>([
 ])
 
 export function roundTenths(value: number): number {
+  if (Number.isFinite(value) && value >= 0) return roundImportHours(value) ?? 0
   return Math.round(value * 10) / 10
 }
 

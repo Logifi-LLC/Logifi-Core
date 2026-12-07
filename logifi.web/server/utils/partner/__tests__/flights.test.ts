@@ -328,6 +328,18 @@ describe('partner flights', () => {
   })
 
   it('rejects mass assignment, unknown roles, and a future date', () => {
+    const rounded = parsePartnerFlights(
+      body({
+        flightTime: { total: 2.8666, pic: 1.2, sic: 172 / 60 },
+        categoryClassTime: 2.8666,
+      }),
+      TODAY
+    )
+    expect(rounded.ok).toBe(true)
+    if (rounded.ok) {
+      expect(rounded.flights[0]?.snapshot.flightTime).toEqual({ total: 2.9, pic: 1.2, sic: 2.9 })
+      expect(rounded.flights[0]?.snapshot.categoryClassTime).toBe(2.9)
+    }
     expect(parsePartnerFlights(body({ user_id: USER }), TODAY).ok).toBe(false)
     expect(parsePartnerFlights(body({ is_void: true }), TODAY).ok).toBe(false)
     expect(parsePartnerFlights(body({ data_hash: 'abc' }), TODAY).ok).toBe(false)
