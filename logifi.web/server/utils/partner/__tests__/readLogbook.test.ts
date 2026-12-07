@@ -68,6 +68,24 @@ describe('partner read query', () => {
     expect(parseReadQuery({ excludeFlightNumberPrefix: '9*' }).ok).toBe(false)
   })
 
+  it('accepts an integer limit from MCP and a numeric string from REST', () => {
+    const asNumber = parseReadQuery({ limit: 5 })
+    const asString = parseReadQuery({ limit: '5' })
+    expect(asNumber.ok).toBe(true)
+    expect(asString.ok).toBe(true)
+    if (!asNumber.ok || !asString.ok) return
+    expect(asNumber.query.limit).toBe(5)
+    expect(asString.query.limit).toBe(5)
+    const omitted = parseReadQuery({})
+    expect(omitted.ok && omitted.query.limit).toBe(50)
+    expect(parseReadQuery({ limit: 0 }).ok).toBe(false)
+    expect(parseReadQuery({ limit: 101 }).ok).toBe(false)
+    expect(parseReadQuery({ limit: 5.5 }).ok).toBe(false)
+    expect(parseReadQuery({ limit: '0' }).ok).toBe(false)
+    expect(parseReadQuery({ limit: '101' }).ok).toBe(false)
+    expect(parseReadQuery({ limit: '5.5' }).ok).toBe(false)
+  })
+
   it('round-trips a cursor and rejects a crafted one', () => {
     const cursor = encodeCursor('2026-03-02', PIC_ID)
     expect(decodeCursor(cursor)).toEqual({ date: '2026-03-02', id: PIC_ID })

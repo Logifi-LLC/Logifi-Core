@@ -28,7 +28,6 @@ export function parseReadQuery(input: Record<string, unknown>): { ok: true; quer
   const role = one(input.role)
   const prefix = one(input.excludeFlightNumberPrefix)
   const window = one(input.window) ?? 'all'
-  const limitRaw = one(input.limit)
   const cursorRaw = one(input.cursor)
 
   if (from && !isIsoDate(from)) return { ok: false }
@@ -38,12 +37,8 @@ export function parseReadQuery(input: Record<string, unknown>): { ok: true; quer
   if (prefix && !PREFIX_RE.test(prefix)) return { ok: false }
   if (!WINDOWS.has(window)) return { ok: false }
 
-  let limit = READ_PAGE_DEFAULT
-  if (limitRaw) {
-    if (!/^\d{1,3}$/.test(limitRaw)) return { ok: false }
-    limit = Number(limitRaw)
-    if (limit < 1 || limit > READ_PAGE_MAX) return { ok: false }
-  }
+  const limit = readLimit(input.limit)
+  if (limit == null) return { ok: false }
 
   let cursor: ReadQuery['cursor'] = null
   if (cursorRaw) {
@@ -90,4 +85,21 @@ function one(value: unknown): string | null {
   if (typeof raw !== 'string') return null
   const trimmed = raw.trim()
   return trimmed ? trimmed : null
+}
+
+/** REST sends limit as a query string. MCP sends a JSON integer. */
+function readLimit(value: unknown): number | null {
+  const raw = Array.isArray(value) ? value[0] : value
+  if (raw == null) return READ_PAGE_DEFAULT
+  if (typeof raw === 'number') {
+    if (!Number.isInteger(raw) || raw < 1 || raw > READ_PAGE_MAX) return null
+    return raw
+  }
+  if (typeof raw !== 'string') return READ_PAGE_DEFAULT
+  const trimmed = raw.trim()
+  if (!trimmed) return READ_PAGE_DEFAULT
+  if (!/^\d{1,3}$/.test(trimmed)) return null
+  const limit = Number(trimmed)
+  if (limit < 1 || limit > READ_PAGE_MAX) return null
+  return limit
 }
