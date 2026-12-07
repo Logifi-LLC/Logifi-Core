@@ -45,4 +45,5 @@ export const PARTNER_RATE_LIMITS = {
   writePerMinute: 120,
   writePerDay: 1000,
   readPerMinute: 120,
+  registerPerHour: 10,
 } as const

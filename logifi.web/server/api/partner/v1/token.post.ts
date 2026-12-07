@@ -1,7 +1,7 @@
 import { defineEventHandler, getHeader, readBody } from 'h3'
 import { PARTNER_RATE_LIMITS } from '../../../utils/partner/rateBucket'
 import { allowPartnerRate, partnerStore, requestIp, sendPartnerJson } from '../../../utils/partner/http'
-import { exchangeToken, isPartnerClientId, readClientCredentials } from '../../../utils/partner/protocol'
+import { exchangeToken, isPartnerClientId, readTokenClient } from '../../../utils/partner/protocol'
 
 export default defineEventHandler(async (event) => {
   const ipRate = await allowPartnerRate(`token:ip:${requestIp(event)}`, PARTNER_RATE_LIMITS.tokenIp)
@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
 
   const body = (await readBody(event)) as Record<string, unknown> | null
   const record = body && typeof body === 'object' ? body : {}
-  const credentials = readClientCredentials(getHeader(event, 'authorization'), record)
+  const credentials = readTokenClient(getHeader(event, 'authorization'), record)
   if (credentials && isPartnerClientId(credentials.clientId)) {
     const clientRate = await allowPartnerRate(
       `token:client:${credentials.clientId}`,
@@ -27,6 +27,7 @@ export default defineEventHandler(async (event) => {
     redirectUri: record.redirect_uri,
     codeVerifier: record.code_verifier,
     refreshToken: record.refresh_token,
+    resource: record.resource,
     now: new Date(),
   })
   if (!result.ok) return sendPartnerJson(event, 401, result.failure)

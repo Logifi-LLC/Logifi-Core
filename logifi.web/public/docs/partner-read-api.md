@@ -163,3 +163,7 @@ The response is status, dates, and counts. It does not include the flights that 
 | 503 | `unavailable` | The read could not be completed |
 
 Read limits use the same one-minute window as writes. They have their own counters, so a read burst does not spend the write budget. A filtered read that would scan more than 20,000 entries, or more than 2,000 endorsements, returns `503` instead of a partial logbook. Responses are `cache-control: no-store`. Logbook text is not written to server logs.
+
+## ChatGPT and Claude
+
+A pilot can connect those apps through the hosted MCP endpoint. See `partner-mcp.md`. That path can only receive the read scopes above.

@@ -58,7 +58,25 @@ export function createMemoryPartnerStore(apps: PartnerAppRecord[]): PartnerStore
         expiresAt: input.expiresAt,
         usedAt: null,
         codeChallenge: input.codeChallenge,
+        resource: input.resource ?? null,
       })
+    },
+    async insertPublicApp(input) {
+      if (state.apps.some((app) => app.slug === input.slug || app.clientId === input.clientId)) {
+        throw new Error('partner_store')
+      }
+      const row: PartnerAppRecord = {
+        id: randomUUID(),
+        name: input.name,
+        slug: input.slug,
+        clientId: input.clientId,
+        clientSecretHash: input.clientSecretHash,
+        redirectUris: input.redirectUris,
+        status: 'active',
+        tokenEndpointAuthMethod: 'none',
+      }
+      state.apps.push(row)
+      return row
     },
     async getCodeByHash(codeHash) {
       const row = state.codes.find((item) => item.codeHash === codeHash)

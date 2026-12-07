@@ -6,6 +6,12 @@ export type PartnerAppRecord = {
   clientSecretHash: string
   redirectUris: string[]
   status: 'active' | 'disabled'
+  /** Omitted means a hand-registered confidential client. `none` is a public MCP client. */
+  tokenEndpointAuthMethod?: 'client_secret_basic' | 'none'
+}
+
+export function isPublicPartnerApp(app: PartnerAppRecord): boolean {
+  return app.tokenEndpointAuthMethod === 'none'
 }
 
 export type PartnerConnectionRecord = {
@@ -24,6 +30,8 @@ export type PartnerCodeRecord = {
   expiresAt: string
   usedAt: string | null
   codeChallenge: string | null
+  /** RFC 8707 resource bound to this code. Null for existing write partners. */
+  resource?: string | null
 }
 
 export type PartnerTokenRecord = {
@@ -39,6 +47,15 @@ export type PartnerTokenRecord = {
 export interface PartnerStore {
   getAppByClientId(clientId: string): Promise<PartnerAppRecord | null>
   getAppById(id: string): Promise<PartnerAppRecord | null>
+  /** Dynamic registration. Always a public client. The secret hash is unused. */
+  insertPublicApp(input: {
+    name: string
+    slug: string
+    clientId: string
+    clientSecretHash: string
+    redirectUris: string[]
+    createdAt: string
+  }): Promise<PartnerAppRecord>
   getActiveConnection(userId: string, partnerAppId: string): Promise<PartnerConnectionRecord | null>
   insertConnection(input: {
     userId: string
@@ -53,6 +70,7 @@ export interface PartnerStore {
     redirectUri: string
     expiresAt: string
     codeChallenge: string | null
+    resource?: string | null
   }): Promise<void>
   getCodeByHash(codeHash: string): Promise<PartnerCodeRecord | null>
   /** Marks the code used when it is unused and unexpired. Returns null otherwise. */

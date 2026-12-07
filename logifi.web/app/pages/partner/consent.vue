@@ -12,6 +12,7 @@
 
       <template v-else>
         <p class="text-sm font-medium">{{ appName }}</p>
+        <p v-if="redirectHost" class="text-xs">Returns to {{ redirectHost }}</p>
         <div class="flex flex-col gap-1">
           <p class="text-xs font-medium">Requested</p>
           <ul class="flex flex-col gap-1 text-sm">
@@ -78,7 +79,19 @@ const query = computed(() => ({
   scope: one(route.query.scope),
   code_challenge: one(route.query.code_challenge),
   code_challenge_method: one(route.query.code_challenge_method),
+  resource: one(route.query.resource),
 }))
+
+const redirectHost = computed(() => {
+  const value = query.value.redirect_uri
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return ''
+    return url.host
+  } catch {
+    return ''
+  }
+})
 
 onMounted(async () => {
   await initAuth()
@@ -111,6 +124,7 @@ async function loadConsent() {
         scope: query.value.scope || undefined,
         code_challenge: query.value.code_challenge || undefined,
         code_challenge_method: query.value.code_challenge_method || undefined,
+        resource: query.value.resource || undefined,
       },
     })
     appName.value = info.name
@@ -140,6 +154,7 @@ async function submit(decision: 'allow' | 'deny') {
         scope: query.value.scope || undefined,
         code_challenge: query.value.code_challenge || undefined,
         code_challenge_method: query.value.code_challenge_method || undefined,
+        resource: query.value.resource || undefined,
       },
     })
     if (!result.redirectTo || !isHttp(result.redirectTo)) {

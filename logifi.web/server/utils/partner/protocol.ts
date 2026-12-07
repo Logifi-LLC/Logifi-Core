@@ -8,8 +8,9 @@ import {
   sha256Hex,
   verifyClientSecret,
 } from './secrets'
+import { isMcpResource } from './oauthMeta'
 import { resolveGrantedScopes } from './scopes'
-import type { PartnerStore } from './store'
+import { isPublicPartnerApp, type PartnerAppRecord, type PartnerStore } from './store'
 
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,128}$/
 
@@ -25,6 +26,7 @@ export type AuthorizeQuery = {
   state: string
   scope: string | null
   codeChallenge: string | null
+  resource: string | null
 }
 
 export function parseAuthorizeQuery(input: {
@@ -35,6 +37,7 @@ export function parseAuthorizeQuery(input: {
   scope: unknown
   codeChallenge: unknown
   codeChallengeMethod?: unknown
+  resource?: unknown
 }): { ok: true; query: AuthorizeQuery } | { ok: false; reason: 'missing_state' | 'bad_request' } {
   const clientId = oneString(input.clientId)
   const redirectUri = oneString(input.redirectUri)
@@ -43,6 +46,7 @@ export function parseAuthorizeQuery(input: {
   const scope = oneString(input.scope)
   const codeChallenge = oneString(input.codeChallenge)
   const codeChallengeMethod = oneString(input.codeChallengeMethod)
+  const resource = oneString(input.resource)
 
   if (!state) return { ok: false, reason: 'missing_state' }
   if (state.length > MAX_STATE_LENGTH || /[\r\n]/.test(state)) return { ok: false, reason: 'bad_request' }
@@ -53,6 +57,7 @@ export function parseAuthorizeQuery(input: {
   if (codeChallenge && codeChallengeMethod !== 'S256') return { ok: false, reason: 'bad_request' }
   if (codeChallengeMethod === 'S256' && !codeChallenge) return { ok: false, reason: 'bad_request' }
   if (codeChallenge && !CHALLENGE_RE.test(codeChallenge)) return { ok: false, reason: 'bad_request' }
+  if (resource && !isMcpResource(resource)) return { ok: false, reason: 'bad_request' }
 
   return {
     ok: true,
@@ -62,6 +67,7 @@ export function parseAuthorizeQuery(input: {
       state,
       scope,
       codeChallenge,
+      resource,
     },
   }
 }
@@ -77,6 +83,7 @@ export async function completeAuthorize(
     query: AuthorizeQuery
     decision: 'allow' | 'deny'
     now: Date
+    issuer?: string
   }
 ): Promise<AuthorizeOutcome> {
   const app = await store.getAppByClientId(args.query.clientId)
@@ -85,25 +92,20 @@ export async function completeAuthorize(
   }
   if (!isHttpUrl(args.query.redirectUri)) return { kind: 'error_page' }
 
-  if (args.decision === 'deny') {
-    return {
-      kind: 'redirect',
-      location: appendQuery(args.query.redirectUri, {
-        error: 'access_denied',
-        state: args.query.state,
-      }),
-    }
+  const redirect = (params: Record<string, string>) =>
+    appendQuery(args.query.redirectUri, args.issuer ? { ...params, iss: args.issuer } : params)
+
+  if (isPublicPartnerApp(app) && !args.query.codeChallenge) {
+    return { kind: 'redirect', location: redirect({ error: 'invalid_request', state: args.query.state }) }
   }
 
-  const scopes = resolveGrantedScopes(args.query.scope)
+  if (args.decision === 'deny') {
+    return { kind: 'redirect', location: redirect({ error: 'access_denied', state: args.query.state }) }
+  }
+
+  const scopes = resolveGrantedScopes(args.query.scope, { allowWrite: !isPublicPartnerApp(app) })
   if (!scopes.ok) {
-    return {
-      kind: 'redirect',
-      location: appendQuery(args.query.redirectUri, {
-        error: 'invalid_scope',
-        state: args.query.state,
-      }),
-    }
+    return { kind: 'redirect', location: redirect({ error: 'invalid_scope', state: args.query.state }) }
   }
 
   const nowIso = args.now.toISOString()
@@ -128,29 +130,37 @@ export async function completeAuthorize(
     redirectUri: args.query.redirectUri,
     expiresAt: new Date(args.now.getTime() + AUTH_CODE_TTL_MS).toISOString(),
     codeChallenge: args.query.codeChallenge,
+    resource: args.query.resource,
   })
 
   return {
     kind: 'redirect',
-    location: appendQuery(args.query.redirectUri, {
-      code,
-      state: args.query.state,
-    }),
+    location: redirect({ code, state: args.query.state }),
   }
 }
 
-export type ClientCredentials = { clientId: string; clientSecret: string }
+export type ClientCredentials = { clientId: string; clientSecret: string | null }
 
+/** Confidential clients. A missing secret is not a credential. */
 export function readClientCredentials(
+  authorizationHeader: string | undefined,
+  body: Record<string, unknown>
+): ClientCredentials | null {
+  const client = readTokenClient(authorizationHeader, body)
+  if (!client?.clientSecret) return null
+  return client
+}
+
+/** Public MCP clients send client_id and no secret. Confidential clients still send a secret. */
+export function readTokenClient(
   authorizationHeader: string | undefined,
   body: Record<string, unknown>
 ): ClientCredentials | null {
   const basic = readBasic(authorizationHeader)
   if (basic) return basic
   const clientId = oneString(body.client_id)
-  const clientSecret = oneString(body.client_secret)
-  if (!clientId || !clientSecret) return null
-  return { clientId, clientSecret }
+  if (!clientId) return null
+  return { clientId, clientSecret: oneString(body.client_secret) }
 }
 
 export type TokenSuccess = {
@@ -172,6 +182,7 @@ export async function exchangeToken(
     redirectUri: unknown
     codeVerifier: unknown
     refreshToken: unknown
+    resource?: unknown
     now: Date
   }
 ): Promise<{ ok: true; token: TokenSuccess } | { ok: false; failure: TokenFailure }> {
@@ -181,10 +192,10 @@ export async function exchangeToken(
 
   const grantType = oneString(args.grantType)
   if (grantType === 'authorization_code') {
-    return exchangeCode(store, app.id, args)
+    return exchangeCode(store, app, args)
   }
   if (grantType === 'refresh_token') {
-    return exchangeRefresh(store, app.id, args)
+    return exchangeRefresh(store, app, args)
   }
   return { ok: false, failure: { error: 'unsupported_grant_type' } }
 }
@@ -224,18 +235,20 @@ export async function describeConsent(
 ): Promise<{ name: string; scope: string } | null> {
   const app = await store.getAppByClientId(query.clientId)
   if (!app || app.status !== 'active' || !app.redirectUris.includes(query.redirectUri)) return null
-  const scopes = resolveGrantedScopes(query.scope)
+  if (isPublicPartnerApp(app) && !query.codeChallenge) return null
+  const scopes = resolveGrantedScopes(query.scope, { allowWrite: !isPublicPartnerApp(app) })
   if (!scopes.ok) return null
   return { name: app.name, scope: scopes.scope }
 }
 
 async function exchangeCode(
   store: PartnerStore,
-  appId: string,
+  app: PartnerAppRecord,
   args: {
     code: unknown
     redirectUri: unknown
     codeVerifier: unknown
+    resource?: unknown
     now: Date
   }
 ): Promise<{ ok: true; token: TokenSuccess } | { ok: false; failure: TokenFailure }> {
@@ -247,6 +260,13 @@ async function exchangeCode(
   const codeHash = sha256Hex(code)
   const pending = await store.getCodeByHash(codeHash)
   if (!pending || pending.usedAt || pending.expiresAt <= nowIso || pending.redirectUri !== redirectUri) {
+    return { ok: false, failure: { error: 'invalid_grant' } }
+  }
+  if (isPublicPartnerApp(app) && !pending.codeChallenge) {
+    return { ok: false, failure: { error: 'invalid_grant' } }
+  }
+  const boundResource = pending.resource ?? null
+  if (boundResource && oneString(args.resource) !== boundResource) {
     return { ok: false, failure: { error: 'invalid_grant' } }
   }
   if (pending.codeChallenge) {
@@ -262,18 +282,20 @@ async function exchangeCode(
   }
 
   const connection = await store.getConnection(consumed.connectionId)
-  if (!connection || connection.revokedAt || connection.partnerAppId !== appId) {
+  if (!connection || connection.revokedAt || connection.partnerAppId !== app.id) {
     return { ok: false, failure: { error: 'invalid_grant' } }
   }
+  const scope = scopeForClient(app, connection.scope)
+  if (!scope) return { ok: false, failure: { error: 'invalid_grant' } }
 
-  const token = await issueTokenPair(store, connection.id, connection.scope, args.now)
+  const token = await issueTokenPair(store, connection.id, scope, args.now)
   await store.touchConnection(connection.id, nowIso)
   return { ok: true, token }
 }
 
 async function exchangeRefresh(
   store: PartnerStore,
-  appId: string,
+  app: PartnerAppRecord,
   args: { refreshToken: unknown; now: Date }
 ): Promise<{ ok: true; token: TokenSuccess } | { ok: false; failure: TokenFailure }> {
   const refreshToken = oneString(args.refreshToken)
@@ -284,14 +306,16 @@ async function exchangeRefresh(
     return { ok: false, failure: { error: 'invalid_grant' } }
   }
   const connection = await store.getConnection(row.connectionId)
-  if (!connection || connection.revokedAt || connection.partnerAppId !== appId) {
+  if (!connection || connection.revokedAt || connection.partnerAppId !== app.id) {
     return { ok: false, failure: { error: 'invalid_grant' } }
   }
+  const scope = scopeForClient(app, connection.scope)
+  if (!scope) return { ok: false, failure: { error: 'invalid_grant' } }
 
   const revoked = await store.revokeToken(row.id, nowIso, null)
   if (!revoked) return { ok: false, failure: { error: 'invalid_grant' } }
 
-  const token = await issueTokenPair(store, connection.id, connection.scope, args.now)
+  const token = await issueTokenPair(store, connection.id, scope, args.now)
   const newRefresh = await store.getTokenByHash(sha256Hex(token.refresh_token))
   if (newRefresh) await store.noteReplacement(row.id, newRefresh.id)
   await store.touchConnection(connection.id, nowIso)
@@ -327,12 +351,28 @@ async function issueTokenPair(
   }
 }
 
+function scopeForClient(app: PartnerAppRecord, scope: string): string | null {
+  if (!isPublicPartnerApp(app)) return scope
+  const narrowed = resolveGrantedScopes(scope, { allowWrite: false })
+  return narrowed.ok ? narrowed.scope : null
+}
+
 async function authenticatedApp(store: PartnerStore, credentials: ClientCredentials) {
   const app = await store.getAppByClientId(credentials.clientId)
-  const hash = app?.clientSecretHash ?? (await dummyClientSecretHash())
-  const secretOk = await verifyClientSecret(credentials.clientSecret, hash)
-  if (!app || !secretOk || app.status !== 'active') return null
-  return app
+  const active = app && app.status === 'active' ? app : null
+  if (!active) {
+    if (credentials.clientSecret) {
+      await verifyClientSecret(credentials.clientSecret, app?.clientSecretHash ?? (await dummyClientSecretHash()))
+    }
+    return null
+  }
+  if (isPublicPartnerApp(active)) {
+    if (credentials.clientSecret) return null
+    return active
+  }
+  if (!credentials.clientSecret) return null
+  const secretOk = await verifyClientSecret(credentials.clientSecret, active.clientSecretHash)
+  return secretOk ? active : null
 }
 
 function appendQuery(uri: string, params: Record<string, string>): string {
