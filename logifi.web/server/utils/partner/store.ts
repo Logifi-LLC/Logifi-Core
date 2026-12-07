@@ -10,8 +10,18 @@ export type PartnerAppRecord = {
   tokenEndpointAuthMethod?: 'client_secret_basic' | 'none'
 }
 
+/** Public DCR clients send no client secret. */
 export function isPublicPartnerApp(app: PartnerAppRecord): boolean {
   return app.tokenEndpointAuthMethod === 'none'
+}
+
+/**
+ * Every dynamically registered client. The client id prefix is durable after
+ * a secret-using registration is stored as client_secret_basic. Those clients
+ * stay read-only and must use PKCE. Hand-issued partners use a logifi_ id.
+ */
+export function isReadOnlyPartnerApp(app: PartnerAppRecord): boolean {
+  return isPublicPartnerApp(app) || app.clientId.startsWith('mcp_')
 }
 
 export type PartnerConnectionRecord = {
@@ -47,7 +57,7 @@ export type PartnerTokenRecord = {
 export interface PartnerStore {
   getAppByClientId(clientId: string): Promise<PartnerAppRecord | null>
   getAppById(id: string): Promise<PartnerAppRecord | null>
-  /** Dynamic registration. Always a public client. The secret hash is unused. */
+  /** Dynamic registration. Read-only. The secret hash is unused when the method is none. */
   insertPublicApp(input: {
     name: string
     slug: string
@@ -55,6 +65,7 @@ export interface PartnerStore {
     clientSecretHash: string
     redirectUris: string[]
     createdAt: string
+    tokenEndpointAuthMethod?: 'none' | 'client_secret_basic'
   }): Promise<PartnerAppRecord>
   getActiveConnection(userId: string, partnerAppId: string): Promise<PartnerConnectionRecord | null>
   insertConnection(input: {

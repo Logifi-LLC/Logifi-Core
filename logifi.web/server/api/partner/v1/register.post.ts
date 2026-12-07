@@ -12,7 +12,9 @@ export default defineEventHandler(async (event) => {
   if (!ipRate.allowed) return sendPartnerJson(event, 429, { error: 'temporarily_unavailable' }, ipRate.retryAfter)
 
   const parsed = validatePublicRegistration(await readBody(event))
-  if (!parsed.ok) return sendPartnerJson(event, 400, { error: parsed.error })
+  if (!parsed.ok) {
+    return sendPartnerJson(event, 400, { error: parsed.error, error_description: parsed.error_description })
+  }
 
   try {
     const created = await registerPublicClient(partnerStore(), parsed.value, new Date())
