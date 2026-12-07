@@ -410,6 +410,24 @@ describe('calculateTotalsReport — fictional logbook (hand-worked)', () => {
     expect(formatTotalsHours(report.grandTotal.airplane.total, 'clock')).toBe('5:37')
   })
 
+  it('sums an OOOI row from out to in when the stored tenth matches that block', () => {
+    const rows = [
+      entry({
+        id: 'oooi',
+        date: '2026-01-01',
+        flightTime: times({ total: 2.8, pic: 2.8, crossCountry: 2.8, night: 0.5 }),
+        oooi: { out: '1402', off: '1410', on: '1650', in: '1654', isZulu: true },
+      }),
+      entry({ id: 'edited', date: '2026-01-02', flightTime: times({ total: 2.5, pic: 2.5 }), oooi: { out: '1402', off: '1410', on: '1650', in: '1654', isZulu: true } }),
+      entry({ id: 'plain', date: '2026-01-03', flightTime: times({ total: 1.4, pic: 1.4 }) }),
+    ]
+    const report = calculateTotalsReport(rows, 'all', '2026-02-01')
+    expect(report.grandTotal.airplane.total).toBeCloseTo(172 / 60 + 2.5 + 1.4, 4)
+    expect(report.grandTotal.airplane.pic).toBeCloseTo(172 / 60 + 2.5 + 1.4, 4)
+    expect(report.grandTotal.airplane.night).toBeCloseTo(0.5, 4)
+    expect(formatTotalsHours(report.grandTotal.airplane.total)).toBe('6.7')
+  })
+
   it('shows last flown as MM-DD-YYYY and leaves a dash when empty', () => {
     expect(formatInterviewLastFlown('2026-11-12')).toBe('11-12-2026')
     expect(formatInterviewLastFlown(null)).toBe('-')

@@ -1,3 +1,6 @@
+import type { FlightTimeKey } from './logbookTypes'
+import { oooiPairDurationMinutes, zoneForOooiEvent } from '../../shared/oooiClock'
+
 export type TimeDisplayMode = 'auto' | 'clock' | 'decimal'
 export type HourStyle = 'clock' | 'decimal'
 
@@ -83,4 +86,73 @@ export function formatEntryHour(value: number | null | undefined, style: HourSty
 
 export function hourDisplay(hours: number, style: HourStyle): HourDisplay {
   return { hours, display: formatHourForStyle(hours, style), mode: style }
+}
+
+export type EffectiveHourEntry = {
+  date?: string | null
+  departure?: string | null
+  destination?: string | null
+  oooi?: {
+    out?: string | null
+    off?: string | null
+    on?: string | null
+    in?: string | null
+    isZulu?: boolean
+  } | null
+  flightTime?: Partial<Record<FlightTimeKey, number | null>> | null
+}
+
+function roundedTenth(value: number): number {
+  const scaled = value * 10
+  const nearest = Math.round(scaled)
+  if (Math.abs(scaled - nearest) < 1e-8) return nearest / 10
+  return Math.round(scaled) / 10
+}
+
+function sameNumber(a: number, b: number): boolean {
+  return Math.abs(a - b) < 1e-6
+}
+
+/** Stored tenth is the rounded or floored block, not a different hand-typed tenth. */
+function storedIsBlockTenth(stored: number, exact: number): boolean {
+  const tenth = roundedTenth(stored)
+  return tenth === roundedTenth(exact) || tenth === floorTenths(exact)
+}
+
+export function oooiBlockHours(entry: EffectiveHourEntry | null | undefined): number | null {
+  if (!entry || !entryHasOooi(entry) || !entry.oooi?.out || !entry.oooi.in) return null
+  const minutes = oooiPairDurationMinutes({
+    start: entry.oooi.out,
+    end: entry.oooi.in,
+    date: entry.date,
+    isZulu: entry.oooi.isZulu === true,
+    startTimezone: zoneForOooiEvent('out', entry.departure, entry.destination),
+    endTimezone: zoneForOooiEvent('in', entry.departure, entry.destination),
+  })
+  if (minutes == null || minutes <= 0) return null
+  return minutes / 60
+}
+
+/**
+ * Hours used for display and totals. OOOI block minutes/60 replace a stored
+ * tenth when that tenth is just the rounded block. A different stored tenth
+ * stays. Other fields follow only when they equal the stored total.
+ * Does not write the entry.
+ */
+export function effectiveHours(
+  entry: EffectiveHourEntry | null | undefined,
+  field: FlightTimeKey
+): number | null {
+  const stored = entry?.flightTime?.[field]
+  if (typeof stored !== 'number' || !Number.isFinite(stored)) return null
+  const block = oooiBlockHours(entry)
+  if (block == null) return stored
+  const storedTotal = entry?.flightTime?.total
+  const totalMatches =
+    typeof storedTotal === 'number' &&
+    Number.isFinite(storedTotal) &&
+    storedIsBlockTenth(storedTotal, block)
+  if (!totalMatches) return stored
+  if (field === 'total' || sameNumber(stored, storedTotal)) return block
+  return stored
 }

@@ -182,7 +182,7 @@
 import { computed } from 'vue'
 import { tagsExcludingPersonNameMarker } from '../../../shared/catalogPersonNames'
 import type { LogbookColumnConfig, LogbookColumnKey, LogEntry } from '~/utils/logbookTypes'
-import type { TimeDisplayMode } from '~/utils/timeDisplay'
+import { effectiveHours, type TimeDisplayMode } from '~/utils/timeDisplay'
 import { isMetricZoneKey } from '~/utils/entryCardPresets'
 import {
   formatDisplayDate,
@@ -258,7 +258,11 @@ const headerTotal = computed(() => {
   if (props.entry.logbookType === 'simulator') {
     return getSimHeaderTime(props.entry, mode)
   }
-  return formatLogbookNumber(props.entry.flightTime.total, props.entry, mode)
+  return formatLogbookNumber(
+    effectiveHours(props.entry, 'total') ?? props.entry.flightTime.total,
+    props.entry,
+    mode
+  )
 })
 
 const aircraftSummary = computed(() => {

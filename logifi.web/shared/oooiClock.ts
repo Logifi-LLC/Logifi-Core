@@ -180,27 +180,34 @@ function parseTimeToMinutes(time: string | null | undefined): number | null {
   return parseOOOITime(time ?? null)
 }
 
-function simpleDurationHours(start: string, end: string): number | null {
+function clockPairMinutes(start: string, end: string): number | null {
   const s = parseTimeToMinutes(start)
   const e = parseTimeToMinutes(end)
   if (s === null || e === null) return null
   let diff = e - s
   if (diff < 0) diff += 24 * 60
-  return Math.round((diff / 60) * 10) / 10
+  return diff
 }
 
-/**
- * Gate/block hours between two OOOI clocks. Zulu (or missing zones) uses one
- * clock with midnight wrap. Local clocks use each airport's IANA zone.
- */
-export function oooiPairDurationHours(opts: {
+function hoursFromMinutes(diffMin: number): number {
+  return Math.round((diffMin / 60) * 10) / 10
+}
+
+export type OooiPairDurationOpts = {
   start: string | null | undefined
   end: string | null | undefined
   date?: string | null
   isZulu?: boolean
   startTimezone?: string | null
   endTimezone?: string | null
-}): number | null {
+}
+
+/**
+ * Block minutes between two OOOI clocks. Same rules as oooiPairDurationHours,
+ * without the tenth-hour round. Zulu (or one zone) wraps midnight on the clock.
+ * Local clocks use each airport's IANA zone.
+ */
+export function oooiPairDurationMinutes(opts: OooiPairDurationOpts): number | null {
   const start = opts.start
   const end = opts.end
   if (!start || !end) return null
@@ -210,20 +217,30 @@ export function oooiPairDurationHours(opts: {
   const endTimezone = opts.endTimezone ?? null
 
   if (isZulu || (!startTimezone && !endTimezone) || startTimezone === endTimezone) {
-    return simpleDurationHours(start, end)
+    return clockPairMinutes(start, end)
   }
 
   const flightDate = opts.date && /^\d{4}-\d{2}-\d{2}$/.test(opts.date) ? opts.date : null
-  if (!flightDate) return simpleDurationHours(start, end)
+  if (!flightDate) return clockPairMinutes(start, end)
 
   const startDt = oooiClockToUtc(flightDate, start, false, startTimezone)
   const endDt = oooiClockToUtc(flightDate, end, false, endTimezone)
-  if (!startDt || !endDt) return simpleDurationHours(start, end)
+  if (!startDt || !endDt) return clockPairMinutes(start, end)
 
   let diffMin = endDt.toUTC().diff(startDt.toUTC(), 'minutes').minutes
   if (diffMin < 0) diffMin += 24 * 60
   if (diffMin <= 0 || diffMin > 24 * 60) return null
-  return Math.round((diffMin / 60) * 10) / 10
+  return diffMin
+}
+
+/**
+ * Gate/block hours between two OOOI clocks. Zulu (or missing zones) uses one
+ * clock with midnight wrap. Local clocks use each airport's IANA zone.
+ */
+export function oooiPairDurationHours(opts: OooiPairDurationOpts): number | null {
+  const minutes = oooiPairDurationMinutes(opts)
+  if (minutes === null) return null
+  return hoursFromMinutes(minutes)
 }
 
 /**

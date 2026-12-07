@@ -1,6 +1,7 @@
-import type { LogEntry } from '../../../app/utils/logbookTypes'
+import type { FlightTimeKey, LogEntry } from '../../../app/utils/logbookTypes'
 import {
   aggregateHourStyle,
+  effectiveHours,
   entryHasOooi,
   hourDisplay,
   hourStyleFor,
@@ -203,11 +204,11 @@ export function pageEndorsements(
 }
 
 export function toPublicEntry(entry: LogEntry, mode: TimeDisplayMode = 'auto'): PublicEntry {
-  const times = entry.flightTime
   const style = hourStyleFor(mode, entryHasOooi(entry))
-  const shown = (value: number | null | undefined) => {
-    const exact = hour(value)
-    return exact == null ? null : hourDisplay(exact, style)
+  const exact = (field: FlightTimeKey) => hour(effectiveHours(entry, field))
+  const shown = (field: FlightTimeKey) => {
+    const value = exact(field)
+    return value == null ? null : hourDisplay(value, style)
   }
   return {
     id: entry.id,
@@ -218,30 +219,30 @@ export function toPublicEntry(entry: LogEntry, mode: TimeDisplayMode = 'auto'): 
     route: publicRoute(entry),
     flightNumber: entry.flightNumber?.trim() ? entry.flightNumber.trim() : null,
     times: {
-      total: hour(times?.total),
-      pic: hour(times?.pic),
-      sic: hour(times?.sic),
-      dual: hour(times?.dual),
-      solo: hour(times?.solo),
-      night: hour(times?.night),
-      actualInstrument: hour(times?.actualInstrument),
-      simulatedInstrument: hour(times?.simulatedInstrument),
-      dualGiven: hour(times?.dualGiven),
-      crossCountry: hour(times?.crossCountry),
+      total: exact('total'),
+      pic: exact('pic'),
+      sic: exact('sic'),
+      dual: exact('dual'),
+      solo: exact('solo'),
+      night: exact('night'),
+      actualInstrument: exact('actualInstrument'),
+      simulatedInstrument: exact('simulatedInstrument'),
+      dualGiven: exact('dualGiven'),
+      crossCountry: exact('crossCountry'),
     },
     timeDisplay: {
       setting: mode,
       mode: style,
-      total: shown(times?.total),
-      pic: shown(times?.pic),
-      sic: shown(times?.sic),
-      dual: shown(times?.dual),
-      solo: shown(times?.solo),
-      night: shown(times?.night),
-      actualInstrument: shown(times?.actualInstrument),
-      simulatedInstrument: shown(times?.simulatedInstrument),
-      dualGiven: shown(times?.dualGiven),
-      crossCountry: shown(times?.crossCountry),
+      total: shown('total'),
+      pic: shown('pic'),
+      sic: shown('sic'),
+      dual: shown('dual'),
+      solo: shown('solo'),
+      night: shown('night'),
+      actualInstrument: shown('actualInstrument'),
+      simulatedInstrument: shown('simulatedInstrument'),
+      dualGiven: shown('dualGiven'),
+      crossCountry: shown('crossCountry'),
     },
     remarks: entry.remarks ?? '',
     importSource: entry.importSource?.trim() ? entry.importSource : null,

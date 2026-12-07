@@ -3,7 +3,7 @@ import {
   buildCsvContent,
   formatWholeNumber,
 } from '../../shared/logbookDataBridge/formatters'
-import { aggregateHourStyle, formatHourForStyle, type TimeDisplayMode } from './timeDisplay'
+import { aggregateHourStyle, effectiveHours, formatHourForStyle, type TimeDisplayMode } from './timeDisplay'
 import { localCalendarYmd, normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import { mapCategoryTo8710, type AircraftCategory8710 } from './form8710Types'
 import { inferLogbookType } from './importSimulator'
@@ -390,11 +390,11 @@ function noteLastFlown(row: RowAccumulator, entry: LogEntry): void {
 
 function splitEntryTimes(entry: LogEntry): EntrySplit {
   const ft = entry.flightTime ?? {}
-  const ffs = num(ft.ffs)
-  const ftd = num(ft.ftd)
-  const atd = num(ft.atd)
+  const ffs = num(effectiveHours(entry, 'ffs') ?? ft.ffs)
+  const ftd = num(effectiveHours(entry, 'ftd') ?? ft.ftd)
+  const atd = num(effectiveHours(entry, 'atd') ?? ft.atd)
   const deviceSim = ffs + ftd + atd
-  const rawTotal = num(ft.total)
+  const rawTotal = num(effectiveHours(entry, 'total') ?? ft.total)
   const airplaneTotal = Math.max(0, rawTotal - deviceSim)
   const simOnly =
     inferLogbookType(entry) === 'simulator' || (deviceSim > 0 && airplaneTotal === 0)
@@ -420,14 +420,14 @@ function splitEntryTimes(entry: LogEntry): EntrySplit {
 
   const airplane: AirplaneTotals = {
     total: airplaneTotal,
-    pic: num(ft.pic) * ratio,
-    sic: num(ft.sic) * ratio,
-    crossCountry: num(ft.crossCountry) * ratio,
-    night: num(ft.night) * ratio,
-    actualInstrument: num(ft.actualInstrument) * ratio,
-    simulatedInstrument: num(ft.simulatedInstrument) * ratio,
-    dualReceived: num(ft.dual) * ratio,
-    dualGiven: num(ft.dualGiven) * ratio,
+    pic: num(effectiveHours(entry, 'pic') ?? ft.pic) * ratio,
+    sic: num(effectiveHours(entry, 'sic') ?? ft.sic) * ratio,
+    crossCountry: num(effectiveHours(entry, 'crossCountry') ?? ft.crossCountry) * ratio,
+    night: num(effectiveHours(entry, 'night') ?? ft.night) * ratio,
+    actualInstrument: num(effectiveHours(entry, 'actualInstrument') ?? ft.actualInstrument) * ratio,
+    simulatedInstrument: num(effectiveHours(entry, 'simulatedInstrument') ?? ft.simulatedInstrument) * ratio,
+    dualReceived: num(effectiveHours(entry, 'dual') ?? ft.dual) * ratio,
+    dualGiven: num(effectiveHours(entry, 'dualGiven') ?? ft.dualGiven) * ratio,
     multiEngine: multi,
     approaches: getTotalApproachCount(entry.performance),
     dayLandings: num(entry.performance?.dayLandings),

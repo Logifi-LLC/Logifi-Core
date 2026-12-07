@@ -1631,34 +1631,34 @@
                           <div class="whitespace-normal break-words">{{ entry.remarks || '—' }}</div>
                         </template>
                         <template v-else-if="col.key === 'pic'">
-                          {{ formatEntryHours(entry, entry.flightTime.pic) }}
+                          {{ formatEntryHours(entry, 'pic') }}
                         </template>
                         <template v-else-if="col.key === 'sic'">
-                          {{ formatEntryHours(entry, entry.flightTime.sic) }}
+                          {{ formatEntryHours(entry, 'sic') }}
                         </template>
                         <template v-else-if="col.key === 'dualR'">
-                          {{ formatEntryHours(entry, entry.flightTime.dual) }}
+                          {{ formatEntryHours(entry, 'dual') }}
                         </template>
                         <template v-else-if="col.key === 'solo'">
-                          {{ formatEntryHours(entry, entry.flightTime.solo) }}
+                          {{ formatEntryHours(entry, 'solo') }}
                         </template>
                         <template v-else-if="col.key === 'night'">
-                          {{ formatEntryHours(entry, entry.flightTime.night) }}
+                          {{ formatEntryHours(entry, 'night') }}
                         </template>
                         <template v-else-if="col.key === 'nvg'">
-                          {{ formatEntryHours(entry, entry.flightTime.nvg) }}
+                          {{ formatEntryHours(entry, 'nvg') }}
                         </template>
                         <template v-else-if="col.key === 'actual'">
-                          {{ formatEntryHours(entry, entry.flightTime.actualInstrument) }}
+                          {{ formatEntryHours(entry, 'actualInstrument') }}
                         </template>
                         <template v-else-if="col.key === 'hood'">
-                          {{ formatEntryHours(entry, entry.flightTime.simulatedInstrument) }}
+                          {{ formatEntryHours(entry, 'simulatedInstrument') }}
                         </template>
                         <template v-else-if="col.key === 'dualG'">
-                          {{ formatEntryHours(entry, entry.flightTime.dualGiven) }}
+                          {{ formatEntryHours(entry, 'dualGiven') }}
                         </template>
                         <template v-else-if="col.key === 'xc'">
-                          {{ formatEntryHours(entry, entry.flightTime.crossCountry) }}
+                          {{ formatEntryHours(entry, 'crossCountry') }}
                         </template>
                         <template v-else-if="col.key === 'dayLandings'">
                           {{ entry.performance.dayLandings ?? '—' }}
@@ -1674,7 +1674,7 @@
                         </template>
                         <template v-else-if="col.key === 'total'">
                           <span :class="getTotalTimeColorClass(entry, isDarkMode)">
-                            {{ formatEntryHours(entry, entry.flightTime.total) }}
+                            {{ formatEntryHours(entry, 'total') }}
                           </span>
                         </template>
                       </td>
@@ -7061,6 +7061,7 @@ import {
 } from '../utils/entryFormFieldValidation'
 import {
   aggregateHourStyle,
+  effectiveHours,
   entryHasOooi,
   formatClockHours,
   formatEntryHour,
@@ -9899,7 +9900,8 @@ async function saveInlineEdit(): Promise<boolean> {
   const editDurationCommit = commitDurationDrafts(
     editFormDurationDrafts,
     editDurationValue,
-    assignEditDurationField
+    assignEditDurationField,
+    (field) => durationShown(inlineEditEntry.value, field, editDurationValue(field))
   )
   if (!editDurationCommit.ok) {
     for (const [field, err] of Object.entries(editDurationCommit.errors)) {
@@ -13852,6 +13854,16 @@ function clearEntryFormFieldUi(): void {
   clearDurationDrafts(editFormDurationDrafts)
 }
 
+function durationShown(
+  entry: Parameters<typeof effectiveHours>[0],
+  field: string,
+  value: number | null | undefined
+): number | null | undefined {
+  if (!entry || !flightTimeFields.some((item) => item.key === field)) return value
+  const next = effectiveHours(entry, field as FlightTimeKey)
+  return next == null ? value : next
+}
+
 function durationFormatFor(entry: { oooi?: { out?: string | null; off?: string | null; on?: string | null; in?: string | null } | null } | null): (value: number | null | undefined) => string {
   const style = hourStyleFor(pilotProfile.timeDisplay, entry ? entryHasOooi(entry) : false)
   if (style !== 'clock') return formatEntryTimeDisplay
@@ -13866,7 +13878,11 @@ function addDurationDisplay(field: string, value: number | null | undefined): st
 }
 
 function editDurationDisplay(field: string, value: number | null | undefined): string {
-  return durationFieldDisplay(editFormDurationDrafts[field], value, durationFormatFor(inlineEditEntry.value))
+  return durationFieldDisplay(
+    editFormDurationDrafts[field],
+    durationShown(inlineEditEntry.value, field, value),
+    durationFormatFor(inlineEditEntry.value)
+  )
 }
 
 function simTimeHours(entry: { flightTime: { ffs?: number | null; ftd?: number | null; atd?: number | null } } | null): number | null {
@@ -14014,7 +14030,14 @@ function onEditDurationBlur(
 ): void {
   editFormTouched[field] = true
   const input = e.target as HTMLInputElement
-  const { display, formatError } = onEntryDurationBlur(input.value, getValue, assign, durationFormatFor(inlineEditEntry.value))
+  const shown = durationShown(inlineEditEntry.value, field, getValue())
+  const { display, formatError } = onEntryDurationBlur(
+    input.value,
+    getValue,
+    assign,
+    durationFormatFor(inlineEditEntry.value),
+    shown
+  )
   delete editFormDurationDrafts[field]
   editFormTimeFormatErrors[field] = formatError
   input.value = display
@@ -18544,7 +18567,9 @@ const totals = computed(() => {
   }, {} as Record<FlightTimeKey, number>)
 
   entriesForTotals.value.forEach((entry) => {
-    const ft = entry.flightTime ?? {}
+    const ft = Object.fromEntries(
+      flightTimeFields.map((field) => [field.key, effectiveHours(entry, field.key)])
+    ) as Partial<Record<FlightTimeKey, number | null>>
     const simTime = (ft.ffs ?? 0) + (ft.ftd ?? 0) + (ft.atd ?? 0)
     const hasSimTime = simTime > 0
     const entryTotal = ft.total ?? 0
@@ -19295,9 +19320,12 @@ const settingsRecentFlights = computed(() =>
 
 function formatEntryHours(
   entry: { oooi?: { out?: string | null; off?: string | null; on?: string | null; in?: string | null } | null },
-  value: number | null | undefined
+  field: FlightTimeKey
 ): string {
-  return formatEntryHour(value, hourStyleFor(pilotProfile.timeDisplay, entryHasOooi(entry)))
+  return formatEntryHour(
+    effectiveHours(entry, field),
+    hourStyleFor(pilotProfile.timeDisplay, entryHasOooi(entry))
+  )
 }
 
 function formatAggregateHours(value: number): string {

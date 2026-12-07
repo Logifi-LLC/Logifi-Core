@@ -6,6 +6,7 @@ import { getTotalApproachCount, metersHasValue, type LogEntry, type MeterReading
 import { filterEntriesForTotalsReport } from './totalsReport'
 import {
   aggregateHourStyle,
+  effectiveHours,
   entryHasOooi,
   formatHourForStyle,
   hourStyleFor,
@@ -217,15 +218,15 @@ export function entryToPaperRow(entry: LogEntry, mode: TimeDisplayMode = 'auto')
     approaches: getTotalApproachCount(entry.performance),
     dayLandings: entry.performance?.dayLandings ?? 0,
     nightLandings: entry.performance?.nightLandings ?? 0,
-    pic: entry.flightTime.pic ?? 0,
-    sic: entry.flightTime.sic ?? 0,
-    dualReceived: entry.flightTime.dual ?? 0,
-    dualGiven: entry.flightTime.dualGiven ?? 0,
-    crossCountry: entry.flightTime.crossCountry ?? 0,
-    night: entry.flightTime.night ?? 0,
-    actualInstrument: entry.flightTime.actualInstrument ?? 0,
-    simulatedInstrument: entry.flightTime.simulatedInstrument ?? 0,
-    total: entry.flightTime.total ?? 0,
+    pic: effectiveHours(entry, 'pic') ?? 0,
+    sic: effectiveHours(entry, 'sic') ?? 0,
+    dualReceived: effectiveHours(entry, 'dual') ?? 0,
+    dualGiven: effectiveHours(entry, 'dualGiven') ?? 0,
+    crossCountry: effectiveHours(entry, 'crossCountry') ?? 0,
+    night: effectiveHours(entry, 'night') ?? 0,
+    actualInstrument: effectiveHours(entry, 'actualInstrument') ?? 0,
+    simulatedInstrument: effectiveHours(entry, 'simulatedInstrument') ?? 0,
+    total: effectiveHours(entry, 'total') ?? 0,
     hourStyle: hourStyleFor(mode, entryHasOooi(entry)),
   }
 }

@@ -35,7 +35,7 @@ const TOOLS = [
     scope: 'totals:read',
     title: 'Flight totals',
     description:
-      'Read totals from Logifi. Same date, role, and flight-number filters as get_entries, plus window. grandTotal.airplane.pic is the exact PIC hour sum. display.grandTotal.airplane.pic.display is the string the logbook shows.',
+      'Read totals from Logifi. Same date, role, and flight-number filters as get_entries, plus window. grandTotal.airplane.pic is the PIC hour sum. An OOOI row uses block time when its stored tenth matches that block. display.grandTotal.airplane.pic.display is the string the logbook shows.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

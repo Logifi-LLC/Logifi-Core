@@ -213,6 +213,15 @@ describe('durationFieldDisplay drafts', () => {
     expect(blurred.display).toBe('2:52')
   })
 
+  it('does not write the recovered OOOI clock back over a stored tenth', () => {
+    let model: number | null = 2.8
+    const shown = 172 / 60
+    const clock = (value: number | null | undefined) => (value == null ? '' : formatClockHours(value))
+    const blurred = onEntryDurationBlur('2:52', () => model, (v) => { model = v }, clock, shown)
+    expect(model).toBe(2.8)
+    expect(blurred.display).toBe('2:52')
+  })
+
   it('shows a sub-tenth decimal hour rounded down without writing that back', () => {
     let model: number | null = 1.35
     const blurred = onEntryDurationBlur('1.3', () => model, (v) => { model = v })

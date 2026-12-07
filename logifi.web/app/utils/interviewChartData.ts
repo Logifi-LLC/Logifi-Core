@@ -5,7 +5,7 @@ import type { LogEntry } from './logbookTypes'
 import { effectiveIsComplex } from './complexAircraft'
 import { effectiveIsTurbine } from './turbineAircraft'
 import { filterEntriesForTotalsReport } from './totalsReport'
-import { floorTenths } from './timeDisplay'
+import { effectiveHours, floorTenths } from './timeDisplay'
 
 /**
  * Chart series for the interview summary page.
@@ -79,7 +79,7 @@ export function buildInterviewCharts(
     if (!ymd) continue
     const year = Number(ymd.slice(0, 4))
     if (!Number.isInteger(year) || year < startYear || year > endYear) continue
-    yearTotals.set(year, (yearTotals.get(year) ?? 0) + num(entry.flightTime?.total))
+    yearTotals.set(year, (yearTotals.get(year) ?? 0) + num(effectiveHours(entry, 'total')))
   }
 
   const rolesOut: InterviewChartSlice[] = [
@@ -132,8 +132,11 @@ function yearSeries(
 
 function addCategoryHours(buckets: Map<string, number>, entry: LogEntry): void {
   const ft = entry.flightTime ?? {}
-  const device = num(ft.ffs) + num(ft.ftd) + num(ft.atd)
-  const total = num(ft.total)
+  const device =
+    num(effectiveHours(entry, 'ffs') ?? ft.ffs) +
+    num(effectiveHours(entry, 'ftd') ?? ft.ftd) +
+    num(effectiveHours(entry, 'atd') ?? ft.atd)
+  const total = num(effectiveHours(entry, 'total') ?? ft.total)
   const airplane = Math.max(0, total - device)
   const simOnly = inferLogbookType(entry) === 'simulator' || (device > 0 && airplane === 0)
   if (simOnly) {
