@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from '@supabase/supabase-js'
+import { supabase } from '~/lib/supabase'
 import { useAuth, __resetAuthForTests } from '../useAuth'
 import {
   writeOfflineSessionSnapshot,
@@ -113,6 +114,7 @@ describe('useAuth offline session retention', () => {
     expect(auth.user.value).toBeNull()
     expect(auth.session.value).toBeNull()
     expect(readOfflineSessionSnapshot()).toBeNull()
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
   })
 
   it('clears the session on SIGNED_OUT when online', async () => {
