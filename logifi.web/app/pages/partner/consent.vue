@@ -19,7 +19,9 @@
           </ul>
         </div>
         <ul class="flex flex-col gap-1 text-sm">
-          <li>Cannot read your logbook.</li>
+          <li v-if="!hasRead">Cannot read your logbook.</li>
+          <li v-else>Reads only the items listed above.</li>
+          <li v-if="!hasWrite">Cannot add flights or endorsement drafts.</li>
           <li>Cannot sign for your instructor.</li>
           <li>Cannot change a flight after you edit or sign it.</li>
         </ul>
@@ -52,6 +54,7 @@ import LogifiAppLogo from '~/components/LogifiAppLogo.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { partnerLoginNext } from '~/utils/partnerLoginNext'
+import { partnerScopeLabel } from '~/utils/partnerScopeLabels'
 
 const route = useRoute()
 const router = useRouter()
@@ -63,6 +66,9 @@ const busy = ref(false)
 const error = ref(false)
 const appName = ref('')
 const scopeLabels = ref<string[]>([])
+const rawScopes = ref<string[]>([])
+const hasRead = computed(() => rawScopes.value.some((scope) => scope.endsWith(':read')))
+const hasWrite = computed(() => rawScopes.value.some((scope) => scope.endsWith(':write')))
 
 const query = computed(() => ({
   client_id: one(route.query.client_id),
@@ -108,7 +114,8 @@ async function loadConsent() {
       },
     })
     appName.value = info.name
-    scopeLabels.value = (info.scope || '').split(/\s+/).filter(Boolean).map(scopeLabel)
+    rawScopes.value = (info.scope || '').split(/\s+/).filter(Boolean)
+    scopeLabels.value = rawScopes.value.map(partnerScopeLabel)
   } catch {
     error.value = true
   } finally {
@@ -144,12 +151,6 @@ async function submit(decision: 'allow' | 'deny') {
     error.value = true
     busy.value = false
   }
-}
-
-function scopeLabel(scope: string): string {
-  if (scope === 'flights:write') return 'Add flights'
-  if (scope === 'endorsements:write') return 'Add endorsement drafts'
-  return scope
 }
 
 function one(value: unknown): string {

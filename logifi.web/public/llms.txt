@@ -31,3 +31,4 @@ The iOS app is on the App Store: https://apps.apple.com/us/app/logifi-pilot-logb
 - [Terms of Service](https://www.logifi.io/terms)
 - [Privacy Policy](https://www.logifi.io/privacy)
 - [Logifi on GitHub](https://github.com/Logifi-LLC/Logifi-Core)
+- [Partner read API](https://www.logifi.io/docs/partner-read-api.md): Read-only OAuth scopes for a pilot's own entries, totals, endorsements, profile, and currency.

@@ -44,4 +44,5 @@ export const PARTNER_RATE_LIMITS = {
   revokeClient: 10,
   writePerMinute: 120,
   writePerDay: 1000,
+  readPerMinute: 120,
 } as const

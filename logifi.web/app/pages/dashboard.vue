@@ -7066,6 +7066,7 @@ import {
   hasCfiIdentity,
   normalizeCfiExpiration,
 } from '../utils/cfiCertificateFields'
+import { medicalProfileError, normalizeMedicalClass, normalizeMedicalExpiration } from '../utils/medicalProfileFields'
 import {
   flightSignatureFromRow,
   formatFlightSignatureBlock,
@@ -8350,6 +8351,8 @@ interface PilotProfilePrefs {
   mailingState: string
   mailingZip: string
   certificateNumber: string
+  medicalClass: string
+  medicalExpiresOn: string
 }
 
 interface PilotProfileStats {
@@ -8391,7 +8394,9 @@ const pilotProfileDefaults: PilotProfilePrefs = {
   mailingCity: '',
   mailingState: '',
   mailingZip: '',
-  certificateNumber: ''
+  certificateNumber: '',
+  medicalClass: '',
+  medicalExpiresOn: '',
 }
 
 // Available metrics for Totals Overview customization (same categories for Flight and Sim)
@@ -13013,41 +13018,54 @@ async function loadPilotProfileFromSupabase(): Promise<void> {
   try {
     const { data, error } = await (supabase
       .from('user_profiles') as any)
-      .select('full_name, certificate_number, date_of_birth, place_of_birth, residential_address, mailing_address, preferences, role, cfi_number, cfi_expiration')
+      .select('full_name, certificate_number, date_of_birth, place_of_birth, residential_address, mailing_address, preferences, role, cfi_number, cfi_expiration, medical_class, medical_expires_on')
       .eq('id', user.value.id)
       .maybeSingle()
-    if (error) {
-      console.warn('[LoadPilotProfile] Supabase error:', error)
+    let row = data
+    if (error && /medical_class|medical_expires_on/.test(String(error.message || ''))) {
+      const retry = await (supabase.from('user_profiles') as any)
+        .select('full_name, certificate_number, date_of_birth, place_of_birth, residential_address, mailing_address, preferences, role, cfi_number, cfi_expiration')
+        .eq('id', user.value.id)
+        .maybeSingle()
+      if (retry.error) {
+        console.warn('[LoadPilotProfile] Supabase error')
+        return
+      }
+      row = retry.data
+    } else if (error) {
+      console.warn('[LoadPilotProfile] Supabase error')
       return
     }
-    if (!data) return
+    if (!row) return
     const prefs: Partial<PilotProfilePrefs> = {}
-    if (data.full_name != null) prefs.name = data.full_name
-    if (data.certificate_number != null) prefs.certificateNumber = data.certificate_number
-    if (data.date_of_birth != null) prefs.dateOfBirth = data.date_of_birth
-    if (data.place_of_birth != null) prefs.placeOfBirth = data.place_of_birth
-    if (data.role === 'STUDENT' || data.role === 'INSTRUCTOR' || data.role === 'DUAL') {
-      prefs.role = data.role
+    if (row.full_name != null) prefs.name = row.full_name
+    if (row.certificate_number != null) prefs.certificateNumber = row.certificate_number
+    if (row.date_of_birth != null) prefs.dateOfBirth = row.date_of_birth
+    if (row.place_of_birth != null) prefs.placeOfBirth = row.place_of_birth
+    if (row.role === 'STUDENT' || row.role === 'INSTRUCTOR' || row.role === 'DUAL') {
+      prefs.role = row.role
     }
-    if (data.cfi_number != null) prefs.cfiNumber = data.cfi_number
-    if (data.cfi_expiration != null) {
-      prefs.cfiExpiration = normalizeCfiExpiration(String(data.cfi_expiration))
+    if (row.cfi_number != null) prefs.cfiNumber = row.cfi_number
+    if (row.cfi_expiration != null) {
+      prefs.cfiExpiration = normalizeCfiExpiration(String(row.cfi_expiration))
     }
-    const res = data.residential_address as { street?: string; city?: string; state?: string; zip?: string } | null
+    if (row.medical_class != null) prefs.medicalClass = String(row.medical_class)
+    if (row.medical_expires_on != null) prefs.medicalExpiresOn = String(row.medical_expires_on).slice(0, 10)
+    const res = row.residential_address as { street?: string; city?: string; state?: string; zip?: string } | null
     if (res) {
       prefs.residentialAddress = res.street ?? ''
       prefs.residentialCity = res.city ?? ''
       prefs.residentialState = res.state ?? ''
       prefs.residentialZip = res.zip ?? ''
     }
-    const mail = data.mailing_address as { street?: string; city?: string; state?: string; zip?: string } | null
+    const mail = row.mailing_address as { street?: string; city?: string; state?: string; zip?: string } | null
     if (mail) {
       prefs.mailingAddress = mail.street ?? ''
       prefs.mailingCity = mail.city ?? ''
       prefs.mailingState = mail.state ?? ''
       prefs.mailingZip = mail.zip ?? ''
     }
-    const pref = data.preferences as Record<string, unknown> | null
+    const pref = row.preferences as Record<string, unknown> | null
     if (pref) {
       prefs.callsign = (pref.callsign as string) ?? ''
       prefs.homeBase = (pref.homeBase as string) ?? ''
@@ -13088,6 +13106,11 @@ function savePilotProfileToSupabase(): void {
         cfi_expiration: pilotProfile.cfiExpiration || null,
         updated_at: new Date().toISOString()
       }
+      const medicalError = medicalProfileError(pilotProfile.medicalClass, pilotProfile.medicalExpiresOn)
+      if (!medicalError) {
+        updateData.medical_class = normalizeMedicalClass(pilotProfile.medicalClass) || null
+        updateData.medical_expires_on = normalizeMedicalExpiration(pilotProfile.medicalExpiresOn) || null
+      }
       if (pilotProfile.residentialAddress || pilotProfile.residentialCity || pilotProfile.residentialState || pilotProfile.residentialZip) {
         updateData.residential_address = {
           street: pilotProfile.residentialAddress || '',
@@ -13118,7 +13141,15 @@ function savePilotProfileToSupabase(): void {
       updateData.preferences = preferences
       const { error } = await (supabase.from('user_profiles') as any)
         .upsert({ id: userId, ...updateData }, { onConflict: 'id' })
-      if (error) console.warn('[SavePilotProfile] Supabase error:', error)
+      if (error && /medical_class|medical_expires_on/.test(String(error.message || ''))) {
+        delete updateData.medical_class
+        delete updateData.medical_expires_on
+        const retry = await (supabase.from('user_profiles') as any)
+          .upsert({ id: userId, ...updateData }, { onConflict: 'id' })
+        if (retry.error) console.warn('[SavePilotProfile] Supabase error')
+      } else if (error) {
+        console.warn('[SavePilotProfile] Supabase error')
+      }
     } catch (err) {
       console.warn('[SavePilotProfile] Error saving to Supabase:', err)
     }
