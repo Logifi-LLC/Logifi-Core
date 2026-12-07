@@ -5,6 +5,7 @@ import {
   computeRemoteSyncWatermark,
   DELTA_FALLBACK_THRESHOLD,
   mergeWatermarks,
+  remoteHeadUnchanged,
   subtractOverlapFromIso,
 } from '../logEntrySync'
 import { mergeRemoteLogEntries } from '../logEntryMerge'
@@ -126,5 +127,22 @@ describe('logEntrySync utilities', () => {
     const watermark = computeRemoteSyncWatermark(remoteDelta, [])
     expect(merged.mergedEntries[0]?.updatedAt).toBe('2026-06-01T00:00:00.000Z')
     expect(watermark).toBe('2026-06-01T00:00:00.000Z')
+  })
+})
+
+describe('remoteHeadUnchanged', () => {
+  const mark = '2026-06-01T00:00:00.000Z'
+
+  it('skips when the newest entry and tombstone are not newer than the watermark', () => {
+    expect(remoteHeadUnchanged(mark, mark, '2026-05-01T00:00:00.000Z')).toBe(true)
+    expect(remoteHeadUnchanged(mark, '2026-05-01T00:00:00.000Z', null)).toBe(true)
+    expect(remoteHeadUnchanged(mark, null, null)).toBe(true)
+  })
+
+  it('does not skip when an entry or tombstone is newer, or the watermark is missing', () => {
+    expect(remoteHeadUnchanged(null, mark, null)).toBe(false)
+    expect(remoteHeadUnchanged(mark, '2026-06-01T00:00:01.000Z', null)).toBe(false)
+    expect(remoteHeadUnchanged(mark, mark, '2026-06-01T00:00:01.000Z')).toBe(false)
+    expect(remoteHeadUnchanged('not-a-date', mark, null)).toBe(false)
   })
 })
