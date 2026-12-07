@@ -1,7 +1,7 @@
 import type { LogEntry } from '../../../app/utils/logbookTypes'
 import { readPartnerPrincipal } from './bearer'
 import { isAllowedMcpOrigin, mcpChallenge } from './oauthMeta'
-import { pageEndorsements, pageEntries, totalsFor, type EndorsementRow } from './readLogbook'
+import { currencyFor, pageEndorsements, pageEntries, totalsFor, type EndorsementRow } from './readLogbook'
 import { parseReadQuery, type ReadQuery } from './readQuery'
 import type { PublicProfile } from './readDb'
 import { PARTNER_READ_SCOPES, scopeAllows } from './scopes'
@@ -69,6 +69,14 @@ const TOOLS = [
     scope: 'profile:read',
     title: 'Pilot profile',
     description: 'Read the connected pilot name, certificates, and medical date. Read-only.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+  },
+  {
+    name: 'get_currency',
+    scope: 'currency:read',
+    title: 'Currency',
+    description:
+      'Read night currency, flight review, and instrument currency for the whole logbook. Read-only. Same result as GET /currency. Date and role filters are not applied. The result has status, dates, and counts, not the flights themselves.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
   },
 ] as const
@@ -177,6 +185,12 @@ async function callTool(
     return { ok: true, value: toolError('invalid_request') }
   }
   if (!scopeAllows(granted, tool.scope)) return { ok: true, value: toolError('insufficient_scope') }
+  if (tool.name === 'get_currency') {
+    const wholeBook = parseReadQuery({})
+    if (!wholeBook.ok) return { ok: true, value: toolError('invalid_request') }
+    const entries = await input.reads.entries(userId, wholeBook.query)
+    return { ok: true, value: toolText(currencyFor(entries, asOf(input.now))) }
+  }
   const parsed = parseReadQuery(record)
   if (!parsed.ok) return { ok: true, value: toolError('invalid_request') }
 

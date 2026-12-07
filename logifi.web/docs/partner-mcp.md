@@ -14,8 +14,9 @@ Server URL, typed exactly:
 | `get_totals` | `totals:read` | The same totals report the logbook uses |
 | `get_endorsements` | `endorsements:read` | Endorsements where this pilot is the student |
 | `get_profile` | `profile:read` | Name, certificates, medical date |
+| `get_currency` | `currency:read` | Night currency, flight review, and instrument currency for the whole logbook |
 
-Night, flight review, and instrument currency stay on `GET /api/partner/v1/currency`. They are not a separate tool. None of these tools can add, edit, or sign a flight.
+None of these tools can add, edit, or sign a flight. `get_currency` is the same calculation as `GET /api/partner/v1/currency`. It does not take a date range. The result is status, dates, and counts, not the flights.
 
 `get_totals` can take `from`, `to`, `role`, `excludeFlightNumberPrefix`, and `window`. `grandTotal.airplane.pic` is PIC time on the flights that remain. A request like PIC time excluding flight numbers that start with `9` is `role=PIC` and `excludeFlightNumberPrefix=9`.
 

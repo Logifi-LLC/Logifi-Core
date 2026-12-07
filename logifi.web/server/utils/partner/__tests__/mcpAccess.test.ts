@@ -216,6 +216,21 @@ describe('public client grant', () => {
     expect(pageText).toContain('Alex Kim')
     expect(pageText).not.toContain(USER_ID)
     expect(pageText).not.toContain('user_id')
+
+    const currencyDenied = await handleMcpPost({
+      authorization: `Bearer ${token.token.access_token}`,
+      origin: undefined,
+      protocolVersion: undefined,
+      mcpMethod: undefined,
+      issuer: ISSUER,
+      body: { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_currency', arguments: {} } },
+      store,
+      now: NOW,
+      reads,
+    })
+    const currencyDeniedText = JSON.stringify(currencyDenied.body)
+    expect(currencyDeniedText).toContain('insufficient_scope')
+    expect(currencyDeniedText).not.toContain('flightReview')
   })
 
   it('rejects a write token, a revoked token, and a foreign origin', async () => {
@@ -301,6 +316,105 @@ describe('public client grant', () => {
     })
     expect(foreign.status).toBe(403)
     expect(foreign.body).toBeNull()
+  })
+})
+
+describe('currency tool and numeric page limit', () => {
+  it('pages an integer limit and returns currency for the token user', async () => {
+    const store = createMemoryPartnerStore([])
+    const created = await registerPublicClient(store, { name: 'Claude', redirectUris: [REDIRECT] }, NOW)
+    const verifier = 'b'.repeat(50)
+    const parsed = parseAuthorizeQuery({
+      clientId: created.client_id,
+      redirectUri: REDIRECT,
+      responseType: 'code',
+      state: 'state-3',
+      scope: 'logbook:read currency:read',
+      codeChallenge: sha256Base64Url(verifier),
+      codeChallengeMethod: 'S256',
+      resource: RESOURCE,
+    })
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const issued = await completeAuthorize(store, {
+      userId: USER_ID,
+      query: parsed.query,
+      decision: 'allow',
+      now: NOW,
+      issuer: ISSUER,
+    })
+    expect(issued.kind).toBe('redirect')
+    if (issued.kind !== 'redirect') return
+    const code = new URL(issued.location).searchParams.get('code') || ''
+    const token = await exchangeToken(store, {
+      credentials: { clientId: created.client_id, clientSecret: null },
+      grantType: 'authorization_code',
+      code,
+      redirectUri: REDIRECT,
+      codeVerifier: verifier,
+      refreshToken: null,
+      resource: RESOURCE,
+      now: NOW,
+    })
+    expect(token.ok).toBe(true)
+    if (!token.ok) return
+    expect(token.token.scope).toContain('currency:read')
+    expect(token.token.scope).not.toContain('write')
+
+    const book = [1, 2, 3, 4, 5, 6].map((day) => ({
+      ...entry(),
+      id: `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa${day}`,
+      date: `2026-03-0${day}`,
+    }))
+    const loaded: string[] = []
+    const pagedReads = {
+      ...reads,
+      entries: async (userId: string, query: { from: string | null; limit: number }) => {
+        loaded.push(`${userId}:${query.from ?? ''}:${query.limit}`)
+        return userId === USER_ID ? book : []
+      },
+    }
+
+    const page = await handleMcpPost({
+      authorization: `Bearer ${token.token.access_token}`,
+      origin: 'https://claude.ai',
+      protocolVersion: '2026-07-28',
+      mcpMethod: 'tools/call',
+      issuer: ISSUER,
+      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_entries', arguments: { limit: 5 } } },
+      store,
+      now: NOW,
+      reads: pagedReads,
+    })
+    const pageBody = page.body as { result?: { content?: { text?: string }[] } }
+    const pagePayload = JSON.parse(pageBody.result?.content?.[0]?.text || '{}') as { entries?: unknown[]; nextCursor?: string | null }
+    expect(pagePayload.entries).toHaveLength(5)
+    expect(pagePayload.nextCursor).toEqual(expect.any(String))
+    expect(loaded).toContain(`${USER_ID}::5`)
+
+    const currency = await handleMcpPost({
+      authorization: `Bearer ${token.token.access_token}`,
+      origin: undefined,
+      protocolVersion: undefined,
+      mcpMethod: 'tools/call',
+      issuer: ISSUER,
+      body: {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'get_currency', arguments: { from: '2026-01-01', limit: 1 } },
+      },
+      store,
+      now: NOW,
+      reads: pagedReads,
+    })
+    const currencyText = JSON.stringify(currency.body)
+    expect(currencyText).toContain('flightReview')
+    expect(currencyText).toContain('night')
+    expect(currencyText).toContain('instrument')
+    expect(currencyText).not.toContain('qualifyingEntries')
+    expect(currencyText).not.toContain(USER_ID)
+    expect(loaded.at(-1)).toBe(`${USER_ID}::50`)
   })
 })
 
