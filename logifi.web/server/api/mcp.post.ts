@@ -5,7 +5,7 @@ import { allowPartnerRate, requestIp } from '../utils/partner/http'
 import { handleMcpPost } from '../utils/partner/mcp'
 import { isAllowedMcpOrigin, partnerIssuer } from '../utils/partner/oauthMeta'
 import { PARTNER_RATE_LIMITS } from '../utils/partner/rateBucket'
-import { loadOwnedEndorsements, loadOwnedEntries, loadOwnedProfile } from '../utils/partner/readDb'
+import { loadOwnedEndorsements, loadOwnedEntries, loadOwnedProfile, loadTimeDisplayMode } from '../utils/partner/readDb'
 import { createSupabasePartnerStore } from '../utils/partner/supabaseStore'
 
 export default defineEventHandler(async (event) => {
@@ -59,6 +59,7 @@ export default defineEventHandler(async (event) => {
       entries: (userId, query) => loadOwnedEntries(admin, userId, query),
       endorsements: (userId) => loadOwnedEndorsements(admin, userId),
       profile: (userId) => loadOwnedProfile(admin, userId),
+      timeDisplay: (userId) => loadTimeDisplayMode(admin, userId),
     },
   })
 

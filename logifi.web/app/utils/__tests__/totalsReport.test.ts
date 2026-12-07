@@ -392,9 +392,22 @@ describe('calculateTotalsReport — fictional logbook (hand-worked)', () => {
     expect(csv.toLowerCase()).not.toContain('turbine')
   })
 
-  it('formats tenths with the shared decimal-hours helper', () => {
-    expect(formatTotalsHours(1.25)).toBe('1.3')
+  it('rounds a decimal total down once', () => {
+    expect(formatTotalsHours(1.25)).toBe('1.2')
     expect(formatTotalsHours(0)).toBe('0.0')
+    expect(formatTotalsHours(5.6167, 'clock')).toBe('5:37')
+  })
+
+  it('sums stored hours exactly, then the decimal total rounds down', () => {
+    const rows = [
+      entry({ id: 'oooi', date: '2026-01-01', flightTime: times({ total: 2.8667, pic: 2.8667 }) }),
+      entry({ id: 'decimal', date: '2026-01-02', flightTime: times({ total: 1.35, pic: 1.35 }) }),
+      entry({ id: 'tenth', date: '2026-01-03', flightTime: times({ total: 1.4, pic: 1.4 }) }),
+    ]
+    const report = calculateTotalsReport(rows, 'all', '2026-02-01')
+    expect(report.grandTotal.airplane.total).toBeCloseTo(5.6167, 4)
+    expect(formatTotalsHours(report.grandTotal.airplane.total)).toBe('5.6')
+    expect(formatTotalsHours(report.grandTotal.airplane.total, 'clock')).toBe('5:37')
   })
 
   it('shows last flown as MM-DD-YYYY and leaves a dash when empty', () => {

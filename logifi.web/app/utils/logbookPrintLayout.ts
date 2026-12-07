@@ -3,7 +3,15 @@ import { formatDecimalHours } from '../../shared/logbookDataBridge/formatters'
 import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import { sortEntriesByDateAndOOOI } from '../../shared/oooiSort'
 import { getTotalApproachCount, metersHasValue, type LogEntry, type MeterReadings } from './logbookTypes'
-import { filterEntriesForTotalsReport, roundTenths } from './totalsReport'
+import { filterEntriesForTotalsReport } from './totalsReport'
+import {
+  aggregateHourStyle,
+  entryHasOooi,
+  formatHourForStyle,
+  hourStyleFor,
+  type HourStyle,
+  type TimeDisplayMode,
+} from './timeDisplay'
 
 export const DEFAULT_ROWS_PER_PAGE = 13
 export const MIN_ROWS_PER_PAGE = 8
@@ -65,6 +73,8 @@ export interface PaperLogbookRow {
   actualInstrument: number
   simulatedInstrument: number
   total: number
+  /** How this row's hour columns are shown. Page totals use the document style. */
+  hourStyle?: HourStyle
 }
 
 export interface PaperLogbookPage {
@@ -88,6 +98,7 @@ export interface PaperLogbookDocument {
   excludedVoidOrSuperseded: number
   forwardedFromPrior: number
   pages: PaperLogbookPage[]
+  totalsHourStyle: HourStyle
 }
 
 export interface PaginatePaperLogbookOptions {
@@ -96,6 +107,7 @@ export interface PaginatePaperLogbookOptions {
   dateStart?: string | null
   dateEnd?: string | null
   rowsPerPage?: number
+  timeDisplay?: TimeDisplayMode
 }
 
 export function clampRowsPerPage(value: unknown): number {
@@ -121,10 +133,6 @@ export function emptyPaperTotals(): PaperLogbookTotals {
   }
 }
 
-function roundHours(value: number): number {
-  return roundTenths(value)
-}
-
 export function addPaperTotals(
   a: PaperLogbookTotals,
   b: PaperLogbookTotals
@@ -133,15 +141,15 @@ export function addPaperTotals(
     approaches: a.approaches + b.approaches,
     dayLandings: a.dayLandings + b.dayLandings,
     nightLandings: a.nightLandings + b.nightLandings,
-    pic: roundHours(a.pic + b.pic),
-    sic: roundHours(a.sic + b.sic),
-    dualReceived: roundHours(a.dualReceived + b.dualReceived),
-    dualGiven: roundHours(a.dualGiven + b.dualGiven),
-    crossCountry: roundHours(a.crossCountry + b.crossCountry),
-    night: roundHours(a.night + b.night),
-    actualInstrument: roundHours(a.actualInstrument + b.actualInstrument),
-    simulatedInstrument: roundHours(a.simulatedInstrument + b.simulatedInstrument),
-    total: roundHours(a.total + b.total),
+    pic: a.pic + b.pic,
+    sic: a.sic + b.sic,
+    dualReceived: a.dualReceived + b.dualReceived,
+    dualGiven: a.dualGiven + b.dualGiven,
+    crossCountry: a.crossCountry + b.crossCountry,
+    night: a.night + b.night,
+    actualInstrument: a.actualInstrument + b.actualInstrument,
+    simulatedInstrument: a.simulatedInstrument + b.simulatedInstrument,
+    total: a.total + b.total,
   }
 }
 
@@ -192,7 +200,7 @@ function formatPaperMetersNote(meters: MeterReadings | null | undefined): string
     .join(' ')
 }
 
-export function entryToPaperRow(entry: LogEntry): PaperLogbookRow {
+export function entryToPaperRow(entry: LogEntry, mode: TimeDisplayMode = 'auto'): PaperLogbookRow {
   const route = (entry.route || '').trim()
   const remarks = (entry.remarks || '').trim()
   const meterNote = formatPaperMetersNote(entry.meters)
@@ -218,17 +226,16 @@ export function entryToPaperRow(entry: LogEntry): PaperLogbookRow {
     actualInstrument: entry.flightTime.actualInstrument ?? 0,
     simulatedInstrument: entry.flightTime.simulatedInstrument ?? 0,
     total: entry.flightTime.total ?? 0,
+    hourStyle: hourStyleFor(mode, entryHasOooi(entry)),
   }
 }
 
 export function formatPaperHours(
   value: number,
-  options?: { emptyWhenZero?: boolean }
+  options?: { emptyWhenZero?: boolean; style?: HourStyle }
 ): string {
-  return formatDecimalHours(value, {
-    emptyWhenZero: options?.emptyWhenZero ?? false,
-    emptyWhenNull: false,
-  })
+  if ((options?.emptyWhenZero ?? false) && value === 0) return ''
+  return formatHourForStyle(value, options?.style ?? 'decimal')
 }
 
 export function formatPaperCount(
@@ -291,8 +298,10 @@ export function paginatePaperLogbook(
     : []
   const inRange = chronological.filter((entry) => entryInYmdRange(entry, dateStart, dateEnd))
 
-  const amountForwarded = sumPaperRows(prior.map(entryToPaperRow))
-  const rows = inRange.map(entryToPaperRow)
+  const mode = options.timeDisplay ?? 'auto'
+  const totalsHourStyle = aggregateHourStyle(mode)
+  const amountForwarded = sumPaperRows(prior.map((entry) => entryToPaperRow(entry, mode)))
+  const rows = inRange.map((entry) => entryToPaperRow(entry, mode))
   const pageCount = Math.max(1, Math.ceil(rows.length / rowsPerPage) || 1)
   const pages: PaperLogbookPage[] = []
 
@@ -307,6 +316,7 @@ export function paginatePaperLogbook(
       excludedVoidOrSuperseded,
       forwardedFromPrior: prior.length,
       pages: [],
+      totalsHourStyle,
     }
   }
 
@@ -339,6 +349,7 @@ export function paginatePaperLogbook(
     excludedVoidOrSuperseded,
     forwardedFromPrior: prior.length,
     pages,
+    totalsHourStyle,
   }
 }
 

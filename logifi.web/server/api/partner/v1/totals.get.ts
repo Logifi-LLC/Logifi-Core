@@ -1,7 +1,7 @@
 import { defineEventHandler, getQuery } from 'h3'
 import { getSupabaseServiceClient } from '../../../utils/supabaseService'
 import { sendPartnerJson } from '../../../utils/partner/http'
-import { loadOwnedEntries } from '../../../utils/partner/readDb'
+import { loadOwnedEntries, loadTimeDisplayMode } from '../../../utils/partner/readDb'
 import { requirePartnerScope } from '../../../utils/partner/readGuard'
 import { totalsFor, readAsOfDay } from '../../../utils/partner/readLogbook'
 import { parseReadQuery } from '../../../utils/partner/readQuery'
@@ -16,6 +16,7 @@ export default defineEventHandler(async (event) => {
   if (!admin) return sendPartnerJson(event, 503, { error: 'unavailable' })
   try {
     const rows = await loadOwnedEntries(admin, gate.principal.userId, parsed.query)
+    const mode = await loadTimeDisplayMode(admin, gate.principal.userId)
     const asOf = readAsOfDay(gate.now)
     return sendPartnerJson(event, 200, {
       filters: {
@@ -25,7 +26,7 @@ export default defineEventHandler(async (event) => {
         excludeFlightNumberPrefix: parsed.query.excludeFlightNumberPrefix,
         window: parsed.query.window,
       },
-      report: totalsFor(rows, parsed.query, asOf),
+      report: totalsFor(rows, parsed.query, asOf, mode),
     })
   } catch {
     return sendPartnerJson(event, 503, { error: 'unavailable' })

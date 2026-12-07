@@ -73,7 +73,7 @@ The user id is taken from the token. A `user_id` query parameter is ignored.
 
 `id` is the stable entry id. The response has no account id, batch id, or signature hash. `route` is the stored route, or `departure-destination` when the stored route is blank.
 
-Hours are the values on the entry. They are not recomputed here.
+Hours on `times` are the stored values. They are not recomputed here. `timeDisplay` repeats each hour with the string the logbook shows. An OOOI total of 2.8667 is `{ "hours": 2.8667, "display": "2:52", "mode": "clock" }` when Time display is Auto. Always decimal shows `2.8`.
 
 ## Totals
 
@@ -89,7 +89,7 @@ Example: PIC time, excluding flight numbers that start with 9.
 
 If the book has a PIC leg `9100` for 1.2 hours and a PIC leg `214` for 2.0 hours, `report.grandTotal.airplane.pic` is `2`.
 
-`asOf` is today in UTC. The report shape matches the in-app totals report: `grandTotal`, `byCategoryClass`, `byAircraftType`, and `bySimulator`.
+`asOf` is today in UTC. The report shape matches the in-app totals report: `grandTotal`, `byCategoryClass`, `byAircraftType`, and `bySimulator`. `grandTotal` hours are the exact sum. `display.grandTotal` is that sum after one rounding step: decimal totals round down (`5.6167` shows as `5.6`), and Always H:MM uses exact minutes (`5:37`).
 
 ## Endorsements
 

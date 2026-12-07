@@ -1,6 +1,7 @@
 import { localCalendarYmd } from '../../shared/localCalendarDate'
 import type { LogEntry } from './logbookTypes'
 import { formatDisplayDate } from './entryFieldDisplay'
+import { aggregateHourStyle } from './timeDisplay'
 import {
   DEFAULT_ROWS_PER_PAGE,
   PAPER_LOGBOOK_CERTIFICATION,
@@ -185,29 +186,33 @@ function cellText(
     case 'nightLandings':
       return formatPaperCount(row.nightLandings, { emptyWhenZero })
     case 'pic':
-      return formatPaperHours(row.pic, { emptyWhenZero })
+      return formatPaperHours(row.pic, { emptyWhenZero, style: row.hourStyle })
     case 'sic':
-      return formatPaperHours(row.sic, { emptyWhenZero })
+      return formatPaperHours(row.sic, { emptyWhenZero, style: row.hourStyle })
     case 'dualReceived':
-      return formatPaperHours(row.dualReceived, { emptyWhenZero })
+      return formatPaperHours(row.dualReceived, { emptyWhenZero, style: row.hourStyle })
     case 'dualGiven':
-      return formatPaperHours(row.dualGiven, { emptyWhenZero })
+      return formatPaperHours(row.dualGiven, { emptyWhenZero, style: row.hourStyle })
     case 'crossCountry':
-      return formatPaperHours(row.crossCountry, { emptyWhenZero })
+      return formatPaperHours(row.crossCountry, { emptyWhenZero, style: row.hourStyle })
     case 'night':
-      return formatPaperHours(row.night, { emptyWhenZero })
+      return formatPaperHours(row.night, { emptyWhenZero, style: row.hourStyle })
     case 'actualInstrument':
-      return formatPaperHours(row.actualInstrument, { emptyWhenZero })
+      return formatPaperHours(row.actualInstrument, { emptyWhenZero, style: row.hourStyle })
     case 'simulatedInstrument':
-      return formatPaperHours(row.simulatedInstrument, { emptyWhenZero })
+      return formatPaperHours(row.simulatedInstrument, { emptyWhenZero, style: row.hourStyle })
     case 'total':
-      return formatPaperHours(row.total, { emptyWhenZero })
+      return formatPaperHours(row.total, { emptyWhenZero, style: row.hourStyle })
     default:
       return ''
   }
 }
 
-function totalsCell(totals: PaperLogbookTotals, key: string): string {
+function totalsCell(
+  totals: PaperLogbookTotals,
+  key: string,
+  style: 'clock' | 'decimal' = 'decimal'
+): string {
   switch (key) {
     case 'approaches':
       return formatPaperCount(totals.approaches)
@@ -216,23 +221,23 @@ function totalsCell(totals: PaperLogbookTotals, key: string): string {
     case 'nightLandings':
       return formatPaperCount(totals.nightLandings)
     case 'pic':
-      return formatPaperHours(totals.pic)
+      return formatPaperHours(totals.pic, { style })
     case 'sic':
-      return formatPaperHours(totals.sic)
+      return formatPaperHours(totals.sic, { style })
     case 'dualReceived':
-      return formatPaperHours(totals.dualReceived)
+      return formatPaperHours(totals.dualReceived, { style })
     case 'dualGiven':
-      return formatPaperHours(totals.dualGiven)
+      return formatPaperHours(totals.dualGiven, { style })
     case 'crossCountry':
-      return formatPaperHours(totals.crossCountry)
+      return formatPaperHours(totals.crossCountry, { style })
     case 'night':
-      return formatPaperHours(totals.night)
+      return formatPaperHours(totals.night, { style })
     case 'actualInstrument':
-      return formatPaperHours(totals.actualInstrument)
+      return formatPaperHours(totals.actualInstrument, { style })
     case 'simulatedInstrument':
-      return formatPaperHours(totals.simulatedInstrument)
+      return formatPaperHours(totals.simulatedInstrument, { style })
     case 'total':
-      return formatPaperHours(totals.total)
+      return formatPaperHours(totals.total, { style })
     default:
       return ''
   }
@@ -498,6 +503,7 @@ function drawPaperLogbookOnPdf(
     certificateNumber: string
     dateStart: string | null
     dateEnd: string | null
+    totalsHourStyle?: 'clock' | 'decimal'
   },
   paperPage: PaperLogbookPage
 ): number {
@@ -534,7 +540,7 @@ function drawPaperLogbookOnPdf(
       ) {
         return ''
       }
-      return totalsCell(totals, col.key)
+      return totalsCell(totals, col.key, docMeta.totalsHourStyle ?? 'decimal')
     })
 
   let pdfPages = 1
@@ -1358,8 +1364,8 @@ function appendTotalLogbookPage(
   )
   const zebra = pdfLib.rgb(0.95, 0.95, 0.95)
   numeric.forEach((col, index) => {
-    const cells = [col.label, totalsCell(closing.lifetime, col.key)]
-    if (closing.range) cells.push(totalsCell(closing.range, col.key))
+    const cells = [col.label, totalsCell(closing.lifetime, col.key, aggregateHourStyle(options.timeDisplay ?? 'auto'))]
+    if (closing.range) cells.push(totalsCell(closing.range, col.key, aggregateHourStyle(options.timeDisplay ?? 'auto')))
     drawRow(cells, index % 2 === 0 ? zebra : undefined, false)
   })
 }

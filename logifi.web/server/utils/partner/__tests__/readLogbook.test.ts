@@ -155,6 +155,19 @@ describe('partner read pages and totals', () => {
     expect(row).not.toHaveProperty('userId')
     expect(row).not.toHaveProperty('amendsEntryId')
   })
+
+  it('keeps exact hours and adds the clock string for an OOOI row', () => {
+    const oooi = entry({
+      id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      date: '2026-03-03',
+      flightTime: { ...createEmptyFlightTime(), total: 2.8667, pic: 2.8667 },
+      oooi: { out: '1400', off: '1408', on: '1648', in: '1652', isZulu: true },
+    })
+    const row = toPublicEntry(oooi, 'auto')
+    expect(row.times.total).toBe(2.8667)
+    expect(row.timeDisplay.total).toEqual({ hours: 2.8667, display: '2:52', mode: 'clock' })
+    expect(toPublicEntry(oooi, 'decimal').timeDisplay.total?.display).toBe('2.8')
+  })
 })
 
 describe('partner currency and endorsements', () => {

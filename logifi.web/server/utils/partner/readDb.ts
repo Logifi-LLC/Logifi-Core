@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../../app/types/database'
 import { LOG_ENTRIES_MAPPED_COLUMNS, mapSupabaseRowToLogEntry } from '../../../app/utils/logEntrySupabaseRow'
 import type { LogEntry } from '../../../app/utils/logbookTypes'
+import { parseTimeDisplayMode, type TimeDisplayMode } from '../../../app/utils/timeDisplay'
 import type { EndorsementRow } from './readLogbook'
 import type { ReadQuery } from './readQuery'
 
@@ -112,6 +113,18 @@ function toPublicProfile(
     certificateNumber: textOrNull(row.certificate_number),
     cfi: cfiNumber || cfiExpires ? { number: cfiNumber, expiresOn: cfiExpires } : null,
     medical: medicalClass && medicalExpires ? { class: medicalClass, expiresOn: medicalExpires } : null,
+  }
+}
+
+export async function loadTimeDisplayMode(admin: Admin, userId: string): Promise<TimeDisplayMode> {
+  try {
+    const result = await admin.from('user_profiles').select('preferences').eq('id', userId).maybeSingle()
+    if (result.error || !result.data) return 'auto'
+    const prefs = result.data.preferences
+    if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) return 'auto'
+    return parseTimeDisplayMode((prefs as Record<string, unknown>).timeDisplay)
+  } catch {
+    return 'auto'
   }
 }
 

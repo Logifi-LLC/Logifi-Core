@@ -102,6 +102,7 @@
       :clock-format="clockFormat"
       :clock-zone="clockZone"
       :entry-form-mode="entryFormMode"
+      :time-display="timeDisplay"
       :available-metrics="availableMetrics"
       :selected-metrics="selectedMetrics"
       :show-currency-chips="showCurrencyChips"
@@ -115,6 +116,7 @@
       @set-clock-format="$emit('set-clock-format', $event)"
       @set-clock-zone="$emit('set-clock-zone', $event)"
       @set-entry-form-mode="$emit('set-entry-form-mode', $event)"
+      @set-time-display="$emit('set-time-display', $event)"
       @toggle-metric="$emit('toggle-metric', $event)"
       @toggle-currency-chips="$emit('toggle-currency-chips')"
       @toggle-atp-progress="$emit('toggle-atp-progress')"
@@ -197,6 +199,7 @@ import type { LogbookColumnConfig, LogbookColumnKey, LogEntry } from '~/utils/lo
 import type { ImportProviderKey } from '../../../shared/import'
 import type { EntryCardPreset, EntryCardPresetId } from '~/utils/entryCardPresets'
 import type { EntryFormMode } from '~/utils/entryFormMode'
+import type { TimeDisplayMode } from '~/utils/timeDisplay'
 
 defineOptions({ inheritAttrs: false })
 
@@ -226,6 +229,7 @@ const props = defineProps<{
   clockFormat: '12' | '24'
   clockZone: 'UTC' | 'Local'
   entryFormMode: EntryFormMode
+  timeDisplay: TimeDisplayMode
   availableMetrics: { key: string; label: string }[]
   selectedMetrics: string[]
   showCurrencyChips: boolean
@@ -275,6 +279,7 @@ defineEmits<{
   'set-clock-format': [format: '12' | '24']
   'set-clock-zone': [zone: 'UTC' | 'Local']
   'set-entry-form-mode': [mode: EntryFormMode]
+  'set-time-display': [mode: TimeDisplayMode]
   'toggle-metric': [key: string]
   'toggle-currency-chips': []
   'toggle-atp-progress': []

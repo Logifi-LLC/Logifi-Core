@@ -321,7 +321,7 @@ describe('paginatePaperLogbook', () => {
     expect(doc.forwardedFromPrior).toBe(5)
   })
 
-  it('rounds tenths when summing 0.1 + 0.2', () => {
+  it('keeps 0.1 + 0.2 exact and shows 0.3', () => {
     const book: LogEntry[] = [
       entry({
         id: 't1',
@@ -335,8 +335,9 @@ describe('paginatePaperLogbook', () => {
       }),
     ]
     const doc = paginatePaperLogbook(book, { rowsPerPage: 8 })
-    expect(doc.pages[0]!.pageTotals.total).toBe(0.3)
-    expect(doc.pages[0]!.pageTotals.pic).toBe(0.3)
+    expect(doc.pages[0]!.pageTotals.total).toBeCloseTo(0.3, 10)
+    expect(doc.pages[0]!.pageTotals.pic).toBeCloseTo(0.3, 10)
+    expect(formatPaperHours(doc.pages[0]!.pageTotals.total)).toBe('0.3')
   })
 
   it('totals the whole book and the selected range separately', () => {

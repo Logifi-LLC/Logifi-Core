@@ -7,6 +7,7 @@ import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { useToast } from '~/composables/useToast'
 import { getAllEntriesFromIndexedDB } from '~/utils/indexedDB'
+import { supabase } from '~/lib/supabase'
 import { copyToClipboard } from '~/utils/logtenHandoff'
 import type { LogEntry } from '~/utils/logbookTypes'
 import { effectiveIsComplex } from '~/utils/complexAircraft'
@@ -17,6 +18,7 @@ import {
   calculateTotalsReport,
   type TotalsReportWindow,
 } from '~/utils/totalsReport'
+import { parseTimeDisplayMode, type TimeDisplayMode } from '~/utils/timeDisplay'
 
 const router = useRouter()
 const { initAuth, user, isAuthenticated } = useAuth()
@@ -27,6 +29,7 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const entries = ref<LogEntry[]>([])
 const windowId = ref<TotalsReportWindow>('all')
+const timeDisplay = ref<TimeDisplayMode>('auto')
 const copyState = ref<'idle' | 'copied' | 'failed'>('idle')
 
 const report = computed(() => calculateTotalsReport(entries.value, windowId.value))
@@ -65,6 +68,17 @@ async function loadEntries() {
       return
     }
     entries.value = await getAllEntriesFromIndexedDB(userId)
+    const profile = await supabase
+      .from('user_profiles')
+      .select('preferences')
+      .eq('id', userId)
+      .maybeSingle()
+    const prefs = profile.data?.preferences
+    timeDisplay.value = parseTimeDisplayMode(
+      prefs && typeof prefs === 'object' && !Array.isArray(prefs)
+        ? (prefs as Record<string, unknown>).timeDisplay
+        : null
+    )
   } catch (error) {
     loadError.value = error instanceof Error ? error.message : 'Could not load logbook'
     entries.value = []
@@ -189,6 +203,7 @@ const btnActive = computed(() =>
         :turbine="turbineRow"
         :complex="complexRow"
         :is-dark-mode="isDark"
+        :time-display="timeDisplay"
       />
     </main>
   </div>

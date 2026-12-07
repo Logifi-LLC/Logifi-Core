@@ -13,6 +13,7 @@ import {
   parseEntryFormDuration,
 } from '../entryFormFieldValidation'
 import { createEmptyFlightTime, createEmptyPerformance, type LogEntry } from '../logbookTypes'
+import { formatClockHours } from '../timeDisplay'
 
 function entry(overrides: Partial<LogEntry> = {}): LogEntry {
   return {
@@ -202,6 +203,22 @@ describe('durationFieldDisplay drafts', () => {
     expect(model.pic).toBe(1.3)
     expect(drafts.total).toBeUndefined()
     expect(drafts.pic).toBeUndefined()
+  })
+
+  it('keeps an exact OOOI hour when the field still shows that clock time', () => {
+    let model: number | null = 2.8667
+    const clock = (value: number | null | undefined) => (value == null ? '' : formatClockHours(value))
+    const blurred = onEntryDurationBlur('2:52', () => model, (v) => { model = v }, clock)
+    expect(model).toBe(2.8667)
+    expect(blurred.display).toBe('2:52')
+  })
+
+  it('shows a sub-tenth decimal hour rounded down without writing that back', () => {
+    let model: number | null = 1.35
+    const blurred = onEntryDurationBlur('1.3', () => model, (v) => { model = v })
+    expect(model).toBe(1.35)
+    expect(blurred.display).toBe('1.3')
+    expect(durationFieldDisplay(undefined, 1.35)).toBe('1.3')
   })
 
   it('does not silently save invalid leftover drafts', () => {

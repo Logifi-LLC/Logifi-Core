@@ -6,7 +6,6 @@ import {
   calculateTotalsReport,
   filterEntriesForTotalsReport,
   formatTotalsHours,
-  roundTenths,
   type AirplaneTotals,
   type TotalsReportWindow,
 } from './totalsReport'
@@ -167,7 +166,7 @@ export function findTotalTimeCrossings(
   for (const entry of chronological) {
     const total = entry.flightTime?.total
     const add = total == null || !Number.isFinite(total) ? 0 : total
-    running = roundTenths(running + add)
+    running = running + add
     for (const milestone of INTERVIEW_MILESTONES) {
       if (found.has(milestone)) continue
       if (running >= milestone) found.set(milestone, { entry, cumulative: running })
