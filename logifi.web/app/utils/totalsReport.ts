@@ -392,9 +392,9 @@ function splitEntryTimes(entry: LogEntry): EntrySplit {
   const ffs = num(ft.ffs)
   const ftd = num(ft.ftd)
   const atd = num(ft.atd)
-  const deviceSim = ffs + ftd + atd
+  const deviceSim = roundTenths(ffs + ftd + atd)
   const rawTotal = num(ft.total)
-  const airplaneTotal = Math.max(0, rawTotal - deviceSim)
+  const airplaneTotal = roundTenths(Math.max(0, rawTotal - deviceSim))
   const simOnly =
     inferLogbookType(entry) === 'simulator' || (deviceSim > 0 && airplaneTotal === 0)
 
@@ -419,18 +419,18 @@ function splitEntryTimes(entry: LogEntry): EntrySplit {
 
   const airplane: AirplaneTotals = {
     total: airplaneTotal,
-    pic: num(ft.pic) * ratio,
-    sic: num(ft.sic) * ratio,
-    crossCountry: num(ft.crossCountry) * ratio,
-    night: num(ft.night) * ratio,
-    actualInstrument: num(ft.actualInstrument) * ratio,
-    simulatedInstrument: num(ft.simulatedInstrument) * ratio,
-    dualReceived: num(ft.dual) * ratio,
-    dualGiven: num(ft.dualGiven) * ratio,
+    pic: scaledHours(ft.pic, ratio),
+    sic: scaledHours(ft.sic, ratio),
+    crossCountry: scaledHours(ft.crossCountry, ratio),
+    night: scaledHours(ft.night, ratio),
+    actualInstrument: scaledHours(ft.actualInstrument, ratio),
+    simulatedInstrument: scaledHours(ft.simulatedInstrument, ratio),
+    dualReceived: scaledHours(ft.dual, ratio),
+    dualGiven: scaledHours(ft.dualGiven, ratio),
     multiEngine: multi,
     approaches: getTotalApproachCount(entry.performance),
-    dayLandings: num(entry.performance?.dayLandings),
-    nightLandings: num(entry.performance?.nightLandings),
+    dayLandings: count(entry.performance?.dayLandings),
+    nightLandings: count(entry.performance?.nightLandings),
   }
 
   return { airplane, sim }
@@ -616,7 +616,24 @@ function normalizeRawCategory(value: string): string {
   return trimmed ? trimmed.toUpperCase() : 'unspecified'
 }
 
+/** Hours on one entry, rounded to tenths before they are added. Null and NaN are 0. */
 function num(value: number | null | undefined): number {
+  if (value === null || value === undefined) return 0
+  const n = Number(value)
+  return Number.isFinite(n) ? roundTenths(n) : 0
+}
+
+/**
+ * Mixed airplane/sim rows scale already-rounded fields by the airplane share.
+ * Round that product once. A second pass here would not match the dashboard,
+ * which rounds each flight's own fields and then adds.
+ */
+function scaledHours(value: number | null | undefined, ratio: number): number {
+  return roundTenths(num(value) * ratio)
+}
+
+/** Landings stay counts. Hour rounding does not apply. */
+function count(value: number | null | undefined): number {
   if (value === null || value === undefined) return 0
   const n = Number(value)
   return Number.isFinite(n) ? n : 0

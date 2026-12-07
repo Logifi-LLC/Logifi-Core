@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { parseImportDuration } from '../../../shared/logbookDataBridge/formatters'
 import type { LogEntry } from '../logbookTypes'
 import { createEmptyFlightTime, createEmptyPerformance } from '../logbookTypes'
 import {
@@ -428,5 +429,44 @@ describe('calculateTotalsReport — fictional logbook (hand-worked)', () => {
     ]
     const report = calculateTotalsReport(twinName, 'all', AS_OF)
     expect(report.grandTotal.airplane.multiEngine).toBe(0)
+  })
+
+  it('rounds each entry to tenths before adding, matching dashboard normalization', () => {
+    const raw = [2.8666, 1.35, 1.3666]
+    const rows = raw.map((total, index) =>
+      entry({
+        id: `minute-${index}`,
+        date: '2026-11-01',
+        flightTime: times({ total, pic: total }),
+      })
+    )
+    const dashboardSum = raw.reduce((sum, hours) => sum + (parseImportDuration(hours) ?? 0), 0)
+    const report = calculateTotalsReport(rows, 'all', AS_OF)
+    expect(parseImportDuration(2.8666)).toBe(2.9)
+    expect(parseImportDuration(1.35)).toBe(1.4)
+    expect(parseImportDuration(1.3666)).toBe(1.4)
+    expect(report.grandTotal.airplane.total).toBe(5.7)
+    expect(report.grandTotal.airplane.pic).toBe(5.7)
+    expect(report.grandTotal.airplane.total).toBe(Math.round(dashboardSum * 10) / 10)
+
+    const mixed = entry({
+      id: 'mixed-sim',
+      date: '2026-11-02',
+      aircraftCategoryClass: 'AMEL',
+      flightTime: times({ total: 2.8666, pic: 2.8666, night: 0.8666, ftd: 1.3666 }),
+    })
+    const mixedReport = calculateTotalsReport([mixed], 'all', AS_OF)
+    const roundedTotal = parseImportDuration(2.8666) ?? 0
+    const roundedFtd = parseImportDuration(1.3666) ?? 0
+    const airplane = Math.round((roundedTotal - roundedFtd) * 10) / 10
+    const ratio = airplane / roundedTotal
+    expect(mixedReport.grandTotal.airplane.total).toBe(airplane)
+    expect(mixedReport.grandTotal.airplane.pic).toBe(Math.round((roundedTotal * ratio) * 10) / 10)
+    expect(mixedReport.grandTotal.airplane.night).toBe(
+      Math.round(((parseImportDuration(0.8666) ?? 0) * ratio) * 10) / 10
+    )
+    expect(mixedReport.grandTotal.airplane.multiEngine).toBe(airplane)
+    expect(mixedReport.grandTotal.sim.ftd).toBe(roundedFtd)
+    expect(mixedReport.grandTotal.sim.ffs).toBe(0)
   })
 })
