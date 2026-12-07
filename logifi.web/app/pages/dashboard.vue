@@ -7056,7 +7056,7 @@ import {
 } from '../utils/entryFormFieldValidation'
 import { useOffline } from '../composables/useOffline'
 import { useToast } from '../composables/useToast'
-import { useFlightSigning } from '../composables/useFlightSigning'
+import { loadedEntriesNeedSignatureRefresh, useFlightSigning } from '../composables/useFlightSigning'
 import { useRoster } from '../composables/useRoster'
 import { partnerUnsignedDraftLabel, requiresInstructorSignature } from '../utils/flightSigning'
 import {
@@ -7226,11 +7226,13 @@ import {
   computeRemoteSyncWatermark,
   DELTA_FALLBACK_THRESHOLD,
   mergeWatermarks,
+  remoteHeadUnchanged,
   type LogEntryDeletionTombstone,
 } from '../../shared/logEntrySync'
 import {
   fetchDeltaDeletions,
   fetchDeltaLogEntries,
+  fetchRemoteLogbookHead,
   insertLogEntryTombstone,
 } from '../utils/logEntryInboundSync'
 
@@ -9548,9 +9550,15 @@ function openSignatureFinishModal(): void {
 
 async function refreshFlightSignatures(): Promise<void> {
   if (!isAuthenticated.value || !user.value) return
-  const ids = logEntries.value.map((entry) => entry.id).filter(isValidEntryUUID)
+  const ids: string[] = []
+  const updatedAtById: Record<string, string | null> = {}
+  for (const entry of logEntries.value) {
+    if (!isValidEntryUUID(entry.id)) continue
+    ids.push(entry.id)
+    updatedAtById[entry.id] = entry.updatedAt ?? null
+  }
   if (ids.length === 0) return
-  await fetchSignaturesForEntries(ids)
+  await fetchSignaturesForEntries(ids, { updatedAtById })
 }
 
 async function beginInlineEditing(entry: LogEntry): Promise<void> {
@@ -17336,6 +17344,24 @@ async function syncInbound(
     }
   }
 
+  // Delta overlap always replays the newest row. Compare the head instead of
+  // pulling the book when nothing is newer than the watermark.
+  if (mode === 'delta' && cachedEntryCount > 0) {
+    const watermark = await getRemoteSyncWatermark(userId)
+    if (watermark) {
+      try {
+        const head = await fetchRemoteLogbookHead(userId)
+        if (remoteHeadUnchanged(watermark, head.entryUpdatedAt, head.deletedAt)) {
+          await setLastSuccessfulRemoteSyncAt(userId, Date.now())
+          return 0
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'head check failed'
+        console.warn('[LoadEntries] Remote head check failed; continuing delta sync:', message)
+      }
+    }
+  }
+
   isBulkLoadInProgress.value = true
 
   if (mode === 'delta') {
@@ -17538,6 +17564,29 @@ async function runDeferredPostLoadWork(): Promise<void> {
 // Load entries from Supabase (when authenticated) or localStorage (fallback)
 async function loadEntriesInternal(options: LoadEntriesOptions = {}): Promise<number> {
   if (!isBrowser) return 0
+
+  // visibilitychange resumes an idle tab about once a minute and calls this
+  // with skipIfFresh. A sync inside CACHE_FRESH_MS already has the book in
+  // memory; do not re-read IndexedDB or refetch signatures.
+  if (
+    options.skipIfFresh &&
+    options.mode !== 'full' &&
+    options.complete !== true &&
+    !options.localOnly &&
+    isAuthenticated.value &&
+    user.value?.id &&
+    logEntries.value.length > 0
+  ) {
+    try {
+      const lastSyncAt = await getLastSuccessfulRemoteSyncAt(user.value.id)
+      const signaturesCurrent = !loadedEntriesNeedSignatureRefresh(logEntries.value)
+      if (lastSyncAt != null && Date.now() - lastSyncAt < CACHE_FRESH_MS && signaturesCurrent) {
+        return 0
+      }
+    } catch {
+      // Fall through and sync.
+    }
+  }
 
   isLoadEntriesRunning.value = true
   let inboundRemovedCount = 0

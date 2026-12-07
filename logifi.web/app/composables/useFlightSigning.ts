@@ -13,6 +13,20 @@ import {
   ownerCannotSignAsInstructorError,
 } from '~/utils/flightSigningAuth'
 import { apiFetch } from '~/utils/apiFetch'
+import {
+  FLIGHT_SIGNATURE_LIST_COLUMNS,
+  FLIGHT_SIGNATURE_OWNER_PAGE,
+  FLIGHT_SIGNATURE_OWNER_SELECT,
+  SIGNATURE_IN_CHUNK,
+  beginCoalescedFetch,
+  cachedSignatureFromRow,
+  entryIdsNeedingSignatureFetch,
+  mergeFetchedSignatures,
+  rememberSignatureChecks,
+  shareInFlight,
+  shouldThrottleRefresh,
+  type CachedFlightSignature,
+} from '~/utils/flightSignatureRefresh'
 
 type FlightSignature = Database['public']['Tables']['flight_signatures']['Row']
 type LogEntryRow = Database['public']['Tables']['log_entries']['Row']
@@ -33,17 +47,63 @@ export type PendingSignatureEntryDetail = {
   entry: LogEntryRow
 }
 
-const signaturesByEntryId = ref<Record<string, FlightSignature>>({})
+const signaturesByEntryId = ref<Record<string, CachedFlightSignature>>({})
 const pendingSignatures = ref<PendingSignatureForInstructor[]>([])
 const flightSigningLoading = ref(false)
 const flightSigningError = ref<string | null>(null)
 
+/** Entry id -> updatedAt at the last successful signature check. Session-scoped; cleared on account switch. */
+const signatureChecked = new Map<string, string | null>()
+const signatureFetchSlot: { current: Promise<SigningResult<Record<string, CachedFlightSignature>>> | null } = {
+  current: null,
+}
+const pendingFetchSlot: { current: Promise<SigningResult<PendingSignatureForInstructor[]>> | null } = {
+  current: null,
+}
+let pendingFetchedAt: number | null = null
+let signingCacheGeneration = 0
+
+/** Dashboard idle passes must not re-hit the instructor inbox every minute. */
+const PENDING_SIGNATURES_MIN_INTERVAL_MS = 5 * 60 * 1000
+
 let sessionUserWatchStarted = false
+
+export type FetchSignaturesOptions = {
+  /** Recheck even when this session already confirmed the entry. */
+  force?: boolean
+  /**
+   * When set, skip ids whose updatedAt matches the last check.
+   * Omit for sign / guest-sign / open-entry, which must hit the network.
+   */
+  updatedAtById?: Record<string, string | null>
+}
+
+export type FetchPendingSignaturesOptions = {
+  force?: boolean
+}
+
+/** True when this session has not confirmed signature state for the current entry revisions. */
+export function loadedEntriesNeedSignatureRefresh(
+  entries: readonly { id: string; updatedAt?: string | null }[]
+): boolean {
+  const ids: string[] = []
+  const updatedAtById: Record<string, string | null> = {}
+  for (const entry of entries) {
+    if (!isValidUUID(entry.id)) continue
+    ids.push(entry.id)
+    updatedAtById[entry.id] = entry.updatedAt ?? null
+  }
+  if (ids.length === 0) return false
+  return entryIdsNeedingSignatureFetch(ids, signatureChecked, updatedAtById).length > 0
+}
 
 /** Clears module-level signing caches when the auth session changes (sign-out / account switch). */
 export function clearFlightSigningSessionCache(): void {
+  signingCacheGeneration += 1
   signaturesByEntryId.value = {}
   pendingSignatures.value = []
+  signatureChecked.clear()
+  pendingFetchedAt = null
 }
 
 export const useFlightSigning = () => {
@@ -238,30 +298,49 @@ export const useFlightSigning = () => {
     }
   }
 
-  const fetchPendingSignaturesForInstructor = async (): Promise<
-    SigningResult<PendingSignatureForInstructor[]>
-  > => {
-    try {
-      isLoading.value = true
-      error.value = null
-      requireUserId()
-
-      const { data, error: rpcError } = await supabase.rpc(
-        'list_pending_signatures_for_instructor'
+  const fetchPendingSignaturesForInstructor = async (
+    options?: FetchPendingSignaturesOptions
+  ): Promise<SigningResult<PendingSignatureForInstructor[]>> => {
+    if (pendingFetchSlot.current) return pendingFetchSlot.current
+    if (
+      shouldThrottleRefresh(
+        pendingFetchedAt,
+        Date.now(),
+        PENDING_SIGNATURES_MIN_INTERVAL_MS,
+        options?.force === true
       )
-
-      if (rpcError) throw rpcError
-
-      pendingSignatures.value = data ?? []
+    ) {
       return { success: true, data: pendingSignatures.value }
-    } catch (err) {
-      const errorMessage =
-        err instanceof Error ? err.message : 'Failed to load pending signatures'
-      error.value = errorMessage
-      return { success: false, error: errorMessage }
-    } finally {
-      isLoading.value = false
     }
+
+    return shareInFlight(pendingFetchSlot, async () => {
+      const generation = signingCacheGeneration
+      const userId = requireUserId()
+      try {
+        isLoading.value = true
+        error.value = null
+
+        const { data, error: rpcError } = await supabase.rpc(
+          'list_pending_signatures_for_instructor'
+        )
+
+        if (rpcError) throw rpcError
+        if (generation !== signingCacheGeneration || user.value?.id !== userId) {
+          return { success: true, data: pendingSignatures.value }
+        }
+
+        pendingSignatures.value = data ?? []
+        pendingFetchedAt = Date.now()
+        return { success: true, data: pendingSignatures.value }
+      } catch (err) {
+        const errorMessage =
+          err instanceof Error ? err.message : 'Failed to load pending signatures'
+        error.value = errorMessage
+        return { success: false, error: errorMessage }
+      } finally {
+        isLoading.value = false
+      }
+    })
   }
 
   const fetchPendingSignatureEntry = async (
@@ -474,36 +553,95 @@ export const useFlightSigning = () => {
     }
   }
 
+  const fetchSignatureRowsForIds = async (ids: string[]): Promise<CachedFlightSignature[]> => {
+    const rows: CachedFlightSignature[] = []
+    for (let i = 0; i < ids.length; i += SIGNATURE_IN_CHUNK) {
+      const chunk = ids.slice(i, i + SIGNATURE_IN_CHUNK)
+      const { data, error: fetchError } = await (supabase.from('flight_signatures') as any)
+        .select(FLIGHT_SIGNATURE_LIST_COLUMNS)
+        .in('log_entry_id', chunk)
+      if (fetchError) throw fetchError
+      for (const row of data ?? []) {
+        const cached = cachedSignatureFromRow(row as Record<string, unknown>)
+        if (cached) rows.push(cached)
+      }
+    }
+    return rows
+  }
+
+  const fetchSignatureRowsForOwner = async (
+    userId: string,
+    ids: string[]
+  ): Promise<CachedFlightSignature[]> => {
+    const { data, error: fetchError } = await (supabase.from('flight_signatures') as any)
+      .select(FLIGHT_SIGNATURE_OWNER_SELECT)
+      .eq('log_entries.user_id', userId)
+      .limit(FLIGHT_SIGNATURE_OWNER_PAGE)
+
+    if (fetchError || (data?.length ?? 0) >= FLIGHT_SIGNATURE_OWNER_PAGE) {
+      if (fetchError) {
+        console.warn('[flight-signatures] owner query failed; using id chunks')
+      }
+      return fetchSignatureRowsForIds(ids)
+    }
+
+    const rows: CachedFlightSignature[] = []
+    for (const row of data ?? []) {
+      const cached = cachedSignatureFromRow(row as Record<string, unknown>)
+      if (cached) rows.push(cached)
+    }
+    return rows
+  }
+
   const fetchSignaturesForEntries = async (
-    entryIds: string[]
-  ): Promise<SigningResult<Record<string, FlightSignature>>> => {
+    entryIds: string[],
+    options?: FetchSignaturesOptions
+  ): Promise<SigningResult<Record<string, CachedFlightSignature>>> => {
+    const incremental = options?.updatedAtById != null && options.force !== true
+    return beginCoalescedFetch(
+      signatureFetchSlot,
+      () => fetchSignaturesForEntriesOnce(entryIds, options),
+      incremental ? 'share' : 'after'
+    )
+  }
+
+  const fetchSignaturesForEntriesOnce = async (
+    entryIds: string[],
+    options?: FetchSignaturesOptions
+  ): Promise<SigningResult<Record<string, CachedFlightSignature>>> => {
+    const generation = signingCacheGeneration
+    const userId = requireUserId()
+    const incremental = options?.updatedAtById != null && options.force !== true
+    const uuids = entryIdsNeedingSignatureFetch(
+      entryIds,
+      incremental ? signatureChecked : new Map(),
+      incremental ? (options?.updatedAtById ?? null) : null
+    )
+    if (uuids.length === 0) {
+      return { success: true, data: signaturesByEntryId.value }
+    }
+
     try {
       isLoading.value = true
       error.value = null
-      requireUserId()
 
-      const uuids = [...new Set(entryIds.filter(isValidUUID))]
-      if (uuids.length === 0) {
+      const rows = uuids.length === 1
+        ? await fetchSignatureRowsForIds(uuids)
+        : await fetchSignatureRowsForOwner(userId, uuids)
+
+      if (generation !== signingCacheGeneration || user.value?.id !== userId) {
         return { success: true, data: signaturesByEntryId.value }
       }
 
-      const SIGNATURE_IN_CHUNK = 200
-      const next = { ...signaturesByEntryId.value }
-      for (let i = 0; i < uuids.length; i += SIGNATURE_IN_CHUNK) {
-        const chunk = uuids.slice(i, i + SIGNATURE_IN_CHUNK)
-        const { data, error: fetchError } = await supabase
-          .from('flight_signatures')
-          .select('*')
-          .in('log_entry_id', chunk)
-
-        if (fetchError) throw fetchError
-
-        for (const row of data ?? []) {
-          next[row.log_entry_id] = row
-        }
+      signaturesByEntryId.value = mergeFetchedSignatures(
+        signaturesByEntryId.value,
+        rows,
+        uuids
+      )
+      if (options?.updatedAtById) {
+        rememberSignatureChecks(signatureChecked, uuids, options.updatedAtById)
       }
-      signaturesByEntryId.value = next
-      return { success: true, data: next }
+      return { success: true, data: signaturesByEntryId.value }
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'Failed to fetch flight signatures'
