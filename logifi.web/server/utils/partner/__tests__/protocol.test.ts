@@ -109,7 +109,7 @@ describe('partner authorize and token', () => {
       redirectUri: REDIRECT,
       responseType: 'code',
       state: 'state-1',
-      scope: 'flights:write profile:read',
+      scope: 'flights:write not-a-scope',
       codeChallenge: null,
     })
     expect(parsed.ok).toBe(true)

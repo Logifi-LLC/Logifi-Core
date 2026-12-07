@@ -633,6 +633,8 @@ export type Database = {
           digifi_pilot_notes: string | null
           digifi_pilot_notes_priors: Record<string, unknown> | null
           digifi_ai_consent_at: string | null
+          medical_class: string | null
+          medical_expires_on: string | null
           created_at: string
           updated_at: string
         }
@@ -657,6 +659,8 @@ export type Database = {
           digifi_pilot_notes?: string | null
           digifi_pilot_notes_priors?: Record<string, unknown> | null
           digifi_ai_consent_at?: string | null
+          medical_class?: string | null
+          medical_expires_on?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -680,6 +684,8 @@ export type Database = {
           digifi_pilot_notes?: string | null
           digifi_pilot_notes_priors?: Record<string, unknown> | null
           digifi_ai_consent_at?: string | null
+          medical_class?: string | null
+          medical_expires_on?: string | null
           signing_pin_hash?: string | null
           created_at?: string
           updated_at?: string
@@ -1167,6 +1173,7 @@ export type Database = {
           client_secret_hash: string
           redirect_uris: string[]
           status: 'active' | 'disabled'
+          token_endpoint_auth_method: 'client_secret_basic' | 'none'
           created_at: string
           updated_at: string
         }
@@ -1178,6 +1185,7 @@ export type Database = {
           client_secret_hash: string
           redirect_uris?: string[]
           status?: 'active' | 'disabled'
+          token_endpoint_auth_method?: 'client_secret_basic' | 'none'
           created_at?: string
           updated_at?: string
         }
@@ -1186,6 +1194,7 @@ export type Database = {
           name?: string
           slug?: string
           client_id?: string
+          token_endpoint_auth_method?: 'client_secret_basic' | 'none'
           client_secret_hash?: string
           redirect_uris?: string[]
           status?: 'active' | 'disabled'
@@ -1231,6 +1240,7 @@ export type Database = {
           expires_at: string
           used_at: string | null
           code_challenge: string | null
+          resource: string | null
         }
         Insert: {
           id?: string
@@ -1240,6 +1250,7 @@ export type Database = {
           expires_at: string
           used_at?: string | null
           code_challenge?: string | null
+          resource?: string | null
         }
         Update: {
           id?: string
@@ -1249,6 +1260,7 @@ export type Database = {
           expires_at?: string
           used_at?: string | null
           code_challenge?: string | null
+          resource?: string | null
         }
       }
       partner_tokens: {

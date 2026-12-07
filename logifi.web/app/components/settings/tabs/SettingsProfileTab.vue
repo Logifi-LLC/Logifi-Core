@@ -59,6 +59,39 @@
               </template>
             </SettingsField>
           </div>
+          <div class="flex flex-col gap-1 px-4 py-3">
+            <SettingsField label="Medical class" :is-dark-mode="isDarkMode">
+              <template #default="{ inputClass, inputId }">
+                <select
+                  :id="inputId"
+                  v-model="profile.medicalClass"
+                  :class="[inputClass, 'min-h-11 w-full']"
+                  :aria-invalid="medicalError ? 'true' : 'false'"
+                  :aria-describedby="medicalError ? 'medical-error' : undefined"
+                  @blur="onMedicalBlur"
+                >
+                  <option value="">None</option>
+                  <option v-for="option in medicalClasses" :key="option" :value="option">{{ option }}</option>
+                </select>
+              </template>
+            </SettingsField>
+            <SettingsField label="Medical expiration" :is-dark-mode="isDarkMode">
+              <template #default="{ inputClass, inputId }">
+                <input
+                  :id="inputId"
+                  v-model="profile.medicalExpiresOn"
+                  type="date"
+                  :class="[inputClass, 'min-h-11 w-full']"
+                  :aria-invalid="medicalError ? 'true' : 'false'"
+                  :aria-describedby="medicalError ? 'medical-error' : undefined"
+                  @blur="onMedicalBlur"
+                />
+              </template>
+            </SettingsField>
+            <p v-if="medicalError" id="medical-error" class="text-xs text-red-600 dark:text-red-300">
+              {{ medicalError }}
+            </p>
+          </div>
           <div class="px-4 py-3">
             <SettingsField
               label="Account role"
@@ -337,6 +370,7 @@ import {
   cfiCertificateNumberError,
   cfiExpirationError,
 } from '~/utils/cfiCertificateFields'
+import { MEDICAL_CLASSES, medicalProfileError } from '~/utils/medicalProfileFields'
 import SettingsField from '../SettingsField.vue'
 import SettingsAutoTextarea from '../SettingsAutoTextarea.vue'
 import SettingsSubNav from '../SettingsSubNav.vue'
@@ -369,6 +403,8 @@ export interface PilotProfileForm {
   mailingState: string
   mailingZip: string
   certificateNumber: string
+  medicalClass: string
+  medicalExpiresOn: string
 }
 
 const props = defineProps<{
@@ -399,6 +435,12 @@ const signingPinConfirm = ref('')
 const isSavingPin = ref(false)
 const cfiNumberError = ref<string | null>(null)
 const cfiExpirationErrorText = ref<string | null>(null)
+const medicalError = ref<string | null>(null)
+const medicalClasses = MEDICAL_CLASSES
+
+function onMedicalBlur(): void {
+  medicalError.value = medicalProfileError(props.profile.medicalClass, props.profile.medicalExpiresOn)
+}
 
 function onCfiNumberBlur(): void {
   cfiNumberError.value = cfiCertificateNumberError(props.profile.cfiNumber)

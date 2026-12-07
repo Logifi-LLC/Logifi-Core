@@ -13,7 +13,7 @@ export type PartnerPrincipal = {
 export async function readPartnerPrincipal(
   store: PartnerStore,
   authorization: string | undefined,
-  requiredScope: string,
+  requiredScope: string | readonly string[],
   now: Date
 ): Promise<{ ok: true; principal: PartnerPrincipal } | { ok: false; status: 401 | 403; error: string }> {
   const token = bearerToken(authorization)
@@ -27,7 +27,10 @@ export async function readPartnerPrincipal(
   if (!connection || connection.revokedAt) return { ok: false, status: 403, error: 'access_denied' }
   const app = await store.getAppById(connection.partnerAppId)
   if (!app || app.status !== 'active') return { ok: false, status: 403, error: 'access_denied' }
-  if (!scopeAllows(connection.scope, requiredScope)) return { ok: false, status: 403, error: 'insufficient_scope' }
+  const needed = typeof requiredScope === 'string' ? [requiredScope] : requiredScope
+  if (!needed.some((scope) => scopeAllows(connection.scope, scope))) {
+    return { ok: false, status: 403, error: 'insufficient_scope' }
+  }
   await store.touchConnection(connection.id, nowIso)
   return {
     ok: true,
