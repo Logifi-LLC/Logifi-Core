@@ -30,7 +30,7 @@ The server is a remote MCP server over Streamable HTTP. OAuth discovery:
 
 A call with no token returns `401` and `WWW-Authenticate` with `resource_metadata`. The resource is `https://www.logifi.io/api/mcp`. Send that same `resource` on the authorize and token requests.
 
-PKCE S256 is required. The redirect URI must match the one registered for that client, character for character, including port. Dynamic registration (`POST /api/partner/v1/register`) creates a public client. Public clients send `client_id` and no secret. They can be granted read scopes only. A registration that asks for `flights:write`, `endorsements:write`, or `client_secret_basic` is rejected.
+PKCE S256 is required. The redirect URI must match the one registered for that client, character for character, including port. Dynamic registration (`POST /api/partner/v1/register`) accepts `none`, `client_secret_post`, and `client_secret_basic`. A secret method returns `client_secret` once, with `client_secret_expires_at` of 0. `none` stays a public client and sends `client_id` only. Either way the client can be granted read scopes only. A registration that asks for `flights:write` or `endorsements:write` is rejected. Unknown registration fields are ignored. A rejected field is named in `error_description`.
 
 This server does not publish a client ID metadata document. Pick dynamic client registration when the app asks. `offline_access` is listed so the app can keep a refresh token. It does not grant data.
 

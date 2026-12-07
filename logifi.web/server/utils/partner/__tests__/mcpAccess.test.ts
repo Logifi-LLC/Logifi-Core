@@ -49,9 +49,22 @@ const reads = {
 }
 
 describe('dynamic registration', () => {
-  it('rejects write scopes, a client secret, and a non-exact redirect', () => {
-    expect(validatePublicRegistration({ redirect_uris: [REDIRECT], scope: 'flights:write' }).ok).toBe(false)
-    expect(validatePublicRegistration({ redirect_uris: [REDIRECT], token_endpoint_auth_method: 'client_secret_basic' }).ok).toBe(false)
+  it('rejects write scopes and an unsupported auth method, and names the field', () => {
+    const write = validatePublicRegistration({ redirect_uris: [REDIRECT], scope: 'flights:write endorsements:write' })
+    expect(write.ok).toBe(false)
+    if (!write.ok) expect(write.error_description).toContain('scope')
+    const method = validatePublicRegistration({ redirect_uris: [REDIRECT], token_endpoint_auth_method: 'private_key_jwt' })
+    expect(method.ok).toBe(false)
+    if (!method.ok) expect(method.error_description).toContain('token_endpoint_auth_method')
+    const basic = validatePublicRegistration(
+      JSON.stringify({
+        redirect_uris: [REDIRECT],
+        token_endpoint_auth_method: 'client_secret_basic',
+        logo_uri: 'https://claude.ai/logo.png',
+        client_uri: 'https://claude.ai',
+      })
+    )
+    expect(basic.ok).toBe(true)
     expect(validatePublicRegistration({ redirect_uris: ['http://evil.example/cb'] }).ok).toBe(false)
     expect(validatePublicRegistration({ redirect_uris: ['https://example.com/*'] }).ok).toBe(false)
     expect(isRegistrationRedirect('http://127.0.0.1:9/callback')).toBe(true)
@@ -67,6 +80,103 @@ describe('dynamic registration', () => {
     expect(created.scope).not.toContain('write')
     expect(created).not.toHaveProperty('client_secret')
     expect(JSON.stringify(created)).not.toMatch(/sk_live|service_role/)
+  })
+
+  it('registers a Claude client_secret_post client and requires that secret at the token endpoint', async () => {
+    const store = createMemoryPartnerStore([])
+    const parsed = validatePublicRegistration({
+      redirect_uris: ['https://claude.ai/api/mcp/auth_callback', 'https://claude.ai/api/mcp/auth_callback'],
+      token_endpoint_auth_method: 'client_secret_post',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      client_name: 'Claude',
+      client_uri: 'https://claude.ai',
+      logo_uri: 'https://claude.ai/logo.png',
+      scope: 'logbook:read totals:read offline_access',
+    })
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const created = await registerPublicClient(store, parsed.value, NOW)
+    expect(created.token_endpoint_auth_method).toBe('client_secret_post')
+    expect(created.client_secret_expires_at).toBe(0)
+    expect(created.scope).not.toContain('write')
+    const secret = created.client_secret
+    expect(typeof secret).toBe('string')
+    expect((secret ?? '').length).toBeGreaterThan(20)
+    expect(store.apps[0]?.tokenEndpointAuthMethod).toBe('client_secret_basic')
+    expect(store.apps[0]?.clientSecretHash.startsWith('scrypt$')).toBe(true)
+    expect(store.apps[0]?.clientSecretHash.includes(secret ?? 'missing')).toBe(false)
+
+    const verifier = 'c'.repeat(50)
+    const missingPkce = parseAuthorizeQuery({
+      clientId: created.client_id,
+      redirectUri: REDIRECT,
+      responseType: 'code',
+      state: 'state-claude',
+      scope: 'logbook:read',
+      codeChallenge: null,
+      resource: RESOURCE,
+    })
+    expect(missingPkce.ok).toBe(true)
+    if (!missingPkce.ok) return
+    const blocked = await completeAuthorize(store, {
+      userId: USER_ID,
+      query: missingPkce.query,
+      decision: 'allow',
+      now: NOW,
+      issuer: ISSUER,
+    })
+    expect(blocked.kind).toBe('redirect')
+    if (blocked.kind !== 'redirect') return
+    expect(new URL(blocked.location).searchParams.get('error')).toBe('invalid_request')
+
+    const authorize = parseAuthorizeQuery({
+      clientId: created.client_id,
+      redirectUri: REDIRECT,
+      responseType: 'code',
+      state: 'state-claude',
+      scope: 'flights:write logbook:read',
+      codeChallenge: sha256Base64Url(verifier),
+      codeChallengeMethod: 'S256',
+      resource: RESOURCE,
+    })
+    expect(authorize.ok).toBe(true)
+    if (!authorize.ok) return
+    const issued = await completeAuthorize(store, {
+      userId: USER_ID,
+      query: authorize.query,
+      decision: 'allow',
+      now: NOW,
+      issuer: ISSUER,
+    })
+    expect(issued.kind).toBe('redirect')
+    if (issued.kind !== 'redirect') return
+    const code = new URL(issued.location).searchParams.get('code') || ''
+    const withoutSecret = await exchangeToken(store, {
+      credentials: { clientId: created.client_id, clientSecret: null },
+      grantType: 'authorization_code',
+      code,
+      redirectUri: REDIRECT,
+      codeVerifier: verifier,
+      refreshToken: null,
+      resource: RESOURCE,
+      now: NOW,
+    })
+    expect(withoutSecret.ok).toBe(false)
+    const withSecret = await exchangeToken(store, {
+      credentials: { clientId: created.client_id, clientSecret: secret ?? null },
+      grantType: 'authorization_code',
+      code,
+      redirectUri: REDIRECT,
+      codeVerifier: verifier,
+      refreshToken: null,
+      resource: RESOURCE,
+      now: NOW,
+    })
+    expect(withSecret.ok).toBe(true)
+    if (!withSecret.ok) return
+    expect(withSecret.token.scope).toBe('logbook:read')
+    expect(withSecret.token.scope).not.toContain('write')
   })
 })
 

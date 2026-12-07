@@ -28,7 +28,7 @@ export function createSupabasePartnerStore(admin: Admin): PartnerStore {
           client_secret_hash: input.clientSecretHash,
           redirect_uris: input.redirectUris,
           status: 'active',
-          token_endpoint_auth_method: 'none',
+          token_endpoint_auth_method: input.tokenEndpointAuthMethod ?? 'none',
         })
         .select('id, name, slug, client_id, client_secret_hash, redirect_uris, status, token_endpoint_auth_method')
         .single()

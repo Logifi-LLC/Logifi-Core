@@ -10,7 +10,7 @@ import {
 } from './secrets'
 import { isMcpResource } from './oauthMeta'
 import { resolveGrantedScopes } from './scopes'
-import { isPublicPartnerApp, type PartnerAppRecord, type PartnerStore } from './store'
+import { isPublicPartnerApp, isReadOnlyPartnerApp, type PartnerAppRecord, type PartnerStore } from './store'
 
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,128}$/
 
@@ -95,7 +95,7 @@ export async function completeAuthorize(
   const redirect = (params: Record<string, string>) =>
     appendQuery(args.query.redirectUri, args.issuer ? { ...params, iss: args.issuer } : params)
 
-  if (isPublicPartnerApp(app) && !args.query.codeChallenge) {
+  if (isReadOnlyPartnerApp(app) && !args.query.codeChallenge) {
     return { kind: 'redirect', location: redirect({ error: 'invalid_request', state: args.query.state }) }
   }
 
@@ -103,7 +103,7 @@ export async function completeAuthorize(
     return { kind: 'redirect', location: redirect({ error: 'access_denied', state: args.query.state }) }
   }
 
-  const scopes = resolveGrantedScopes(args.query.scope, { allowWrite: !isPublicPartnerApp(app) })
+  const scopes = resolveGrantedScopes(args.query.scope, { allowWrite: !isReadOnlyPartnerApp(app) })
   if (!scopes.ok) {
     return { kind: 'redirect', location: redirect({ error: 'invalid_scope', state: args.query.state }) }
   }
@@ -235,8 +235,8 @@ export async function describeConsent(
 ): Promise<{ name: string; scope: string } | null> {
   const app = await store.getAppByClientId(query.clientId)
   if (!app || app.status !== 'active' || !app.redirectUris.includes(query.redirectUri)) return null
-  if (isPublicPartnerApp(app) && !query.codeChallenge) return null
-  const scopes = resolveGrantedScopes(query.scope, { allowWrite: !isPublicPartnerApp(app) })
+  if (isReadOnlyPartnerApp(app) && !query.codeChallenge) return null
+  const scopes = resolveGrantedScopes(query.scope, { allowWrite: !isReadOnlyPartnerApp(app) })
   if (!scopes.ok) return null
   return { name: app.name, scope: scopes.scope }
 }
@@ -262,7 +262,7 @@ async function exchangeCode(
   if (!pending || pending.usedAt || pending.expiresAt <= nowIso || pending.redirectUri !== redirectUri) {
     return { ok: false, failure: { error: 'invalid_grant' } }
   }
-  if (isPublicPartnerApp(app) && !pending.codeChallenge) {
+  if (isReadOnlyPartnerApp(app) && !pending.codeChallenge) {
     return { ok: false, failure: { error: 'invalid_grant' } }
   }
   const boundResource = pending.resource ?? null
@@ -352,7 +352,7 @@ async function issueTokenPair(
 }
 
 function scopeForClient(app: PartnerAppRecord, scope: string): string | null {
-  if (!isPublicPartnerApp(app)) return scope
+  if (!isReadOnlyPartnerApp(app)) return scope
   const narrowed = resolveGrantedScopes(scope, { allowWrite: false })
   return narrowed.ok ? narrowed.scope : null
 }
