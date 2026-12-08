@@ -17,7 +17,7 @@
     <header v-else class="fixed top-0 left-0 right-0 z-50 transition-all duration-300 border-b border-white/10 bg-white/5 backdrop-blur-md dark:border-gray-800 dark:bg-gray-900/90">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         <NuxtLink to="/" class="flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors dark:text-gray-300 dark:hover:text-white">
-          <img src="/images/logifi-logo.png" alt="Logifi" class="h-32 w-auto brightness-0 dark:invert" />
+          <img src="/images/logifi-logo-384.png" alt="Logifi" class="h-32 w-auto brightness-0 dark:invert" />
         </NuxtLink>
         <button
           type="button"

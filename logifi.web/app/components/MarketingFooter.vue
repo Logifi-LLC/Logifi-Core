@@ -7,14 +7,14 @@
         <div class="md:max-w-xs lg:max-w-sm">
           <NuxtLink to="/" class="inline-block rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400">
             <img
-              src="/images/logifi-logo.png"
+              src="/images/logifi-logo-384.png"
               alt="Logifi"
               class="h-24 w-auto brightness-0 invert"
               width="96"
               height="96"
             />
           </NuxtLink>
-          <p class="mt-4 text-sm font-medium text-gray-400 leading-relaxed">
+          <p class="mt-4 text-sm font-medium text-gray-300 leading-relaxed">
             Free to use. Core is open source. Digifi credits are paid.
           </p>
           <ul class="mt-6 flex flex-wrap gap-2" aria-label="Logifi on social media">
@@ -77,7 +77,7 @@
         class="mt-10 flex flex-col gap-3 border-t border-gray-800/50 pt-6 text-xs text-[#9ca3af] sm:flex-row sm:items-center sm:justify-between sm:gap-4"
       >
         <p>© {{ year }} Logifi. All rights reserved.</p>
-        <p class="text-gray-400">
+        <p class="text-gray-300">
           Built by an airline captain
           <span class="mx-1.5 text-gray-600" aria-hidden="true">·</span>
           <a
@@ -118,9 +118,9 @@ const supportMailto = `mailto:${SUPPORT_EMAIL}`
 const motionEase =
   'transition-[color,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none'
 
-const columnLinkClass = `${motionEase} text-sm font-medium text-gray-400 hover:text-blue-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 rounded`
+const columnLinkClass = `${motionEase} text-sm font-medium text-gray-300 hover:text-blue-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 rounded`
 
-const socialLinkClass = `inline-flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 hover:text-gray-200 ${motionEase} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400`
+const socialLinkClass = `inline-flex h-11 w-11 items-center justify-center rounded-lg text-gray-300 hover:text-gray-200 ${motionEase} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400`
 
 const founderLinkClass = `${motionEase} text-gray-300 hover:text-blue-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 rounded`
 
