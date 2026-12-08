@@ -328,6 +328,33 @@ describe('mapFcvFlightToEntry', () => {
     expect(e.import_metadata?.oooi_tz_unresolved).toBeUndefined()
   })
 
+  it('stores Zulu from UTC when local On/In are still in the departure zone', () => {
+    const e = mapFcvFlightToEntry({
+      fcv_flight_id: 'ind-ord-one-zone',
+      actual_out_local: '2026-11-13 10:54:00',
+      actual_off_local: '2026-11-13 11:12:00',
+      actual_on_local: '2026-11-13 11:57:00',
+      actual_in_local: '2026-11-13 12:17:00',
+      actual_out_utc: '2026-11-13T15:54:00Z',
+      actual_off_utc: '2026-11-13T16:12:00Z',
+      actual_on_utc: '2026-11-13T16:57:00Z',
+      actual_in_utc: '2026-11-13T17:17:00Z',
+      dep_airport_icao: 'KIND',
+      arr_airport_icao: 'KORD',
+      block: '0121',
+      role: 'PIC',
+    })
+    expect(e.oooi).toEqual({
+      out: '15:54',
+      off: '16:12',
+      on: '16:57',
+      in: '17:17',
+      isZulu: true,
+    })
+    expect(e.flight_time).toMatchObject({ total: 1.4, pic: 1.4, crossCountry: 1.4 })
+    expect(e.import_metadata?.oooi_tz_unresolved).toBeUndefined()
+  })
+
   it('marks unresolved local OOOI when airport TZ is unknown', () => {
     const e = mapFcvFlightToEntry({
       fcv_flight_id: 'unknown-tz',

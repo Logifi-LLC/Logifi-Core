@@ -7,7 +7,7 @@ import { filterEntriesForTotalsReport } from './totalsReport'
 import {
   aggregateHourStyle,
   effectiveHours,
-  entryHasOooi,
+  hasBlockClock,
   formatHourForStyle,
   hourStyleFor,
   type HourStyle,
@@ -227,7 +227,7 @@ export function entryToPaperRow(entry: LogEntry, mode: TimeDisplayMode = 'auto')
     actualInstrument: effectiveHours(entry, 'actualInstrument') ?? 0,
     simulatedInstrument: effectiveHours(entry, 'simulatedInstrument') ?? 0,
     total: effectiveHours(entry, 'total') ?? 0,
-    hourStyle: hourStyleFor(mode, entryHasOooi(entry)),
+    hourStyle: hourStyleFor(mode, hasBlockClock(entry)),
   }
 }
 

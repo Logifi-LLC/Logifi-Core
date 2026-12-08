@@ -180,7 +180,7 @@ function parseTimeToMinutes(time: string | null | undefined): number | null {
   return parseOOOITime(time ?? null)
 }
 
-function clockPairMinutes(start: string, end: string): number | null {
+function clockPairMinutes(start: string | null | undefined, end: string | null | undefined): number | null {
   const s = parseTimeToMinutes(start)
   const e = parseTimeToMinutes(end)
   if (s === null || e === null) return null
@@ -241,6 +241,26 @@ export function oooiPairDurationHours(opts: OooiPairDurationOpts): number | null
   const minutes = oooiPairDurationMinutes(opts)
   if (minutes === null) return null
   return hoursFromMinutes(minutes)
+}
+
+/**
+ * Plain clock minutes for a legacy local row whose Out and In were the same zone.
+ * Local itself means each airport: Out/Off in the departure zone, On/In in the arrival zone.
+ * Returns null for Zulu, for a matching pair, and when the gap is not a whole number of hours.
+ * Callers keep the airport-local duration when the stored total matches it.
+ * Midnight wrap matches `oooiPairDurationMinutes`. Does not read or write stored totals.
+ */
+export function oooiSameZoneMinutesOnWholeHourSkew(
+  opts: OooiPairDurationOpts,
+  zonedMinutes: number
+): number | null {
+  if (opts.isZulu === true) return null
+  if (!Number.isFinite(zonedMinutes) || zonedMinutes <= 0) return null
+  const plain = clockPairMinutes(opts.start ?? null, opts.end ?? null)
+  if (plain == null) return null
+  const skew = Math.abs(Math.round(plain) - Math.round(zonedMinutes))
+  if (skew < 60 || skew % 60 !== 0) return null
+  return plain
 }
 
 /**

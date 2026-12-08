@@ -2,6 +2,7 @@ import { DateTime } from 'luxon'
 import {
   formatOooiTimesForStorage,
   localDatetimeToZuluHhmm,
+  oooiPairDurationMinutes,
   utcDatetimeToZuluHhmm,
 } from '../../shared/oooiClock'
 import { getAirportIanaTimezoneServer } from './airportIana'
@@ -220,13 +221,31 @@ export function gateDurationHoursFromFcvLocalPair(flight: FcvFlight): number | n
 }
 
 /**
- * Block hours for flight_time / category_class_time: prefer gate OUT→IN from API datetimes
- * when both ends exist so Total and XC match stored OOOI; otherwise FC View `block` HHMM.
+ * Block hours for flight_time / category_class_time.
+ * Zulu OOOI (UTC fields, or local clocks converted with each airport's zone)
+ * wins so Total matches the clocks we store. Otherwise the local OUT→IN gate,
+ * then FC View `block` HHMM.
  */
 export function resolveFcvBlockHours(flight: FcvFlight): number | null {
+  const oooi = buildOooiFromFlight(flight)
+  if (oooi?.isZulu && oooi.out && oooi.in) {
+    const minutes = oooiPairDurationMinutes({
+      start: oooi.out,
+      end: oooi.in,
+      isZulu: true,
+    })
+    if (minutes != null && minutes > 0 && minutes <= 24 * 60) {
+      return roundBlockHoursFromMinutes(minutes)
+    }
+  }
   const fromGate = gateDurationHoursFromFcvLocalPair(flight)
   if (fromGate !== null && fromGate > 0 && fromGate <= 24) return fromGate
   return parseFcvBlockToHours(flight.block)
+}
+
+function utcClockWasStored(raw: Record<string, unknown>, names: readonly string[]): boolean {
+  const dt = pickDatetime(raw, names)
+  return dt != null && utcDatetimeToZuluHhmm(dt) != null
 }
 
 /**
@@ -671,11 +690,39 @@ export function mapFcvFlightToEntry(flight: FcvFlight): FcvMappedEntry {
     },
   }
 
+  // When OOOI came from UTC, don't also feed *_local into night. Those clocks
+  // are sometimes all in the departure zone, which would shift On/In by the offset.
+  const rawFlight = flight as Record<string, unknown>
+  const zuluFromUtc = oooi?.isZulu === true
+  const localUnlessUtc = (backed: boolean, local: string | null) =>
+    zuluFromUtc && backed ? null : local
   applyAirlineNightToMappedEntry(mapped, {
-    outLocal: pickOutLocalDatetimeForGateDuration(flight) ?? null,
-    inLocal: pickInLocalDatetimeForGateDuration(flight) ?? null,
-    offLocal: typeof flight.actual_off_local === 'string' ? flight.actual_off_local : null,
-    onLocal: typeof flight.actual_on_local === 'string' ? flight.actual_on_local : null,
+    outLocal: localUnlessUtc(
+      utcClockWasStored(rawFlight, [
+        'actual_out_utc',
+        'actual_out_zulu',
+        'scheduled_out_utc',
+        'scheduled_out_zulu',
+      ]),
+      pickOutLocalDatetimeForGateDuration(flight) ?? null
+    ),
+    inLocal: localUnlessUtc(
+      utcClockWasStored(rawFlight, [
+        'actual_in_utc',
+        'actual_in_zulu',
+        'scheduled_in_utc',
+        'scheduled_in_zulu',
+      ]),
+      pickInLocalDatetimeForGateDuration(flight) ?? null
+    ),
+    offLocal: localUnlessUtc(
+      utcClockWasStored(rawFlight, ['actual_off_utc', 'actual_off_zulu']),
+      typeof flight.actual_off_local === 'string' ? flight.actual_off_local : null
+    ),
+    onLocal: localUnlessUtc(
+      utcClockWasStored(rawFlight, ['actual_on_utc', 'actual_on_zulu']),
+      typeof flight.actual_on_local === 'string' ? flight.actual_on_local : null
+    ),
     isDeadhead,
   })
   return mapped
