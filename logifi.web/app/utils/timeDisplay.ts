@@ -151,12 +151,13 @@ export function oooiBlockHours(entry: EffectiveHourEntry | null | undefined): nu
 }
 
 /**
- * Hours used for display and totals. OOOI block minutes/60 replace a stored
- * tenth when that tenth is just the rounded block. A different stored tenth
- * stays. Other fields follow only when they equal the stored total.
- * Local clocks that are actually one zone (per-airport math off by whole hours,
- * stored total matching the plain clock) display that plain clock.
- * Does not write the entry.
+ * Hours used for display and totals. Local means each airport's zone
+ * (Out/Off departure, On/In arrival). That block replaces a stored tenth
+ * when the tenth is just the rounded block. A different stored tenth stays.
+ * Other fields follow only when they equal the stored total.
+ * A stored total that matches the plain same-zone clock is a legacy safety net
+ * for clocks that were all one zone. It does not apply when that total matches
+ * the airport-local duration. Does not write the entry.
  */
 export function effectiveHours(
   entry: EffectiveHourEntry | null | undefined,
@@ -180,8 +181,13 @@ export function effectiveHours(
           zoned * 60
         )
   const plain = plainMinutes == null ? null : plainMinutes / 60
+  const storedMatchesAirportLocal =
+    hasStoredTotal && storedMatchesDuration(storedTotal, zoned)
   const usePlain =
-    plain != null && hasStoredTotal && storedMatchesDuration(storedTotal, plain)
+    plain != null &&
+    hasStoredTotal &&
+    !storedMatchesAirportLocal &&
+    storedMatchesDuration(storedTotal, plain)
   const block = usePlain ? plain : zoned
   const totalMatches =
     hasStoredTotal &&

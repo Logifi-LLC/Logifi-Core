@@ -244,10 +244,11 @@ export function oooiPairDurationHours(opts: OooiPairDurationOpts): number | null
 }
 
 /**
- * Same-zone clock minutes when `isZulu` is false and that clock differs from the
- * per-airport duration by a whole number of hours (the clocks were one zone).
- * Midnight wrap matches `oooiPairDurationMinutes`. Null otherwise.
- * Does not read or write stored totals.
+ * Plain clock minutes for a legacy local row whose Out and In were the same zone.
+ * Local itself means each airport: Out/Off in the departure zone, On/In in the arrival zone.
+ * Returns null for Zulu, for a matching pair, and when the gap is not a whole number of hours.
+ * Callers keep the airport-local duration when the stored total matches it.
+ * Midnight wrap matches `oooiPairDurationMinutes`. Does not read or write stored totals.
  */
 export function oooiSameZoneMinutesOnWholeHourSkew(
   opts: OooiPairDurationOpts,
