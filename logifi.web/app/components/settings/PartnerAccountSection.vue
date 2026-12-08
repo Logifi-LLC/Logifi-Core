@@ -1,5 +1,18 @@
 <template>
+  <slot
+    v-if="slots.default"
+    :apps="apps"
+    :reviews="reviews"
+    :message="message"
+    :messageReviewId="messageReviewId"
+    :messageError="messageError"
+    :pendingId="pendingId"
+    :pendingAction="pendingAction"
+    :revoke="revoke"
+    :resolve="resolve"
+  />
   <PartnerAccountPanel
+    v-else
     :is-dark-mode="isDarkMode"
     :apps="apps"
     :reviews="reviews"
@@ -8,13 +21,16 @@
     :message-error="messageError"
     :pending-id="pendingId"
     :pending-action="pendingAction"
+    :show-apps="showApps"
+    :show-reviews="showReviews"
+    :embedded="embedded"
     @revoke="revoke"
     @resolve="resolve"
   />
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, useSlots } from 'vue'
 import PartnerAccountPanel from './PartnerAccountPanel.vue'
 import { apiFetch } from '~/utils/apiFetch'
 import { pullAndStoreResolvedEntry } from '~/utils/applyResolvedLogEntry'
@@ -49,7 +65,21 @@ type ReviewRow = {
   changes?: { field: string; label: string; yours: string; theirs: string }[] | null
 }
 
-defineProps<{ isDarkMode: boolean }>()
+withDefaults(
+  defineProps<{
+    isDarkMode: boolean
+    showApps?: boolean
+    showReviews?: boolean
+    embedded?: boolean
+  }>(),
+  {
+    showApps: true,
+    showReviews: true,
+    embedded: false,
+  },
+)
+
+const slots = useSlots()
 
 const emit = defineEmits<{
   'logbook-entry-applied': [entry: LogEntry]

@@ -146,7 +146,6 @@
       :queue-length="queueLength"
       :is-drag-over="isDragOverImport"
       :entry-count="entryCount"
-      :fcv-connected="fcvConnected"
       :json-backup-busy="jsonBackupBusy"
       :full-backup-busy="fullBackupBusy"
       :full-backup-progress="fullBackupProgress"
@@ -154,7 +153,6 @@
       :import-busy="importBusy"
       @retry-sync="$emit('retry-sync')"
       @sync-now="$emit('sync-now')"
-      @force-full-sync="$emit('force-full-sync')"
       @import-dragover="$emit('import-dragover')"
       @import-dragenter="$emit('import-dragenter')"
       @import-dragleave="$emit('import-dragleave')"
@@ -167,6 +165,12 @@
       @restore-backup="$emit('restore-backup')"
       @generate-8710="$emit('generate-8710')"
       @download-logbook-pdf="$emit('download-logbook-pdf')"
+      @close="$emit('close')"
+    />
+
+    <SettingsConnectionsTab
+      v-else-if="currentFrame === 'connections'"
+      :is-dark-mode="isDarkMode"
       @import-fcv="$emit('import-fcv')"
       @flica-connection-changed="$emit('flica-connection-changed', $event)"
       @logbook-entry-applied="$emit('logbook-entry-applied', $event)"
@@ -192,6 +196,7 @@ import SettingsDigifiTab from './tabs/SettingsDigifiTab.vue'
 import SettingsPreferencesTab from './tabs/SettingsPreferencesTab.vue'
 import SettingsUpdatesTab from './tabs/SettingsUpdatesTab.vue'
 import SettingsDataTab from './tabs/SettingsDataTab.vue'
+import SettingsConnectionsTab from './tabs/SettingsConnectionsTab.vue'
 import SettingsComplianceTab from './tabs/SettingsComplianceTab.vue'
 import type { SettingsStackFrame } from './settingsNav'
 import type { Theme } from '~/composables/useTheme'
@@ -249,7 +254,6 @@ const props = defineProps<{
   isDragOverImport: boolean
   entryCount: number
   updatesBadge?: string
-  fcvConnected?: boolean
   jsonBackupBusy?: boolean
   fullBackupBusy?: boolean
   fullBackupProgress?: string | null
@@ -293,7 +297,6 @@ defineEmits<{
   'reset-logbook-layout': []
   'retry-sync': []
   'sync-now': []
-  'force-full-sync': []
   'import-dragover': []
   'import-dragenter': []
   'import-dragleave': []

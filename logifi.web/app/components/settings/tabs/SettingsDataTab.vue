@@ -27,7 +27,7 @@
           v-if="isOnline"
           type="button"
           :disabled="isSyncing"
-          class="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium font-quicksand disabled:opacity-50"
+          class="min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium font-quicksand disabled:opacity-50"
           :class="isDarkMode ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-blue-600 text-white hover:bg-blue-700'"
           @click="$emit('sync-now')"
         >
@@ -38,26 +38,12 @@
         <button
           type="button"
           :disabled="isSyncing"
-          class="text-sm font-medium font-quicksand disabled:opacity-50"
+          class="min-h-11 text-sm font-medium font-quicksand disabled:opacity-50"
           :class="isDarkMode ? 'text-blue-400' : 'text-blue-600'"
           @click="$emit('retry-sync')"
         >
           Retry failed sync
         </button>
-      </div>
-      <div v-if="isOnline" class="border-t px-4 py-3" :class="isDarkMode ? 'border-gray-700' : 'border-gray-100'">
-        <button
-          type="button"
-          :disabled="isSyncing"
-          class="text-sm font-medium font-quicksand disabled:opacity-50"
-          :class="isDarkMode ? 'text-gray-400 hover:text-gray-200' : 'text-gray-600 hover:text-gray-900'"
-          @click="$emit('force-full-sync')"
-        >
-          Force full sync
-        </button>
-        <p :class="[helper, 'mt-1 text-xs']">
-          Re-downloads your entire logbook. Use only if entries look out of date after a normal sync.
-        </p>
       </div>
     </SettingsListGroup>
 
@@ -76,11 +62,6 @@
           :show-chevron="true"
           @click="openImportModal()"
         />
-      </div>
-      <div class="border-t px-4 py-3" :class="isDarkMode ? 'border-gray-700' : 'border-gray-100'">
-        <p :class="[helper, 'text-xs']">
-          Choose your logbook software for guided export. Files are parsed on-device. Duplicates (same date and registration) are skipped.
-        </p>
       </div>
       <SettingsListRow
         label="Logbook transfer"
@@ -107,7 +88,7 @@
       <div class="border-t px-4 py-3" :class="isDarkMode ? 'border-gray-700' : 'border-gray-100'">
         <button
           type="button"
-          class="flex w-full items-center justify-between text-left text-sm font-semibold font-quicksand transition-colors"
+          class="flex min-h-11 w-full items-center justify-between text-left text-sm font-semibold font-quicksand transition-colors"
           :class="isDarkMode ? 'text-gray-100 hover:text-white' : 'text-gray-900 hover:text-gray-700'"
           @click="showImportGuide = !showImportGuide"
         >
@@ -150,67 +131,27 @@
       </div>
     </SettingsListGroup>
 
-    <SettingsListGroup title="Integrations" :is-dark-mode="isDarkMode">
+    <SettingsListGroup title="Backup & export" :is-dark-mode="isDarkMode">
       <SettingsListRow
-        v-if="fcvConnected"
-        label="Import airline schedule (Autofi)"
-        subtitle="Public beta. Republic verified."
-        icon="ri:download-cloud-2-line"
-        :is-dark-mode="isDarkMode"
-        @click="$emit('import-fcv')"
-      />
-      <SettingsListRow
-        label="Data sources"
-        subtitle="Third-party APIs"
-        icon="ri:links-line"
-        :is-dark-mode="isDarkMode"
-        to="/data-sources?from=dashboard"
-        @click="$emit('close')"
-      />
-      <div class="border-t px-4 py-3" :class="isDarkMode ? 'border-gray-700' : 'border-gray-100'">
-        <FcvSync mode="connect" :is-dark-mode="isDarkMode" @connection-changed="$emit('flica-connection-changed', $event)" />
-        <PartnerAccountSection :is-dark-mode="isDarkMode" @logbook-entry-applied="emit('logbook-entry-applied', $event)" />
-      </div>
-    </SettingsListGroup>
-
-    <SettingsListGroup title="Export" :is-dark-mode="isDarkMode">
-      <SettingsListRow
-        label="Export logbook"
+        label="Export logbook CSV"
         :subtitle="`${entryCount} ${entryCount === 1 ? 'entry' : 'entries'}`"
         icon="ri:download-cloud-2-line"
         :is-dark-mode="isDarkMode"
         @click="entryCount > 0 && $emit('export-logbook')"
       />
-      <SettingsListRow
-        label="Download JSON backup"
-        subtitle="Logbook data and pilot profile"
-        icon="ri:file-code-line"
-        :is-dark-mode="isDarkMode"
-        :show-chevron="false"
-        @click="entryCount > 0 && !jsonBackupBusy && $emit('download-json-backup')"
-      />
-      <SettingsListRow
-        label="Download full backup"
-        subtitle="JSON plus your cloud images and files (ZIP)"
-        icon="ri:folder-zip-line"
-        :is-dark-mode="isDarkMode"
-        :show-chevron="false"
-        @click="entryCount > 0 && !fullBackupBusy && $emit('download-full-backup')"
-      />
-      <div :class="importBusy ? 'opacity-50 pointer-events-none' : ''">
+      <div :class="backupBusy ? 'pointer-events-none opacity-50' : ''" data-testid="download-backup">
         <SettingsListRow
-          label="Restore from backup"
-          subtitle="Logifi .json or .zip"
-          icon="ri:history-line"
+          label="Download backup"
+          subtitle="JSON, or a ZIP with images and files"
+          icon="ri:file-code-line"
           :is-dark-mode="isDarkMode"
           :show-chevron="false"
-          data-testid="restore-from-backup"
-          @click="!importBusy && $emit('restore-backup')"
+          @click="openBackupChoice"
         />
       </div>
       <div
-        v-if="fullBackupBusy || fullBackupError || fullBackupProgress"
-        class="border-t px-4 py-3 space-y-2"
+        v-if="backupStatusVisible"
+        class="space-y-2 border-t px-4 py-3"
         :class="isDarkMode ? 'border-gray-700' : 'border-gray-100'"
         role="status"
         aria-live="polite"
@@ -221,6 +162,13 @@
           :class="isDarkMode ? 'text-blue-300' : 'text-blue-700'"
         >
           {{ fullBackupProgress }}
+        </p>
+        <p
+          v-else-if="fullBackupBusy"
+          class="text-xs font-medium font-quicksand"
+          :class="isDarkMode ? 'text-blue-300' : 'text-blue-700'"
+        >
+          Preparing full backup…
         </p>
         <p
           v-else-if="jsonBackupBusy"
@@ -237,6 +185,20 @@
           {{ fullBackupError }}
         </p>
       </div>
+      <div :class="importBusy ? 'pointer-events-none opacity-50' : ''">
+        <SettingsListRow
+          label="Restore from backup"
+          subtitle="Logifi .json or .zip"
+          icon="ri:history-line"
+          :is-dark-mode="isDarkMode"
+          :show-chevron="false"
+          data-testid="restore-from-backup"
+          @click="!importBusy && $emit('restore-backup')"
+        />
+      </div>
+    </SettingsListGroup>
+
+    <SettingsListGroup title="Reports" :is-dark-mode="isDarkMode">
       <SettingsListRow
         label="Generate FAA Form 8710"
         subtitle="PDF from logbook data"
@@ -268,17 +230,56 @@
         @click="$emit('close')"
       />
     </SettingsListGroup>
+
+    <Teleport to="body">
+      <div
+        v-if="askBackup"
+        class="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 p-4 sm:items-center"
+        @click.self="askBackup = false"
+      >
+        <div
+          class="w-full max-w-md rounded-2xl border p-4 font-quicksand"
+          :class="isDarkMode ? 'border-gray-700 bg-gray-900 text-gray-100' : 'border-gray-200 bg-white text-gray-900'"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="backup-choice-title"
+        >
+          <h2 id="backup-choice-title" class="text-base font-semibold">Include images and files?</h2>
+          <p class="mt-2 text-sm" :class="isDarkMode ? 'text-gray-400' : 'text-gray-600'">
+            No downloads logbook data as JSON. Yes downloads a ZIP with your cloud images and files.
+          </p>
+          <div class="mt-4 flex gap-2">
+            <button
+              type="button"
+              class="min-h-11 flex-1 rounded-lg border px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+              :class="isDarkMode ? 'border-gray-600 text-gray-100' : 'border-gray-300 text-gray-900'"
+              data-testid="backup-choice-no"
+              :disabled="backupBusy"
+              @click="chooseBackup(false)"
+            >
+              No
+            </button>
+            <button
+              type="button"
+              class="min-h-11 flex-1 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+              data-testid="backup-choice-yes"
+              :disabled="backupBusy"
+              @click="chooseBackup(true)"
+            >
+              Yes
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import SettingsListGroup from '../SettingsListGroup.vue'
 import SettingsListRow from '../SettingsListRow.vue'
 import { useSettingsClasses } from '../useSettingsClasses'
-import FcvSync from '~/components/fcv/FcvSync.vue'
-import PartnerAccountSection from '../PartnerAccountSection.vue'
-import type { LogEntry } from '~/utils/logbookTypes'
 import LogbookImportModal from '~/components/import/LogbookImportModal.vue'
 import LogbookTransferRequestSheet from '~/components/import/LogbookTransferRequestSheet.vue'
 import type { ImportProviderKey } from '../../../../shared/import'
@@ -294,7 +295,6 @@ const props = defineProps<{
   queueLength: number
   isDragOver: boolean
   entryCount: number
-  fcvConnected?: boolean
   jsonBackupBusy?: boolean
   fullBackupBusy?: boolean
   fullBackupProgress?: string | null
@@ -305,7 +305,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   'retry-sync': []
   'sync-now': []
-  'force-full-sync': []
   'import-dragover': []
   'import-dragenter': []
   'import-dragleave': []
@@ -318,13 +317,11 @@ const emit = defineEmits<{
   'restore-backup': []
   'generate-8710': []
   'download-logbook-pdf': []
-  'import-fcv': []
-  'flica-connection-changed': [{ connected: boolean }]
-  'logbook-entry-applied': [entry: LogEntry]
   close: []
 }>()
 
 const showImportGuide = ref(false)
+const askBackup = ref(false)
 const showImportModal = ref(false)
 const showTransferSheet = ref(false)
 const pendingImportFile = ref<File | null>(null)
@@ -339,9 +336,38 @@ const transferRowSubtitle = computed(() =>
     : 'LogTen, ForeFlight, or CSV — request a reviewed transfer',
 )
 
+function onBackupKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !askBackup.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  askBackup.value = false
+}
+
 onMounted(() => {
   void refreshTransferStatus()
+  document.addEventListener('keydown', onBackupKeydown, true)
 })
+
+onUnmounted(() => {
+  document.removeEventListener('keydown', onBackupKeydown, true)
+})
+
+const backupBusy = computed(() => Boolean(props.jsonBackupBusy || props.fullBackupBusy))
+const backupStatusVisible = computed(
+  () => Boolean(props.jsonBackupBusy || props.fullBackupBusy || props.fullBackupError || props.fullBackupProgress),
+)
+
+function openBackupChoice() {
+  if (props.entryCount <= 0 || backupBusy.value) return
+  askBackup.value = true
+}
+
+function chooseBackup(includeFiles: boolean) {
+  if (backupBusy.value) return
+  askBackup.value = false
+  if (includeFiles) emit('download-full-backup')
+  else emit('download-json-backup')
+}
 
 const syncBadgeClass = computed(() => {
   if (props.syncStatusText === 'Checking…') {
