@@ -12,6 +12,7 @@ import {
   oooiClockToUtc,
   oooiEventsToUtcInstants,
   oooiPairDurationHours,
+  oooiSameZoneMinutesOnWholeHourSkew,
   oooiSequenceIsInOrder,
   toggleOooiClockView,
   utcDatetimeToZuluHhmm,
@@ -74,6 +75,42 @@ describe('oooiClock', () => {
         endTimezone: 'America/Chicago',
       })
     ).toBe(1.0)
+  })
+
+  it('returns the same-zone clock when it differs by whole hours', () => {
+    expect(
+      oooiSameZoneMinutesOnWholeHourSkew(
+        { start: '1054', end: '1217', isZulu: false },
+        143
+      )
+    ).toBe(83)
+    expect(
+      oooiSameZoneMinutesOnWholeHourSkew(
+        { start: '2300', end: '0116', isZulu: false },
+        76
+      )
+    ).toBe(136)
+  })
+
+  it('keeps the zoned duration when the skew is not a whole hour or the clocks are Zulu', () => {
+    expect(
+      oooiSameZoneMinutesOnWholeHourSkew(
+        { start: '1054', end: '1217', isZulu: false },
+        100
+      )
+    ).toBeNull()
+    expect(
+      oooiSameZoneMinutesOnWholeHourSkew(
+        { start: '1054', end: '1217', isZulu: true },
+        143
+      )
+    ).toBeNull()
+    expect(
+      oooiSameZoneMinutesOnWholeHourSkew(
+        { start: '1054', end: '1217', isZulu: false },
+        83
+      )
+    ).toBeNull()
   })
 
   it('Zulu duration is unchanged for same-zone converted clocks', () => {

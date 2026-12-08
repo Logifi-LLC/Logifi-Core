@@ -1,5 +1,9 @@
 import type { FlightTimeKey } from './logbookTypes'
-import { oooiPairDurationMinutes, zoneForOooiEvent } from '../../shared/oooiClock'
+import {
+  oooiPairDurationMinutes,
+  oooiSameZoneMinutesOnWholeHourSkew,
+  zoneForOooiEvent,
+} from '../../shared/oooiClock'
 
 export type TimeDisplayMode = 'auto' | 'clock' | 'decimal'
 export type HourStyle = 'clock' | 'decimal'
@@ -119,6 +123,19 @@ function storedIsBlockTenth(stored: number, exact: number): boolean {
   return tenth === roundedTenth(exact) || tenth === floorTenths(exact)
 }
 
+function roundedHundredth(value: number): number {
+  const scaled = value * 100
+  const nearest = Math.round(scaled)
+  if (Math.abs(scaled - nearest) < 1e-6) return nearest / 100
+  return Math.round(scaled) / 100
+}
+
+/** Tenth match, or the stored hundredth equals the duration rounded to hundredths. */
+function storedMatchesDuration(stored: number, exact: number): boolean {
+  if (storedIsBlockTenth(stored, exact)) return true
+  return Math.abs(stored - roundedHundredth(exact)) < 1e-6
+}
+
 export function oooiBlockHours(entry: EffectiveHourEntry | null | undefined): number | null {
   if (!entry || !entryHasOooi(entry) || !entry.oooi?.out || !entry.oooi.in) return null
   const minutes = oooiPairDurationMinutes({
@@ -137,6 +154,8 @@ export function oooiBlockHours(entry: EffectiveHourEntry | null | undefined): nu
  * Hours used for display and totals. OOOI block minutes/60 replace a stored
  * tenth when that tenth is just the rounded block. A different stored tenth
  * stays. Other fields follow only when they equal the stored total.
+ * Local clocks that are actually one zone (per-airport math off by whole hours,
+ * stored total matching the plain clock) display that plain clock.
  * Does not write the entry.
  */
 export function effectiveHours(
@@ -145,13 +164,28 @@ export function effectiveHours(
 ): number | null {
   const stored = entry?.flightTime?.[field]
   if (typeof stored !== 'number' || !Number.isFinite(stored)) return null
-  const block = oooiBlockHours(entry)
-  if (block == null) return stored
+  const zoned = oooiBlockHours(entry)
+  if (zoned == null) return stored
   const storedTotal = entry?.flightTime?.total
+  const hasStoredTotal = typeof storedTotal === 'number' && Number.isFinite(storedTotal)
+  const plainMinutes =
+    entry?.oooi?.isZulu === true
+      ? null
+      : oooiSameZoneMinutesOnWholeHourSkew(
+          {
+            start: entry?.oooi?.out,
+            end: entry?.oooi?.in,
+            isZulu: false,
+          },
+          zoned * 60
+        )
+  const plain = plainMinutes == null ? null : plainMinutes / 60
+  const usePlain =
+    plain != null && hasStoredTotal && storedMatchesDuration(storedTotal, plain)
+  const block = usePlain ? plain : zoned
   const totalMatches =
-    typeof storedTotal === 'number' &&
-    Number.isFinite(storedTotal) &&
-    storedIsBlockTenth(storedTotal, block)
+    hasStoredTotal &&
+    (usePlain || storedIsBlockTenth(storedTotal, block))
   if (!totalMatches) return stored
   if (field === 'total' || sameNumber(stored, storedTotal)) return block
   return stored

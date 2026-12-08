@@ -180,7 +180,7 @@ function parseTimeToMinutes(time: string | null | undefined): number | null {
   return parseOOOITime(time ?? null)
 }
 
-function clockPairMinutes(start: string, end: string): number | null {
+function clockPairMinutes(start: string | null | undefined, end: string | null | undefined): number | null {
   const s = parseTimeToMinutes(start)
   const e = parseTimeToMinutes(end)
   if (s === null || e === null) return null
@@ -241,6 +241,25 @@ export function oooiPairDurationHours(opts: OooiPairDurationOpts): number | null
   const minutes = oooiPairDurationMinutes(opts)
   if (minutes === null) return null
   return hoursFromMinutes(minutes)
+}
+
+/**
+ * Same-zone clock minutes when `isZulu` is false and that clock differs from the
+ * per-airport duration by a whole number of hours (the clocks were one zone).
+ * Midnight wrap matches `oooiPairDurationMinutes`. Null otherwise.
+ * Does not read or write stored totals.
+ */
+export function oooiSameZoneMinutesOnWholeHourSkew(
+  opts: OooiPairDurationOpts,
+  zonedMinutes: number
+): number | null {
+  if (opts.isZulu === true) return null
+  if (!Number.isFinite(zonedMinutes) || zonedMinutes <= 0) return null
+  const plain = clockPairMinutes(opts.start ?? null, opts.end ?? null)
+  if (plain == null) return null
+  const skew = Math.abs(Math.round(plain) - Math.round(zonedMinutes))
+  if (skew < 60 || skew % 60 !== 0) return null
+  return plain
 }
 
 /**

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { withAirportClientDbFixture } from '../../../shared/__tests__/airportTestDb'
 import { addPaperTotals, emptyPaperTotals, formatPaperHours } from '../logbookPrintLayout'
 import {
   aggregateHourStyle,
@@ -13,6 +14,8 @@ import {
 const oooi = { out: '1402', off: '1410', on: '1654', in: '1702', isZulu: true }
 
 describe('time display', () => {
+  withAirportClientDbFixture()
+
   it('shows an OOOI row as H:MM and a decimal row as tenths rounded down', () => {
     expect(entryHasOooi({ oooi })).toBe(true)
     expect(entryHasOooi({})).toBe(false)
@@ -76,6 +79,122 @@ describe('time display', () => {
     const decimal = { flightTime: { total: 2.8, pic: 2.8 } }
     expect(effectiveHours(decimal, 'total')).toBe(2.8)
     expect(entryHasOooi(decimal)).toBe(false)
+  })
+
+  it('uses the plain clock when local OOOI is one zone and the stored total matches it', () => {
+    const manual = {
+      date: '2026-11-13',
+      departure: 'ORD',
+      destination: 'LGA',
+      oooi: { out: '1500', off: '1510', on: '1806', in: '1816', isZulu: false },
+      flightTime: { total: 3.3, pic: 3.3 },
+    }
+    expect(effectiveHours(manual, 'total')).toBeCloseTo(196 / 60, 6)
+    expect(effectiveHours(manual, 'pic')).toBeCloseTo(196 / 60, 6)
+    expect(manual.flightTime.total).toBe(3.3)
+    expect(manual.oooi.in).toBe('1816')
+
+    const imported = {
+      date: '2026-11-13',
+      departure: 'IND',
+      destination: 'ORD',
+      oooi: { out: '1054', off: '1112', on: '1157', in: '1217', isZulu: false },
+      flightTime: { total: 1.35, pic: 1.35, night: 0.2 },
+    }
+    expect(effectiveHours(imported, 'total')).toBeCloseTo(83 / 60, 6)
+    expect(effectiveHours(imported, 'pic')).toBeCloseTo(83 / 60, 6)
+    expect(effectiveHours(imported, 'night')).toBe(0.2)
+    expect(imported.flightTime.total).toBe(1.35)
+
+    const hundredth = {
+      ...manual,
+      flightTime: { total: 3.27, pic: 3.27 },
+    }
+    expect(effectiveHours(hundredth, 'total')).toBeCloseTo(196 / 60, 6)
+
+    const overnight = {
+      date: '2026-11-13',
+      departure: 'ORD',
+      destination: 'LGA',
+      oooi: { out: '2300', off: '2310', on: '0106', in: '0116', isZulu: false },
+      flightTime: { total: 2.3, pic: 2.3 },
+    }
+    expect(effectiveHours(overnight, 'total')).toBeCloseTo(136 / 60, 6)
+
+    // July still has a one-hour Eastern/Central gap (both zones are on daylight time).
+    const dstSameZoneClocks = {
+      date: '2026-07-15',
+      departure: 'ORD',
+      destination: 'LGA',
+      oooi: { out: '1500', off: '1510', on: '1806', in: '1816', isZulu: false },
+      flightTime: { total: 3.3, pic: 3.3 },
+    }
+    expect(effectiveHours(dstSameZoneClocks, 'total')).toBeCloseTo(196 / 60, 6)
+
+    // 2026-03-08 spring-forward: Chicago is still CST and New York is already EDT,
+    // so the per-airport gap is two hours (01:30 → 04:30 is 1:00 zoned, 3:00 on the clock).
+    const springForwardSameZone = {
+      date: '2026-03-08',
+      departure: 'ORD',
+      destination: 'LGA',
+      oooi: { out: '0130', off: '0140', on: '0420', in: '0430', isZulu: false },
+      flightTime: { total: 3, pic: 3 },
+    }
+    expect(effectiveHours(springForwardSameZone, 'total')).toBeCloseTo(180 / 60, 6)
+    // The lost hour makes the true Eastern elapsed 2:00, which matches neither clock.
+    expect(
+      effectiveHours(
+        { ...springForwardSameZone, flightTime: { total: 2, pic: 2 } },
+        'total'
+      )
+    ).toBe(2)
+
+    const edited = {
+      date: '2026-11-13',
+      departure: 'ORD',
+      destination: 'LGA',
+      oooi: { out: '1500', off: '1510', on: '1806', in: '1816', isZulu: false },
+      flightTime: { total: 4, pic: 4 },
+    }
+    expect(effectiveHours(edited, 'total')).toBe(4)
+  })
+
+  it('keeps per-airport math for a real cross-zone leg, including DST', () => {
+    const eastbound = {
+      date: '2026-01-15',
+      departure: 'ORD',
+      destination: 'LGA',
+      oooi: { out: '1500', off: '1510', on: '1706', in: '1716', isZulu: false },
+      flightTime: { total: 1.3, pic: 1.3 },
+    }
+    expect(effectiveHours(eastbound, 'total')).toBeCloseTo(76 / 60, 6)
+
+    const westbound = {
+      date: '2026-11-13',
+      departure: 'IND',
+      destination: 'ORD',
+      oooi: { out: '1054', off: '1102', on: '1107', in: '1117', isZulu: false },
+      flightTime: { total: 1.4, pic: 1.4 },
+    }
+    expect(effectiveHours(westbound, 'total')).toBeCloseTo(83 / 60, 6)
+
+    const dstCrossZone = {
+      date: '2026-07-15',
+      departure: 'ORD',
+      destination: 'LGA',
+      oooi: { out: '1500', off: '1510', on: '1706', in: '1716', isZulu: false },
+      flightTime: { total: 1.3, pic: 1.3 },
+    }
+    expect(effectiveHours(dstCrossZone, 'total')).toBeCloseTo(76 / 60, 6)
+
+    const springForwardCrossZone = {
+      date: '2026-03-08',
+      departure: 'ORD',
+      destination: 'LGA',
+      oooi: { out: '0130', off: '0140', on: '0420', in: '0430', isZulu: false },
+      flightTime: { total: 1, pic: 1 },
+    }
+    expect(effectiveHours(springForwardCrossZone, 'total')).toBeCloseTo(60 / 60, 6)
   })
 
   it('still rounds an Auto decimal total down once when an OOOI row recovers block minutes', () => {
