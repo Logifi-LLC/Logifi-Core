@@ -14,6 +14,7 @@
       :show-remarks-footer="showRemarksFooter"
       :is-signed="isEntrySigned?.(entry.id) ?? false"
       :is-pending="!!entry.signaturePending && !(isEntrySigned?.(entry.id) ?? false)"
+      :time-display="timeDisplay"
       @click="$emit('select', $event)"
     />
   </div>
@@ -21,6 +22,7 @@
 
 <script setup lang="ts">
 import type { LogbookColumnConfig, LogEntry } from '~/utils/logbookTypes'
+import type { TimeDisplayMode } from '~/utils/timeDisplay'
 import LogEntryCard from './LogEntryCard.vue'
 
 defineProps<{
@@ -29,6 +31,7 @@ defineProps<{
   visibleDetailFields: LogbookColumnConfig[]
   showRemarksFooter: boolean
   isEntrySigned?: (entryId: string) => boolean
+  timeDisplay?: TimeDisplayMode
 }>()
 
 defineEmits<{

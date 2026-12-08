@@ -4,7 +4,8 @@ import { inferLogbookType } from './importSimulator'
 import type { LogEntry } from './logbookTypes'
 import { effectiveIsComplex } from './complexAircraft'
 import { effectiveIsTurbine } from './turbineAircraft'
-import { filterEntriesForTotalsReport, roundTenths } from './totalsReport'
+import { filterEntriesForTotalsReport } from './totalsReport'
+import { effectiveHours, floorTenths } from './timeDisplay'
 
 /**
  * Chart series for the interview summary page.
@@ -78,13 +79,13 @@ export function buildInterviewCharts(
     if (!ymd) continue
     const year = Number(ymd.slice(0, 4))
     if (!Number.isInteger(year) || year < startYear || year > endYear) continue
-    yearTotals.set(year, (yearTotals.get(year) ?? 0) + num(entry.flightTime?.total))
+    yearTotals.set(year, (yearTotals.get(year) ?? 0) + num(effectiveHours(entry, 'total')))
   }
 
   const rolesOut: InterviewChartSlice[] = [
-    { label: 'PIC', hours: roundTenths(roles.pic) },
-    { label: 'SIC', hours: roundTenths(roles.sic) },
-    { label: 'Dual', hours: roundTenths(roles.dual) },
+    { label: 'PIC', hours: floorTenths(roles.pic) },
+    { label: 'SIC', hours: floorTenths(roles.sic) },
+    { label: 'Dual', hours: floorTenths(roles.dual) },
   ]
 
   return {
@@ -97,7 +98,7 @@ export function buildInterviewCharts(
 function orderedSlices(buckets: Map<string, number>): InterviewChartSlice[] {
   const slices: InterviewChartSlice[] = []
   for (const label of SLICE_ORDER) {
-    const hours = roundTenths(buckets.get(label) ?? 0)
+    const hours = floorTenths(buckets.get(label) ?? 0)
     if (hours > 0) slices.push({ label, hours })
   }
   return slices
@@ -112,7 +113,7 @@ function capSlices(slices: InterviewChartSlice[]): InterviewChartSlice[] {
   const rest = slices
     .filter((slice) => !keep.has(slice.label))
     .reduce((sum, slice) => sum + slice.hours, 0)
-  kept.push({ label: 'Other', hours: roundTenths(rest) })
+  kept.push({ label: 'Other', hours: floorTenths(rest) })
   return kept
 }
 
@@ -124,15 +125,18 @@ function yearSeries(
   if (startYear == null || endYear == null) return []
   const years: InterviewChartSlice[] = []
   for (let year = startYear; year <= endYear; year += 1) {
-    years.push({ label: String(year), hours: roundTenths(totals.get(year) ?? 0) })
+    years.push({ label: String(year), hours: floorTenths(totals.get(year) ?? 0) })
   }
   return years.some((slice) => slice.hours > 0) ? years : []
 }
 
 function addCategoryHours(buckets: Map<string, number>, entry: LogEntry): void {
   const ft = entry.flightTime ?? {}
-  const device = num(ft.ffs) + num(ft.ftd) + num(ft.atd)
-  const total = num(ft.total)
+  const device =
+    num(effectiveHours(entry, 'ffs') ?? ft.ffs) +
+    num(effectiveHours(entry, 'ftd') ?? ft.ftd) +
+    num(effectiveHours(entry, 'atd') ?? ft.atd)
+  const total = num(effectiveHours(entry, 'total') ?? ft.total)
   const airplane = Math.max(0, total - device)
   const simOnly = inferLogbookType(entry) === 'simulator' || (device > 0 && airplane === 0)
   if (simOnly) {

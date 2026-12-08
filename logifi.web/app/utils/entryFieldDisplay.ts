@@ -1,11 +1,13 @@
 import { toCatalogAirportCode } from '../../shared/airportCodeCanonical'
 import {
   getTotalApproachCount,
+  type FlightTimeKey,
   type LogbookColumnKey,
   type LogEntry,
 } from './logbookTypes'
 import { getDisplayConditions } from './flightConditions'
 import { isPartnerImport } from './flightSigning'
+import { effectiveHours, entryHasOooi, formatEntryHour, hourStyleFor, type TimeDisplayMode } from './timeDisplay'
 
 function isAirlineScheduleImport(source: string | undefined): boolean {
   return source === 'fc_view' || source === 'flica_aerodatabox'
@@ -25,12 +27,13 @@ export function roleDisplayLabel(role: string): string {
   return role === 'Dual Received' ? 'Student' : role
 }
 
-export function formatLogbookNumber(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '—'
-  const num = typeof value === 'number' ? value : Number(value)
-  if (Number.isNaN(num) || !Number.isFinite(num)) return '—'
-  if (num === 0 || Math.abs(num) < 0.05) return '—'
-  return num.toFixed(1)
+export function formatLogbookNumber(
+  value: number | null | undefined,
+  entry?: { oooi?: { out?: string | null; off?: string | null; on?: string | null; in?: string | null } | null },
+  mode: TimeDisplayMode = 'auto'
+): string {
+  const style = hourStyleFor(mode, entry ? entryHasOooi(entry) : false)
+  return formatEntryHour(value, style)
 }
 
 export function formatDisplayDate(date: string): string {
@@ -73,7 +76,21 @@ export interface EntryFieldDisplay {
   conditions?: string[]
 }
 
-export function getEntryFieldDisplay(entry: LogEntry, key: LogbookColumnKey): EntryFieldDisplay {
+function hourCell(
+  entry: LogEntry,
+  field: FlightTimeKey,
+  value: number | null | undefined,
+  mode: TimeDisplayMode
+): EntryFieldDisplay {
+  const text = formatLogbookNumber(effectiveHours(entry, field) ?? value, entry, mode)
+  return { text, isEmpty: text === '—' }
+}
+
+export function getEntryFieldDisplay(
+  entry: LogEntry,
+  key: LogbookColumnKey,
+  mode: TimeDisplayMode = 'auto'
+): EntryFieldDisplay {
   switch (key) {
     case 'date':
       return { text: formatDisplayDate(entry.date), isEmpty: !entry.date }
@@ -99,25 +116,25 @@ export function getEntryFieldDisplay(entry: LogEntry, key: LogbookColumnKey): En
     case 'remarks':
       return { text: entry.remarks || '—', isEmpty: !entry.remarks?.trim() }
     case 'pic':
-      return { text: formatLogbookNumber(entry.flightTime.pic), isEmpty: formatLogbookNumber(entry.flightTime.pic) === '—' }
+      return hourCell(entry, 'pic', entry.flightTime.pic, mode)
     case 'sic':
-      return { text: formatLogbookNumber(entry.flightTime.sic), isEmpty: formatLogbookNumber(entry.flightTime.sic) === '—' }
+      return hourCell(entry, 'sic', entry.flightTime.sic, mode)
     case 'dualR':
-      return { text: formatLogbookNumber(entry.flightTime.dual), isEmpty: formatLogbookNumber(entry.flightTime.dual) === '—' }
+      return hourCell(entry, 'dual', entry.flightTime.dual, mode)
     case 'solo':
-      return { text: formatLogbookNumber(entry.flightTime.solo), isEmpty: formatLogbookNumber(entry.flightTime.solo) === '—' }
+      return hourCell(entry, 'solo', entry.flightTime.solo, mode)
     case 'night':
-      return { text: formatLogbookNumber(entry.flightTime.night), isEmpty: formatLogbookNumber(entry.flightTime.night) === '—' }
+      return hourCell(entry, 'night', entry.flightTime.night, mode)
     case 'nvg':
-      return { text: formatLogbookNumber(entry.flightTime.nvg), isEmpty: formatLogbookNumber(entry.flightTime.nvg) === '—' }
+      return hourCell(entry, 'nvg', entry.flightTime.nvg, mode)
     case 'actual':
-      return { text: formatLogbookNumber(entry.flightTime.actualInstrument), isEmpty: formatLogbookNumber(entry.flightTime.actualInstrument) === '—' }
+      return hourCell(entry, 'actualInstrument', entry.flightTime.actualInstrument, mode)
     case 'hood':
-      return { text: formatLogbookNumber(entry.flightTime.simulatedInstrument), isEmpty: formatLogbookNumber(entry.flightTime.simulatedInstrument) === '—' }
+      return hourCell(entry, 'simulatedInstrument', entry.flightTime.simulatedInstrument, mode)
     case 'dualG':
-      return { text: formatLogbookNumber(entry.flightTime.dualGiven), isEmpty: formatLogbookNumber(entry.flightTime.dualGiven) === '—' }
+      return hourCell(entry, 'dualGiven', entry.flightTime.dualGiven, mode)
     case 'xc':
-      return { text: formatLogbookNumber(entry.flightTime.crossCountry), isEmpty: formatLogbookNumber(entry.flightTime.crossCountry) === '—' }
+      return hourCell(entry, 'crossCountry', entry.flightTime.crossCountry, mode)
     case 'dayLandings':
       return { text: entry.performance.dayLandings != null ? String(entry.performance.dayLandings) : '—', isEmpty: entry.performance.dayLandings == null }
     case 'nightLandings':
@@ -127,7 +144,7 @@ export function getEntryFieldDisplay(entry: LogEntry, key: LogbookColumnKey): En
     case 'pilots':
       return { text: entry.trainingElements || '—', isEmpty: !entry.trainingElements?.trim() }
     case 'total':
-      return { text: formatLogbookNumber(entry.flightTime.total), isEmpty: formatLogbookNumber(entry.flightTime.total) === '—' }
+      return hourCell(entry, 'total', entry.flightTime.total, mode)
     default:
       return { text: '—', isEmpty: true }
   }
@@ -152,9 +169,11 @@ export function getSimHeaderLabel(entry: LogEntry): string {
   return entry.aircraftCategoryClass || 'Simulator'
 }
 
-export function getSimHeaderTime(entry: LogEntry): string {
+export function getSimHeaderTime(entry: LogEntry, mode: TimeDisplayMode = 'auto'): string {
   const simType = getSelectedSimType(entry)
-  if (!simType) return formatLogbookNumber(entry.flightTime.total)
-  const val = entry.flightTime[simType.toLowerCase() as 'ffs' | 'ftd' | 'atd']
-  return formatLogbookNumber(val ?? entry.flightTime.total)
+  const total = effectiveHours(entry, 'total') ?? entry.flightTime.total
+  if (!simType) return formatLogbookNumber(total, entry, mode)
+  const key = simType.toLowerCase() as 'ffs' | 'ftd' | 'atd'
+  const val = effectiveHours(entry, key) ?? entry.flightTime[key]
+  return formatLogbookNumber(val ?? total, entry, mode)
 }

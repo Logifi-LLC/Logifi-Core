@@ -35,7 +35,7 @@ const TOOLS = [
     scope: 'totals:read',
     title: 'Flight totals',
     description:
-      'Read totals from Logifi. Same date, role, and flight-number filters as get_entries, plus window. grandTotal.airplane.pic is PIC time on the flights that remain, not a count of PIC-role rows.',
+      'Read totals from Logifi. Same date, role, and flight-number filters as get_entries, plus window. grandTotal.airplane.pic is the PIC hour sum. An OOOI row uses block time when its stored tenth matches that block. display.grandTotal.airplane.pic.display is the string the logbook shows.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -85,6 +85,7 @@ export type McpReads = {
   entries: (userId: string, query: ReadQuery) => Promise<LogEntry[]>
   endorsements: (userId: string) => Promise<EndorsementRow[]>
   profile: (userId: string) => Promise<PublicProfile | null>
+  timeDisplay?: (userId: string) => Promise<'auto' | 'clock' | 'decimal'>
 }
 
 export type McpResult = {
@@ -196,11 +197,13 @@ async function callTool(
 
   if (tool.name === 'get_entries') {
     const entries = await input.reads.entries(userId, parsed.query)
-    return { ok: true, value: toolText(pageEntries(entries, parsed.query)) }
+    const mode = input.reads.timeDisplay ? await input.reads.timeDisplay(userId) : 'auto'
+    return { ok: true, value: toolText(pageEntries(entries, parsed.query, mode)) }
   }
   if (tool.name === 'get_totals') {
     const entries = await input.reads.entries(userId, parsed.query)
-    return { ok: true, value: toolText({ filters: record, report: totalsFor(entries, parsed.query, asOf(input.now)) }) }
+    const mode = input.reads.timeDisplay ? await input.reads.timeDisplay(userId) : 'auto'
+    return { ok: true, value: toolText({ filters: record, report: totalsFor(entries, parsed.query, asOf(input.now), mode) }) }
   }
   if (tool.name === 'get_endorsements') {
     const rows = await input.reads.endorsements(userId)

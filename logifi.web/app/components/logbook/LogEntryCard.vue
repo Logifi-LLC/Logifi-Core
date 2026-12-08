@@ -118,11 +118,11 @@
           </span>
         </template>
         <span
-          v-else-if="!getEntryFieldDisplay(entry, field.key).isEmpty"
+          v-else-if="!fieldDisplay(field.key).isEmpty"
           :class="chipClass"
         >
           <span :class="['font-semibold', isDarkMode ? 'text-gray-400' : 'text-gray-500']">{{ field.label }}:</span>
-          {{ getEntryFieldDisplay(entry, field.key).text }}
+          {{ fieldDisplay(field.key).text }}
         </span>
       </template>
     </div>
@@ -138,7 +138,7 @@
         :class="['inline-flex items-baseline gap-2 min-w-[4.5rem] text-sm font-quicksand', isDarkMode ? 'text-gray-300' : 'text-gray-700']"
       >
         <span :class="isDarkMode ? 'text-gray-400' : 'text-gray-500'">{{ field.label }}</span>
-        <span class="font-mono tabular-nums">{{ getEntryFieldDisplay(entry, field.key).text }}</span>
+        <span class="font-mono tabular-nums">{{ fieldDisplay(field.key).text }}</span>
       </span>
     </div>
 
@@ -181,7 +181,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { tagsExcludingPersonNameMarker } from '../../../shared/catalogPersonNames'
-import type { LogbookColumnConfig, LogEntry } from '~/utils/logbookTypes'
+import type { LogbookColumnConfig, LogbookColumnKey, LogEntry } from '~/utils/logbookTypes'
+import { effectiveHours, type TimeDisplayMode } from '~/utils/timeDisplay'
 import { isMetricZoneKey } from '~/utils/entryCardPresets'
 import {
   formatDisplayDate,
@@ -202,6 +203,7 @@ const props = defineProps<{
   showRemarksFooter: boolean
   isSigned?: boolean
   isPending?: boolean
+  timeDisplay?: TimeDisplayMode
 }>()
 
 defineEmits<{
@@ -228,9 +230,13 @@ const detailChipFields = computed(() =>
   ),
 )
 
+function fieldDisplay(key: LogbookColumnKey) {
+  return getEntryFieldDisplay(props.entry, key, props.timeDisplay ?? 'auto')
+}
+
 const metricStripFields = computed(() =>
   props.visibleDetailFields.filter(
-    (field) => isMetricZoneKey(field.key) && !getEntryFieldDisplay(props.entry, field.key).isEmpty,
+    (field) => isMetricZoneKey(field.key) && !fieldDisplay(field.key).isEmpty,
   ),
 )
 
@@ -248,10 +254,15 @@ const pilotsLine = computed(() => {
 const totalTimeClass = computed(() => getTotalTimeColorClass(props.entry, props.isDarkMode))
 
 const headerTotal = computed(() => {
+  const mode = props.timeDisplay ?? 'auto'
   if (props.entry.logbookType === 'simulator') {
-    return getSimHeaderTime(props.entry)
+    return getSimHeaderTime(props.entry, mode)
   }
-  return formatLogbookNumber(props.entry.flightTime.total)
+  return formatLogbookNumber(
+    effectiveHours(props.entry, 'total') ?? props.entry.flightTime.total,
+    props.entry,
+    mode
+  )
 })
 
 const aircraftSummary = computed(() => {

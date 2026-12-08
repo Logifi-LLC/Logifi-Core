@@ -220,6 +220,7 @@ const props = defineProps<{
   certificateNumber?: string
   signatures?: FlightSignatureDisplay[]
   endorsements?: BackupEndorsementRecord[]
+  timeDisplay?: 'auto' | 'clock' | 'decimal'
 }>()
 
 const emit = defineEmits<{
@@ -261,6 +262,7 @@ const preview = computed(() =>
     dateStart: exportDateStart.value,
     dateEnd: exportDateEnd.value,
     rowsPerPage: clampRowsPerPage(rowsPerPage.value),
+    timeDisplay: props.timeDisplay,
   })
 )
 
@@ -331,6 +333,7 @@ async function downloadPdf() {
       signatures,
       endorsements: props.endorsements ?? [],
       includeInterviewReport: includeInterviewReport.value,
+      timeDisplay: props.timeDisplay,
       onProgress: (done, total) => {
         progressLabel.value = `Page ${done} of ${total}`
       },

@@ -18,7 +18,9 @@ Server URL, typed exactly:
 
 None of these tools can add, edit, or sign a flight. `get_currency` is the same calculation as `GET /api/partner/v1/currency`. It does not take a date range. The result is status, dates, and counts, not the flights.
 
-`get_totals` can take `from`, `to`, `role`, `excludeFlightNumberPrefix`, and `window`. `grandTotal.airplane.pic` is PIC time on the flights that remain. A request like PIC time excluding flight numbers that start with `9` is `role=PIC` and `excludeFlightNumberPrefix=9`.
+`get_totals` can take `from`, `to`, `role`, `excludeFlightNumberPrefix`, and `window`. `grandTotal.airplane.pic` is the PIC hour sum on the flights that remain, using the OOOI block when a stored tenth matches that block. A request like PIC time excluding flight numbers that start with `9` is `role=PIC` and `excludeFlightNumberPrefix=9`.
+
+Numeric hours are the values used for display and totals. On an OOOI row, when the stored tenth matches the block from out to in, `hours` is that block in minutes divided by 60. A stored 2.8 with out 1402 and in 1654 is `{ "hours": 2.8667, "display": "2:52", "mode": "clock" }`. A hand-edited tenth that does not match stays as stored. Each entry also has `timeDisplay`, and the totals report has `display`. Decimal rows and Auto totals round down to tenths, so 5.6167 shows as `5.6`. Always H:MM shows that same sum as `5:37`. The string follows the pilot's Time display setting. Use the string when you answer in hours. Use the number when you add.
 
 ## How the app signs in
 
