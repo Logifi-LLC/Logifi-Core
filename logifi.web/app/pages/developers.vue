@@ -334,6 +334,7 @@ import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { goBackInApp } from '~/utils/inAppBack'
+import { MARKETING_SHELL_SEO } from '../../shared/publicSeo'
 
 const route = useRoute()
 const router = useRouter()
@@ -431,14 +432,9 @@ onUnmounted(() => {
   }
 })
 
+const developersSeo = MARKETING_SHELL_SEO['/developers']
 useHead({
-  title: 'Developers | Logifi',
-  meta: [
-    {
-      name: 'description',
-      content:
-        'Logifi-Core is open source on GitHub. View the repo, report issues, read the contributing guide, and check the license.',
-    },
-  ],
+  title: developersSeo.title,
+  meta: [{ name: 'description', content: developersSeo.description }],
 })
 </script>

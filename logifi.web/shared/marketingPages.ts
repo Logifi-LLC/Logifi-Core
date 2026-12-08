@@ -5,6 +5,7 @@
  */
 import { CANONICAL_ORIGIN, MARKETING_SHELL_SEO, normalizePublicPath } from './publicSeo'
 import { MARKETING_PAGE_SOURCES } from './marketingPagesContent'
+import { MARKETING_SHELL_BODIES } from './marketingShellBodies'
 
 export const MARKETING_ARTICLE_DATE = '2026-11-21'
 
@@ -412,12 +413,57 @@ export function patchShellMarketingHead(headHtml: string, pathname: string): str
   })
 }
 
-export function patchMarketingBody(bodyHtml: string, pathname: string): string {
-  const page = getMarketingPage(pathname)
-  if (!page || bodyHtml.includes('id="marketing-copy"')) return bodyHtml
-  const crawlable = `${renderCrawlableHtml(page.blocks)}${renderCrawlableGuidesFooter()}`
+const SHELL_BODY_BLOCKS = new Map<string, Block[]>()
+for (const [path, markdown] of Object.entries(MARKETING_SHELL_BODIES)) {
+  if (!MARKETING_SHELL_SEO[path]) throw new Error(`Shell body without SEO for ${path}`)
+  const blocks = parseBlocks(markdown)
+  if (!blocks.some((block) => block.type === 'h1')) throw new Error(`Shell body missing h1 for ${path}`)
+  SHELL_BODY_BLOCKS.set(path, blocks)
+}
+for (const path of Object.keys(MARKETING_SHELL_SEO)) {
+  if (!SHELL_BODY_BLOCKS.has(path)) throw new Error(`Shell SEO without crawlable body for ${path}`)
+}
+
+function injectCrawlable(bodyHtml: string, crawlable: string): string {
   return bodyHtml.replace(
     /<div id="__nuxt"([^>]*)>\s*<\/div>/,
     (_match, attrs: string) => `<div id="__nuxt"${attrs}>${crawlable}</div>`,
   )
+}
+
+export function patchMarketingBody(bodyHtml: string, pathname: string): string {
+  if (bodyHtml.includes('id="marketing-copy"')) return bodyHtml
+  const page = getMarketingPage(pathname)
+  if (page) {
+    return injectCrawlable(bodyHtml, `${renderCrawlableHtml(page.blocks)}${renderCrawlableGuidesFooter()}`)
+  }
+  const blocks = SHELL_BODY_BLOCKS.get(normalizePublicPath(pathname))
+  if (!blocks) return bodyHtml
+  return injectCrawlable(bodyHtml, renderCrawlableHtml(blocks))
+}
+
+/** Same words as app/error.vue for a 404. The requested path is not echoed. */
+const NOT_FOUND_BLOCKS: Block[] = [
+  { type: 'h1', text: 'Page not found' },
+  {
+    type: 'p',
+    inlines: [{ type: 'text', text: 'That URL is not on the map. Head back to the home page.' }],
+  },
+  {
+    type: 'p',
+    inlines: [{ type: 'link', text: 'Back to home', href: `${CANONICAL_ORIGIN}/` }],
+  },
+]
+
+export function patchNotFoundHead(headHtml: string): string {
+  return patchMarketingMetaHead(headHtml, {
+    title: 'Page not found | Logifi',
+    description: 'The page you requested was not found on Logifi.',
+  })
+}
+
+export function patchNotFoundBody(bodyHtml: string): string {
+  if (bodyHtml.includes('id="marketing-copy"')) return bodyHtml
+  if (!bodyHtml.includes('id="__nuxt"')) return bodyHtml
+  return injectCrawlable(bodyHtml, renderCrawlableHtml(NOT_FOUND_BLOCKS))
 }

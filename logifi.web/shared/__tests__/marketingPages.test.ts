@@ -11,12 +11,16 @@ import {
   parseBlocks,
   patchMarketingBody,
   patchMarketingHead,
+  patchNotFoundBody,
+  patchNotFoundHead,
   patchShellMarketingHead,
   renderCrawlableHtml,
   safeLink,
   type Block,
 } from '../marketingPages'
-import { canonicalHrefForPath, PUBLIC_MARKETING_PATHS } from '../publicSeo'
+import { MARKETING_SHELL_BODIES } from '../marketingShellBodies'
+import { rateDollarsForMethod } from '../../app/utils/creditsPricing'
+import { canonicalHrefForPath, MARKETING_SHELL_SEO, PUBLIC_MARKETING_PATHS } from '../publicSeo'
 
 const root = path.resolve(process.cwd())
 
@@ -219,7 +223,82 @@ describe('marketing copy pages', () => {
     expect(body).toContain('Is Logifi free?')
     expect(htmlText(body)).toContain('gets to know your logbook')
     expect(patchMarketingBody(body, '/faq')).toBe(body)
-    expect(patchMarketingBody('<div id="__nuxt"></div>', '/pricing')).toBe('<div id="__nuxt"></div>')
+    const pricingBody = patchMarketingBody('<div id="__nuxt"></div>', '/pricing')
+    expect(pricingBody).toContain('<h1>The logbook is free.</h1>')
+    expect(pricingBody).not.toContain('id="marketing-guides-footer"')
+    expect(htmlText(pricingBody)).toContain(`$${rateDollarsForMethod('stripe').toFixed(2)}`)
+    expect(htmlText(pricingBody)).toContain(`$${rateDollarsForMethod('lightning').toFixed(2)}`)
+  })
+
+  it('puts each public marketing page heading into the shell and leaves app routes empty', () => {
+    const shell = '<div id="__nuxt"></div>'
+    for (const path of PUBLIC_MARKETING_PATHS) {
+      const head = patchMarketingHead(SHELL_HEAD, path) ?? patchShellMarketingHead(SHELL_HEAD, path)
+      expect(head, path).toBeTruthy()
+      expect(head, path).not.toContain('Digital Pilot Logbooks')
+      const body = patchMarketingBody(shell, path)
+      expect(body, path).toContain('id="marketing-copy"')
+      expect(body, path).toContain('<h1>')
+      expect(patchMarketingBody(body, path)).toBe(body)
+    }
+    expect(patchShellMarketingHead(SHELL_HEAD, '/developers')).toContain('<title>Developers | Logifi</title>')
+    expect(patchShellMarketingHead(SHELL_HEAD, '/feedback')).toContain('<title>Feedback | Logifi</title>')
+    expect(patchShellMarketingHead(SHELL_HEAD, '/data-sources')).toContain(
+      '<title>Data sources &amp; third-party APIs | Logifi</title>',
+    )
+    expect(patchShellMarketingHead(SHELL_HEAD, '/privacy')).toContain('<title>Privacy Policy</title>')
+    expect(patchShellMarketingHead(SHELL_HEAD, '/terms')).toContain('<title>Terms of Service</title>')
+    expect(patchMarketingHead(SHELL_HEAD, '/dashboard')).toBeNull()
+    expect(patchShellMarketingHead(SHELL_HEAD, '/dashboard')).toBeNull()
+    expect(patchMarketingBody(shell, '/dashboard')).toBe(shell)
+    expect(patchMarketingBody(shell, '/login')).toBe(shell)
+    expect(Object.keys(MARKETING_SHELL_BODIES).sort()).toEqual(Object.keys(MARKETING_SHELL_SEO).sort())
+    for (const markdown of Object.values(MARKETING_SHELL_BODIES)) {
+      expect(markdown).not.toContain('—')
+      expect(markdown).not.toMatch(/\p{Extended_Pictographic}/u)
+    }
+  })
+
+  it('keeps shell wording that is already on the page', () => {
+    const phrases: Array<[string, string, string]> = [
+      ['/', 'app/pages/index.vue', 'How hours get in'],
+      ['/', 'app/components/MarketingFeatureSections.vue', 'Your hours, the moment you open the app.'],
+      ['/pricing', 'app/pages/pricing.vue', 'The logbook is free.'],
+      ['/pricing', 'app/pages/pricing.vue', 'Re-scanning a page that was already charged is free'],
+      ['/digifi', 'app/pages/digifi.vue', 'Digifi extracts flight entries from the photos.'],
+      ['/digifi', 'app/components/MarketingDigifiCostComparison.vue', 'What it costs to digitize a paper logbook'],
+      ['/integrations', 'app/pages/integrations.vue', 'Connect FLICA in Settings, pick a date range, and review the legs before they import.'],
+      ['/integrations', 'app/pages/integrations.vue', 'airline credentials are never sent to any AI provider.'],
+      ['/developers', 'app/pages/developers.vue', 'Logifi-Core is open source. View the repo, report issues, or contribute.'],
+      ['/developers', 'app/pages/developers.vue', 'Apache 2.0 License - free to use, modify, and distribute.'],
+      ['/feedback', 'app/pages/feedback.vue', 'Report bugs, suggest features, or share feedback.'],
+      ['/feedback', 'app/pages/feedback.vue', 'Send feedback'],
+      ['/data-sources', 'app/pages/data-sources.vue', 'How Logifi uses external services for schedule import and Digifi scanning.'],
+      ['/data-sources', 'app/pages/data-sources.vue', 'We do not send your FLICA password'],
+      ['/privacy', 'app/pages/privacy.vue', 'Logifi is operated by Logifi LLC.'],
+      ['/privacy', 'app/pages/privacy.vue', 'This policy describes how Logifi collects, uses, and protects your information.'],
+      ['/terms', 'app/pages/terms.vue', 'Please read these terms carefully before using Logifi.'],
+      ['/terms', 'app/pages/terms.vue', 'THE SERVICE IS PROVIDED'],
+    ]
+    for (const [pagePath, file, phrase] of phrases) {
+      expect(readFileSync(path.join(root, file), 'utf8'), file).toContain(phrase)
+      expect(htmlText(patchMarketingBody('<div id="__nuxt"></div>', pagePath)), pagePath).toContain(phrase)
+    }
+  })
+
+  it('puts a static not-found body in the shell without echoing the URL', () => {
+    const head = patchNotFoundHead(SHELL_HEAD)
+    expect(head).toContain('<title>Page not found | Logifi</title>')
+    expect(head).toContain('The page you requested was not found on Logifi.')
+    expect(head).not.toContain('Digital Pilot Logbooks')
+    const body = patchNotFoundBody('<div id="__nuxt"></div>')
+    expect(body).toContain('<h1>Page not found</h1>')
+    expect(body).toContain('That URL is not on the map. Head back to the home page.')
+    expect(body).toContain('href="/"')
+    expect(body).toContain('Back to home')
+    expect(body).not.toContain('<script')
+    expect(patchNotFoundBody(body)).toBe(body)
+    expect(patchNotFoundBody('<main>already rendered</main>')).toBe('<main>already rendered</main>')
   })
 
   it('removes the Digifi 70% accuracy sentence from the public page', () => {

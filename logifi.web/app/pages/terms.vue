@@ -213,6 +213,7 @@ import AuthModal from '~/components/AuthModal.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import { goBackInApp } from '~/utils/inAppBack'
+import { MARKETING_SHELL_SEO } from '../../shared/publicSeo'
 
 const route = useRoute()
 const router = useRouter()
@@ -257,8 +258,9 @@ const goBack = () => {
 
 const backButtonText = computed(() => (route.query.from === 'landing' ? 'Back to Home' : 'Back to Logbook'))
 
+const termsSeo = MARKETING_SHELL_SEO['/terms']
 useHead({
-  title: 'Terms of Service',
-  meta: [{ name: 'description', content: 'Terms of Service for Logifi.' }],
+  title: termsSeo.title,
+  meta: [{ name: 'description', content: termsSeo.description }],
 })
 </script>
