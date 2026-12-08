@@ -7062,8 +7062,8 @@ import {
 import {
   aggregateHourStyle,
   effectiveHours,
-  entryHasOooi,
   formatClockHours,
+  hasBlockClock,
   formatEntryHour,
   formatHourForStyle,
   hourStyleFor,
@@ -13873,7 +13873,7 @@ function durationShown(
 }
 
 function durationFormatFor(entry: { oooi?: { out?: string | null; off?: string | null; on?: string | null; in?: string | null } | null } | null): (value: number | null | undefined) => string {
-  const style = hourStyleFor(pilotProfile.timeDisplay, entry ? entryHasOooi(entry) : false)
+  const style = hourStyleFor(pilotProfile.timeDisplay, entry ? hasBlockClock(entry) : false)
   if (style !== 'clock') return formatEntryTimeDisplay
   return (value) => {
     if (value === null || value === undefined || !Number.isFinite(Number(value))) return ''
@@ -19373,7 +19373,7 @@ function formatEntryHours(
 ): string {
   return formatEntryHour(
     effectiveHours(entry, field),
-    hourStyleFor(pilotProfile.timeDisplay, entryHasOooi(entry))
+    hourStyleFor(pilotProfile.timeDisplay, hasBlockClock(entry))
   )
 }
 

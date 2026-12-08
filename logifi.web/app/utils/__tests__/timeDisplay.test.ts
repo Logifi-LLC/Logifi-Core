@@ -8,6 +8,8 @@ import {
   formatClockHours,
   formatDecimalDown,
   formatEntryHour,
+  hasBlockClock,
+  hasFullOooi,
   hourStyleFor,
 } from '../timeDisplay'
 
@@ -18,7 +20,10 @@ describe('time display', () => {
 
   it('shows an OOOI row as H:MM and a decimal row as tenths rounded down', () => {
     expect(entryHasOooi({ oooi })).toBe(true)
+    expect(hasFullOooi({ oooi })).toBe(true)
+    expect(hasBlockClock({ oooi })).toBe(true)
     expect(entryHasOooi({})).toBe(false)
+    expect(hasBlockClock({})).toBe(false)
     expect(formatEntryHour(2.8667, hourStyleFor('auto', true))).toBe('2:52')
     expect(formatEntryHour(1.35, hourStyleFor('auto', false))).toBe('1.3')
     expect(formatEntryHour(1.4, hourStyleFor('auto', false))).toBe('1.4')
@@ -208,5 +213,71 @@ describe('time display', () => {
     expect(formatDecimalDown(sum)).toBe('5.6')
     expect(formatClockHours(sum)).toBe('5:37')
     expect(aggregateHourStyle('auto')).toBe('decimal')
+  })
+
+  it('shows block time from Out and In when Off and On are empty', () => {
+    const gateOnly = {
+      date: '2026-11-13',
+      departure: 'KORD',
+      destination: 'KIND',
+      oooi: { out: '1200', off: null, on: '', in: '1254', isZulu: true },
+      flightTime: { total: 0.9, pic: 0.9, night: 0.2 },
+    }
+    expect(hasBlockClock(gateOnly)).toBe(true)
+    expect(hasFullOooi(gateOnly)).toBe(false)
+    expect(entryHasOooi(gateOnly)).toBe(false)
+    expect(effectiveHours(gateOnly, 'total')).toBeCloseTo(54 / 60, 6)
+    expect(effectiveHours(gateOnly, 'pic')).toBeCloseTo(54 / 60, 6)
+    expect(effectiveHours(gateOnly, 'night')).toBe(0.2)
+    expect(gateOnly.flightTime.total).toBe(0.9)
+    expect(
+      formatEntryHour(effectiveHours(gateOnly, 'total'), hourStyleFor('auto', hasBlockClock(gateOnly)))
+    ).toBe('0:54')
+
+    const overnight = {
+      ...gateOnly,
+      oooi: { out: '2330', off: null, on: null, in: '0024', isZulu: true },
+    }
+    expect(effectiveHours(overnight, 'total')).toBeCloseTo(54 / 60, 6)
+
+    const edited = { ...gateOnly, flightTime: { total: 1.2, pic: 1.2 } }
+    expect(effectiveHours(edited, 'total')).toBe(1.2)
+
+    const outOnly = {
+      ...gateOnly,
+      oooi: { out: '1200', off: null, on: null, in: null, isZulu: true },
+    }
+    expect(hasBlockClock(outOnly)).toBe(false)
+    expect(effectiveHours(outOnly, 'total')).toBe(0.9)
+
+    const airOnly = {
+      ...gateOnly,
+      oooi: { out: null, off: '1200', on: '1254', in: null, isZulu: true },
+    }
+    expect(hasBlockClock(airOnly)).toBe(false)
+    expect(hasFullOooi(airOnly)).toBe(false)
+    expect(effectiveHours(airOnly, 'total')).toBe(0.9)
+  })
+
+  it('keeps airport-local math for an Out and In cross-zone leg', () => {
+    const genuine = {
+      date: '2026-01-15',
+      departure: 'ORD',
+      destination: 'LGA',
+      oooi: { out: '1500', off: null, on: null, in: '1716', isZulu: false },
+      flightTime: { total: 1.3, pic: 1.3 },
+    }
+    expect(effectiveHours(genuine, 'total')).toBeCloseTo(76 / 60, 6)
+    expect(genuine.flightTime.total).toBe(1.3)
+
+    const oneZone = {
+      date: '2026-11-13',
+      departure: 'ORD',
+      destination: 'LGA',
+      oooi: { out: '1500', off: null, on: null, in: '1816', isZulu: false },
+      flightTime: { total: 3.3, pic: 3.3 },
+    }
+    expect(effectiveHours(oneZone, 'total')).toBeCloseTo(196 / 60, 6)
+    expect(oneZone.oooi.in).toBe('1816')
   })
 })

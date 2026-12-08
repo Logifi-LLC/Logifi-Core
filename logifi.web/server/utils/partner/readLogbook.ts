@@ -2,7 +2,7 @@ import type { FlightTimeKey, LogEntry } from '../../../app/utils/logbookTypes'
 import {
   aggregateHourStyle,
   effectiveHours,
-  entryHasOooi,
+  hasBlockClock,
   hourDisplay,
   hourStyleFor,
   type HourDisplay,
@@ -204,7 +204,7 @@ export function pageEndorsements(
 }
 
 export function toPublicEntry(entry: LogEntry, mode: TimeDisplayMode = 'auto'): PublicEntry {
-  const style = hourStyleFor(mode, entryHasOooi(entry))
+  const style = hourStyleFor(mode, hasBlockClock(entry))
   const exact = (field: FlightTimeKey) => hour(effectiveHours(entry, field))
   const shown = (field: FlightTimeKey) => {
     const value = exact(field)

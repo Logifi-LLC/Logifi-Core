@@ -7,7 +7,7 @@ import {
 } from './logbookTypes'
 import { getDisplayConditions } from './flightConditions'
 import { isPartnerImport } from './flightSigning'
-import { effectiveHours, entryHasOooi, formatEntryHour, hourStyleFor, type TimeDisplayMode } from './timeDisplay'
+import { effectiveHours, formatEntryHour, hasBlockClock, hourStyleFor, type TimeDisplayMode } from './timeDisplay'
 
 function isAirlineScheduleImport(source: string | undefined): boolean {
   return source === 'fc_view' || source === 'flica_aerodatabox'
@@ -32,7 +32,7 @@ export function formatLogbookNumber(
   entry?: { oooi?: { out?: string | null; off?: string | null; on?: string | null; in?: string | null } | null },
   mode: TimeDisplayMode = 'auto'
 ): string {
-  const style = hourStyleFor(mode, entry ? entryHasOooi(entry) : false)
+  const style = hourStyleFor(mode, entry ? hasBlockClock(entry) : false)
   return formatEntryHour(value, style)
 }
 

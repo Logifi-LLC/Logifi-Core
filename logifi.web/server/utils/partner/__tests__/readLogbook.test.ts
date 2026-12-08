@@ -184,6 +184,21 @@ describe('partner read pages and totals', () => {
     expect(recovered.times.night).toBe(0.4)
     expect(recovered.timeDisplay.total?.display).toBe('2:52')
   })
+
+  it('shows clock block time when only Out and In are present', () => {
+    const gate = entry({
+      id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      date: '2026-03-05',
+      flightTime: { ...createEmptyFlightTime(), total: 0.9, pic: 0.9, night: 0.2 },
+      oooi: { out: '1200', off: null, on: null, in: '1254', isZulu: true },
+    })
+    const row = toPublicEntry(gate, 'auto')
+    expect(row.times.total).toBeCloseTo(54 / 60, 6)
+    expect(row.times.pic).toBeCloseTo(54 / 60, 6)
+    expect(row.times.night).toBe(0.2)
+    expect(row.timeDisplay.total?.display).toBe('0:54')
+    expect(row.timeDisplay.total?.mode).toBe('clock')
+  })
 })
 
 describe('partner currency and endorsements', () => {

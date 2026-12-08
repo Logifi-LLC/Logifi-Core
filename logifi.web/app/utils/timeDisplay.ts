@@ -16,20 +16,35 @@ export type HourDisplay = {
 
 const OOOI_KEYS = ['out', 'off', 'on', 'in'] as const
 
+type OooiClockEntry = {
+  oooi?: { out?: string | null; off?: string | null; on?: string | null; in?: string | null } | null
+}
+
+function clockPresent(value: string | null | undefined): boolean {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
 export function parseTimeDisplayMode(value: unknown): TimeDisplayMode {
   return value === 'clock' || value === 'decimal' || value === 'auto' ? value : 'auto'
 }
 
-/** OOOI time is present only when out, off, on, and in each have a clock. */
-export function entryHasOooi(entry: {
-  oooi?: { out?: string | null; off?: string | null; on?: string | null; in?: string | null } | null
-}): boolean {
+/** Block time needs Out and In. Off and On may be empty. */
+export function hasBlockClock(entry: OooiClockEntry): boolean {
   const oooi = entry.oooi
   if (!oooi) return false
-  return OOOI_KEYS.every((key) => {
-    const part = oooi[key]
-    return typeof part === 'string' && part.trim().length > 0
-  })
+  return clockPresent(oooi.out) && clockPresent(oooi.in)
+}
+
+/** All four clocks. Air time (Off to On) still needs Off and On. */
+export function hasFullOooi(entry: OooiClockEntry): boolean {
+  const oooi = entry.oooi
+  if (!oooi) return false
+  return OOOI_KEYS.every((key) => clockPresent(oooi[key]))
+}
+
+/** All four OOOI clocks. Block and total display use hasBlockClock. */
+export function entryHasOooi(entry: OooiClockEntry): boolean {
+  return hasFullOooi(entry)
 }
 
 export function hourStyleFor(mode: TimeDisplayMode, oooi: boolean): HourStyle {
@@ -137,7 +152,7 @@ function storedMatchesDuration(stored: number, exact: number): boolean {
 }
 
 export function oooiBlockHours(entry: EffectiveHourEntry | null | undefined): number | null {
-  if (!entry || !entryHasOooi(entry) || !entry.oooi?.out || !entry.oooi.in) return null
+  if (!entry || !hasBlockClock(entry) || !entry.oooi?.out || !entry.oooi.in) return null
   const minutes = oooiPairDurationMinutes({
     start: entry.oooi.out,
     end: entry.oooi.in,
