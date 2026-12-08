@@ -4421,7 +4421,6 @@
       :queue-length="queueLength"
       :is-drag-over-import="isDragOverImport"
       :entry-count="logEntries.length"
-      :fcv-connected="dashboardFcvConnected"
       :json-backup-busy="jsonBackupBusy"
       :full-backup-busy="fullBackupBusy"
       :full-backup-progress="fullBackupProgress"
@@ -4459,7 +4458,6 @@
       @reset-logbook-layout="resetColumnConfig"
       @retry-sync="retryFailed()"
       @sync-now="refreshDashboardData()"
-      @force-full-sync="forceFullDashboardSync()"
       @import-dragover="handleImportDragOver"
       @import-dragenter="handleImportDragEnter"
       @import-dragleave="handleImportDragLeave"
@@ -17883,10 +17881,6 @@ async function refreshDashboardData(options?: { forceFull?: boolean }): Promise<
   } finally {
     isDashboardRefreshing.value = false
   }
-}
-
-async function forceFullDashboardSync(): Promise<void> {
-  await refreshDashboardData({ forceFull: true })
 }
 
 async function prepareLogbookForFcvImport(): Promise<void> {

@@ -1,5 +1,12 @@
 <template>
-  <section class="border-t px-4 py-4" :class="isDarkMode ? 'border-gray-700 text-gray-100' : 'border-gray-200 text-gray-900'">
+  <section
+    :class="[
+      embedded ? '' : 'border-t px-4 py-4',
+      isDarkMode ? 'text-gray-100' : 'text-gray-900',
+      !embedded && (isDarkMode ? 'border-gray-700' : 'border-gray-200'),
+    ]"
+  >
+    <template v-if="showApps">
     <h3 class="mb-3 text-sm font-semibold">Connected apps</h3>
     <p v-if="apps.length === 0" class="text-sm" :class="isDarkMode ? 'text-gray-400' : 'text-gray-600'">No connected apps.</p>
     <ul v-else class="flex flex-col gap-3">
@@ -28,8 +35,10 @@
         </button>
       </li>
     </ul>
+    </template>
 
-    <h3 class="mb-3 mt-4 text-sm font-semibold">Flight reviews</h3>
+    <template v-if="showReviews">
+    <h3 class="mb-3 text-sm font-semibold" :class="showApps ? 'mt-4' : ''">Flight reviews</h3>
     <p v-if="reviews.length === 0" class="text-sm" :class="isDarkMode ? 'text-gray-400' : 'text-gray-600'">No flights to review.</p>
     <ul v-else class="flex flex-col gap-4">
       <li
@@ -113,6 +122,7 @@
       </li>
     </ul>
     <p v-if="message && !messageReviewId" role="status" class="mt-3 text-sm" :class="isDarkMode ? 'text-gray-300' : 'text-gray-700'">{{ message }}</p>
+    </template>
   </section>
 </template>
 
@@ -156,16 +166,26 @@ type ReviewRow = {
 
 type ReviewAction = 'keep_mine' | 'use_theirs'
 
-const props = defineProps<{
-  isDarkMode: boolean
-  apps: AppRow[]
-  reviews: ReviewRow[]
-  message?: string
-  messageReviewId?: string | null
-  messageError?: boolean
-  pendingId?: string | null
-  pendingAction?: ReviewAction | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    isDarkMode: boolean
+    apps: AppRow[]
+    reviews: ReviewRow[]
+    message?: string
+    messageReviewId?: string | null
+    messageError?: boolean
+    pendingId?: string | null
+    pendingAction?: ReviewAction | null
+    showApps?: boolean
+    showReviews?: boolean
+    embedded?: boolean
+  }>(),
+  {
+    showApps: true,
+    showReviews: true,
+    embedded: false,
+  },
+)
 
 const emit = defineEmits<{
   revoke: [id: string]
