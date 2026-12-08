@@ -57,7 +57,7 @@
         <div class="mr-auto px-6 sm:px-8 py-4 flex items-center justify-between relative">
           <NuxtLink class="left" to="/">
             <img
-              src="/images/logifi-logo.png"
+              src="/images/logifi-logo-384.png"
               alt="logifi"
               :class="[
                 'h-20 sm:h-24 lg:h-28 w-auto transition-all duration-300',

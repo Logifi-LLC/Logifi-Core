@@ -267,7 +267,7 @@
           </button>
         <NuxtLink v-if="!isIos" class="left flex items-center shrink-0" to="/dashboard">
             <img
-              src="/images/logifi-logo.png"
+              src="/images/logifi-logo-384.png"
               alt="logifi"
               :class="[
                 'h-32 w-auto transition-all duration-300',
