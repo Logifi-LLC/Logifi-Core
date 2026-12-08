@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import SettingsConnectionsTab from '../tabs/SettingsConnectionsTab.vue'
@@ -63,8 +63,10 @@ function appsResponse(apps: unknown[]) {
   })
 }
 
+const mounted: Array<{ unmount: () => void }> = []
+
 function mountTab() {
-  return mount(SettingsConnectionsTab, {
+  const wrapper = mount(SettingsConnectionsTab, {
     props: { isDarkMode: true },
     attachTo: document.body,
     global: {
@@ -74,7 +76,13 @@ function mountTab() {
       },
     },
   })
+  mounted.push(wrapper)
+  return wrapper
 }
+
+afterEach(() => {
+  while (mounted.length) mounted.pop()?.unmount()
+})
 
 describe('SettingsConnectionsTab', () => {
   beforeEach(() => {
@@ -88,12 +96,14 @@ describe('SettingsConnectionsTab', () => {
   it('shows FLICA disconnected and opens connect directions', async () => {
     const wrapper = mountTab()
     await flushPromises()
+    const flicaLogo = wrapper.get('[data-testid="connection-logo-flica"]')
+    expect(flicaLogo.attributes('alt')).toBe('CAE logo')
+    expect(flicaLogo.attributes('src')).toBe('/images/connections/cae.svg')
     expect(wrapper.get('[data-testid="connection-badge-flica"]').text()).toBe('Not connected')
     await wrapper.get('[data-testid="connection-row-flica"]').trigger('click')
     const sheet = document.body.querySelector('[data-testid="connection-sheet"]')
     expect(sheet?.textContent).toContain('Connect FLICA')
     expect(sheet?.textContent).toContain('Disconnect')
-    wrapper.unmount()
   })
 
   it('shows the airline and crew id when FLICA is connected', async () => {
@@ -109,13 +119,17 @@ describe('SettingsConnectionsTab', () => {
     expect(wrapper.text()).toContain('No flights to review.')
     await wrapper.get('[data-testid="fcv-disconnect"]').trigger('click')
     expect(wrapper.emitted('flica-connection-changed')).toEqual([[{ connected: false }]])
-    wrapper.unmount()
   })
 
   it('marks Claude connected and keeps other grants as their own rows', async () => {
     appsResponse([claude, northwind])
     const wrapper = mountTab()
     await flushPromises()
+    expect(wrapper.get('[data-testid="connection-logo-claude"]').attributes('alt')).toBe('Claude logo')
+    expect(wrapper.get('[data-testid="connection-logo-chatgpt"]').attributes('alt')).toBe('ChatGPT logo')
+    expect(wrapper.get('[data-testid="connection-logo-chatgpt"]').attributes('src')).toBe('/images/connections/openai-blossom.svg')
+    expect(wrapper.get('[data-testid="connection-row-other-mcp"]').find('img').exists()).toBe(false)
+    expect(wrapper.get(`[data-testid="connection-row-grant-${northwind.id}"]`).find('img').exists()).toBe(false)
     expect(wrapper.get('[data-testid="connection-badge-claude"]').text()).toBe('Connected')
     expect(wrapper.get('[data-testid="connection-badge-chatgpt"]').text()).toBe('Not connected')
     expect(wrapper.get('[data-testid="connection-badge-other-mcp"]').text()).toBe('Not connected')
@@ -133,6 +147,5 @@ describe('SettingsConnectionsTab', () => {
     expect(sheet?.textContent).toContain('Connect ChatGPT')
     expect(sheet?.textContent).toContain('https://www.logifi.io/api/mcp')
     expect(sheet?.textContent).toContain('Open Plugins, then Add custom MCP server.')
-    wrapper.unmount()
   })
 })

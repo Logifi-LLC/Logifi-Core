@@ -17,10 +17,15 @@
             @click="onFlicaRow"
           >
             <span
-              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-              :class="isDarkMode ? 'bg-gray-700/60 text-gray-300' : 'bg-gray-100 text-gray-600'"
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-white p-1"
+              :class="isDarkMode ? 'border-gray-600' : 'border-gray-200'"
             >
-              <Icon name="ri:plane-line" size="18" />
+              <img
+                :src="FLICA_LOGO.src"
+                :alt="FLICA_LOGO.alt"
+                class="h-full w-full object-contain"
+                data-testid="connection-logo-flica"
+              />
             </span>
             <span class="min-w-0 flex-1 text-left">
               <span class="block text-sm font-medium" :class="isDarkMode ? 'text-gray-100' : 'text-gray-900'">FLICA (Autofi)</span>
@@ -107,9 +112,16 @@
           >
             <span
               class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-              :class="isDarkMode ? 'bg-gray-700/60 text-gray-300' : 'bg-gray-100 text-gray-600'"
+              :class="markChipClass(Boolean(connectionLogo(row.key)))"
             >
-              <Icon name="ri:links-line" size="18" />
+              <img
+                v-if="connectionLogo(row.key)"
+                :src="connectionLogo(row.key)?.src"
+                :alt="connectionLogo(row.key)?.alt"
+                class="h-full w-full object-contain"
+                :data-testid="`connection-logo-${row.key}`"
+              />
+              <Icon v-else name="ri:links-line" size="18" />
             </span>
             <span class="min-w-0 flex-1 truncate text-left text-sm font-medium" :class="isDarkMode ? 'text-gray-100' : 'text-gray-900'">
               {{ row.label }}
@@ -231,6 +243,23 @@ import {
 import type { LogEntry } from '~/utils/logbookTypes'
 
 const MCP_SERVER_URL = 'https://www.logifi.io/api/mcp'
+
+const FLICA_LOGO = { src: '/images/connections/cae.svg', alt: 'CAE logo' }
+
+const CONNECTION_LOGOS = {
+  claude: { src: '/images/connections/claude.svg', alt: 'Claude logo' },
+  chatgpt: { src: '/images/connections/openai-blossom.svg', alt: 'ChatGPT logo' },
+} as const
+
+function connectionLogo(key: string): { src: string; alt: string } | null {
+  if (key === 'claude' || key === 'chatgpt') return CONNECTION_LOGOS[key]
+  return null
+}
+
+function markChipClass(hasMark: boolean): string {
+  if (hasMark) return props.isDarkMode ? 'border border-gray-600 bg-white p-1' : 'border border-gray-200 bg-white p-1'
+  return props.isDarkMode ? 'bg-gray-700/60 text-gray-300' : 'bg-gray-100 text-gray-600'
+}
 
 type SheetId = 'flica' | 'claude' | 'chatgpt' | 'other-mcp'
 
