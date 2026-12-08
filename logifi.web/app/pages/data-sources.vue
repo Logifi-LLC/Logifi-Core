@@ -227,6 +227,7 @@ import AuthModal from '~/components/AuthModal.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import { goBackInApp } from '~/utils/inAppBack'
+import { MARKETING_SHELL_SEO } from '../../shared/publicSeo'
 
 const route = useRoute()
 const router = useRouter()
@@ -302,13 +303,9 @@ const goBack = () => {
   goBackInApp(router, fallback)
 }
 
+const dataSourcesSeo = MARKETING_SHELL_SEO['/data-sources']
 useHead({
-  title: 'Data sources & third-party APIs | Logifi',
-  meta: [
-    {
-      name: 'description',
-      content: 'Third-party data sources used by Logifi, including FLICA schedule import and Digifi.',
-    },
-  ],
+  title: dataSourcesSeo.title,
+  meta: [{ name: 'description', content: dataSourcesSeo.description }],
 })
 </script>
