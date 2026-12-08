@@ -74,7 +74,7 @@
       </div>
 
       <div
-        class="mt-10 flex flex-col gap-3 border-t border-gray-800/50 pt-6 text-xs text-[#9ca3af] sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+        class="mt-10 flex flex-col gap-3 border-t border-gray-800/50 pt-6 text-xs text-gray-300 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
       >
         <p>© {{ year }} Logifi. All rights reserved.</p>
         <p class="text-gray-300">
