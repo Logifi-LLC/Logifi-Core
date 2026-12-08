@@ -647,3 +647,120 @@ describe('FcvSync unmatched own seat', () => {
   })
 })
 
+const CURRENCY_KEYS = ['dayLandings', 'nightLandings', 'dayTakeoffs', 'nightTakeoffs'] as const
+
+function previewLegWithCurrency() {
+  return buildPreviewFlight({
+    performance: { dayLandings: 1, dayTakeoffs: 1, holdingProcedures: 2 },
+    import_metadata: { source: 'synthetic-preview' },
+  })
+}
+
+function importRequestBody() {
+  const call = [...apiFetchMock.mock.calls].reverse().find((c) => c[0] === '/api/fcv/import')
+  const options = call?.[1] as
+    | {
+        body?: {
+          flights: Array<{
+            performance?: Record<string, unknown>
+            import_metadata?: Record<string, unknown>
+          }>
+          flightActions?: Record<string, string>
+        }
+      }
+    | undefined
+  if (!options?.body) throw new Error('expected /api/fcv/import to be called')
+  return options.body
+}
+
+function expectNoLandingsOrTakeoffs(performance: Record<string, unknown> | undefined) {
+  for (const key of CURRENCY_KEYS) {
+    expect(performance?.[key]).toBeUndefined()
+  }
+}
+
+async function confirmPreviewImport(
+  flight: Record<string, unknown>,
+  prepare?: (setupState: Record<string, unknown>) => void
+) {
+  apiFetchMock.mockImplementation(async (url: string) => {
+    if (url === '/api/fcv/import') return { success: true, imported: 1, linked: 0, skipped: 0 }
+    return {}
+  })
+  const wrapper = mountFcvSync()
+  const setupState = getSetupState(wrapper)
+  setupState.connected = true
+  setupState.previewFlights = [flight]
+  setupState.showPreviewModal = true
+  setupState.selectedFcvFlightIds = new Set(['fcv-1'])
+  prepare?.(setupState)
+  await nextTick()
+  const confirmImport = setupState.confirmImport as () => Promise<void>
+  await confirmImport()
+  return importRequestBody()
+}
+
+describe('FcvSync flown-leg landings', () => {
+  beforeEach(() => {
+    apiFetchMock.mockReset()
+  })
+
+  it('omits landings and takeoffs when details were never opened', async () => {
+    const body = await confirmPreviewImport(previewLegWithCurrency())
+    const flight = body.flights[0]
+    expectNoLandingsOrTakeoffs(flight?.performance)
+    expect(flight?.performance?.holdingProcedures).toBe(2)
+    expect(flight?.import_metadata).toMatchObject({
+      source: 'synthetic-preview',
+      user_flew_leg: false,
+    })
+  })
+
+  it('omits landings and takeoffs when details are open and the box is unchecked', async () => {
+    const body = await confirmPreviewImport(previewLegWithCurrency(), (setupState) => {
+      const toggle = setupState.toggleEnrichmentRow as (index: number) => void
+      toggle(0)
+    })
+    const flight = body.flights[0]
+    expectNoLandingsOrTakeoffs(flight?.performance)
+    expect(flight?.import_metadata?.user_flew_leg).toBe(false)
+  })
+
+  it('keeps preview landings and takeoffs when the pilot marks the leg flown', async () => {
+    const body = await confirmPreviewImport(previewLegWithCurrency(), (setupState) => {
+      const toggle = setupState.toggleEnrichmentRow as (index: number) => void
+      toggle(0)
+      const enrichment = setupState.perFlightEnrichment as Record<number, { userFlewLeg: boolean }>
+      enrichment[0].userFlewLeg = true
+    })
+    expect(body.flights[0]?.performance).toMatchObject({
+      dayLandings: 1,
+      dayTakeoffs: 1,
+      holdingProcedures: 2,
+    })
+    expect(body.flights[0]?.performance?.nightLandings).toBeUndefined()
+    expect(body.flights[0]?.performance?.nightTakeoffs).toBeUndefined()
+    expect(body.flights[0]?.import_metadata?.user_flew_leg).toBe(true)
+  })
+
+  it('strips landings and takeoffs from a link payload when the box is unchecked', async () => {
+    const body = await confirmPreviewImport(
+      previewLegWithCurrency({
+        performance: {
+          dayLandings: 1,
+          nightLandings: 1,
+          dayTakeoffs: 1,
+          nightTakeoffs: 1,
+        },
+      }),
+      (setupState) => {
+        setupState.heuristicDuplicateIndices = new Set([0])
+        setupState.flightRowActions = { 'fcv-1': 'link' }
+      }
+    )
+    expect(body.flightActions).toEqual({ 'fcv-1': 'link' })
+    expectNoLandingsOrTakeoffs(body.flights[0]?.performance)
+    expect(body.flights[0]?.import_metadata?.user_flew_leg).toBe(false)
+  })
+})
+

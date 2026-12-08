@@ -382,29 +382,50 @@ function buildApproachesForPayload(
 
 function buildFlightForImport(f: FcvMappedEntry, idx: number): FcvMappedEntry {
   const enrichment = perFlightEnrichment.value[idx]
-  if (!enrichment) return f
+  const flew = enrichment?.userFlewLeg === true
 
   const nextFlightTime = { ...((f.flight_time ?? {}) as Record<string, unknown>) }
   const nextPerformance = { ...((f.performance ?? {}) as Record<string, unknown>) }
 
-  const actual = toNullableNumber(enrichment.actualInstrument)
-  if (actual !== null) nextFlightTime.actualInstrument = actual
+  if (enrichment) {
+    const actual = toNullableNumber(enrichment.actualInstrument)
+    if (actual !== null) nextFlightTime.actualInstrument = actual
 
-  const holds = toNullableInt(enrichment.holdingProcedures)
-  if (holds !== null) nextPerformance.holdingProcedures = holds
+    const holds = toNullableInt(enrichment.holdingProcedures)
+    if (holds !== null) nextPerformance.holdingProcedures = holds
 
-  const approaches = buildApproachesForPayload(enrichment.approaches)
-  if (approaches.length > 0) nextPerformance.approaches = approaches
+    const approaches = buildApproachesForPayload(enrichment.approaches)
+    if (approaches.length > 0) nextPerformance.approaches = approaches
 
-  if (enrichment.userFlewLeg) {
-    applyAutofiLandings(f, nextPerformance)
+    if (flew) applyAutofiLandings(f, nextPerformance)
   }
+
+  // Preview stamps a landing and takeoff on every non-deadhead leg. Only keep
+  // them when the pilot checked "I flew this leg".
+  if (!flew) {
+    delete nextPerformance.dayLandings
+    delete nextPerformance.nightLandings
+    delete nextPerformance.dayTakeoffs
+    delete nextPerformance.nightTakeoffs
+  }
+
+  const priorMeta =
+    f.import_metadata && typeof f.import_metadata === 'object'
+      ? (f.import_metadata as Record<string, unknown>)
+      : {}
 
   return {
     ...f,
     flight_time: nextFlightTime,
     performance: nextPerformance,
-    remarks: enrichment.remarks.trim() ? enrichment.remarks.trim() : (f.remarks as string | null),
+    remarks:
+      enrichment && enrichment.remarks.trim()
+        ? enrichment.remarks.trim()
+        : (f.remarks as string | null),
+    import_metadata: {
+      ...priorMeta,
+      user_flew_leg: flew,
+    },
   }
 }
 
