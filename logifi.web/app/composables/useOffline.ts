@@ -123,6 +123,11 @@ async function checkSupabaseConnectivity(): Promise<boolean> {
       method: 'GET',
       signal: controller.signal,
       cache: 'no-store',
+      // Gateway key-auth rejects this route without apikey (401 MISSING_API_KEY).
+      // Public anon/publishable key only — not a user session or service-role key.
+      headers: {
+        apikey: config.anonKey,
+      },
     })
     // Any HTTP response means the host is reachable (even 404/5xx).
     return response.status > 0
