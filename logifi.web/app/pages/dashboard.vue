@@ -2197,7 +2197,7 @@
                   type="button"
                   @click="toggleInlineOooiClock"
                   :aria-pressed="inlineEditEntry.oooi.isZulu ? 'true' : 'false'"
-                  :aria-label="inlineEditEntry.oooi.isZulu ? 'Zulu (UTC). Switch to local (airport time).' : 'Local (airport time). Switch to Zulu (UTC).'"
+                  :aria-label="inlineEditEntry.oooi.isZulu ? 'Zulu (UTC). Switch to local.' : 'Local. Switch to Zulu (UTC).'"
                   :class="[
                     'px-3 py-1 text-xs font-medium rounded transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
                     inlineEditEntry.oooi.isZulu
@@ -2205,7 +2205,7 @@
                       : (isDarkMode ? 'bg-gray-700 text-gray-300 border border-gray-600' : 'bg-gray-200 text-gray-700 border border-gray-300')
                   ]"
                 >
-                  {{ inlineEditEntry.oooi.isZulu ? 'Zulu (UTC)' : 'Local (airport time)' }}
+                  {{ inlineEditEntry.oooi.isZulu ? 'Zulu (UTC)' : 'Local' }}
                 </button>
               </div>
               <div :class="['grid gap-2 p-2 rounded border border-dashed border-gray-600/50', isIos ? 'entry-grid-ios-2' : 'grid-cols-2']">
@@ -3576,7 +3576,7 @@
                     type="button"
                     @click="toggleNewEntryOooiClock"
                     :aria-pressed="newEntry.oooi?.isZulu ? 'true' : 'false'"
-                    :aria-label="newEntry.oooi?.isZulu ? 'Zulu (UTC). Switch to local (airport time).' : 'Local (airport time). Switch to Zulu (UTC).'"
+                    :aria-label="newEntry.oooi?.isZulu ? 'Zulu (UTC). Switch to local.' : 'Local. Switch to Zulu (UTC).'"
                     :class="[
                       'px-3 py-1 text-xs font-medium rounded transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
                       newEntry.oooi?.isZulu
@@ -3584,7 +3584,7 @@
                         : (isDarkMode ? 'bg-gray-700 text-gray-300 border border-gray-600' : 'bg-gray-200 text-gray-700 border border-gray-300')
                     ]"
                   >
-                    {{ newEntry.oooi?.isZulu ? 'Zulu (UTC)' : 'Local (airport time)' }}
+                    {{ newEntry.oooi?.isZulu ? 'Zulu (UTC)' : 'Local' }}
                   </button>
                 </div>
                 <div :class="['grid gap-2 p-2 rounded border border-dashed border-gray-600/50', isIos ? 'entry-grid-ios-2' : 'grid-cols-2']">

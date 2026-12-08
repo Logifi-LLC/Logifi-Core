@@ -132,7 +132,7 @@
               <div v-if="hasOoi && view.oooi" class="mb-2">
                 <div class="flex justify-between items-center mb-2 px-2">
                   <span :class="['text-xs font-medium', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
-                    Time Format: {{ view.oooi.isZulu ? 'Zulu (UTC)' : 'Local (airport time)' }}
+                    Time Format: {{ view.oooi.isZulu ? 'Zulu (UTC)' : 'Local' }}
                   </span>
                 </div>
                 <div class="grid gap-2 p-2 rounded border border-dashed border-gray-600/50 grid-cols-2 sm:grid-cols-4">
