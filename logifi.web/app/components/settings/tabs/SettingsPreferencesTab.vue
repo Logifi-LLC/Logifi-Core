@@ -45,6 +45,32 @@
           </SettingsRow>
         </div>
         <div class="px-4 py-3">
+          <p class="text-sm font-quicksand" :class="isDarkMode ? 'text-gray-200' : 'text-gray-700'">
+            Time display
+          </p>
+          <p class="mt-1 text-xs font-quicksand" :class="isDarkMode ? 'text-gray-400' : 'text-gray-500'">
+            Auto uses H:MM when out, off, on, and in are filled. Other rows stay decimal tenths.
+          </p>
+          <div class="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-3" role="group" aria-label="Time display">
+            <button
+              v-for="option in timeDisplayOptions"
+              :key="option.value"
+              type="button"
+              class="min-h-[44px] rounded-lg border px-3 text-sm font-quicksand"
+              :class="
+                timeDisplay === option.value
+                  ? 'border-blue-600 bg-blue-600 text-white'
+                  : isDarkMode
+                    ? 'border-gray-600 text-gray-200'
+                    : 'border-gray-300 text-gray-800'
+              "
+              @click="$emit('set-time-display', option.value)"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
+        <div class="px-4 py-3">
           <SettingsRow
             label="Entry form"
             description="Quick keeps date, aircraft, ident, from/to, total, role, and landings up front."
@@ -172,6 +198,13 @@ import type { Theme } from '~/composables/useTheme'
 import type { LogbookColumnConfig, LogbookColumnKey } from '~/utils/logbookTypes'
 import type { EntryCardPreset, EntryCardPresetId } from '~/utils/entryCardPresets'
 import type { EntryFormMode } from '~/utils/entryFormMode'
+import type { TimeDisplayMode } from '~/utils/timeDisplay'
+
+const timeDisplayOptions: { value: TimeDisplayMode; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'clock', label: 'Always H:MM' },
+  { value: 'decimal', label: 'Always decimal' },
+]
 
 defineProps<{
   isDarkMode: boolean
@@ -180,6 +213,7 @@ defineProps<{
   clockFormat: '12' | '24'
   clockZone: 'UTC' | 'Local'
   entryFormMode: EntryFormMode
+  timeDisplay: TimeDisplayMode
   availableMetrics: { key: string; label: string }[]
   selectedMetrics: string[]
   showCurrencyChips: boolean
@@ -196,6 +230,7 @@ defineEmits<{
   'set-clock-format': [format: '12' | '24']
   'set-clock-zone': [zone: 'UTC' | 'Local']
   'set-entry-form-mode': [mode: EntryFormMode]
+  'set-time-display': [mode: TimeDisplayMode]
   'toggle-metric': [key: string]
   'toggle-currency-chips': []
   'toggle-atp-progress': []

@@ -20,7 +20,7 @@
         <div class="mr-auto px-6 sm:px-8 py-4 flex items-center justify-between relative">
           <NuxtLink class="left" to="/">
             <img
-              src="/images/logifi-logo.png"
+              src="/images/logifi-logo.webp"
               alt="logifi"
               :class="[
                 'h-20 sm:h-24 lg:h-28 w-auto transition-all duration-300',
@@ -264,6 +264,7 @@ import AuthModal from '~/components/AuthModal.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import { goBackInApp } from '~/utils/inAppBack'
+import { MARKETING_SHELL_SEO } from '../../shared/publicSeo'
 
 const route = useRoute()
 const router = useRouter()
@@ -401,14 +402,9 @@ onUnmounted(() => {
   if (clockTimer) clearInterval(clockTimer)
 })
 
+const feedbackSeo = MARKETING_SHELL_SEO['/feedback']
 useHead({
-  title: 'Feedback | Logifi',
-  meta: [
-    {
-      name: 'description',
-      content:
-        'Send bugs, feature ideas, or general feedback to the Logifi team. GitHub and Discord are linked from the page too.',
-    },
-  ],
+  title: feedbackSeo.title,
+  meta: [{ name: 'description', content: feedbackSeo.description }],
 })
 </script>

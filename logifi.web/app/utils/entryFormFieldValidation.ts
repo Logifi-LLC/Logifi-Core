@@ -1,4 +1,5 @@
 import { parseImportDuration } from '../../shared/logbookDataBridge/formatters'
+import { formatClockHours, formatDecimalDown } from './timeDisplay'
 import type { FlightTimeBreakdown, FlightTimeKey, LogEntry } from './logbookTypes'
 import {
   validateAircraftRegistration,
@@ -75,7 +76,9 @@ export function applyEntryFormDurationInput(
 /** Tenth-hour display for an unfocused duration field. Never use this as :value while typing. */
 export function formatEntryTimeDisplay(value: number | null | undefined): string {
   if (value === null || value === undefined) return ''
-  return Number(value).toFixed(1)
+  const n = Number(value)
+  if (!Number.isFinite(n)) return ''
+  return formatDecimalDown(n)
 }
 
 /**
@@ -84,9 +87,10 @@ export function formatEntryTimeDisplay(value: number | null | undefined): string
  */
 export function durationFieldDisplay(
   draft: string | undefined,
-  value: number | null | undefined
+  value: number | null | undefined,
+  format: (value: number | null | undefined) => string = formatEntryTimeDisplay
 ): string {
-  return draft !== undefined ? draft : formatEntryTimeDisplay(value)
+  return draft !== undefined ? draft : format(value)
 }
 
 /** Keystroke: keep the raw draft, update the model when the text is a complete duration. */
@@ -115,21 +119,44 @@ export function finalizeEntryFormDuration(raw: string): DurationParseResult {
 }
 
 /** Blur: normalize/format the model. Invalid input keeps the last good value. */
+function keepsStoredHour(raw: string, current: number, parsed: number, shown?: number | null): boolean {
+  const trimmed = raw.trim()
+  if (
+    typeof shown === 'number' &&
+    Number.isFinite(shown) &&
+    trimmed === formatClockHours(shown) &&
+    formatClockHours(shown) !== formatClockHours(parsed)
+  ) {
+    return true
+  }
+  if (trimmed === formatClockHours(current) && formatClockHours(current) !== formatClockHours(parsed)) return true
+  if (trimmed === formatDecimalDown(current) && parsed !== current && Math.abs(parsed - current) < 0.1) return true
+  return false
+}
+
 export function onEntryDurationBlur(
   raw: string,
   getValue: () => number | null | undefined,
-  assign: (value: number | null) => void
+  assign: (value: number | null) => void,
+  format: (value: number | null | undefined) => string = formatEntryTimeDisplay,
+  shown?: number | null
 ): { display: string; formatError: string | null } {
   const finalized = finalizeEntryFormDuration(raw)
   if (finalized.status === 'ok') {
+    const current = getValue()
+    if (typeof current === 'number' && Number.isFinite(current) && keepsStoredHour(raw, current, finalized.value, shown)) {
+      const displayValue =
+        typeof shown === 'number' && Number.isFinite(shown) && raw.trim() === formatClockHours(shown) ? shown : current
+      return { display: format(displayValue), formatError: null }
+    }
     assign(finalized.value)
-    return { display: formatEntryTimeDisplay(finalized.value), formatError: null }
+    return { display: format(finalized.value), formatError: null }
   }
   if (finalized.status === 'empty') {
     assign(null)
     return { display: '', formatError: null }
   }
-  return { display: formatEntryTimeDisplay(getValue()), formatError: ENTRY_TIME_FORMAT_ERROR }
+  return { display: format(getValue()), formatError: ENTRY_TIME_FORMAT_ERROR }
 }
 
 /**
@@ -139,14 +166,21 @@ export function onEntryDurationBlur(
 export function commitDurationDrafts(
   drafts: Record<string, string>,
   getValue: (field: string) => number | null | undefined,
-  assign: (field: string, value: number | null) => void
+  assign: (field: string, value: number | null) => void,
+  shownFor?: (field: string) => number | null | undefined
 ): { ok: boolean; errors: Record<string, string> } {
   const errors: Record<string, string> = {}
   const fields = Object.keys(drafts)
   for (const field of fields) {
     const raw = drafts[field]
     if (raw === undefined) continue
-    const result = onEntryDurationBlur(raw, () => getValue(field), (value) => assign(field, value))
+    const result = onEntryDurationBlur(
+      raw,
+      () => getValue(field),
+      (value) => assign(field, value),
+      formatEntryTimeDisplay,
+      shownFor?.(field)
+    )
     delete drafts[field]
     if (result.formatError) errors[field] = result.formatError
   }

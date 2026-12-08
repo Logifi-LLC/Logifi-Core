@@ -155,6 +155,50 @@ describe('partner read pages and totals', () => {
     expect(row).not.toHaveProperty('userId')
     expect(row).not.toHaveProperty('amendsEntryId')
   })
+
+  it('keeps exact hours and adds the clock string for an OOOI row', () => {
+    const oooi = entry({
+      id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      date: '2026-03-03',
+      flightTime: { ...createEmptyFlightTime(), total: 2.8667, pic: 2.8667 },
+      oooi: { out: '1400', off: '1408', on: '1648', in: '1652', isZulu: true },
+    })
+    const row = toPublicEntry(oooi, 'auto')
+    const block = 172 / 60
+    expect(row.times.total).toBeCloseTo(block, 6)
+    expect(row.times.pic).toBeCloseTo(block, 6)
+    expect(row.timeDisplay.total?.display).toBe('2:52')
+    expect(row.timeDisplay.total?.mode).toBe('clock')
+    expect(row.timeDisplay.total?.hours).toBeCloseTo(block, 6)
+    expect(toPublicEntry(oooi, 'decimal').timeDisplay.total?.display).toBe('2.8')
+
+    const storedTenth = entry({
+      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      date: '2026-03-04',
+      flightTime: { ...createEmptyFlightTime(), total: 2.8, pic: 2.8, night: 0.4 },
+      oooi: { out: '1402', off: '1410', on: '1650', in: '1654', isZulu: true },
+    })
+    const recovered = toPublicEntry(storedTenth, 'auto')
+    expect(recovered.times.total).toBeCloseTo(block, 6)
+    expect(recovered.times.pic).toBeCloseTo(block, 6)
+    expect(recovered.times.night).toBe(0.4)
+    expect(recovered.timeDisplay.total?.display).toBe('2:52')
+  })
+
+  it('shows clock block time when only Out and In are present', () => {
+    const gate = entry({
+      id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      date: '2026-03-05',
+      flightTime: { ...createEmptyFlightTime(), total: 0.9, pic: 0.9, night: 0.2 },
+      oooi: { out: '1200', off: null, on: null, in: '1254', isZulu: true },
+    })
+    const row = toPublicEntry(gate, 'auto')
+    expect(row.times.total).toBeCloseTo(54 / 60, 6)
+    expect(row.times.pic).toBeCloseTo(54 / 60, 6)
+    expect(row.times.night).toBe(0.2)
+    expect(row.timeDisplay.total?.display).toBe('0:54')
+    expect(row.timeDisplay.total?.mode).toBe('clock')
+  })
 })
 
 describe('partner currency and endorsements', () => {

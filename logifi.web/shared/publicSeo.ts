@@ -108,6 +108,29 @@ export const MARKETING_SHELL_SEO: Record<
     description:
       'Autofi FLICA import for Republic pilots in beta and Google Gemini for Digifi paper page scanning.',
   },
+  '/developers': {
+    title: 'Developers | Logifi',
+    description:
+      'Logifi-Core is open source on GitHub. View the repo, report issues, read the contributing guide, and check the license.',
+  },
+  '/feedback': {
+    title: 'Feedback | Logifi',
+    description:
+      'Send bugs, feature ideas, or general feedback to the Logifi team. GitHub and Discord are linked from the page too.',
+  },
+  '/data-sources': {
+    title: 'Data sources & third-party APIs | Logifi',
+    description:
+      'Third-party data sources used by Logifi, including FLICA schedule import and Digifi.',
+  },
+  '/privacy': {
+    title: 'Privacy Policy',
+    description: 'Privacy Policy for Logifi.',
+  },
+  '/terms': {
+    title: 'Terms of Service',
+    description: 'Terms of Service for Logifi.',
+  },
 }
 
 const PUBLIC_PATH_SET = new Set<string>(PUBLIC_MARKETING_PATHS)

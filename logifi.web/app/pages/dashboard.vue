@@ -267,7 +267,7 @@
           </button>
         <NuxtLink v-if="!isIos" class="left flex items-center shrink-0" to="/dashboard">
             <img
-              src="/images/logifi-logo.png"
+              src="/images/logifi-logo.webp"
               alt="logifi"
               :class="[
                 'h-32 w-auto transition-all duration-300',
@@ -1471,6 +1471,7 @@
               :visible-detail-fields="visibleDetailFields"
               :show-remarks-footer="showRemarksFooter"
               :is-entry-signed="isEntrySigned"
+              :time-display="pilotProfile.timeDisplay"
               @select="beginInlineEditing"
             />
 
@@ -1630,34 +1631,34 @@
                           <div class="whitespace-normal break-words">{{ entry.remarks || '—' }}</div>
                         </template>
                         <template v-else-if="col.key === 'pic'">
-                          {{ formatNumber(entry.flightTime.pic) }}
+                          {{ formatEntryHours(entry, 'pic') }}
                         </template>
                         <template v-else-if="col.key === 'sic'">
-                          {{ formatNumber(entry.flightTime.sic) }}
+                          {{ formatEntryHours(entry, 'sic') }}
                         </template>
                         <template v-else-if="col.key === 'dualR'">
-                          {{ formatNumber(entry.flightTime.dual) }}
+                          {{ formatEntryHours(entry, 'dual') }}
                         </template>
                         <template v-else-if="col.key === 'solo'">
-                          {{ formatNumber(entry.flightTime.solo) }}
+                          {{ formatEntryHours(entry, 'solo') }}
                         </template>
                         <template v-else-if="col.key === 'night'">
-                          {{ formatNumber(entry.flightTime.night) }}
+                          {{ formatEntryHours(entry, 'night') }}
                         </template>
                         <template v-else-if="col.key === 'nvg'">
-                          {{ formatNumber(entry.flightTime.nvg) }}
+                          {{ formatEntryHours(entry, 'nvg') }}
                         </template>
                         <template v-else-if="col.key === 'actual'">
-                          {{ formatNumber(entry.flightTime.actualInstrument) }}
+                          {{ formatEntryHours(entry, 'actualInstrument') }}
                         </template>
                         <template v-else-if="col.key === 'hood'">
-                          {{ formatNumber(entry.flightTime.simulatedInstrument) }}
+                          {{ formatEntryHours(entry, 'simulatedInstrument') }}
                         </template>
                         <template v-else-if="col.key === 'dualG'">
-                          {{ formatNumber(entry.flightTime.dualGiven) }}
+                          {{ formatEntryHours(entry, 'dualGiven') }}
                         </template>
                         <template v-else-if="col.key === 'xc'">
-                          {{ formatNumber(entry.flightTime.crossCountry) }}
+                          {{ formatEntryHours(entry, 'crossCountry') }}
                         </template>
                         <template v-else-if="col.key === 'dayLandings'">
                           {{ entry.performance.dayLandings ?? '—' }}
@@ -1673,7 +1674,7 @@
                         </template>
                         <template v-else-if="col.key === 'total'">
                           <span :class="getTotalTimeColorClass(entry, isDarkMode)">
-                            {{ formatNumber(entry.flightTime.total) }}
+                            {{ formatEntryHours(entry, 'total') }}
                           </span>
                         </template>
                       </td>
@@ -4406,6 +4407,7 @@
       :clock-format="clockFormat"
       :clock-zone="clockZone"
       :entry-form-mode="entryFormMode"
+      :time-display="pilotProfile.timeDisplay"
       :available-metrics="availableTotalsMetrics"
       :selected-metrics="selectedTotalsMetrics"
       :show-currency-chips="showCurrencyChips === true"
@@ -4419,7 +4421,6 @@
       :queue-length="queueLength"
       :is-drag-over-import="isDragOverImport"
       :entry-count="logEntries.length"
-      :fcv-connected="dashboardFcvConnected"
       :json-backup-busy="jsonBackupBusy"
       :full-backup-busy="fullBackupBusy"
       :full-backup-progress="fullBackupProgress"
@@ -4438,6 +4439,7 @@
       @set-clock-format="setClockFormat"
       @set-clock-zone="setClockZone"
       @set-entry-form-mode="onSetEntryFormMode"
+      @set-time-display="setTimeDisplay"
       @toggle-metric="toggleTotalsMetric"
       @toggle-currency-chips="toggleShowCurrencyChips"
       @toggle-atp-progress="toggleAtpProgress"
@@ -4456,7 +4458,6 @@
       @reset-logbook-layout="resetColumnConfig"
       @retry-sync="retryFailed()"
       @sync-now="refreshDashboardData()"
-      @force-full-sync="forceFullDashboardSync()"
       @import-dragover="handleImportDragOver"
       @import-dragenter="handleImportDragEnter"
       @import-dragleave="handleImportDragLeave"
@@ -6821,6 +6822,7 @@
     :entries="logEntries"
     :pilot-name="pilotProfile.name"
     :certificate-number="pilotProfile.certificateNumber"
+    :time-display="pilotProfile.timeDisplay"
     :signatures="paperLogbookSignatures"
     :endorsements="paperLogbookEndorsements"
     @close="showLogbookPdfDialog = false"
@@ -7051,12 +7053,23 @@ import {
   commitDurationDrafts,
   durationFieldDisplay,
   fieldErrorMessage,
+  formatEntryTimeDisplay,
   onEntryDurationBlur,
   onEntryDurationKeystroke,
 } from '../utils/entryFormFieldValidation'
+import {
+  aggregateHourStyle,
+  effectiveHours,
+  formatClockHours,
+  hasBlockClock,
+  formatEntryHour,
+  formatHourForStyle,
+  hourStyleFor,
+  parseTimeDisplayMode,
+} from '../utils/timeDisplay'
 import { useOffline } from '../composables/useOffline'
 import { useToast } from '../composables/useToast'
-import { useFlightSigning } from '../composables/useFlightSigning'
+import { loadedEntriesNeedSignatureRefresh, useFlightSigning } from '../composables/useFlightSigning'
 import { useRoster } from '../composables/useRoster'
 import { partnerUnsignedDraftLabel, requiresInstructorSignature } from '../utils/flightSigning'
 import {
@@ -7226,11 +7239,13 @@ import {
   computeRemoteSyncWatermark,
   DELTA_FALLBACK_THRESHOLD,
   mergeWatermarks,
+  remoteHeadUnchanged,
   type LogEntryDeletionTombstone,
 } from '../../shared/logEntrySync'
 import {
   fetchDeltaDeletions,
   fetchDeltaLogEntries,
+  fetchRemoteLogbookHead,
   insertLogEntryTombstone,
 } from '../utils/logEntryInboundSync'
 
@@ -8336,6 +8351,7 @@ interface PilotProfilePrefs {
   notes: string
   /** Show military logbook fields (e.g. NVG time + condition) */
   enableMilitaryFields: boolean
+  timeDisplay: 'auto' | 'clock' | 'decimal'
   role: 'STUDENT' | 'INSTRUCTOR' | 'DUAL'
   cfiNumber: string
   cfiExpiration: string
@@ -8380,6 +8396,7 @@ const pilotProfileDefaults: PilotProfilePrefs = {
   flightGoals: '',
   notes: '',
   enableMilitaryFields: false,
+  timeDisplay: 'auto',
   role: 'STUDENT',
   cfiNumber: '',
   cfiExpiration: '',
@@ -9548,9 +9565,15 @@ function openSignatureFinishModal(): void {
 
 async function refreshFlightSignatures(): Promise<void> {
   if (!isAuthenticated.value || !user.value) return
-  const ids = logEntries.value.map((entry) => entry.id).filter(isValidEntryUUID)
+  const ids: string[] = []
+  const updatedAtById: Record<string, string | null> = {}
+  for (const entry of logEntries.value) {
+    if (!isValidEntryUUID(entry.id)) continue
+    ids.push(entry.id)
+    updatedAtById[entry.id] = entry.updatedAt ?? null
+  }
   if (ids.length === 0) return
-  await fetchSignaturesForEntries(ids)
+  await fetchSignaturesForEntries(ids, { updatedAtById })
 }
 
 async function beginInlineEditing(entry: LogEntry): Promise<void> {
@@ -9883,7 +9906,8 @@ async function saveInlineEdit(): Promise<boolean> {
   const editDurationCommit = commitDurationDrafts(
     editFormDurationDrafts,
     editDurationValue,
-    assignEditDurationField
+    assignEditDurationField,
+    (field) => durationShown(inlineEditEntry.value, field, editDurationValue(field))
   )
   if (!editDurationCommit.ok) {
     for (const [field, err] of Object.entries(editDurationCommit.errors)) {
@@ -11563,6 +11587,12 @@ const displayClock = computed(() => {
   return time
 })
 
+function setTimeDisplay(mode: 'auto' | 'clock' | 'decimal'): void {
+  pilotProfile.timeDisplay = parseTimeDisplayMode(mode)
+  savePilotProfilePrefs()
+  savePilotProfileToSupabase()
+}
+
 function setClockFormat(fmt: ClockFormat): void {
   clockFormat.value = fmt
   if (isBrowser) {
@@ -13002,6 +13032,7 @@ function loadPilotProfilePrefs(): void {
     console.error('Unable to load pilot profile', err)
     Object.assign(pilotProfile, pilotProfileDefaults)
   } finally {
+    pilotProfile.timeDisplay = parseTimeDisplayMode(pilotProfile.timeDisplay)
     pilotProfileLoaded.value = true
   }
 }
@@ -13075,6 +13106,7 @@ async function loadPilotProfileFromSupabase(): Promise<void> {
       if (pref.enableMilitaryFields != null) {
         prefs.enableMilitaryFields = pref.enableMilitaryFields === true || pref.enableMilitaryFields === 'true'
       }
+      prefs.timeDisplay = parseTimeDisplayMode(pref.timeDisplay)
       const simTypes = pref.simDeviceTypes as Record<string, SimTypeKey> | undefined
       if (simTypes && typeof simTypes === 'object') {
         mergeSimDeviceCatalog(simTypes)
@@ -13134,6 +13166,7 @@ function savePilotProfileToSupabase(): void {
       if (pilotProfile.flightGoals) preferences.flightGoals = pilotProfile.flightGoals
       if (pilotProfile.notes) preferences.notes = pilotProfile.notes
       preferences.enableMilitaryFields = pilotProfile.enableMilitaryFields
+      preferences.timeDisplay = parseTimeDisplayMode(pilotProfile.timeDisplay)
       const simCatalog = getSimDeviceCatalogSnapshot()
       if (Object.keys(simCatalog).length > 0) {
         preferences.simDeviceTypes = simCatalog
@@ -13827,12 +13860,35 @@ function clearEntryFormFieldUi(): void {
   clearDurationDrafts(editFormDurationDrafts)
 }
 
+function durationShown(
+  entry: Parameters<typeof effectiveHours>[0],
+  field: string,
+  value: number | null | undefined
+): number | null | undefined {
+  if (!entry || !flightTimeFields.some((item) => item.key === field)) return value
+  const next = effectiveHours(entry, field as FlightTimeKey)
+  return next == null ? value : next
+}
+
+function durationFormatFor(entry: { oooi?: { out?: string | null; off?: string | null; on?: string | null; in?: string | null } | null } | null): (value: number | null | undefined) => string {
+  const style = hourStyleFor(pilotProfile.timeDisplay, entry ? hasBlockClock(entry) : false)
+  if (style !== 'clock') return formatEntryTimeDisplay
+  return (value) => {
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return ''
+    return formatClockHours(Number(value))
+  }
+}
+
 function addDurationDisplay(field: string, value: number | null | undefined): string {
-  return durationFieldDisplay(addFormDurationDrafts[field], value)
+  return durationFieldDisplay(addFormDurationDrafts[field], value, durationFormatFor(newEntry))
 }
 
 function editDurationDisplay(field: string, value: number | null | undefined): string {
-  return durationFieldDisplay(editFormDurationDrafts[field], value)
+  return durationFieldDisplay(
+    editFormDurationDrafts[field],
+    durationShown(inlineEditEntry.value, field, value),
+    durationFormatFor(inlineEditEntry.value)
+  )
 }
 
 function simTimeHours(entry: { flightTime: { ffs?: number | null; ftd?: number | null; atd?: number | null } } | null): number | null {
@@ -13966,7 +14022,7 @@ function onAddDurationBlur(
 ): void {
   addFormTouched[field] = true
   const input = e.target as HTMLInputElement
-  const { display, formatError } = onEntryDurationBlur(input.value, getValue, assign)
+  const { display, formatError } = onEntryDurationBlur(input.value, getValue, assign, durationFormatFor(newEntry))
   delete addFormDurationDrafts[field]
   addFormTimeFormatErrors[field] = formatError
   input.value = display
@@ -13980,7 +14036,14 @@ function onEditDurationBlur(
 ): void {
   editFormTouched[field] = true
   const input = e.target as HTMLInputElement
-  const { display, formatError } = onEntryDurationBlur(input.value, getValue, assign)
+  const shown = durationShown(inlineEditEntry.value, field, getValue())
+  const { display, formatError } = onEntryDurationBlur(
+    input.value,
+    getValue,
+    assign,
+    durationFormatFor(inlineEditEntry.value),
+    shown
+  )
   delete editFormDurationDrafts[field]
   editFormTimeFormatErrors[field] = formatError
   input.value = display
@@ -15642,6 +15705,7 @@ async function validateEntryForImport(entry: LogEntry): Promise<string | null> {
 }
 
 function normalizeNumber(value: number | null | string | undefined): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
   return parseImportDuration(value)
 }
 
@@ -17336,6 +17400,24 @@ async function syncInbound(
     }
   }
 
+  // Delta overlap always replays the newest row. Compare the head instead of
+  // pulling the book when nothing is newer than the watermark.
+  if (mode === 'delta' && cachedEntryCount > 0) {
+    const watermark = await getRemoteSyncWatermark(userId)
+    if (watermark) {
+      try {
+        const head = await fetchRemoteLogbookHead(userId)
+        if (remoteHeadUnchanged(watermark, head.entryUpdatedAt, head.deletedAt)) {
+          await setLastSuccessfulRemoteSyncAt(userId, Date.now())
+          return 0
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'head check failed'
+        console.warn('[LoadEntries] Remote head check failed; continuing delta sync:', message)
+      }
+    }
+  }
+
   isBulkLoadInProgress.value = true
 
   if (mode === 'delta') {
@@ -17538,6 +17620,29 @@ async function runDeferredPostLoadWork(): Promise<void> {
 // Load entries from Supabase (when authenticated) or localStorage (fallback)
 async function loadEntriesInternal(options: LoadEntriesOptions = {}): Promise<number> {
   if (!isBrowser) return 0
+
+  // visibilitychange resumes an idle tab about once a minute and calls this
+  // with skipIfFresh. A sync inside CACHE_FRESH_MS already has the book in
+  // memory; do not re-read IndexedDB or refetch signatures.
+  if (
+    options.skipIfFresh &&
+    options.mode !== 'full' &&
+    options.complete !== true &&
+    !options.localOnly &&
+    isAuthenticated.value &&
+    user.value?.id &&
+    logEntries.value.length > 0
+  ) {
+    try {
+      const lastSyncAt = await getLastSuccessfulRemoteSyncAt(user.value.id)
+      const signaturesCurrent = !loadedEntriesNeedSignatureRefresh(logEntries.value)
+      if (lastSyncAt != null && Date.now() - lastSyncAt < CACHE_FRESH_MS && signaturesCurrent) {
+        return 0
+      }
+    } catch {
+      // Fall through and sync.
+    }
+  }
 
   isLoadEntriesRunning.value = true
   let inboundRemovedCount = 0
@@ -17776,10 +17881,6 @@ async function refreshDashboardData(options?: { forceFull?: boolean }): Promise<
   } finally {
     isDashboardRefreshing.value = false
   }
-}
-
-async function forceFullDashboardSync(): Promise<void> {
-  await refreshDashboardData({ forceFull: true })
 }
 
 async function prepareLogbookForFcvImport(): Promise<void> {
@@ -18509,7 +18610,9 @@ const totals = computed(() => {
   }, {} as Record<FlightTimeKey, number>)
 
   entriesForTotals.value.forEach((entry) => {
-    const ft = entry.flightTime ?? {}
+    const ft = Object.fromEntries(
+      flightTimeFields.map((field) => [field.key, effectiveHours(entry, field.key)])
+    ) as Partial<Record<FlightTimeKey, number | null>>
     const simTime = (ft.ffs ?? 0) + (ft.ftd ?? 0) + (ft.atd ?? 0)
     const hasSimTime = simTime > 0
     const entryTotal = ft.total ?? 0
@@ -19258,6 +19361,20 @@ const settingsRecentFlights = computed(() =>
   }))
 )
 
+function formatEntryHours(
+  entry: { oooi?: { out?: string | null; off?: string | null; on?: string | null; in?: string | null } | null },
+  field: FlightTimeKey
+): string {
+  return formatEntryHour(
+    effectiveHours(entry, field),
+    hourStyleFor(pilotProfile.timeDisplay, hasBlockClock(entry))
+  )
+}
+
+function formatAggregateHours(value: number): string {
+  return formatHourForStyle(value, aggregateHourStyle(pilotProfile.timeDisplay))
+}
+
 function formatNumber(value: number | null | undefined): string {
   if (value === null || value === undefined) {
     return '—'
@@ -19360,36 +19477,36 @@ function formatTotalValue(key: TotalsMetricKey): string {
   }
   
   if (key === 'totalTime') {
-    return safeNumber(totals.value.time.total).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.total))
   }
   if (key === 'soloTime') {
-    return safeNumber(totals.value.time.solo).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.solo))
   }
   if (key === 'picTime') {
-    return safeNumber(totals.value.time.pic).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.pic))
   }
   if (key === 'nightTime') {
-    return safeNumber(totals.value.time.night).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.night))
   }
   if (key === 'nvgTime') {
-    return safeNumber(totals.value.time.nvg).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.nvg))
   }
   if (key === 'instrumentTime') {
     const simulated = safeNumber(totals.value.time.simulatedInstrument)
     const actual = safeNumber(totals.value.time.actualInstrument)
-    return (simulated + actual).toFixed(1)
+    return formatAggregateHours(simulated + actual)
   }
   if (key === 'crossCountry') {
-    return safeNumber(totals.value.time.crossCountry).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.crossCountry))
   }
   if (key === 'sic') {
-    return safeNumber(totals.value.time.sic).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.sic))
   }
   if (key === 'dualReceived') {
-    return safeNumber(totals.value.time.dual).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.dual))
   }
   if (key === 'dualGiven') {
-    return safeNumber(totals.value.time.dualGiven).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.dualGiven))
   }
   if (key === 'mostUsedAircraft') {
     return mostUsedAircraft.value || '—'
@@ -19406,13 +19523,13 @@ function formatTotalValue(key: TotalsMetricKey): string {
     return String(Math.round(safeNumber(totals.value.performance.nightLandings)))
   }
   if (key === 'ffs') {
-    return safeNumber(totals.value.time.ffs).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.ffs))
   }
   if (key === 'ftd') {
-    return safeNumber(totals.value.time.ftd).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.ftd))
   }
   if (key === 'atd') {
-    return safeNumber(totals.value.time.atd).toFixed(1)
+    return formatAggregateHours(safeNumber(totals.value.time.atd))
   }
   return '—'
 }
@@ -19425,22 +19542,22 @@ function formatSimTotalValue(key: TotalsMetricKey): string {
   }
   const sim = totals.value.simTime ?? totals.value.time
   const t = totals.value.time
-  if (key === 'totalTime') return safeNumber(sim.total).toFixed(1)
-  if (key === 'ffs') return safeNumber(sim.ffs ?? t.ffs).toFixed(1)
-  if (key === 'ftd') return safeNumber(sim.ftd ?? t.ftd).toFixed(1)
-  if (key === 'atd') return safeNumber(sim.atd ?? t.atd).toFixed(1)
-  if (key === 'soloTime') return safeNumber(sim.solo).toFixed(1)
-  if (key === 'picTime') return safeNumber(sim.pic).toFixed(1)
-  if (key === 'nightTime') return safeNumber(sim.night).toFixed(1)
-  if (key === 'nvgTime') return safeNumber(sim.nvg).toFixed(1)
+  if (key === 'totalTime') return formatAggregateHours(safeNumber(sim.total))
+  if (key === 'ffs') return formatAggregateHours(safeNumber(sim.ffs ?? t.ffs))
+  if (key === 'ftd') return formatAggregateHours(safeNumber(sim.ftd ?? t.ftd))
+  if (key === 'atd') return formatAggregateHours(safeNumber(sim.atd ?? t.atd))
+  if (key === 'soloTime') return formatAggregateHours(safeNumber(sim.solo))
+  if (key === 'picTime') return formatAggregateHours(safeNumber(sim.pic))
+  if (key === 'nightTime') return formatAggregateHours(safeNumber(sim.night))
+  if (key === 'nvgTime') return formatAggregateHours(safeNumber(sim.nvg))
   if (key === 'instrumentTime') {
     const inst = safeNumber(sim.actualInstrument) + safeNumber(sim.simulatedInstrument)
-    return inst.toFixed(1)
+    return formatAggregateHours(inst)
   }
-  if (key === 'crossCountry') return safeNumber(sim.crossCountry).toFixed(1)
-  if (key === 'dualGiven') return safeNumber(sim.dualGiven).toFixed(1)
-  if (key === 'sic') return safeNumber(sim.sic).toFixed(1)
-  if (key === 'dualReceived') return safeNumber(sim.dual).toFixed(1)
+  if (key === 'crossCountry') return formatAggregateHours(safeNumber(sim.crossCountry))
+  if (key === 'dualGiven') return formatAggregateHours(safeNumber(sim.dualGiven))
+  if (key === 'sic') return formatAggregateHours(safeNumber(sim.sic))
+  if (key === 'dualReceived') return formatAggregateHours(safeNumber(sim.dual))
   if (key === 'mostUsedAircraft') return '—'
   return '0.0'
 }

@@ -65,6 +65,25 @@ export function mergeWatermarks(current: string | null, incoming: string | null)
 }
 
 /**
+ * True when the newest server entry and tombstone are not newer than the watermark
+ * already applied. The delta pull uses a 60s overlap, so a non-empty batch is not
+ * proof that anything changed.
+ */
+export function remoteHeadUnchanged(
+  storedWatermark: string | null,
+  latestEntryUpdatedAt: string | null,
+  latestDeletionAt: string | null
+): boolean {
+  if (!storedWatermark) return false
+  const mark = Date.parse(storedWatermark)
+  if (Number.isNaN(mark)) return false
+  const entryMs = latestEntryUpdatedAt ? Date.parse(latestEntryUpdatedAt) : Number.NEGATIVE_INFINITY
+  const deletionMs = latestDeletionAt ? Date.parse(latestDeletionAt) : Number.NEGATIVE_INFINITY
+  if (Number.isNaN(entryMs) || Number.isNaN(deletionMs)) return false
+  return entryMs <= mark && deletionMs <= mark
+}
+
+/**
  * Remove entries deleted on another device (tombstones).
  * Keeps locals with a pending insert in the sync queue.
  */

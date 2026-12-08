@@ -17,7 +17,7 @@
     <header v-else class="fixed top-0 left-0 right-0 z-50 transition-all duration-300 border-b border-white/10 bg-white/5 backdrop-blur-md dark:border-gray-800 dark:bg-gray-900/90">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         <NuxtLink to="/" class="flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors dark:text-gray-300 dark:hover:text-white">
-          <img src="/images/logifi-logo.png" alt="Logifi" class="h-32 w-auto brightness-0 dark:invert" />
+          <img src="/images/logifi-logo.webp" alt="Logifi" class="h-32 w-auto brightness-0 dark:invert" />
         </NuxtLink>
         <button
           type="button"
@@ -200,6 +200,7 @@ import AuthModal from '~/components/AuthModal.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import { goBackInApp } from '~/utils/inAppBack'
+import { MARKETING_SHELL_SEO } from '../../shared/publicSeo'
 
 const route = useRoute()
 const router = useRouter()
@@ -244,8 +245,9 @@ const goBack = () => {
 
 const backButtonText = computed(() => (route.query.from === 'landing' ? 'Back to Home' : 'Back to Logbook'))
 
+const privacySeo = MARKETING_SHELL_SEO['/privacy']
 useHead({
-  title: 'Privacy Policy',
-  meta: [{ name: 'description', content: 'Privacy Policy for Logifi.' }],
+  title: privacySeo.title,
+  meta: [{ name: 'description', content: privacySeo.description }],
 })
 </script>

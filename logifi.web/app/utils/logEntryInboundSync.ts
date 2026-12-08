@@ -92,3 +92,34 @@ export async function fetchDeltaDeletions(
 
   return allTombstones
 }
+
+/** Newest server timestamps. Uses idx_log_entries_user_updated_at and idx_log_entry_deletions_user_deleted_at. */
+export async function fetchRemoteLogbookHead(userId: string): Promise<{
+  entryUpdatedAt: string | null
+  deletedAt: string | null
+}> {
+  const [entries, deletions] = await Promise.all([
+    (supabase.from('log_entries') as any)
+      .select('updated_at')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    (supabase.from('log_entry_deletions') as any)
+      .select('deleted_at')
+      .eq('user_id', userId)
+      .order('deleted_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ])
+
+  if (entries.error) throw entries.error
+  if (deletions.error) throw deletions.error
+
+  const entryUpdatedAt = entries.data?.updated_at
+  const deletedAt = deletions.data?.deleted_at
+  return {
+    entryUpdatedAt: typeof entryUpdatedAt === 'string' ? entryUpdatedAt : null,
+    deletedAt: typeof deletedAt === 'string' ? deletedAt : null,
+  }
+}

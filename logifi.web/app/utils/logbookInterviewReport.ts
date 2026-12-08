@@ -6,12 +6,12 @@ import {
   calculateTotalsReport,
   filterEntriesForTotalsReport,
   formatTotalsHours,
-  roundTenths,
   type AirplaneTotals,
   type TotalsReportWindow,
 } from './totalsReport'
 import { effectiveIsComplex } from './complexAircraft'
 import { buildInterviewCharts, type InterviewCharts } from './interviewChartData'
+import { effectiveHours } from './timeDisplay'
 import { effectiveIsTurbine } from './turbineAircraft'
 
 /**
@@ -165,9 +165,9 @@ export function findTotalTimeCrossings(
   const found = new Map<number, { entry: LogEntry; cumulative: number }>()
   let running = 0
   for (const entry of chronological) {
-    const total = entry.flightTime?.total
+    const total = effectiveHours(entry, 'total')
     const add = total == null || !Number.isFinite(total) ? 0 : total
-    running = roundTenths(running + add)
+    running = running + add
     for (const milestone of INTERVIEW_MILESTONES) {
       if (found.has(milestone)) continue
       if (running >= milestone) found.set(milestone, { entry, cumulative: running })

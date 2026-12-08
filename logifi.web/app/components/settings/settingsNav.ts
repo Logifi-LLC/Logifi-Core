@@ -1,4 +1,4 @@
-export type SettingsTabId = 'profile' | 'account' | 'invite' | 'roster' | 'endorsements' | 'preferences' | 'digifi' | 'updates' | 'data' | 'compliance'
+export type SettingsTabId = 'profile' | 'account' | 'invite' | 'roster' | 'endorsements' | 'preferences' | 'digifi' | 'updates' | 'data' | 'connections' | 'compliance'
 
 export type SettingsStackFrame = 'root' | SettingsTabId | 'account-email' | 'account-password'
 
@@ -65,7 +65,14 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
     label: 'Data & Sync',
     icon: 'ri:database-2-line',
     group: 'Logbook',
-    subtitle: 'Import, export, integrations',
+    subtitle: 'Import, backup, reports',
+  },
+  {
+    id: 'connections',
+    label: 'Connections',
+    icon: 'ri:links-line',
+    group: 'Logbook',
+    subtitle: 'FLICA and AI apps',
   },
   {
     id: 'updates',

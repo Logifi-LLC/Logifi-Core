@@ -32,4 +32,4 @@ The iOS app is on the App Store: https://apps.apple.com/us/app/logifi-pilot-logb
 - [Privacy Policy](https://www.logifi.io/privacy)
 - [Logifi on GitHub](https://github.com/Logifi-LLC/Logifi-Core)
 - [Partner read API](https://www.logifi.io/docs/partner-read-api.md): Read-only OAuth scopes for a pilot's own entries, totals, endorsements, profile, and currency.
-- [Partner MCP](https://www.logifi.io/docs/partner-mcp.md): Read-only connector for a pilot's own ChatGPT or Claude account. Tools include entries, totals, endorsements, profile, and currency.
+- [Partner MCP](https://www.logifi.io/docs/partner-mcp.md): Read-only connector for a pilot's own ChatGPT or Claude account. Tools include entries, totals, endorsements, profile, and currency. Hour numbers are the values used for display and totals. On an OOOI row, when the stored tenth matches the out-to-in block, the number is that block. Each one also has a display string that matches the logbook, such as `{"hours":2.8667,"display":"2:52"}`.

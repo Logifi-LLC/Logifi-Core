@@ -80,6 +80,12 @@ const props = withDefaults(
      * affiliations and still lets the pilot pick another carrier.
      */
     airlineCode?: string
+    /** Hide the section title. Connect and disconnect controls stay. */
+    bare?: boolean
+    /** Check status and emit it, without rendering the connect form. */
+    headless?: boolean
+    /** Parent already knows this airline is connected. Skip the signed-out form while status loads. */
+    knownConnected?: boolean
   }>(),
   {
     mode: 'full',
@@ -90,11 +96,15 @@ const props = withDefaults(
     tailCatalogFamilyByTail: () => ({}),
     externalConnected: undefined,
     airlineCode: undefined,
+    bare: false,
+    headless: false,
+    knownConnected: false,
   }
 )
 const emit = defineEmits<{
   imported: [{ imported: number; linked: number; skipped: number; importBatchId?: string }]
   'connection-changed': [{ connected: boolean }]
+  status: [{ connected: boolean; airlineName: string | null; username: string | null }]
 }>()
 
 interface FcvMappedEntry {
@@ -154,7 +164,7 @@ const { helper } = useSettingsClasses(computed(() => props.isDarkMode))
 
 const pendingSyncCount = computed(() => Math.max(0, props.pendingSyncCount ?? 0))
 
-const connected = ref<boolean>(false)
+const connected = ref<boolean>(Boolean(props.knownConnected))
 const flicaUsername = ref<string | null>(null)
 const connectingFlica = ref(false)
 const flicaUserIdInput = ref('')
@@ -493,11 +503,23 @@ function onAirlinePicked() {
   void checkStatus()
 }
 
+function publishStatus() {
+  emit('status', {
+    connected: connected.value,
+    airlineName: selectedCarrier.value?.displayName ?? null,
+    username: flicaUsername.value,
+  })
+}
+
 async function checkStatus() {
-  if (!isAuthenticated.value) return
+  if (!isAuthenticated.value) {
+    publishStatus()
+    return
+  }
   if (!isOnline.value) {
     loadingStatus.value = false
     error.value = null
+    publishStatus()
     return
   }
   loadingStatus.value = true
@@ -523,15 +545,15 @@ async function checkStatus() {
     error.value = messageFromFlicaApiError(e, 'Failed to check FLICA status')
   } finally {
     loadingStatus.value = false
+    publishStatus()
   }
 }
 
 watch(
   () => props.externalConnected,
   (v) => {
-    if (v === true && !connected.value && isAuthenticated.value && isOnline.value) {
-      void checkStatus()
-    }
+    if (typeof v !== 'boolean' || !isAuthenticated.value || !isOnline.value) return
+    if (v !== connected.value) void checkStatus()
   }
 )
 
@@ -573,6 +595,7 @@ async function connectFlica() {
     error.value = messageFromFlicaApiError(e, 'Failed to connect FLICA')
   } finally {
     connectingFlica.value = false
+    publishStatus()
   }
 }
 
@@ -597,6 +620,7 @@ async function disconnectFlica(airlineCode?: string) {
     resetPreviewImportState()
     savedAffiliations.value = savedAffiliations.value.filter((row) => row.airlineCode !== code)
     emit('connection-changed', { connected: false })
+    publishStatus()
     if (!airlinePinnedByUser.value) {
       await loadPreferredAirline()
     }
@@ -1467,8 +1491,8 @@ const previewModalOverlayClass = computed(() =>
 </script>
 
 <template>
-  <div class="space-y-4 font-quicksand" :class="$attrs.class">
-    <div v-if="!isCompactFetch" class="space-y-1.5">
+  <div v-if="!headless" class="space-y-4 font-quicksand" :class="$attrs.class">
+    <div v-if="!isCompactFetch && !bare" class="space-y-1.5">
       <div class="flex flex-wrap items-center gap-2">
         <h4
           :class="[
@@ -1832,7 +1856,7 @@ const previewModalOverlayClass = computed(() =>
       </div>
     </template>
     <template v-else-if="showConnectManage">
-      <p :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
+      <p v-if="!bare" :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
         FLICA is connected<span v-if="selectedCarrier"> for {{ selectedCarrier.displayName }}</span><span v-if="flicaUsername"> as {{ flicaUsername }}</span>. You can
         disconnect at any time.
       </p>
@@ -1845,6 +1869,7 @@ const previewModalOverlayClass = computed(() =>
             isDarkMode
               ? 'border-red-800/70 text-red-400 hover:bg-red-950/40'
               : 'border-red-200 text-red-600 hover:bg-red-50',
+            bare ? 'min-h-11' : '',
           ]"
           @click="() => disconnectFlica()"
         >

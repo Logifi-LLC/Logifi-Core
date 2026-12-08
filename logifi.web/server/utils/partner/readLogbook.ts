@@ -1,10 +1,26 @@
-import type { LogEntry } from '../../../app/utils/logbookTypes'
+import type { FlightTimeKey, LogEntry } from '../../../app/utils/logbookTypes'
+import {
+  aggregateHourStyle,
+  effectiveHours,
+  hasBlockClock,
+  hourDisplay,
+  hourStyleFor,
+  type HourDisplay,
+  type HourStyle,
+  type TimeDisplayMode,
+} from '../../../app/utils/timeDisplay'
 import {
   calculateFlightReview,
   calculateInstrumentCurrency,
   calculateNightCurrency,
 } from '../../../app/utils/currencyCalculator'
-import { filterEntriesForTotalsReport, calculateTotalsReport, type TotalsReport } from '../../../app/utils/totalsReport'
+import {
+  filterEntriesForTotalsReport,
+  calculateTotalsReport,
+  type AirplaneTotals,
+  type SimTotals,
+  type TotalsReport,
+} from '../../../app/utils/totalsReport'
 import { encodeCursor, type ReadQuery } from './readQuery'
 
 export type PublicEntry = {
@@ -26,6 +42,20 @@ export type PublicEntry = {
     simulatedInstrument: number | null
     dualGiven: number | null
     crossCountry: number | null
+  }
+  timeDisplay: {
+    setting: TimeDisplayMode
+    mode: HourStyle
+    total: HourDisplay | null
+    pic: HourDisplay | null
+    sic: HourDisplay | null
+    dual: HourDisplay | null
+    solo: HourDisplay | null
+    night: HourDisplay | null
+    actualInstrument: HourDisplay | null
+    simulatedInstrument: HourDisplay | null
+    dualGiven: HourDisplay | null
+    crossCountry: HourDisplay | null
   }
   remarks: string
   importSource: string | null
@@ -72,7 +102,11 @@ export function selectEntries(entries: readonly LogEntry[], query: Pick<ReadQuer
   })
 }
 
-export function pageEntries(entries: readonly LogEntry[], query: ReadQuery): { entries: PublicEntry[]; nextCursor: string | null } {
+export function pageEntries(
+  entries: readonly LogEntry[],
+  query: ReadQuery,
+  mode: TimeDisplayMode = 'auto'
+): { entries: PublicEntry[]; nextCursor: string | null } {
   const sorted = [...selectEntries(entries, query)].sort(byDateDesc)
   let start = 0
   if (query.cursor) {
@@ -83,13 +117,52 @@ export function pageEntries(entries: readonly LogEntry[], query: ReadQuery): { e
   const last = slice[slice.length - 1]
   const more = start + query.limit < sorted.length
   return {
-    entries: slice.map(toPublicEntry),
+    entries: slice.map((entry) => toPublicEntry(entry, mode)),
     nextCursor: more && last ? encodeCursor(last.date, last.id) : null,
   }
 }
 
-export function totalsFor(entries: readonly LogEntry[], query: ReadQuery, asOf: string): TotalsReport {
-  return calculateTotalsReport(selectEntries(entries, query), query.window, asOf)
+export type TotalsDisplay = {
+  setting: TimeDisplayMode
+  mode: HourStyle
+  grandTotal: {
+    airplane: Record<string, HourDisplay>
+    sim: Record<string, HourDisplay>
+  }
+}
+
+const AIRPLANE_HOUR_KEYS = [
+  'total',
+  'pic',
+  'sic',
+  'crossCountry',
+  'night',
+  'actualInstrument',
+  'simulatedInstrument',
+  'dualReceived',
+  'dualGiven',
+  'multiEngine',
+] as const satisfies readonly (keyof AirplaneTotals)[]
+
+const SIM_HOUR_KEYS = ['ffs', 'ftd', 'atd', 'unspecified'] as const satisfies readonly (keyof SimTotals)[]
+
+function totalsDisplay(report: TotalsReport, mode: TimeDisplayMode): TotalsDisplay {
+  const style = aggregateHourStyle(mode)
+  const airplane: Record<string, HourDisplay> = {}
+  for (const key of AIRPLANE_HOUR_KEYS) airplane[key] = hourDisplay(report.grandTotal.airplane[key], style)
+  const sim: Record<string, HourDisplay> = {}
+  for (const key of SIM_HOUR_KEYS) sim[key] = hourDisplay(report.grandTotal.sim[key], style)
+  return { setting: mode, mode: style, grandTotal: { airplane, sim } }
+}
+
+export function totalsFor(
+  entries: readonly LogEntry[],
+  query: ReadQuery,
+  asOf: string,
+  mode: TimeDisplayMode = 'auto'
+): TotalsReport & { display: TotalsDisplay } {
+  const report = calculateTotalsReport(selectEntries(entries, query), query.window, asOf)
+  return { ...report, display: totalsDisplay(report, mode) }
 }
 
 export function currencyFor(entries: readonly LogEntry[], asOf: string) {
@@ -130,8 +203,13 @@ export function pageEndorsements(
   }
 }
 
-export function toPublicEntry(entry: LogEntry): PublicEntry {
-  const times = entry.flightTime
+export function toPublicEntry(entry: LogEntry, mode: TimeDisplayMode = 'auto'): PublicEntry {
+  const style = hourStyleFor(mode, hasBlockClock(entry))
+  const exact = (field: FlightTimeKey) => hour(effectiveHours(entry, field))
+  const shown = (field: FlightTimeKey) => {
+    const value = exact(field)
+    return value == null ? null : hourDisplay(value, style)
+  }
   return {
     id: entry.id,
     date: entry.date,
@@ -141,16 +219,30 @@ export function toPublicEntry(entry: LogEntry): PublicEntry {
     route: publicRoute(entry),
     flightNumber: entry.flightNumber?.trim() ? entry.flightNumber.trim() : null,
     times: {
-      total: hour(times?.total),
-      pic: hour(times?.pic),
-      sic: hour(times?.sic),
-      dual: hour(times?.dual),
-      solo: hour(times?.solo),
-      night: hour(times?.night),
-      actualInstrument: hour(times?.actualInstrument),
-      simulatedInstrument: hour(times?.simulatedInstrument),
-      dualGiven: hour(times?.dualGiven),
-      crossCountry: hour(times?.crossCountry),
+      total: exact('total'),
+      pic: exact('pic'),
+      sic: exact('sic'),
+      dual: exact('dual'),
+      solo: exact('solo'),
+      night: exact('night'),
+      actualInstrument: exact('actualInstrument'),
+      simulatedInstrument: exact('simulatedInstrument'),
+      dualGiven: exact('dualGiven'),
+      crossCountry: exact('crossCountry'),
+    },
+    timeDisplay: {
+      setting: mode,
+      mode: style,
+      total: shown('total'),
+      pic: shown('pic'),
+      sic: shown('sic'),
+      dual: shown('dual'),
+      solo: shown('solo'),
+      night: shown('night'),
+      actualInstrument: shown('actualInstrument'),
+      simulatedInstrument: shown('simulatedInstrument'),
+      dualGiven: shown('dualGiven'),
+      crossCountry: shown('crossCountry'),
     },
     remarks: entry.remarks ?? '',
     importSource: entry.importSource?.trim() ? entry.importSource : null,

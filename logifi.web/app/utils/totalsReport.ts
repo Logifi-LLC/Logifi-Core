@@ -1,9 +1,9 @@
 import { catalogAircraftFamilyKey } from '../../shared/catalogAircraftFamily'
 import {
   buildCsvContent,
-  formatDecimalHours,
   formatWholeNumber,
 } from '../../shared/logbookDataBridge/formatters'
+import { aggregateHourStyle, effectiveHours, formatHourForStyle, type TimeDisplayMode } from './timeDisplay'
 import { localCalendarYmd, normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import { mapCategoryTo8710, type AircraftCategory8710 } from './form8710Types'
 import { inferLogbookType } from './importSimulator'
@@ -154,7 +154,7 @@ export function emptySimTotals(): SimTotals {
 }
 
 export function simTotalHours(sim: SimTotals): number {
-  return roundTenths(sim.ffs + sim.ftd + sim.atd + sim.unspecified)
+  return sim.ffs + sim.ftd + sim.atd + sim.unspecified
 }
 
 /** Same exclusion as dashboard totals: drop superseded originals and void amendments. */
@@ -292,8 +292,8 @@ export const SIM_COLUMN_LABELS = [
   { key: 'unspecified', label: 'Sim (unspecified)' },
 ] as const
 
-export function formatTotalsHours(value: number): string {
-  return formatDecimalHours(roundTenths(value))
+export function formatTotalsHours(value: number, mode: TimeDisplayMode = 'auto'): string {
+  return formatHourForStyle(value, aggregateHourStyle(mode))
 }
 
 /** MM-DD-YYYY for display. Stored dates stay YYYY-MM-DD. A dash when the row has no airplane time. */
@@ -312,12 +312,13 @@ export function formatTotalsCount(value: number): string {
 
 export function airplaneFieldDisplay(
   row: AirplaneTotals,
-  key: (typeof AIRPLANE_COLUMN_LABELS)[number]['key']
+  key: (typeof AIRPLANE_COLUMN_LABELS)[number]['key'],
+  mode: TimeDisplayMode = 'auto'
 ): string {
   if (key === 'approaches' || key === 'dayLandings' || key === 'nightLandings') {
     return formatTotalsCount(row[key])
   }
-  return formatTotalsHours(row[key])
+  return formatTotalsHours(row[key], mode)
 }
 
 export function buildTotalsReportCsv(report: TotalsReport): string {
@@ -389,11 +390,11 @@ function noteLastFlown(row: RowAccumulator, entry: LogEntry): void {
 
 function splitEntryTimes(entry: LogEntry): EntrySplit {
   const ft = entry.flightTime ?? {}
-  const ffs = num(ft.ffs)
-  const ftd = num(ft.ftd)
-  const atd = num(ft.atd)
+  const ffs = num(effectiveHours(entry, 'ffs') ?? ft.ffs)
+  const ftd = num(effectiveHours(entry, 'ftd') ?? ft.ftd)
+  const atd = num(effectiveHours(entry, 'atd') ?? ft.atd)
   const deviceSim = ffs + ftd + atd
-  const rawTotal = num(ft.total)
+  const rawTotal = num(effectiveHours(entry, 'total') ?? ft.total)
   const airplaneTotal = Math.max(0, rawTotal - deviceSim)
   const simOnly =
     inferLogbookType(entry) === 'simulator' || (deviceSim > 0 && airplaneTotal === 0)
@@ -419,14 +420,14 @@ function splitEntryTimes(entry: LogEntry): EntrySplit {
 
   const airplane: AirplaneTotals = {
     total: airplaneTotal,
-    pic: num(ft.pic) * ratio,
-    sic: num(ft.sic) * ratio,
-    crossCountry: num(ft.crossCountry) * ratio,
-    night: num(ft.night) * ratio,
-    actualInstrument: num(ft.actualInstrument) * ratio,
-    simulatedInstrument: num(ft.simulatedInstrument) * ratio,
-    dualReceived: num(ft.dual) * ratio,
-    dualGiven: num(ft.dualGiven) * ratio,
+    pic: num(effectiveHours(entry, 'pic') ?? ft.pic) * ratio,
+    sic: num(effectiveHours(entry, 'sic') ?? ft.sic) * ratio,
+    crossCountry: num(effectiveHours(entry, 'crossCountry') ?? ft.crossCountry) * ratio,
+    night: num(effectiveHours(entry, 'night') ?? ft.night) * ratio,
+    actualInstrument: num(effectiveHours(entry, 'actualInstrument') ?? ft.actualInstrument) * ratio,
+    simulatedInstrument: num(effectiveHours(entry, 'simulatedInstrument') ?? ft.simulatedInstrument) * ratio,
+    dualReceived: num(effectiveHours(entry, 'dual') ?? ft.dual) * ratio,
+    dualGiven: num(effectiveHours(entry, 'dualGiven') ?? ft.dualGiven) * ratio,
     multiEngine: multi,
     approaches: getTotalApproachCount(entry.performance),
     dayLandings: num(entry.performance?.dayLandings),
@@ -553,16 +554,16 @@ function finalizeRow(row: RowAccumulator): TotalsReportRow {
 
 function roundAirplane(value: AirplaneTotals): AirplaneTotals {
   return {
-    total: roundTenths(value.total),
-    pic: roundTenths(value.pic),
-    sic: roundTenths(value.sic),
-    crossCountry: roundTenths(value.crossCountry),
-    night: roundTenths(value.night),
-    actualInstrument: roundTenths(value.actualInstrument),
-    simulatedInstrument: roundTenths(value.simulatedInstrument),
-    dualReceived: roundTenths(value.dualReceived),
-    dualGiven: roundTenths(value.dualGiven),
-    multiEngine: roundTenths(value.multiEngine),
+    total: value.total,
+    pic: value.pic,
+    sic: value.sic,
+    crossCountry: value.crossCountry,
+    night: value.night,
+    actualInstrument: value.actualInstrument,
+    simulatedInstrument: value.simulatedInstrument,
+    dualReceived: value.dualReceived,
+    dualGiven: value.dualGiven,
+    multiEngine: value.multiEngine,
     approaches: Math.round(value.approaches),
     dayLandings: Math.round(value.dayLandings),
     nightLandings: Math.round(value.nightLandings),
@@ -571,10 +572,10 @@ function roundAirplane(value: AirplaneTotals): AirplaneTotals {
 
 function roundSim(value: SimTotals): SimTotals {
   return {
-    ffs: roundTenths(value.ffs),
-    ftd: roundTenths(value.ftd),
-    atd: roundTenths(value.atd),
-    unspecified: roundTenths(value.unspecified),
+    ffs: value.ffs,
+    ftd: value.ftd,
+    atd: value.atd,
+    unspecified: value.unspecified,
   }
 }
 

@@ -102,6 +102,7 @@
       :clock-format="clockFormat"
       :clock-zone="clockZone"
       :entry-form-mode="entryFormMode"
+      :time-display="timeDisplay"
       :available-metrics="availableMetrics"
       :selected-metrics="selectedMetrics"
       :show-currency-chips="showCurrencyChips"
@@ -115,6 +116,7 @@
       @set-clock-format="$emit('set-clock-format', $event)"
       @set-clock-zone="$emit('set-clock-zone', $event)"
       @set-entry-form-mode="$emit('set-entry-form-mode', $event)"
+      @set-time-display="$emit('set-time-display', $event)"
       @toggle-metric="$emit('toggle-metric', $event)"
       @toggle-currency-chips="$emit('toggle-currency-chips')"
       @toggle-atp-progress="$emit('toggle-atp-progress')"
@@ -144,7 +146,6 @@
       :queue-length="queueLength"
       :is-drag-over="isDragOverImport"
       :entry-count="entryCount"
-      :fcv-connected="fcvConnected"
       :json-backup-busy="jsonBackupBusy"
       :full-backup-busy="fullBackupBusy"
       :full-backup-progress="fullBackupProgress"
@@ -152,7 +153,6 @@
       :import-busy="importBusy"
       @retry-sync="$emit('retry-sync')"
       @sync-now="$emit('sync-now')"
-      @force-full-sync="$emit('force-full-sync')"
       @import-dragover="$emit('import-dragover')"
       @import-dragenter="$emit('import-dragenter')"
       @import-dragleave="$emit('import-dragleave')"
@@ -165,6 +165,12 @@
       @restore-backup="$emit('restore-backup')"
       @generate-8710="$emit('generate-8710')"
       @download-logbook-pdf="$emit('download-logbook-pdf')"
+      @close="$emit('close')"
+    />
+
+    <SettingsConnectionsTab
+      v-else-if="currentFrame === 'connections'"
+      :is-dark-mode="isDarkMode"
       @import-fcv="$emit('import-fcv')"
       @flica-connection-changed="$emit('flica-connection-changed', $event)"
       @logbook-entry-applied="$emit('logbook-entry-applied', $event)"
@@ -190,6 +196,7 @@ import SettingsDigifiTab from './tabs/SettingsDigifiTab.vue'
 import SettingsPreferencesTab from './tabs/SettingsPreferencesTab.vue'
 import SettingsUpdatesTab from './tabs/SettingsUpdatesTab.vue'
 import SettingsDataTab from './tabs/SettingsDataTab.vue'
+import SettingsConnectionsTab from './tabs/SettingsConnectionsTab.vue'
 import SettingsComplianceTab from './tabs/SettingsComplianceTab.vue'
 import type { SettingsStackFrame } from './settingsNav'
 import type { Theme } from '~/composables/useTheme'
@@ -197,6 +204,7 @@ import type { LogbookColumnConfig, LogbookColumnKey, LogEntry } from '~/utils/lo
 import type { ImportProviderKey } from '../../../shared/import'
 import type { EntryCardPreset, EntryCardPresetId } from '~/utils/entryCardPresets'
 import type { EntryFormMode } from '~/utils/entryFormMode'
+import type { TimeDisplayMode } from '~/utils/timeDisplay'
 
 defineOptions({ inheritAttrs: false })
 
@@ -226,6 +234,7 @@ const props = defineProps<{
   clockFormat: '12' | '24'
   clockZone: 'UTC' | 'Local'
   entryFormMode: EntryFormMode
+  timeDisplay: TimeDisplayMode
   availableMetrics: { key: string; label: string }[]
   selectedMetrics: string[]
   showCurrencyChips: boolean
@@ -245,7 +254,6 @@ const props = defineProps<{
   isDragOverImport: boolean
   entryCount: number
   updatesBadge?: string
-  fcvConnected?: boolean
   jsonBackupBusy?: boolean
   fullBackupBusy?: boolean
   fullBackupProgress?: string | null
@@ -275,6 +283,7 @@ defineEmits<{
   'set-clock-format': [format: '12' | '24']
   'set-clock-zone': [zone: 'UTC' | 'Local']
   'set-entry-form-mode': [mode: EntryFormMode]
+  'set-time-display': [mode: TimeDisplayMode]
   'toggle-metric': [key: string]
   'toggle-currency-chips': []
   'toggle-atp-progress': []
@@ -288,7 +297,6 @@ defineEmits<{
   'reset-logbook-layout': []
   'retry-sync': []
   'sync-now': []
-  'force-full-sync': []
   'import-dragover': []
   'import-dragenter': []
   'import-dragleave': []

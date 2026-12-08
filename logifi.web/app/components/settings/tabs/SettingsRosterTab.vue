@@ -596,7 +596,7 @@ async function onSignFromReview(pin: string) {
     }
     showToast('Flight signed', { type: 'success' })
     closeReview()
-    await fetchPendingSignaturesForInstructor()
+    await fetchPendingSignaturesForInstructor({ force: true })
   } finally {
     isSigning.value = false
   }
@@ -661,7 +661,7 @@ async function loadLists() {
   ]
   if (isInstructorRole.value) {
     tasks.push(fetchStudentRoster())
-    tasks.push(fetchPendingSignaturesForInstructor())
+    tasks.push(fetchPendingSignaturesForInstructor({ force: true }))
   }
   const results = await Promise.all(tasks)
   const failed = results.find((r) => !r.success)
