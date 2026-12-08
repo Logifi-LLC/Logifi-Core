@@ -35,7 +35,7 @@
           class="flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors dark:text-gray-300 dark:hover:text-white min-w-0"
         >
           <img
-            src="/images/logifi-logo.png"
+            src="/images/logifi-logo.webp"
             alt="Logifi"
             :class="[
               'w-auto brightness-0 dark:invert',

@@ -5,11 +5,11 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
       <div class="flex items-center shrink-0">
         <NuxtLink v-if="logoHref" :to="logoHref" class="flex items-center">
-          <img src="/images/logifi-logo.png" alt="Logifi" class="h-32 w-auto brightness-0 invert" />
+          <img src="/images/logifi-logo.webp" alt="Logifi" class="h-32 w-auto brightness-0 invert" />
         </NuxtLink>
         <img
           v-else
-          src="/images/logifi-logo.png"
+          src="/images/logifi-logo.webp"
           alt="Logifi"
           class="h-32 w-auto brightness-0 invert"
         />
@@ -78,7 +78,7 @@
             class="absolute top-0 right-0 h-full w-[min(100%,20rem)] bg-[#0a0e1a] border-l border-gray-800/50 shadow-xl flex flex-col font-quicksand"
           >
             <div class="flex items-center justify-between px-4 h-16 border-b border-gray-800/50">
-              <img src="/images/logifi-logo.png" alt="Logifi" class="h-8 w-auto brightness-0 invert" />
+              <img src="/images/logifi-logo.webp" alt="Logifi" class="h-8 w-auto brightness-0 invert" />
               <button
                 type="button"
                 class="p-2 text-gray-300"
