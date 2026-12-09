@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createEmptyFlightTime, createEmptyPerformance, type LogEntry } from '../../../../app/utils/logbookTypes'
 import { calculateTotalsReport } from '../../../../app/utils/totalsReport'
+import { __setAirportClientDbForTests } from '../../../../shared/airportClientDb'
+import { loadAirportClientDbFixture } from '../../../../shared/__tests__/airportTestDb'
 import { currencyFor, pageEndorsements, pageEntries, totalsFor, toPublicEntry, type EndorsementRow } from '../readLogbook'
 import { decodeCursor, encodeCursor, parseReadQuery } from '../readQuery'
 
@@ -132,6 +134,32 @@ describe('partner read pages and totals', () => {
     expect(report.grandTotal.airplane.pic).toBe(2)
     expect(report.grandTotal.airplane.pic).toBe(direct.grandTotal.airplane.pic)
     expect(report.includedCount).toBe(1)
+  })
+
+  it('zones a local KBNA-KLGA block through the server totals path', () => {
+    // Server processes start with an empty shared catalog. The client fixture
+    // is already loaded in this worker, so clear it and let totalsFor install
+    // the static server catalog.
+    __setAirportClientDbForTests(null)
+    try {
+      const leg = entry({
+        id: '12121212-1212-4121-8121-121212121212',
+        date: '2026-06-15',
+        departure: 'KBNA',
+        destination: 'KLGA',
+        route: 'KBNA-KLGA',
+        remarks: 'Synthetic local-clock leg.',
+        flightTime: { ...createEmptyFlightTime(), total: 2.3, pic: 2.3 },
+        oooi: { out: '1427', off: null, on: null, in: '1743', isZulu: false },
+      })
+      const parsed = parseReadQuery({ window: 'all' })
+      if (!parsed.ok) throw new Error('query')
+      const report = totalsFor([leg], parsed.query, '2026-06-15')
+      expect(report.includedCount).toBe(1)
+      expect(report.grandTotal.airplane.total).toBeCloseTo(136 / 60, 6)
+    } finally {
+      __setAirportClientDbForTests(loadAirportClientDbFixture())
+    }
   })
 
   it('keeps a blank flight number when the prefix filter is set', () => {
