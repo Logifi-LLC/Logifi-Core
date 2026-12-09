@@ -14,6 +14,19 @@ export type ProductUpdate = {
 
 export const PRODUCT_UPDATES: ProductUpdate[] = [
   {
+    id: '2026-12-connections',
+    date: '2026-12-08',
+    title: 'Connections and cleaner backups',
+    tagline: 'See everything you are connected to',
+    summary:
+      'A new Connections tab shows what Logifi is linked to, and Data and sync is simpler.',
+    bullets: [
+      'New Connections tab in Settings shows FLICA, Claude, and ChatGPT with a Connected or Not connected badge. Tap one that is not connected for setup steps.',
+      'Data and sync is reorganized into Sync, Import, Backup and export, and Reports. One Download backup button, with an option to include images and files.',
+      'OOOI hours show as H:MM, and totals add up exactly.',
+    ],
+  },
+  {
     id: '2026-11-autofi-airlines',
     date: '2026-11-24',
     title: 'Autofi for more FLICA airlines',
