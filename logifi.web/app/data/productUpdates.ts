@@ -16,17 +16,14 @@ export const PRODUCT_UPDATES: ProductUpdate[] = [
   {
     id: '2026-12-connections',
     date: '2026-12-08',
-    title: 'Connections, cleaner backups, and Autofi fixes',
+    title: 'Connections and cleaner backups',
     tagline: 'See everything you are connected to',
     summary:
-      'A new Connections tab shows what Logifi is linked to, Data and sync is simpler, and Autofi only credits landings on legs you flew.',
+      'A new Connections tab shows what Logifi is linked to, and Data and sync is simpler.',
     bullets: [
       'New Connections tab in Settings shows FLICA, Claude, and ChatGPT with a Connected or Not connected badge. Tap one that is not connected for setup steps.',
       'Data and sync is reorganized into Sync, Import, Backup and export, and Reports. One Download backup button, with an option to include images and files.',
-      'Autofi no longer adds landings or takeoffs to legs you did not mark as flown.',
       'OOOI hours show as H:MM, and totals add up exactly.',
-      'Block times stay correct when an airport time zone is off by whole hours.',
-      'Faster, quieter dashboard with fewer background refreshes.',
     ],
   },
   {
