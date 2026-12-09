@@ -21,6 +21,7 @@ import {
   type SimTotals,
   type TotalsReport,
 } from '../../../app/utils/totalsReport'
+import { installServerAirportCatalog } from '../airportIana'
 import { encodeCursor, type ReadQuery } from './readQuery'
 
 export type PublicEntry = {
@@ -161,6 +162,7 @@ export function totalsFor(
   asOf: string,
   mode: TimeDisplayMode = 'auto'
 ): TotalsReport & { display: TotalsDisplay } {
+  installServerAirportCatalog()
   const report = calculateTotalsReport(selectEntries(entries, query), query.window, asOf)
   return { ...report, display: totalsDisplay(report, mode) }
 }

@@ -65,9 +65,18 @@ export function airportClientDbReady(): Promise<AirportClientDb> {
   return ensureAirportClientDbLoaded()
 }
 
-/** Test helper: inject or clear the in-memory catalog without fetch. */
-export function __setAirportClientDbForTests(db: AirportClientDb | null): void {
+/**
+ * Install or clear the in-memory catalog without fetch.
+ * The server calls this with the static catalog before partner totals.
+ * Tests use {@link __setAirportClientDbForTests}.
+ */
+export function setAirportClientDb(db: AirportClientDb | null): void {
   database = db
   loadPromise = db ? Promise.resolve(db) : null
   loadFailed = false
+}
+
+/** Test helper: same as {@link setAirportClientDb}. */
+export function __setAirportClientDbForTests(db: AirportClientDb | null): void {
+  setAirportClientDb(db)
 }

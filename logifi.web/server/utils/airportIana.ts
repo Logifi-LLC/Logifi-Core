@@ -1,6 +1,19 @@
+import { isAirportClientDbLoaded, setAirportClientDb } from '../../shared/airportClientDb'
 import { findAirportClientRow, normalizeAirportCodeInput } from '../../shared/airportDbCore'
 import { normalizeTimezoneToIANA } from '../../shared/airportTimezone'
 import { getServerAirportClientDb } from './airportStaticDb'
+
+/**
+ * `getAirportIanaTimezone` reads the shared catalog. The browser plugin is
+ * the only thing that fetches it, so a server process starts empty and
+ * cross-zone local clocks fall back to a naive diff. Install the static
+ * server catalog when nothing is loaded yet. A catalog already present
+ * (browser fetch or the test fixture) is left alone.
+ */
+export function installServerAirportCatalog(): void {
+  if (isAirportClientDbLoaded()) return
+  setAirportClientDb(getServerAirportClientDb())
+}
 
 /**
  * Server-side IANA timezone from the static @nwpr/airport-codes bundle (Nitro).
