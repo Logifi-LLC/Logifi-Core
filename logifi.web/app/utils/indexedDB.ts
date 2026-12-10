@@ -33,6 +33,25 @@ interface IDBMetadata {
 
 let dbInstance: IDBDatabase | null = null
 let initPromise: Promise<IDBDatabase> | null = null
+let persistenceRequested = false
+
+/** Vitest-only: clear the once-per-load guard between test cases. */
+export function resetPersistentStorageRequestForTests(): void {
+  persistenceRequested = false
+}
+
+/** Best-effort: ask the browser not to evict IndexedDB under disk pressure (non-blocking). */
+export function requestPersistentStorageIfSupported(): void {
+  if (persistenceRequested || typeof navigator === 'undefined') return
+  persistenceRequested = true
+  void (async () => {
+    try {
+      await navigator.storage?.persist?.()
+    } catch {
+      // ignore — optional API
+    }
+  })()
+}
 
 function stripInternalEntryFields(entry: IDBLogEntry): LogEntry {
   const { _synced, _syncTimestamp, _localId, _userId, ...rest } = entry
@@ -78,6 +97,7 @@ export function initIndexedDB(): Promise<IDBDatabase> {
 
     request.onsuccess = () => {
       dbInstance = request.result
+      requestPersistentStorageIfSupported()
       resolve(dbInstance)
     }
 
