@@ -94,9 +94,8 @@ export const MARKETING_SHELL_SEO: Record<
   { title: string; description: string }
 > = {
   '/': {
-    title: 'Logifi — Airline pilot logbook',
-    description:
-      'Free digital logbook for airline flying. Autofi schedule import, Digifi paper pages, imports, and export.',
+    title: DEFAULT_SITE_TITLE,
+    description: DEFAULT_SITE_DESCRIPTION,
   },
   '/pricing': {
     title: 'Pricing | Logifi',

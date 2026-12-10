@@ -13,6 +13,9 @@ import {
   IOS_APP_APPLICATION_CATEGORY,
   LINKEDIN_COMPANY_URL,
   MARKETING_DARK_BG,
+  DEFAULT_SITE_DESCRIPTION,
+  DEFAULT_SITE_TITLE,
+  MARKETING_SHELL_SEO,
   OG_IMAGE_URL,
   ORGANIZATION_LOGO_URL,
   ORGANIZATION_NAME,
@@ -135,6 +138,17 @@ describe('app store smart banner', () => {
 
   it('uses the App Store listing URL', () => {
     expect(APP_STORE_URL).toBe('https://apps.apple.com/us/app/logifi/id6786842277')
+  })
+})
+
+describe('marketing shell SEO', () => {
+  it('uses the approved share copy on the homepage', () => {
+    expect(MARKETING_SHELL_SEO['/'].title).toBe(DEFAULT_SITE_TITLE)
+    expect(MARKETING_SHELL_SEO['/'].description).toBe(DEFAULT_SITE_DESCRIPTION)
+    expect(DEFAULT_SITE_TITLE).toBe('Logifi | Free digital pilot logbook')
+    expect(DEFAULT_SITE_DESCRIPTION).toBe(
+      'Built by a pilot. Scan paper logbook pages, import your schedule, and track totals and currency for free.',
+    )
   })
 })
 
