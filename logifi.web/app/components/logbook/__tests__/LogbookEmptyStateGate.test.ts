@@ -26,7 +26,7 @@ function mountWhenEmptyStateVisible(show: boolean) {
 
 describe('LogbookEmptyState gate', () => {
   it('does not render while the dashboard considers the logbook still loading', () => {
-    const gate = { localCacheReadComplete: false, inboundSyncPending: false }
+    const gate = { localCacheReadComplete: false, inboundSyncPending: false, offlineNeverSynced: false }
     expect(canShowLogbookEmptyState(gate, false)).toBe(false)
 
     const wrapper = mountWhenEmptyStateVisible(false)
@@ -34,7 +34,7 @@ describe('LogbookEmptyState gate', () => {
   })
 
   it('renders once loaded with zero entries', () => {
-    const gate = { localCacheReadComplete: true, inboundSyncPending: false }
+    const gate = { localCacheReadComplete: true, inboundSyncPending: false, offlineNeverSynced: false }
     expect(canShowLogbookEmptyState(gate, false)).toBe(true)
 
     const wrapper = mountWhenEmptyStateVisible(true)

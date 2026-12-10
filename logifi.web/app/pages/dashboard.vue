@@ -554,7 +554,13 @@
             </div>
             <template v-if="!isIos || !iosCatalogBuilding">
             <p
-              v-if="showLogbookEmptyState"
+              v-if="showOfflineNeverSyncedEmptyState"
+              :class="['text-sm font-quicksand px-1', isDarkMode ? 'text-gray-400' : 'text-gray-600']"
+            >
+              You're offline. Connect to the internet to download your logbook.
+            </p>
+            <p
+              v-else-if="showLogbookEmptyState"
               :class="['text-sm font-quicksand px-1', isDarkMode ? 'text-gray-400' : 'text-gray-600']"
             >
               Catalog builds from your flights and imports. Add or import entries to populate these lists.
@@ -967,8 +973,16 @@
                       Autofi
                     </button>
                   </div>
+                  <p
+                    v-if="showOfflineNeverSyncedEmptyState"
+                    data-testid="logbook-offline-never-synced"
+                    class="mt-2 text-sm font-quicksand"
+                    :class="isDarkMode ? 'text-gray-400' : 'text-gray-600'"
+                  >
+                    You're offline. Connect to the internet to download your logbook.
+                  </p>
                   <LogbookEmptyState
-                    v-if="showLogbookEmptyState"
+                    v-else-if="showLogbookEmptyState"
                     class="mt-2"
                     :is-dark-mode="isDarkMode"
                     :is-simulator="activeLogbook === 'simulator'"
@@ -1452,6 +1466,14 @@
             >
               <template v-if="entriesHiddenOnlyByDateRange">
                 No entries in {{ dateRangeFilterSummary }}. Adjust the date range in Totals Overview above, or choose <strong>All time</strong> to see every entry.
+              </template>
+              <template v-else-if="showOfflineNeverSyncedEmptyState">
+                <p
+                  data-testid="logbook-offline-never-synced"
+                  :class="['text-sm font-quicksand text-center', isDarkMode ? 'text-gray-400' : 'text-gray-600']"
+                >
+                  You're offline. Connect to the internet to download your logbook.
+                </p>
               </template>
               <template v-else-if="showLogbookEmptyState">
                 <p :class="['text-sm font-quicksand text-center', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
@@ -6924,11 +6946,16 @@ import {
 } from '../utils/logEntrySupabaseRow'
 import {
   canShowLogbookEmptyState,
+  canShowOfflineNeverSyncedEmptyState,
   getDisplayedPilotInitials,
   isLogbookHydratedForUi,
   shouldShowCurrencyChips,
   shouldShowAtpProgress,
 } from '../utils/dashboardHydration'
+import {
+  fullBackupSavedToast,
+  jsonBackupSavedToast,
+} from '../utils/logbookBackupWarnings'
 import LoadingAnimation from '../components/LoadingAnimation.vue'
 import {
   CATEGORY_CLASS_TIME_HELP,
@@ -7246,6 +7273,10 @@ import {
   getRemoteSyncWatermark,
   setRemoteSyncWatermark,
 } from '../utils/indexedDB'
+import {
+  getAllEndorsementsForUser,
+  toPublicEndorsementRow,
+} from '../utils/endorsementIndexedDB'
 import { mergeRemoteLogEntries } from '../../shared/logEntryMerge'
 import {
   applyTombstoneDeletions,
@@ -7441,6 +7472,7 @@ const bootUserIdAtSetup = isBrowser ? (user.value?.id ?? null) : null
 const returningHydratedUser = dashboardHydratedForUser(bootUserIdAtSetup)
 const logbookLocalCacheReadComplete = ref(returningHydratedUser)
 const logbookInboundSyncPending = ref(false)
+const logbookOfflineNeverSynced = ref(false)
 const bootHoldActive = ref(false)
 /** Hide currency until the boot sync's full recalculation. A partial page is stale. */
 const bootCurrencyPending = ref(false)
@@ -7644,6 +7676,7 @@ function resetLogbookHydrationGate(): void {
   if (!shouldResetHydrationGate(user.value?.id)) return
   logbookLocalCacheReadComplete.value = false
   logbookInboundSyncPending.value = false
+  logbookOfflineNeverSynced.value = false
 }
 
 function rememberLogbookForDocument(): void {
@@ -11606,15 +11639,19 @@ function backupPilotProfileSnapshot(): Record<string, unknown> | null {
 }
 
 async function handleDownloadJsonBackupFromSettings(): Promise<void> {
-  if (logEntries.value.length === 0) return
+  if (!user.value?.id || logEntries.value.length === 0) return
   jsonBackupBusy.value = true
   fullBackupError.value = null
   try {
-    await downloadJsonBackup({
+    await checkOnlineStatus()
+    const skipped = await downloadJsonBackup({
+      userId: user.value.id,
       entries: logEntries.value,
       pilotProfile: backupPilotProfileSnapshot(),
+      offline: !isOnline.value,
     })
-    showToast('JSON backup saved', { type: 'success' })
+    const toast = jsonBackupSavedToast({ skippedCloudSections: skipped, offline: !isOnline.value })
+    showToast(toast.message, { type: toast.type })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'JSON backup failed'
     fullBackupError.value = message
@@ -11630,15 +11667,19 @@ async function handleDownloadFullBackupFromSettings(): Promise<void> {
   fullBackupError.value = null
   fullBackupProgress.value = 'Starting…'
   try {
-    await downloadFullBackupZip({
+    await checkOnlineStatus()
+    const offline = !isOnline.value
+    const skipped = await downloadFullBackupZip({
       userId: user.value.id,
       entries: logEntries.value,
       pilotProfile: backupPilotProfileSnapshot(),
+      offline,
       onProgress: (progress) => {
         fullBackupProgress.value = progress.message
       },
     })
-    showToast('Full backup saved', { type: 'success' })
+    const toast = fullBackupSavedToast({ skippedCloudSections: skipped, offline })
+    showToast(toast.message, { type: toast.type })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Full backup failed'
     fullBackupError.value = message
@@ -11870,7 +11911,7 @@ async function exportToJSON(entries?: LogEntry[]): Promise<void> {
   const { prepareEntriesForExport, prepareEntryForExport } = useExport()
 
   try {
-    const preparedEntries = await prepareEntriesForExport(list, true)
+    const { entries: preparedEntries } = await prepareEntriesForExport(list, true)
     const jsonContent = buildLogbookJsonBackupString({
       preparedEntries,
       pilotProfile: profile,
@@ -12055,18 +12096,44 @@ function printForm8710(): void {
 }
 
 async function loadPaperLogbookEndorsements(): Promise<void> {
-  if (!user.value?.id) return
+  const userId = user.value?.id
+  if (!userId) return
+
+  const paintFromIndexedDB = async (): Promise<void> => {
+    try {
+      await initIndexedDB()
+      const rows = await getAllEndorsementsForUser(userId)
+      paperLogbookLiveEndorsements.value = rows
+        .filter((row) => row.student_id === userId && row.status !== 'cancelled')
+        .map((row) => sanitizeBackupEndorsement(toPublicEndorsementRow(row)))
+        .filter((row): row is BackupEndorsementRecord => row !== null)
+    } catch (err) {
+      console.warn('[paper-logbook] local endorsements read failed', err)
+    }
+  }
+
+  await checkOnlineStatus()
+  if (!isOnline.value) {
+    await paintFromIndexedDB()
+    return
+  }
+
   try {
-    const { data, error } = await supabase
-      .from('endorsements')
-      .select(
-        'id, student_id, instructor_id, template_code, title, rendered_body, status, signed_at, cfi_number, cfi_expiration, instructor_full_name, is_imported'
-      )
-      .eq('student_id', user.value.id)
-      .neq('status', 'cancelled')
-      .order('created_at', { ascending: false })
+    const { data, error } = await withTimeout(
+      supabase
+        .from('endorsements')
+        .select(
+          'id, student_id, instructor_id, template_code, title, rendered_body, status, signed_at, cfi_number, cfi_expiration, instructor_full_name, is_imported'
+        )
+        .eq('student_id', userId)
+        .neq('status', 'cancelled')
+        .order('created_at', { ascending: false }),
+      REMOTE_READ_TIMEOUT_MS,
+      'Paper logbook endorsements'
+    )
     if (error) {
       console.warn('[paper-logbook] endorsements fetch failed:', error.message)
+      await paintFromIndexedDB()
       return
     }
     paperLogbookLiveEndorsements.value = (data ?? [])
@@ -12074,6 +12141,7 @@ async function loadPaperLogbookEndorsements(): Promise<void> {
       .filter((row): row is BackupEndorsementRecord => row !== null)
   } catch (err) {
     console.warn('[paper-logbook] endorsements fetch failed', err)
+    await paintFromIndexedDB()
   }
 }
 
@@ -18056,6 +18124,24 @@ async function runDeferredPostLoadWork(): Promise<void> {
 }
 
 // Load entries from Supabase (when authenticated) or localStorage (fallback)
+async function refreshOfflineNeverSyncedState(
+  userId: string | undefined,
+  cachedEntryCount: number,
+  canSyncRemote: boolean
+): Promise<void> {
+  if (!userId || cachedEntryCount > 0 || canSyncRemote) {
+    logbookOfflineNeverSynced.value = false
+    return
+  }
+  const watermark = await getRemoteSyncWatermark(userId)
+  if (watermark) {
+    logbookOfflineNeverSynced.value = false
+    return
+  }
+  const lastSyncAt = await getLastSuccessfulRemoteSyncAt(userId)
+  logbookOfflineNeverSynced.value = lastSyncAt == null
+}
+
 async function loadEntriesInternal(options: LoadEntriesOptions = {}): Promise<number> {
   if (!isBrowser) return 0
 
@@ -18124,6 +18210,13 @@ async function loadEntriesInternal(options: LoadEntriesOptions = {}): Promise<nu
       } else {
         logbookInboundSyncPending.value = false
       }
+      if (isAuthenticated.value && scopedUserId) {
+        await checkOnlineStatus()
+      }
+      const browserOnline = typeof navigator !== 'undefined' ? navigator.onLine : true
+      const canSyncRemote =
+        hasUsableAuthSession() && (isOnline.value || browserOnline)
+      await refreshOfflineNeverSyncedState(scopedUserId, cachedEntryCount, canSyncRemote)
       return inboundRemovedCount
     }
 
@@ -18139,6 +18232,8 @@ async function loadEntriesInternal(options: LoadEntriesOptions = {}): Promise<nu
       await checkOnlineStatus()
       const browserOnline = typeof navigator !== 'undefined' ? navigator.onLine : true
       const canSyncRemote = hasUsableAuthSession() && (isOnline.value || browserOnline)
+
+      await refreshOfflineNeverSyncedState(scopedUserId, cachedEntryCount, canSyncRemote)
 
       if (!canSyncRemote) {
         if (isIos.value) {
@@ -18190,6 +18285,9 @@ async function loadEntriesInternal(options: LoadEntriesOptions = {}): Promise<nu
     isLoadEntriesRunning.value = false
     if (!options.localOnly) {
       logbookInboundSyncPending.value = false
+    }
+    if (logEntries.value.length > 0) {
+      logbookOfflineNeverSynced.value = false
     }
   }
 }
@@ -19008,7 +19106,15 @@ const hasAnyEntriesForActiveLogbook = computed(() =>
 const logbookEmptyStateGate = computed(() => ({
   localCacheReadComplete: logbookLocalCacheReadComplete.value,
   inboundSyncPending: logbookInboundSyncPending.value,
+  offlineNeverSynced: logbookOfflineNeverSynced.value,
 }))
+
+const showOfflineNeverSyncedEmptyState = computed(() =>
+  canShowOfflineNeverSyncedEmptyState(
+    logbookEmptyStateGate.value,
+    hasAnyEntriesForActiveLogbook.value
+  )
+)
 
 const showLogbookBootLoader = computed(() => {
   return shouldShowBootLoader({

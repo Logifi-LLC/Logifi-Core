@@ -27,6 +27,11 @@ import {
   shouldThrottleRefresh,
   type CachedFlightSignature,
 } from '~/utils/flightSignatureRefresh'
+import {
+  addPersistedSignedEntryId,
+  persistSignedEntryIdsFromKeys,
+  readSignedEntryIds,
+} from '~/utils/signedEntryIdsStorage'
 
 type FlightSignature = Database['public']['Tables']['flight_signatures']['Row']
 type LogEntryRow = Database['public']['Tables']['log_entries']['Row']
@@ -62,6 +67,37 @@ const pendingFetchSlot: { current: Promise<SigningResult<PendingSignatureForInst
 }
 let pendingFetchedAt: number | null = null
 let signingCacheGeneration = 0
+
+function placeholderCachedSignature(logEntryId: string): CachedFlightSignature {
+  return {
+    log_entry_id: logEntryId,
+    signer_id: null,
+    signed_at: '',
+    drawn_signature_url: null,
+    guest_name: null,
+    guest_certificate_number: null,
+    sign_method: 'roster_pin',
+    signer_name: '',
+    signer_certificate_number: '',
+    signer_certificate_expiration: '',
+  }
+}
+
+/** Synchronously merge persisted signed-entry ids for cold offline opens. */
+export function hydratePersistedSignedEntryIds(userId: string): void {
+  if (typeof window === 'undefined' || !userId) return
+  const persisted = readSignedEntryIds(userId)
+  if (persisted.size === 0) return
+  const next = { ...signaturesByEntryId.value }
+  for (const id of persisted) {
+    if (!next[id]) next[id] = placeholderCachedSignature(id)
+  }
+  signaturesByEntryId.value = next
+}
+
+function persistSignedEntryCache(userId: string): void {
+  persistSignedEntryIdsFromKeys(userId, Object.keys(signaturesByEntryId.value))
+}
 
 /** Dashboard idle passes must not re-hit the instructor inbox every minute. */
 const PENDING_SIGNATURES_MIN_INTERVAL_MS = 5 * 60 * 1000
@@ -118,8 +154,10 @@ export const useFlightSigning = () => {
       (nextId, prevId) => {
         if (nextId !== prevId) {
           clearFlightSigningSessionCache()
+          if (nextId) hydratePersistedSignedEntryIds(nextId)
         }
-      }
+      },
+      { immediate: true }
     )
   }
 
@@ -196,6 +234,7 @@ export const useFlightSigning = () => {
       }
 
       await fetchSignaturesForEntries([entryId])
+      addPersistedSignedEntryId(requireUserId(), entryId)
       pendingSignatures.value = pendingSignatures.value.filter(
         (row) => row.log_entry_id !== entryId
       )
@@ -506,6 +545,7 @@ export const useFlightSigning = () => {
       }
 
       await fetchSignaturesForEntries([entryId])
+      addPersistedSignedEntryId(userId, entryId)
       return {
         success: true,
         data: { signatureId: data, drawnSignatureUrl },
@@ -638,6 +678,7 @@ export const useFlightSigning = () => {
         rows,
         uuids
       )
+      persistSignedEntryCache(userId)
       if (options?.updatedAtById) {
         rememberSignatureChecks(signatureChecked, uuids, options.updatedAtById)
       }

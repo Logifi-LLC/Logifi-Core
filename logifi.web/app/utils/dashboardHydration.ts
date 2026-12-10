@@ -3,6 +3,7 @@ import { getPilotInitialsFromName } from './pilotProfile'
 export type LogbookEmptyStateGate = {
   localCacheReadComplete: boolean
   inboundSyncPending: boolean
+  offlineNeverSynced: boolean
 }
 
 /** Currency chips stay hidden until the saved preference has been read. */
@@ -22,6 +23,18 @@ export function canShowLogbookEmptyState(
 ): boolean {
   if (!gate.localCacheReadComplete) return false
   if (gate.inboundSyncPending) return false
+  if (gate.offlineNeverSynced) return false
+  return !hasAnyEntriesForActiveLogbook
+}
+
+/** Signed in, offline, empty local cache, and this device has never pulled the cloud logbook. */
+export function canShowOfflineNeverSyncedEmptyState(
+  gate: LogbookEmptyStateGate,
+  hasAnyEntriesForActiveLogbook: boolean
+): boolean {
+  if (!gate.localCacheReadComplete) return false
+  if (gate.inboundSyncPending) return false
+  if (!gate.offlineNeverSynced) return false
   return !hasAnyEntriesForActiveLogbook
 }
 
