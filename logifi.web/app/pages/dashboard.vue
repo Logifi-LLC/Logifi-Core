@@ -15234,37 +15234,77 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
     return entry
   })
 
-  let supabaseOk = true
+  const userId = user.value?.id
+  const authenticated = Boolean(isAuthenticated.value && userId)
+  const countLabel = `${entriesToUpdate.length} ${entriesToUpdate.length === 1 ? 'entry' : 'entries'}`
+  let localPersistOk = true
+  let queuedForSync = false
+  let remoteSynced = false
 
-  // Persist to Supabase by entry id (make/model strings vary; canonical group keys do not match DB values)
-  if (isAuthenticated.value && user.value && entryIdList.length > 0) {
+  const persistRenamedEntriesLocally = async (synced: boolean): Promise<void> => {
+    const storageUserId = userId ?? getStorageUserId()
+    if (!storageUserId) {
+      localPersistOk = false
+      return
+    }
+    for (const entry of logEntries.value) {
+      if (!entryIds.has(entry.id)) continue
+      try {
+        await updateEntryInIndexedDB(entry, { userId: storageUserId, synced })
+      } catch (e) {
+        console.warn('[renameAircraftFamily] IndexedDB update failed for', entry.id, e)
+        localPersistOk = false
+      }
+    }
+  }
+
+  const queueRenamedEntriesForSync = async (): Promise<void> => {
+    if (!authenticated || !userId) return
+    for (const entry of logEntries.value) {
+      if (!entryIds.has(entry.id)) continue
+      try {
+        const dbEntry = logEntryToSupabaseRow(entry, userId)
+        await addToQueue('update', entry.id, dbEntry, userId)
+        queuedForSync = true
+      } catch (e) {
+        console.warn('[renameAircraftFamily] sync queue failed for', entry.id, e)
+        localPersistOk = false
+      }
+    }
+  }
+
+  await persistRenamedEntriesLocally(false)
+
+  const tryRemoteFamilyRename = async (): Promise<boolean> => {
+    if (!authenticated || !userId || entryIdList.length === 0) return false
+    let ok = true
     try {
       const BATCH_SIZE = 100
       for (let i = 0; i < entryIdList.length; i += BATCH_SIZE) {
         const batchIds = entryIdList.slice(i, i + BATCH_SIZE)
         const { error } = await (supabase.from('log_entries') as any)
           .update({ aircraft_make_model: trimmedNewName })
-          .eq('user_id', user.value.id)
+          .eq('user_id', userId)
           .in('id', batchIds)
         if (error) {
           console.error('[renameAircraftFamily] log_entries', error)
-          supabaseOk = false
+          ok = false
         }
       }
 
       const { data: updatedRows, error: fetchError } = await (supabase.from('log_entries') as any)
         .select('id, version, data_hash, updated_at, created_at, aircraft_make_model')
-        .eq('user_id', user.value.id)
+        .eq('user_id', userId)
         .in('id', entryIdList)
       if (fetchError) {
         console.error('[renameAircraftFamily] fetch updated rows', fetchError)
+        ok = false
       } else if (updatedRows?.length) {
         const rowById = new Map(
           (updatedRows as Array<Record<string, unknown>>).map((row) => [String(row.id), row])
         )
-        const idSet = new Set(entryIds)
         logEntries.value = logEntries.value.map((entry) => {
-          if (!idSet.has(entry.id)) return entry
+          if (!entryIds.has(entry.id)) return entry
           const row = rowById.get(entry.id)
           return {
             ...entry,
@@ -15276,64 +15316,59 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
           }
         })
         for (const entry of logEntries.value) {
-          if (idSet.has(entry.id)) {
+          if (entryIds.has(entry.id)) {
             try {
-              await saveSyncedEntryToIndexedDB(entry, user.value.id)
+              await saveSyncedEntryToIndexedDB(entry, userId)
             } catch (e) {
               console.warn('[renameAircraftFamily] IndexedDB save failed for', entry.id, e)
+              ok = false
             }
           }
         }
       } else if (!fetchError) {
-        const idSet = new Set(entryIds)
         for (const entry of logEntries.value) {
-          if (idSet.has(entry.id)) {
+          if (entryIds.has(entry.id)) {
             try {
-              await saveSyncedEntryToIndexedDB(entry, user.value.id)
+              await saveSyncedEntryToIndexedDB(entry, userId)
             } catch (e) {
               console.warn('[renameAircraftFamily] IndexedDB save failed for', entry.id, e)
+              ok = false
             }
           }
         }
       }
     } catch (e) {
       console.error('[renameAircraftFamily] log_entries', e)
-      supabaseOk = false
+      ok = false
     }
+    return ok
   }
 
-  // Fallback IndexedDB write when offline / unauthenticated
-  if (!isAuthenticated.value || !user.value) {
-    const idSet = new Set(entriesToUpdate.map((e) => e.id))
-    for (const entry of logEntries.value) {
-      if (idSet.has(entry.id)) {
-        try {
-          await updateEntryInIndexedDB(entry, { userId: getStorageUserId() })
-        } catch (e) {
-          console.warn('[renameAircraftFamily] IndexedDB update failed for', entry.id, e)
-        }
-      }
+  if (authenticated && isOnline.value && entryIdList.length > 0) {
+    remoteSynced = await tryRemoteFamilyRename()
+    if (!remoteSynced) {
+      await queueRenamedEntriesForSync()
     }
+  } else if (authenticated) {
+    await queueRenamedEntriesForSync()
   }
 
-  // Migrate all family tags (every entity_id in group) to the new canonical key, then dedupe
   const newId = trimmedNewName.trim()
-  if (isAuthenticated.value && user.value && newId) {
+  if (authenticated && userId && newId && isOnline.value) {
     try {
       for (const oldId of group) {
         const id = (oldId || '').trim()
         if (!id || id === newId) continue
         const { error } = await (supabase.from('catalog_entity_tags') as any)
           .update({ entity_id: newId })
-          .eq('user_id', user.value.id)
+          .eq('user_id', userId)
           .eq('entity_type', 'family')
           .eq('entity_id', id)
         if (error) console.error('[renameAircraftFamily] catalog_entity_tags', id, error)
       }
-      // Dedupe: after merging, same (user, family, newId, tag) may appear multiple times; keep one per tag
       const { data: rows } = await (supabase.from('catalog_entity_tags') as any)
         .select('id, tag')
-        .eq('user_id', user.value.id)
+        .eq('user_id', userId)
         .eq('entity_type', 'family')
         .eq('entity_id', newId)
       if (rows && rows.length > 1) {
@@ -15359,14 +15394,22 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
     }
   }
 
+  refreshIosTailCatalogFamilyMap()
+  invalidateIosCatalogCache()
+  if (isCatalogDrawerOpen.value) {
+    void scheduleIosCatalogBuild()
+  }
+
   closeRenameFamilyModal()
 
-  if (!isAuthenticated.value || !user.value) {
-    showToast(`Updated ${entriesToUpdate.length} ${entriesToUpdate.length === 1 ? 'entry' : 'entries'} locally`, { type: 'success' })
-  } else if (!supabaseOk) {
-    showToast('Name updated locally — sync may be needed', { type: 'success' })
+  if (!localPersistOk) {
+    showToast('Could not save rename locally', { type: 'error' })
+  } else if (remoteSynced) {
+    showToast(`Renamed family on ${countLabel}`, { type: 'success' })
+  } else if (queuedForSync) {
+    showToast(`Updated ${countLabel} locally — queued for sync`, { type: 'success' })
   } else {
-    showToast(`Renamed family on ${entriesToUpdate.length} ${entriesToUpdate.length === 1 ? 'entry' : 'entries'}`, { type: 'success' })
+    showToast(`Updated ${countLabel} locally`, { type: 'success' })
   }
 }
 
