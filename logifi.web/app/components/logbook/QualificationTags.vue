@@ -4,7 +4,9 @@
     :key="chip.tag"
     :class="[
       'rounded-lg border text-sm font-quicksand cursor-pointer transition-all',
-      isIos ? 'entry-chip-ios' : 'inline-flex min-h-[44px] items-center gap-2 px-3',
+      isIos
+        ? 'entry-chip-ios inline-flex items-center gap-2 px-3 py-2 min-h-[44px] w-full max-w-full box-border'
+        : 'inline-flex min-h-[44px] items-center gap-2 px-3 py-1.5',
       chip.checked
         ? (isDarkMode ? 'border-blue-500 bg-blue-900/30 text-blue-300' : 'border-blue-500 bg-blue-50 text-blue-700')
         : (isDarkMode ? 'border-gray-600 bg-gray-700 text-gray-400 hover:border-gray-500' : 'border-gray-300 bg-gray-100 text-gray-600 hover:border-gray-400'),

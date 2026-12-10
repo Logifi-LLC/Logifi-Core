@@ -4,6 +4,7 @@ import { addPaperTotals, emptyPaperTotals, formatPaperHours } from '../logbookPr
 import {
   aggregateHourStyle,
   effectiveHours,
+  entryDurationPlaceholder,
   entryHasOooi,
   formatClockHours,
   formatDecimalDown,
@@ -36,6 +37,13 @@ describe('time display', () => {
     expect(formatEntryHour(1.35, hourStyleFor('clock', false))).toBe('1:21')
     expect(aggregateHourStyle('auto')).toBe('decimal')
     expect(aggregateHourStyle('clock')).toBe('clock')
+  })
+
+  it('uses matching empty placeholders for entry form duration fields', () => {
+    expect(entryDurationPlaceholder('clock', null)).toBe('0:00')
+    expect(entryDurationPlaceholder('decimal', { oooi })).toBe('0.0')
+    expect(entryDurationPlaceholder('auto', { oooi })).toBe('0:00')
+    expect(entryDurationPlaceholder('auto', null)).toBe('0.0')
   })
 
   it('sums exact hours, then rounds the decimal total down and keeps clock minutes exact', () => {
