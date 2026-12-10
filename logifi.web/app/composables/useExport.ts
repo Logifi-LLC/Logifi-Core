@@ -2,6 +2,7 @@ import { supabase } from '~/lib/supabase'
 import type { Database } from '~/types/database'
 import type { LogEntry } from '~/utils/logbookTypes'
 import { absorbQualificationTags } from '~/utils/qualificationTags'
+import { FULL_BACKUP_REMOTE_TIMEOUT_MS, withTimeout } from '~/utils/promiseTimeout'
 
 type AuditLog = Database['public']['Tables']['audit_logs']['Row']
 
@@ -55,25 +56,27 @@ export const useExport = () => {
    */
   const fetchAuditTrailForEntries = async (
     entryIds: string[]
-  ): Promise<Map<string, AuditLog[]>> => {
+  ): Promise<{ auditLogMap: Map<string, AuditLog[]>; failed: boolean }> => {
     if (entryIds.length === 0) {
-      return new Map()
+      return { auditLogMap: new Map(), failed: false }
     }
 
     try {
-      // Fetch all audit logs for the given entry IDs
-      const { data, error } = await supabase
-        .from('audit_logs')
-        .select('*')
-        .in('entry_id', entryIds)
-        .order('timestamp', { ascending: false })
+      const { data, error } = await withTimeout(
+        supabase
+          .from('audit_logs')
+          .select('*')
+          .in('entry_id', entryIds)
+          .order('timestamp', { ascending: false }),
+        FULL_BACKUP_REMOTE_TIMEOUT_MS,
+        'Audit trail'
+      )
 
       if (error) {
         console.error('Error fetching audit trail:', error)
-        return new Map()
+        return { auditLogMap: new Map(), failed: true }
       }
 
-      // Group audit logs by entry ID
       const auditLogMap = new Map<string, AuditLog[]>()
       ;(data || []).forEach((log) => {
         const entryId = log.entry_id
@@ -83,10 +86,10 @@ export const useExport = () => {
         auditLogMap.get(entryId)!.push(log)
       })
 
-      return auditLogMap
+      return { auditLogMap, failed: false }
     } catch (err) {
       console.error('Error fetching audit trail for entries:', err)
-      return new Map()
+      return { auditLogMap: new Map(), failed: true }
     }
   }
 
@@ -195,18 +198,22 @@ export const useExport = () => {
   const prepareEntriesForExport = async (
     entries: LogEntry[],
     includeAuditTrail: boolean = true
-  ): Promise<any[]> => {
+  ): Promise<{ entries: any[]; auditTrailSkipped: boolean }> => {
     let auditLogMap = new Map<string, AuditLog[]>()
+    let auditTrailSkipped = false
 
     if (includeAuditTrail && entries.length > 0) {
       const entryIds = entries.map((e) => e.id)
-      auditLogMap = await fetchAuditTrailForEntries(entryIds)
+      const result = await fetchAuditTrailForEntries(entryIds)
+      auditLogMap = result.auditLogMap
+      auditTrailSkipped = result.failed
     }
 
-    return entries.map((entry) => {
+    const prepared = entries.map((entry) => {
       const auditLogs = auditLogMap.get(entry.id)
       return prepareEntryForExport(entry, auditLogs)
     })
+    return { entries: prepared, auditTrailSkipped }
   }
 
   return {

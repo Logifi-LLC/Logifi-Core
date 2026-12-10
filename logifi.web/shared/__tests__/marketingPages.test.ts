@@ -67,13 +67,13 @@ function htmlText(html: string): string {
 }
 
 const SHELL_HEAD = [
-  '<title>Logifi — Digital Pilot Logbooks</title>',
-  '<meta name="description" content="Free, FAA-compliant digital pilot logbooks.">',
+  '<title>Logifi | Free digital pilot logbook</title>',
+  '<meta name="description" content="Built by a pilot. Scan paper logbook pages, import your schedule, and track totals and currency for free.">',
   '<meta property="og:type" content="website">',
-  '<meta property="og:title" content="Logifi — Digital Pilot Logbooks">',
-  '<meta property="og:description" content="Free, FAA-compliant digital pilot logbooks.">',
-  '<meta name="twitter:title" content="Logifi — Digital Pilot Logbooks">',
-  '<meta name="twitter:description" content="Free, FAA-compliant digital pilot logbooks.">',
+  '<meta property="og:title" content="Logifi | Free digital pilot logbook">',
+  '<meta property="og:description" content="Built by a pilot. Scan paper logbook pages, import your schedule, and track totals and currency for free.">',
+  '<meta name="twitter:title" content="Logifi | Free digital pilot logbook">',
+  '<meta name="twitter:description" content="Built by a pilot. Scan paper logbook pages, import your schedule, and track totals and currency for free.">',
 ].join('')
 
 describe('marketing copy pages', () => {
@@ -197,6 +197,16 @@ describe('marketing copy pages', () => {
     expect(hostile).toContain('rel="noopener noreferrer"')
     expect(safeLink('https://www.logifi.io//evil.example')).toBeNull()
     expect(safeLink('https://evil.example')).toEqual({ href: 'https://evil.example', external: true })
+  })
+
+  it('patches the homepage shell with the approved share title and description', () => {
+    const head = patchShellMarketingHead(SHELL_HEAD, '/')
+    expect(head).toContain('<title>Logifi | Free digital pilot logbook</title>')
+    expect(head).toContain(
+      'Built by a pilot. Scan paper logbook pages, import your schedule, and track totals and currency for free.',
+    )
+    expect(head).toContain('property="og:url" content="https://www.logifi.io/"')
+    expect(head).toContain('property="og:title" content="Logifi | Free digital pilot logbook">')
   })
 
   it('puts the page title, description, and body into the document shell', () => {

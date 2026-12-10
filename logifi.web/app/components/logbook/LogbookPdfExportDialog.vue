@@ -292,14 +292,23 @@ function onClose() {
 async function loadSignatureImages(
   rows: FlightSignatureDisplay[]
 ): Promise<Array<FlightSignatureDisplay & { imageBytes?: Uint8Array | null }>> {
+  const { REMOTE_READ_TIMEOUT_MS, withTimeout } = await import('~/utils/promiseTimeout')
   const out: Array<FlightSignatureDisplay & { imageBytes?: Uint8Array | null }> = []
   for (const row of rows) {
     let imageBytes: Uint8Array | null = null
     if (row.drawnSignatureUrl) {
       try {
-        const url = await getDrawnSignatureDisplayUrl(row.drawnSignatureUrl)
+        const url = await withTimeout(
+          getDrawnSignatureDisplayUrl(row.drawnSignatureUrl),
+          REMOTE_READ_TIMEOUT_MS,
+          'Signature image URL'
+        )
         if (url) {
-          const response = await fetch(url)
+          const response = await withTimeout(
+            fetch(url),
+            REMOTE_READ_TIMEOUT_MS,
+            'Signature image download'
+          )
           if (response.ok) {
             imageBytes = new Uint8Array(await response.arrayBuffer())
           }

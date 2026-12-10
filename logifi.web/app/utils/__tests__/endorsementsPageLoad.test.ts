@@ -59,6 +59,23 @@ describe('loadEndorsementsPage', () => {
     })).toBe('signed-out')
   })
 
+  it('returns immediately when a cached role exists and refreshes in the background', async () => {
+    const refreshed: string[] = []
+    const started = Date.now()
+    const result = await loadEndorsementsPage({
+      initAuth: async () => {},
+      getUserId: () => 'pilot-1',
+      readLocalRole: () => 'INSTRUCTOR',
+      readRemoteRole: () => new Promise((resolve) => setTimeout(() => resolve('DUAL'), 50)),
+      timeoutMs: 200,
+      onRoleRefreshed: (role) => refreshed.push(role),
+    })
+    expect(Date.now() - started).toBeLessThan(100)
+    expect(result).toEqual({ authenticated: true, role: 'INSTRUCTOR', error: null })
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(refreshed).toEqual(['DUAL'])
+  })
+
   it('returns an error and the saved role when the profile read hangs', async () => {
     const result = await loadEndorsementsPage({
       initAuth: async () => {},
@@ -81,7 +98,7 @@ describe('loadEndorsementsPage', () => {
     const result = await loadEndorsementsPage({
       initAuth: async () => {},
       getUserId: () => 'pilot-1',
-      readLocalRole: student,
+      readLocalRole: () => null,
       readRemoteRole: async () => 'DUAL',
       timeoutMs: 20,
     })

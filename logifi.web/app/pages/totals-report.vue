@@ -9,6 +9,8 @@ import { useToast } from '~/composables/useToast'
 import { getAllEntriesFromIndexedDB } from '~/utils/indexedDB'
 import { supabase } from '~/lib/supabase'
 import { copyToClipboard } from '~/utils/logtenHandoff'
+import { readScopedPilotProfileTimeDisplay } from '~/utils/pilotProfilePrefs'
+import { REMOTE_READ_TIMEOUT_MS, withTimeout } from '~/utils/promiseTimeout'
 import type { LogEntry } from '~/utils/logbookTypes'
 import { effectiveIsComplex } from '~/utils/complexAircraft'
 import { effectiveIsTurbine } from '~/utils/turbineAircraft'
@@ -57,9 +59,33 @@ function goBack() {
   goBackInApp(router, '/dashboard')
 }
 
+function applyRemoteTimeDisplayPreference(prefs: unknown): void {
+  if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) return
+  timeDisplay.value = parseTimeDisplayMode(
+    (prefs as Record<string, unknown>).timeDisplay ?? null
+  )
+}
+
+function refreshTimeDisplayFromSupabase(userId: string): void {
+  void (async () => {
+    try {
+      const profile = await withTimeout(
+        supabase.from('user_profiles').select('preferences').eq('id', userId).maybeSingle(),
+        REMOTE_READ_TIMEOUT_MS,
+        'Load totals preferences'
+      )
+      if (profile.error) return
+      applyRemoteTimeDisplayPreference(profile.data?.preferences)
+    } catch {
+      // Non-blocking: IndexedDB entries and local pilot profile already rendered.
+    }
+  })()
+}
+
 async function loadEntries() {
   loading.value = true
   loadError.value = null
+  let entriesLoaded = false
   try {
     await initAuth()
     const userId = user.value?.id
@@ -68,20 +94,14 @@ async function loadEntries() {
       return
     }
     entries.value = await getAllEntriesFromIndexedDB(userId)
-    const profile = await supabase
-      .from('user_profiles')
-      .select('preferences')
-      .eq('id', userId)
-      .maybeSingle()
-    const prefs = profile.data?.preferences
-    timeDisplay.value = parseTimeDisplayMode(
-      prefs && typeof prefs === 'object' && !Array.isArray(prefs)
-        ? (prefs as Record<string, unknown>).timeDisplay
-        : null
-    )
+    entriesLoaded = true
+    timeDisplay.value = readScopedPilotProfileTimeDisplay(userId)
+    refreshTimeDisplayFromSupabase(userId)
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : 'Could not load logbook'
-    entries.value = []
+    if (!entriesLoaded) {
+      loadError.value = error instanceof Error ? error.message : 'Could not load logbook'
+      entries.value = []
+    }
   } finally {
     loading.value = false
   }

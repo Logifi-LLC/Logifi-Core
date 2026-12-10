@@ -25,6 +25,8 @@ export interface BuildFullBackupZipArgs {
   logbookJson: string
   entryCount: number
   exportedAt: string
+  /** When false, skip listing/downloading cloud storage objects (offline backup). */
+  includeStorageFiles?: boolean
   onProgress?: FullBackupZipProgressCallback
 }
 
@@ -41,13 +43,28 @@ async function buildZipAsync(files: AsyncZippable): Promise<Uint8Array> {
 export async function buildFullBackupZip(args: BuildFullBackupZipArgs): Promise<{
   zipBytes: Uint8Array
   manifestJson: string
+  storageSkipped: boolean
 }> {
   const report = (partial: FullBackupProgress) => args.onProgress?.(partial)
+  const includeStorage = args.includeStorageFiles !== false
 
   report({ phase: 'preparing', message: 'Preparing backup…' })
 
-  report({ phase: 'listing', message: 'Listing your files…' })
-  const objects = await listUserFullBackupStorageObjects(args.userId)
+  report({
+    phase: 'listing',
+    message: includeStorage ? 'Listing your files…' : 'Skipping cloud attachments (offline)…',
+  })
+  let storageSkipped = !includeStorage
+  let objects: Awaited<ReturnType<typeof listUserFullBackupStorageObjects>> = []
+  if (includeStorage) {
+    try {
+      objects = await listUserFullBackupStorageObjects(args.userId)
+    } catch (err) {
+      console.warn('[full-backup] storage listing failed:', err)
+      storageSkipped = true
+      objects = []
+    }
+  }
 
   const manifestFiles: FullBackupManifestFile[] = []
   const zipFiles: AsyncZippable = {
@@ -110,5 +127,5 @@ export async function buildFullBackupZip(args: BuildFullBackupZipArgs): Promise<
   report({ phase: 'zipping', message: 'Building ZIP…' })
   const zipBytes = await buildZipAsync(zipFiles)
 
-  return { zipBytes, manifestJson }
+  return { zipBytes, manifestJson, storageSkipped }
 }

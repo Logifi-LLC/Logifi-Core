@@ -27,12 +27,33 @@ export type EndorsementsPageLoadResult = {
   error: string | null
 }
 
+export async function refreshEndorsementsPageRole(deps: {
+  readRemoteRole: (userId: string) => Promise<EndorsementsAccountRole | null>
+  userId: string
+  timeoutMs?: number
+  onRoleRefreshed?: (role: EndorsementsAccountRole) => void
+}): Promise<EndorsementsAccountRole | null> {
+  const timeoutMs = deps.timeoutMs ?? REMOTE_READ_TIMEOUT_MS
+  try {
+    const remote = await withTimeout(
+      deps.readRemoteRole(deps.userId),
+      timeoutMs,
+      'Profile role'
+    )
+    if (remote) deps.onRoleRefreshed?.(remote)
+    return remote
+  } catch {
+    return null
+  }
+}
+
 export async function loadEndorsementsPage(deps: {
   initAuth: () => Promise<void>
   getUserId: () => string | null
   readLocalRole: () => EndorsementsAccountRole | null
   readRemoteRole: (userId: string) => Promise<EndorsementsAccountRole | null>
   timeoutMs?: number
+  onRoleRefreshed?: (role: EndorsementsAccountRole) => void
 }): Promise<EndorsementsPageLoadResult> {
   const timeoutMs = deps.timeoutMs ?? REMOTE_READ_TIMEOUT_MS
   try {
@@ -48,6 +69,17 @@ export async function loadEndorsementsPage(deps: {
 
   const localRole = deps.readLocalRole()
   const role = localRole ?? 'STUDENT'
+
+  if (localRole) {
+    void refreshEndorsementsPageRole({
+      readRemoteRole: deps.readRemoteRole,
+      userId,
+      timeoutMs,
+      onRoleRefreshed: deps.onRoleRefreshed,
+    })
+    return { authenticated: true, role: localRole, error: null }
+  }
+
   try {
     const remote = await withTimeout(
       deps.readRemoteRole(userId),
@@ -62,7 +94,7 @@ export async function loadEndorsementsPage(deps: {
     return {
       authenticated: true,
       role,
-      error: localRole ? null : "Couldn't load endorsements.",
+      error: "Couldn't load endorsements.",
     }
   }
 }

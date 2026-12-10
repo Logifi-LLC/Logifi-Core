@@ -12,10 +12,15 @@ import {
   type SyncQueueEntry
 } from '~/utils/indexedDB'
 import { insertLogEntryTombstone } from '~/utils/logEntryInboundSync'
+import { SYNC_QUEUE_ITEM_TIMEOUT_MS, withTimeout } from '~/utils/promiseTimeout'
+import { isTransientSyncErrorMessage } from '~/utils/syncTransientErrors'
 import { useOffline } from './useOffline'
 
 const MAX_RETRIES = 3
 const RETRY_DELAY_BASE = 1000 // 1 second base delay
+const AUTO_UNPARK_COOLDOWN_MS = 60_000
+
+let lastAutoUnparkAt = 0
 
 /** Shared across composable instances so dashboard and sync share the same active user. */
 const activeUserId = ref<string | null>(null)
@@ -124,21 +129,30 @@ export const useSyncQueue = () => {
    */
   const processQueueItem = async (item: SyncQueueEntry): Promise<boolean> => {
     try {
-      let success = false
-      let insertedData = null
+      const runItem = async (): Promise<{ success: boolean; insertedData: any }> => {
+        let success = false
+        let insertedData = null
 
-      switch (item.operation) {
-        case 'insert':
-          insertedData = await syncInsert(item)
-          success = !!insertedData
-          break
-        case 'update':
-          success = await syncUpdate(item)
-          break
-        case 'delete':
-          success = await syncDelete(item)
-          break
+        switch (item.operation) {
+          case 'insert':
+            insertedData = await syncInsert(item)
+            success = !!insertedData
+            break
+          case 'update':
+            success = await syncUpdate(item)
+            break
+          case 'delete':
+            success = await syncDelete(item)
+            break
+        }
+        return { success, insertedData }
       }
+
+      const { success, insertedData } = await withTimeout(
+        runItem(),
+        SYNC_QUEUE_ITEM_TIMEOUT_MS,
+        `Sync ${item.operation} ${item.entryId}`
+      )
 
       if (success) {
         const userId = item.userId ?? activeUserId.value
@@ -521,6 +535,39 @@ export const useSyncQueue = () => {
    * Process sync queue for the active user only.
    * Concurrent callers serialize on a shared chain so awaitSync never no-ops while another run is in flight.
    */
+  /**
+   * Reset parked queue items that failed for transient reasons (timeouts / network).
+   * Permanent 4xx / constraint errors stay parked until manual retry in Settings.
+   */
+  const autoUnparkTransientFailures = async (userId?: string): Promise<number> => {
+    const scopedUserId = userId ?? activeUserId.value
+    if (!scopedUserId) return 0
+
+    const now = Date.now()
+    if (now - lastAutoUnparkAt < AUTO_UNPARK_COOLDOWN_MS) {
+      return 0
+    }
+    lastAutoUnparkAt = now
+
+    const queue = await getSyncQueue(scopedUserId)
+    const parked = queue.filter((item) => item.retryCount >= MAX_RETRIES)
+    if (parked.length === 0) return 0
+
+    let reset = 0
+    for (const item of parked) {
+      if (!isTransientSyncErrorMessage(item.lastError)) continue
+      await updateSyncQueueEntry(item.id, {
+        retryCount: 0,
+        lastError: undefined,
+      })
+      reset++
+    }
+    if (reset > 0) {
+      console.log(`[SyncQueue] Auto-unparked ${reset} transient failed item(s)`)
+    }
+    return reset
+  }
+
   const processQueueOnce = async (options?: ProcessQueueOptions): Promise<void> => {
     const silent = options?.silent ?? false
 
@@ -542,6 +589,7 @@ export const useSyncQueue = () => {
     syncError.value = null
 
     try {
+      await autoUnparkTransientFailures(userId)
       await reconcileSyncQueue(userId)
       const queue = await getSyncQueue(userId)
 
@@ -639,6 +687,7 @@ export const useSyncQueue = () => {
       await checkOnlineStatus()
       const userId = activeUserId.value
       if (userId && isOnline.value) {
+        await autoUnparkTransientFailures(userId)
         await reconcileSyncQueue(userId)
         await processQueue({ silent: true })
       } else if (userId) {
@@ -699,6 +748,7 @@ export const useSyncQueue = () => {
     stopBackgroundSync,
     retryFailed,
     reconcileSyncQueue,
+    autoUnparkTransientFailures,
     clearQueue,
     getQueueLength,
     refreshQueueLength,

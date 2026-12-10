@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isDashboardPath } from '../appReady'
 import {
   canShowLogbookEmptyState,
+  canShowOfflineNeverSyncedEmptyState,
   getDisplayedPilotInitials,
   isLogbookHydratedForUi,
   shouldShowCurrencyChips,
@@ -54,17 +55,25 @@ describe('isDashboardPath', () => {
 })
 
 describe('canShowLogbookEmptyState', () => {
-  const loading: { localCacheReadComplete: boolean; inboundSyncPending: boolean } = {
+  const loading: { localCacheReadComplete: boolean; inboundSyncPending: boolean; offlineNeverSynced: boolean } = {
     localCacheReadComplete: false,
     inboundSyncPending: false,
+    offlineNeverSynced: false,
   }
   const emptyCacheSyncing = {
     localCacheReadComplete: true,
     inboundSyncPending: true,
+    offlineNeverSynced: false,
   }
   const loaded = {
     localCacheReadComplete: true,
     inboundSyncPending: false,
+    offlineNeverSynced: false,
+  }
+  const offlineNeverSynced = {
+    localCacheReadComplete: true,
+    inboundSyncPending: false,
+    offlineNeverSynced: true,
   }
 
   it('hides the empty state while the local cache read has not finished', () => {
@@ -82,18 +91,53 @@ describe('canShowLogbookEmptyState', () => {
   it('does not show the empty state when entries exist', () => {
     expect(canShowLogbookEmptyState(loaded, true)).toBe(false)
   })
+
+  it('does not show the new-user empty state when offline and never synced', () => {
+    expect(canShowLogbookEmptyState(offlineNeverSynced, false)).toBe(false)
+  })
+})
+
+describe('canShowOfflineNeverSyncedEmptyState', () => {
+  const gate = {
+    localCacheReadComplete: true,
+    inboundSyncPending: false,
+    offlineNeverSynced: true,
+  }
+
+  it('shows the offline download prompt when the cache is empty and never synced', () => {
+    expect(canShowOfflineNeverSyncedEmptyState(gate, false)).toBe(true)
+  })
+
+  it('hides when entries exist or the device is not in the offline-never-synced state', () => {
+    expect(canShowOfflineNeverSyncedEmptyState(gate, true)).toBe(false)
+    expect(
+      canShowOfflineNeverSyncedEmptyState({ ...gate, offlineNeverSynced: false }, false)
+    ).toBe(false)
+  })
 })
 
 describe('isLogbookHydratedForUi', () => {
   it('is false until local cache read and inbound sync gate are both settled', () => {
     expect(
-      isLogbookHydratedForUi({ localCacheReadComplete: false, inboundSyncPending: false })
+      isLogbookHydratedForUi({
+        localCacheReadComplete: false,
+        inboundSyncPending: false,
+        offlineNeverSynced: false,
+      })
     ).toBe(false)
     expect(
-      isLogbookHydratedForUi({ localCacheReadComplete: true, inboundSyncPending: true })
+      isLogbookHydratedForUi({
+        localCacheReadComplete: true,
+        inboundSyncPending: true,
+        offlineNeverSynced: false,
+      })
     ).toBe(false)
     expect(
-      isLogbookHydratedForUi({ localCacheReadComplete: true, inboundSyncPending: false })
+      isLogbookHydratedForUi({
+        localCacheReadComplete: true,
+        inboundSyncPending: false,
+        offlineNeverSynced: false,
+      })
     ).toBe(true)
   })
 })

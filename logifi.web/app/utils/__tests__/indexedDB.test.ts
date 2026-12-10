@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   addInsertsToSyncQueue,
   addToSyncQueue,
@@ -11,6 +11,8 @@ import {
   getSyncQueue,
   getUnsyncedEntries,
   initIndexedDB,
+  requestPersistentStorageIfSupported,
+  resetPersistentStorageRequestForTests,
   migrateLegacyLocalData,
   removeFromSyncQueue,
   removeQueuedOperationsForEntry,
@@ -220,5 +222,27 @@ describe('indexedDB sync helpers', () => {
     const at = (id: string) => queue.find((item) => item.entryId === id)!.timestamp
     expect(at('import-1')).toBeLessThan(at('import-3'))
     expect(queue.find((item) => item.entryId === 'import-2')?.entryData.remarks).toBe('from file')
+  })
+
+  it('requests persistent storage at most once when supported', async () => {
+    resetPersistentStorageRequestForTests()
+    const persist = vi.fn(async () => true)
+    const original = globalThis.navigator
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { ...original, storage: { persist } },
+    })
+
+    try {
+      requestPersistentStorageIfSupported()
+      requestPersistentStorageIfSupported()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(persist).toHaveBeenCalledTimes(1)
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: original,
+      })
+    }
   })
 })

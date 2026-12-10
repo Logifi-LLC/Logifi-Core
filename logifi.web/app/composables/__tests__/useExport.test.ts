@@ -92,7 +92,8 @@ describe('useExport', () => {
     
     const result = await fetchAuditTrailForEntries(['entry-1'])
     
-    expect(result).toBeInstanceOf(Map)
+    expect(result.failed).toBe(false)
+    expect(result.auditLogMap).toBeInstanceOf(Map)
     expect(mockSupabaseFrom).toHaveBeenCalledWith('audit_logs')
   })
 
@@ -101,8 +102,8 @@ describe('useExport', () => {
     
     const result = await fetchAuditTrailForEntries([])
     
-    expect(result).toBeInstanceOf(Map)
-    expect(result.size).toBe(0)
+    expect(result.auditLogMap).toBeInstanceOf(Map)
+    expect(result.auditLogMap.size).toBe(0)
     expect(mockSupabaseFrom).not.toHaveBeenCalled()
   })
 
@@ -116,9 +117,8 @@ describe('useExport', () => {
     
     const result = await fetchAuditTrailForEntries(['entry-1'])
     
-    // Should return empty map on error
-    expect(result).toBeInstanceOf(Map)
-    expect(result.size).toBe(0)
+    expect(result.failed).toBe(true)
+    expect(result.auditLogMap.size).toBe(0)
   })
 
   it('should prepare entry for export', () => {
@@ -182,7 +182,7 @@ describe('useExport', () => {
     
     const result = await prepareEntriesForExport(entries, false)
     
-    expect(Array.isArray(result)).toBe(true)
-    expect(result.length).toBe(2)
+    expect(Array.isArray(result.entries)).toBe(true)
+    expect(result.entries.length).toBe(2)
   })
 })
