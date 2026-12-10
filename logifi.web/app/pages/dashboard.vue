@@ -7101,7 +7101,19 @@ import {
   prepareAmendmentLinksForInsert,
 } from '../utils/logEntryAmendments'
 import { isRosterRelationshipSignable } from '../utils/rosterRelationships'
-import { withTimeout } from '../utils/promiseTimeout'
+import {
+  DIRECT_MUTATION_TIMEOUT_MS,
+  REMOTE_READ_TIMEOUT_MS,
+  withTimeout,
+} from '../utils/promiseTimeout'
+import {
+  type LocalFirstEnvelope,
+  markLocalFirstClean,
+  markLocalFirstDirty,
+  parseLocalFirstEnvelope,
+  serializeLocalFirstEnvelope,
+} from '../utils/localFirstProfileStorage'
+import { isTransientSyncError } from '../utils/syncTransientErrors'
 import { apiFetch } from '../utils/apiFetch'
 import { useSyncQueue } from '../composables/useSyncQueue'
 import { useExport } from '../composables/useExport'
@@ -7318,7 +7330,7 @@ const {
   entryId: guestQrEntryId,
 } = useGuestSignCompanion()
 const { instructors: rosterInstructors, fetchInstructors } = useRoster()
-const { queueLength, isProcessing, syncError, addToQueue, processQueue, startBackgroundSync, stopBackgroundSync, retryFailed, reconcileSyncQueue, setActiveUserId, refreshQueueLength, runExclusive: runExclusiveWithSyncQueue } = useSyncQueue()
+const { queueLength, isProcessing, syncError, addToQueue, processQueue, startBackgroundSync, stopBackgroundSync, retryFailed, reconcileSyncQueue, autoUnparkTransientFailures, setActiveUserId, refreshQueueLength, runExclusive: runExclusiveWithSyncQueue } = useSyncQueue()
 
 function getStorageUserId(): string | undefined {
   return user.value?.id
@@ -7903,12 +7915,18 @@ onMounted(async () => {
   }
 })
 
+async function flushPendingProfileAndCrewWrites(): Promise<void> {
+  await Promise.allSettled([flushPilotProfileToSupabase(), flushCrewProfilesToSupabase()])
+}
+
 function handleAppResume(): void {
   // Resume does not replay the propeller (shouldStartBootHold('resume') is false).
   if (document.visibilityState !== 'visible') return
   if (!isAuthenticated.value || !user.value || isProcessing.value) return
   if (!isOnline.value) return
+  void autoUnparkTransientFailures(user.value.id)
   void processQueue({ silent: true })
+  void flushPendingProfileAndCrewWrites()
   if (!isMigrating.value) {
     void loadEntries({ mode: 'delta', skipIfFresh: true })
   }
@@ -7958,8 +7976,10 @@ onUnmounted(() => {
 // Reconnect: drain outbound queue and reload from Supabase when back online
 watch(isOnline, (online, wasOnline) => {
   if (online && !wasOnline && isAuthenticated.value && user.value) {
+    void autoUnparkTransientFailures(user.value.id)
     void reconcileSyncQueue(user.value.id)
     void processQueue({ silent: true })
+    void flushPendingProfileAndCrewWrites()
     if (!isMigrating.value) {
       void loadEntries({ mode: 'delta' })
     }
@@ -9956,6 +9976,61 @@ function toggleInlineMetersMode(): void {
   captureInlineHobbsDerivedTimeBaseline(inlineEditEntry.value.meters)
 }
 
+async function queueInlineEditForSync(
+  targetId: string,
+  updatedEntry: LogEntry,
+  dbEntry: Record<string, unknown>,
+  hadRemoteRow: boolean
+): Promise<boolean> {
+  const userId = user.value?.id
+  if (!userId) return false
+  await updateEntryInIndexedDB(updatedEntry, { userId, synced: false })
+  const awaitSync = shouldAwaitSyncForSigningIntent()
+  if (hadRemoteRow) {
+    await addToQueue('update', targetId, dbEntry, userId, { awaitSync })
+  } else {
+    await addToQueue(
+      'insert',
+      targetId,
+      { ...dbEntry, id: targetId, user_id: userId },
+      userId,
+      { awaitSync }
+    )
+  }
+  const existsLocally = logEntries.value.some((e) => e.id === targetId)
+  logEntries.value = sortEntriesByDateAndOOOI(
+    existsLocally
+      ? logEntries.value.map((e) => (e.id === targetId ? updatedEntry : e))
+      : [...logEntries.value, updatedEntry]
+  )
+  afterInlineSaveSuccess(updatedEntry)
+  return true
+}
+
+async function inlineEditOldRowSnapshot(
+  targetId: string,
+  updatedEntry: LogEntry
+): Promise<Record<string, unknown> | null> {
+  const idbEntry = await getEntryFromIndexedDB(targetId).catch(() => null)
+  if (idbEntry && idbEntry._synced === false) {
+    return null
+  }
+  const localSnapshot = logEntries.value.find((e) => e.id === targetId) ?? updatedEntry
+  return {
+    logbook_type: localSnapshot.logbookType ?? 'flight',
+    flagged: localSnapshot.flagged ?? false,
+    signature_pending: localSnapshot.signaturePending ?? false,
+    pending_instructor_id: localSnapshot.pendingInstructorId ?? null,
+    amends_entry_id: localSnapshot.amendsEntryId ?? null,
+    is_void: localSnapshot.isVoid === true,
+    is_imported: localSnapshot.isImported ?? false,
+    import_source: localSnapshot.importSource ?? null,
+    import_batch_id: localSnapshot.importBatchId ?? null,
+    original_entry_date: localSnapshot.originalEntryDate ?? null,
+    import_metadata: localSnapshot.importMetadata ?? null,
+  }
+}
+
 async function saveInlineEdit(): Promise<boolean> {
   if (!inlineEditEntry.value || isSavingInlineEdit.value) return false
   if (isEntrySigned(inlineEditEntry.value.id) || isEntrySigned(expandedEntryId.value)) {
@@ -10106,18 +10181,33 @@ async function saveInlineEdit(): Promise<boolean> {
           }
         }
       } else {
-        // Get old entry data before updating (maybeSingle: 0 rows = null, no throw)
-        const { data: fetchedOld, error: fetchError } = await (supabase
-          .from('log_entries') as any)
-          .select('*')
-          .eq('id', targetId)
-          .maybeSingle()
-
-        if (fetchError) {
-          console.error('[SaveInlineEdit] Failed to fetch old entry data:', fetchError)
-          throw fetchError
+        try {
+          const fetchResult = await withTimeout(
+            (supabase
+              .from('log_entries') as any)
+              .select('*')
+              .eq('id', targetId)
+              .maybeSingle(),
+            REMOTE_READ_TIMEOUT_MS,
+            'Fetch entry for inline edit'
+          )
+          if (fetchResult.error) {
+            if (isTransientSyncError(fetchResult.error)) {
+              oldEntryData = await inlineEditOldRowSnapshot(targetId, updatedEntry)
+            } else {
+              console.error('[SaveInlineEdit] Failed to fetch old entry data:', fetchResult.error)
+              throw fetchResult.error
+            }
+          } else {
+            oldEntryData = fetchResult.data
+          }
+        } catch (fetchErr) {
+          if (isTransientSyncError(fetchErr)) {
+            oldEntryData = await inlineEditOldRowSnapshot(targetId, updatedEntry)
+          } else {
+            throw fetchErr
+          }
         }
-        oldEntryData = fetchedOld
       }
 
       // Convert to database format (id/user_id only for queue insert, not for update body)
@@ -10205,13 +10295,31 @@ async function saveInlineEdit(): Promise<boolean> {
 
         await checkOnlineStatus()
         if (isOnline.value) {
-          const { data: insertResult, error: insertError } = await (supabase
-            .from('log_entries') as any)
-            .insert(queueEntry)
-            .select()
-            .maybeSingle()
+          let insertResult: any = null
+          let insertError: any = null
+          try {
+            const insertResponse = await withTimeout(
+              (supabase
+                .from('log_entries') as any)
+                .insert(queueEntry)
+                .select()
+                .maybeSingle(),
+              DIRECT_MUTATION_TIMEOUT_MS,
+              'Inline edit insert'
+            )
+            insertResult = insertResponse.data
+            insertError = insertResponse.error
+          } catch (insertErr) {
+            if (isTransientSyncError(insertErr)) {
+              return queueInlineEditForSync(targetId, updatedEntry, dbEntry, false)
+            }
+            throw insertErr
+          }
 
           if (insertError) {
+            if (isTransientSyncError(insertError)) {
+              return queueInlineEditForSync(targetId, updatedEntry, dbEntry, false)
+            }
             console.error('[SaveInlineEdit] Direct insert error:', insertError)
             const msg = String(insertError.message || '')
             const details = String(insertError.details || '')
@@ -10294,16 +10402,33 @@ async function saveInlineEdit(): Promise<boolean> {
       }
 
       console.log('[SaveInlineEdit] Updating entry in database:', targetId)
-      
-      // Update existing entry (maybeSingle: 0 rows = null, no throw)
-      const { data: updateResult, error } = await (supabase
-        .from('log_entries') as any)
-        .update(dbEntry)
-        .eq('id', targetId)
-        .select()
-        .maybeSingle()
-      
+
+      let updateResult: any = null
+      let error: any = null
+      try {
+        const updateResponse = await withTimeout(
+          (supabase
+            .from('log_entries') as any)
+            .update(dbEntry)
+            .eq('id', targetId)
+            .select()
+            .maybeSingle(),
+          DIRECT_MUTATION_TIMEOUT_MS,
+          'Inline edit update'
+        )
+        updateResult = updateResponse.data
+        error = updateResponse.error
+      } catch (updateErr) {
+        if (isTransientSyncError(updateErr)) {
+          return queueInlineEditForSync(targetId, updatedEntry, dbEntry, true)
+        }
+        throw updateErr
+      }
+
       if (error) {
+        if (isTransientSyncError(error)) {
+          return queueInlineEditForSync(targetId, updatedEntry, dbEntry, true)
+        }
         console.error('[SaveInlineEdit] Update error:', error)
         throw error
       }
@@ -10383,12 +10508,16 @@ async function saveInlineEdit(): Promise<boolean> {
         // non-fatal — cloud already has the row
       }
     } catch (error: unknown) {
+      if (isTransientSyncError(error) && typeof dbEntry !== 'undefined') {
+        return queueInlineEditForSync(
+          targetId,
+          updatedEntry,
+          dbEntry as Record<string, unknown>,
+          oldEntryData != null
+        )
+      }
       const err = error as { message?: string; code?: string; details?: string }
       console.error('[SaveInlineEdit] Error saving entry to Supabase:', error)
-      console.error('[SaveInlineEdit] Error message:', err?.message ?? String(error))
-      console.error('[SaveInlineEdit] Error code:', err?.code)
-      console.error('[SaveInlineEdit] Error details:', err?.details)
-      console.error('[SaveInlineEdit] Full error JSON:', JSON.stringify(error, null, 2))
       const userMessage = err?.message ?? (typeof error === 'string' ? error : 'Error saving entry. Please try again.')
       showToast(userMessage, { type: 'error' })
       return false
@@ -10977,6 +11106,8 @@ const highlightedInlinePilotIndex = ref(-1)
 const { theme, isDark, setTheme } = useTheme()
 const isDarkMode = isDark
 const pilotProfile = reactive<PilotProfilePrefs>({ ...pilotProfileDefaults })
+let pilotProfileStorageEnvelope: LocalFirstEnvelope<PilotProfilePrefs> | null = null
+let crewProfilesStorageEnvelope: LocalFirstEnvelope<Record<string, CrewProfile>> | null = null
 
 const activeConditionOptions = computed(() => {
   if (pilotProfile.enableMilitaryFields) {
@@ -13114,14 +13245,20 @@ function loadPilotProfilePrefs(): void {
   if (!isBrowser) return
   try {
     const stored = readUserScopedLocal(PILOT_PROFILE_STORAGE_KEY, true)
-    if (stored) {
-      const parsed = JSON.parse(stored) as Partial<PilotProfilePrefs>
-      Object.assign(pilotProfile, pilotProfileDefaults, parsed)
+    const envelope = parseLocalFirstEnvelope(stored, (legacy) => ({
+      ...pilotProfileDefaults,
+      ...(legacy as Partial<PilotProfilePrefs>),
+    }))
+    if (envelope) {
+      pilotProfileStorageEnvelope = envelope
+      Object.assign(pilotProfile, pilotProfileDefaults, envelope.data)
     } else {
+      pilotProfileStorageEnvelope = null
       Object.assign(pilotProfile, pilotProfileDefaults)
     }
   } catch (err) {
     console.error('Unable to load pilot profile', err)
+    pilotProfileStorageEnvelope = null
     Object.assign(pilotProfile, pilotProfileDefaults)
   } finally {
     pilotProfile.timeDisplay = parseTimeDisplayMode(pilotProfile.timeDisplay)
@@ -13129,21 +13266,124 @@ function loadPilotProfilePrefs(): void {
   }
 }
 
-function savePilotProfilePrefs(): void {
+function savePilotProfilePrefs(markDirty = true): void {
   if (!isBrowser || !pilotProfileLoaded.value) return
   const payload: PilotProfilePrefs = { ...pilotProfile }
-  writeUserScopedLocal(PILOT_PROFILE_STORAGE_KEY, JSON.stringify(payload))
+  const envelope = markDirty
+    ? markLocalFirstDirty(payload, pilotProfileStorageEnvelope)
+    : markLocalFirstClean(payload, pilotProfileStorageEnvelope)
+  pilotProfileStorageEnvelope = envelope
+  writeUserScopedLocal(PILOT_PROFILE_STORAGE_KEY, serializeLocalFirstEnvelope(envelope))
 }
 
-/** Load pilot profile from Supabase user_profiles and merge into pilotProfile (Supabase wins when present). */
+function pilotProfileHasPendingLocalChanges(): boolean {
+  return pilotProfileStorageEnvelope?.dirty === true
+}
+
+async function buildPilotProfileSupabasePayload(
+  userId: string
+): Promise<Record<string, unknown>> {
+  const updateData: Record<string, unknown> = {
+    full_name: pilotProfile.name || null,
+    certificate_number: pilotProfile.certificateNumber || null,
+    date_of_birth: pilotProfile.dateOfBirth || null,
+    place_of_birth: pilotProfile.placeOfBirth || null,
+    role: pilotProfile.role || 'STUDENT',
+    cfi_number: pilotProfile.cfiNumber || null,
+    cfi_expiration: pilotProfile.cfiExpiration || null,
+    updated_at: new Date().toISOString(),
+  }
+  const medicalError = medicalProfileError(pilotProfile.medicalClass, pilotProfile.medicalExpiresOn)
+  if (!medicalError) {
+    updateData.medical_class = normalizeMedicalClass(pilotProfile.medicalClass) || null
+    updateData.medical_expires_on = normalizeMedicalExpiration(pilotProfile.medicalExpiresOn) || null
+  }
+  if (pilotProfile.residentialAddress || pilotProfile.residentialCity || pilotProfile.residentialState || pilotProfile.residentialZip) {
+    updateData.residential_address = {
+      street: pilotProfile.residentialAddress || '',
+      city: pilotProfile.residentialCity || '',
+      state: pilotProfile.residentialState || '',
+      zip: pilotProfile.residentialZip || '',
+    }
+  }
+  if (pilotProfile.mailingAddress || pilotProfile.mailingCity || pilotProfile.mailingState || pilotProfile.mailingZip) {
+    updateData.mailing_address = {
+      street: pilotProfile.mailingAddress || '',
+      city: pilotProfile.mailingCity || '',
+      state: pilotProfile.mailingState || '',
+      zip: pilotProfile.mailingZip || '',
+    }
+  }
+  const preferences: Record<string, unknown> = {}
+  if (pilotProfile.callsign) preferences.callsign = pilotProfile.callsign
+  if (pilotProfile.homeBase) preferences.homeBase = pilotProfile.homeBase
+  if (pilotProfile.certificates) preferences.certificates = pilotProfile.certificates
+  if (pilotProfile.flightGoals) preferences.flightGoals = pilotProfile.flightGoals
+  if (pilotProfile.notes) preferences.notes = pilotProfile.notes
+  preferences.enableMilitaryFields = pilotProfile.enableMilitaryFields
+  preferences.timeDisplay = parseTimeDisplayMode(pilotProfile.timeDisplay)
+  const simCatalog = getSimDeviceCatalogSnapshot()
+  if (Object.keys(simCatalog).length > 0) {
+    preferences.simDeviceTypes = simCatalog
+  }
+  updateData.preferences = preferences
+  return { id: userId, ...updateData }
+}
+
+async function flushPilotProfileToSupabase(): Promise<boolean> {
+  const userId = user.value?.id
+  if (!userId || !isAuthenticated.value || !isBrowser) return false
+  if (!pilotProfileHasPendingLocalChanges()) return true
+
+  await checkOnlineStatus()
+  if (!isOnline.value) return false
+
+  try {
+    const updateData = await buildPilotProfileSupabasePayload(userId)
+    const upsert = (supabase.from('user_profiles') as any).upsert(updateData, { onConflict: 'id' })
+    const { error } = await withTimeout(upsert, DIRECT_MUTATION_TIMEOUT_MS, 'Save pilot profile')
+    if (error && /medical_class|medical_expires_on/.test(String(error.message || ''))) {
+      delete updateData.medical_class
+      delete updateData.medical_expires_on
+      const retry = await withTimeout(
+        (supabase.from('user_profiles') as any).upsert(updateData, { onConflict: 'id' }),
+        DIRECT_MUTATION_TIMEOUT_MS,
+        'Save pilot profile'
+      )
+      if (retry.error) {
+        console.warn('[SavePilotProfile] Supabase error')
+        return false
+      }
+    } else if (error) {
+      console.warn('[SavePilotProfile] Supabase error')
+      return false
+    }
+    savePilotProfilePrefs(false)
+    return true
+  } catch (err) {
+    console.warn('[SavePilotProfile] Error saving to Supabase:', err)
+    return false
+  }
+}
+
+/** Load pilot profile from Supabase when local copy is not newer / dirty. */
 async function loadPilotProfileFromSupabase(): Promise<void> {
   if (!user.value?.id || !isBrowser) return
+  if (pilotProfileHasPendingLocalChanges()) {
+    await flushPilotProfileToSupabase()
+    return
+  }
   try {
-    const { data, error } = await (supabase
+    const query = (supabase
       .from('user_profiles') as any)
-      .select('full_name, certificate_number, date_of_birth, place_of_birth, residential_address, mailing_address, preferences, role, cfi_number, cfi_expiration, medical_class, medical_expires_on')
+      .select('full_name, certificate_number, date_of_birth, place_of_birth, residential_address, mailing_address, preferences, role, cfi_number, cfi_expiration, medical_class, medical_expires_on, updated_at')
       .eq('id', user.value.id)
       .maybeSingle()
+    const { data, error } = await withTimeout(
+      query,
+      REMOTE_READ_TIMEOUT_MS,
+      'Load pilot profile'
+    )
     let row = data
     if (error && /medical_class|medical_expires_on/.test(String(error.message || ''))) {
       const retry = await (supabase.from('user_profiles') as any)
@@ -13159,7 +13399,21 @@ async function loadPilotProfileFromSupabase(): Promise<void> {
       console.warn('[LoadPilotProfile] Supabase error')
       return
     }
-    if (!row) return
+    if (!row) {
+      if (pilotProfileHasPendingLocalChanges()) {
+        await flushPilotProfileToSupabase()
+      }
+      return
+    }
+    const remoteUpdatedAt =
+      typeof row.updated_at === 'string' ? new Date(row.updated_at).getTime() : 0
+    const localUpdatedAt = pilotProfileStorageEnvelope?.localUpdatedAt
+      ? new Date(pilotProfileStorageEnvelope.localUpdatedAt).getTime()
+      : 0
+    if (localUpdatedAt > remoteUpdatedAt && localUpdatedAt > 0) {
+      await flushPilotProfileToSupabase()
+      return
+    }
     const prefs: Partial<PilotProfilePrefs> = {}
     if (row.full_name != null) prefs.name = row.full_name
     if (row.certificate_number != null) prefs.certificateNumber = row.certificate_number
@@ -13205,79 +13459,25 @@ async function loadPilotProfileFromSupabase(): Promise<void> {
       }
     }
     Object.assign(pilotProfile, pilotProfileDefaults, prefs)
-    savePilotProfilePrefs() // persist merged result to localStorage
+    savePilotProfilePrefs(false)
   } catch (err) {
     console.warn('[LoadPilotProfile] Error loading from Supabase:', err)
+    if (pilotProfileHasPendingLocalChanges()) {
+      await flushPilotProfileToSupabase()
+    }
   }
 }
 
 let pilotProfileSupabaseSaveTimeout: ReturnType<typeof setTimeout> | null = null
-/** Save pilot profile to Supabase user_profiles (debounced). */
+/** Save pilot profile locally immediately; debounce cloud flush. */
 function savePilotProfileToSupabase(): void {
   const userId = user.value?.id
   if (!userId || !isAuthenticated.value || !isBrowser) return
+  savePilotProfilePrefs(true)
   if (pilotProfileSupabaseSaveTimeout) clearTimeout(pilotProfileSupabaseSaveTimeout)
-  pilotProfileSupabaseSaveTimeout = setTimeout(async () => {
+  pilotProfileSupabaseSaveTimeout = setTimeout(() => {
     pilotProfileSupabaseSaveTimeout = null
-    try {
-      const updateData: Record<string, unknown> = {
-        full_name: pilotProfile.name || null,
-        certificate_number: pilotProfile.certificateNumber || null,
-        date_of_birth: pilotProfile.dateOfBirth || null,
-        place_of_birth: pilotProfile.placeOfBirth || null,
-        role: pilotProfile.role || 'STUDENT',
-        cfi_number: pilotProfile.cfiNumber || null,
-        cfi_expiration: pilotProfile.cfiExpiration || null,
-        updated_at: new Date().toISOString()
-      }
-      const medicalError = medicalProfileError(pilotProfile.medicalClass, pilotProfile.medicalExpiresOn)
-      if (!medicalError) {
-        updateData.medical_class = normalizeMedicalClass(pilotProfile.medicalClass) || null
-        updateData.medical_expires_on = normalizeMedicalExpiration(pilotProfile.medicalExpiresOn) || null
-      }
-      if (pilotProfile.residentialAddress || pilotProfile.residentialCity || pilotProfile.residentialState || pilotProfile.residentialZip) {
-        updateData.residential_address = {
-          street: pilotProfile.residentialAddress || '',
-          city: pilotProfile.residentialCity || '',
-          state: pilotProfile.residentialState || '',
-          zip: pilotProfile.residentialZip || ''
-        }
-      }
-      if (pilotProfile.mailingAddress || pilotProfile.mailingCity || pilotProfile.mailingState || pilotProfile.mailingZip) {
-        updateData.mailing_address = {
-          street: pilotProfile.mailingAddress || '',
-          city: pilotProfile.mailingCity || '',
-          state: pilotProfile.mailingState || '',
-          zip: pilotProfile.mailingZip || ''
-        }
-      }
-      const preferences: Record<string, unknown> = {}
-      if (pilotProfile.callsign) preferences.callsign = pilotProfile.callsign
-      if (pilotProfile.homeBase) preferences.homeBase = pilotProfile.homeBase
-      if (pilotProfile.certificates) preferences.certificates = pilotProfile.certificates
-      if (pilotProfile.flightGoals) preferences.flightGoals = pilotProfile.flightGoals
-      if (pilotProfile.notes) preferences.notes = pilotProfile.notes
-      preferences.enableMilitaryFields = pilotProfile.enableMilitaryFields
-      preferences.timeDisplay = parseTimeDisplayMode(pilotProfile.timeDisplay)
-      const simCatalog = getSimDeviceCatalogSnapshot()
-      if (Object.keys(simCatalog).length > 0) {
-        preferences.simDeviceTypes = simCatalog
-      }
-      updateData.preferences = preferences
-      const { error } = await (supabase.from('user_profiles') as any)
-        .upsert({ id: userId, ...updateData }, { onConflict: 'id' })
-      if (error && /medical_class|medical_expires_on/.test(String(error.message || ''))) {
-        delete updateData.medical_class
-        delete updateData.medical_expires_on
-        const retry = await (supabase.from('user_profiles') as any)
-          .upsert({ id: userId, ...updateData }, { onConflict: 'id' })
-        if (retry.error) console.warn('[SavePilotProfile] Supabase error')
-      } else if (error) {
-        console.warn('[SavePilotProfile] Supabase error')
-      }
-    } catch (err) {
-      console.warn('[SavePilotProfile] Error saving to Supabase:', err)
-    }
+    void flushPilotProfileToSupabase()
   }, 800)
 }
 
@@ -13470,118 +13670,141 @@ const contextMenuX = ref(0)
 const contextMenuY = ref(0)
 const contextMenuFamilyName = ref<string>('')
 
-// Load crew profiles from Supabase (when authenticated) or localStorage (fallback)
-async function loadCrewProfiles(): Promise<void> {
-  if (!isBrowser) return
-  
-  // If authenticated, load from Supabase
-  if (isAuthenticated.value && user.value) {
-    try {
-      const { data, error } = await (supabase
-        .from('crew_profiles') as any)
-        .select('*')
-        .eq('user_id', user.value.id)
-        .order('name')
-      
-      if (error) {
-        console.error('Error loading crew profiles from Supabase:', error)
-        // Fallback to localStorage
-        loadCrewProfilesFromLocalStorage()
-        return
-      }
-      
-      if (data && data.length > 0) {
-        // Convert Supabase format to localStorage format
-        const profiles: Record<string, CrewProfile> = {}
-        data.forEach((dbProfile: any) => {
-          profiles[dbProfile.name] = {
-            name: dbProfile.name,
-            notes: dbProfile.notes || '',
-            lastUpdated: dbProfile.updated_at || dbProfile.created_at || new Date().toISOString()
-          }
-        })
-        crewProfiles.value = profiles
-        console.log('[LoadCrewProfiles] Loaded', Object.keys(profiles).length, 'crew profiles from Supabase.')
-        return
-      } else {
-        // No crew profiles in Supabase yet
-        console.log('[LoadCrewProfiles] No crew profiles in Supabase yet.')
-        return
-      }
-    } catch (err) {
-      console.error('Error loading crew profiles from Supabase:', err)
-      // Fallback to localStorage
-      loadCrewProfilesFromLocalStorage()
-      return
-    }
-  }
-  
-  // Not authenticated - load from localStorage
-  loadCrewProfilesFromLocalStorage()
+function crewProfilesHavePendingLocalChanges(): boolean {
+  return crewProfilesStorageEnvelope?.dirty === true
 }
 
-// Helper function to load from localStorage
 function loadCrewProfilesFromLocalStorage(): void {
   if (!isBrowser) return
   try {
     const stored = readUserScopedLocal(CREW_PROFILES_STORAGE_KEY, true)
-    if (stored) {
-      crewProfiles.value = JSON.parse(stored)
+    const envelope = parseLocalFirstEnvelope(stored, (legacy) => legacy as Record<string, CrewProfile>)
+    if (envelope) {
+      crewProfilesStorageEnvelope = envelope
+      crewProfiles.value = envelope.data
     }
   } catch {
     // Ignore parse errors
   }
 }
 
-// Save crew profiles to Supabase (when authenticated) or localStorage (fallback)
-async function saveCrewProfiles(): Promise<void> {
-  if (!isBrowser) return
-  
-  // If authenticated, save to Supabase
-  if (isAuthenticated.value && user.value) {
-    try {
-      // Convert localStorage format to Supabase format
-      const profilesToSave = Object.entries(crewProfiles.value).map(([name, profile]) => ({
-        user_id: user.value!.id,
-        name: profile.name || name,
-        certificate_number: null, // Not stored in localStorage format
-        certificate_type: null, // Not stored in localStorage format
-        notes: profile.notes || null
-      }))
-      
-      // Upsert all crew profiles
-      const { error } = await (supabase
-        .from('crew_profiles') as any)
-        .upsert(profilesToSave, { onConflict: 'user_id,name' })
-      
-      if (error) {
-        console.error('Error saving crew profiles to Supabase:', error)
-        // Fallback to localStorage
-        saveCrewProfilesToLocalStorage()
-        return
-      }
-      
-      console.log('[SaveCrewProfiles] Saved', profilesToSave.length, 'crew profiles to Supabase.')
-      return
-    } catch (error) {
-      console.error('Error saving crew profiles to Supabase:', error)
-      // Fallback to localStorage
-      saveCrewProfilesToLocalStorage()
-      return
-    }
-  }
-  
-  // Not authenticated - save to localStorage
-  saveCrewProfilesToLocalStorage()
-}
-
-// Helper function to save to localStorage
-function saveCrewProfilesToLocalStorage(): void {
+function saveCrewProfilesToLocalStorage(markDirty = true): void {
   if (!isBrowser) return
   try {
-    writeUserScopedLocal(CREW_PROFILES_STORAGE_KEY, JSON.stringify(crewProfiles.value))
+    const snapshot = { ...crewProfiles.value }
+    const envelope = markDirty
+      ? markLocalFirstDirty(snapshot, crewProfilesStorageEnvelope)
+      : markLocalFirstClean(snapshot, crewProfilesStorageEnvelope)
+    crewProfilesStorageEnvelope = envelope
+    writeUserScopedLocal(CREW_PROFILES_STORAGE_KEY, serializeLocalFirstEnvelope(envelope))
   } catch {
     // Ignore save errors
+  }
+}
+
+async function flushCrewProfilesToSupabase(): Promise<boolean> {
+  if (!isBrowser || !isAuthenticated.value || !user.value) return false
+  if (!crewProfilesHavePendingLocalChanges()) return true
+
+  await checkOnlineStatus()
+  if (!isOnline.value) return false
+
+  try {
+    const profilesToSave = Object.entries(crewProfiles.value).map(([name, profile]) => ({
+      user_id: user.value!.id,
+      name: profile.name || name,
+      certificate_number: null,
+      certificate_type: null,
+      notes: profile.notes || null,
+    }))
+    const upsert = (supabase.from('crew_profiles') as any).upsert(profilesToSave, {
+      onConflict: 'user_id,name',
+    })
+    const { error } = await withTimeout(upsert, DIRECT_MUTATION_TIMEOUT_MS, 'Save crew profiles')
+    if (error) {
+      console.error('Error saving crew profiles to Supabase:', error)
+      return false
+    }
+    saveCrewProfilesToLocalStorage(false)
+    return true
+  } catch (error) {
+    console.error('Error saving crew profiles to Supabase:', error)
+    return false
+  }
+}
+
+// Load crew profiles from Supabase (when authenticated) or localStorage (fallback)
+async function loadCrewProfiles(): Promise<void> {
+  if (!isBrowser) return
+
+  loadCrewProfilesFromLocalStorage()
+
+  if (crewProfilesHavePendingLocalChanges()) {
+    await flushCrewProfilesToSupabase()
+    return
+  }
+
+  if (!isAuthenticated.value || !user.value) {
+    return
+  }
+
+  try {
+    const query = (supabase
+      .from('crew_profiles') as any)
+      .select('*')
+      .eq('user_id', user.value.id)
+      .order('name')
+    const { data, error } = await withTimeout(query, REMOTE_READ_TIMEOUT_MS, 'Load crew profiles')
+
+    if (error) {
+      console.error('Error loading crew profiles from Supabase:', error)
+      return
+    }
+
+    if (data && data.length > 0) {
+      const profiles: Record<string, CrewProfile> = {}
+      let remoteMax = 0
+      data.forEach((dbProfile: any) => {
+        const updated =
+          dbProfile.updated_at || dbProfile.created_at || new Date().toISOString()
+        const ts = new Date(updated).getTime()
+        if (ts > remoteMax) remoteMax = ts
+        profiles[dbProfile.name] = {
+          name: dbProfile.name,
+          notes: dbProfile.notes || '',
+          lastUpdated: updated,
+        }
+      })
+      const localUpdatedAt = crewProfilesStorageEnvelope?.localUpdatedAt
+        ? new Date(crewProfilesStorageEnvelope.localUpdatedAt).getTime()
+        : 0
+      if (localUpdatedAt > remoteMax && localUpdatedAt > 0) {
+        await flushCrewProfilesToSupabase()
+        return
+      }
+      crewProfiles.value = profiles
+      saveCrewProfilesToLocalStorage(false)
+      console.log('[LoadCrewProfiles] Loaded', Object.keys(profiles).length, 'crew profiles from Supabase.')
+      return
+    }
+
+    if (Object.keys(crewProfiles.value).length > 0 && crewProfilesHavePendingLocalChanges()) {
+      await flushCrewProfilesToSupabase()
+    }
+  } catch (err) {
+    console.error('Error loading crew profiles from Supabase:', err)
+    if (crewProfilesHavePendingLocalChanges()) {
+      await flushCrewProfilesToSupabase()
+    }
+  }
+}
+
+async function saveCrewProfiles(): Promise<void> {
+  if (!isBrowser) return
+  saveCrewProfilesToLocalStorage(true)
+
+  if (isAuthenticated.value && user.value) {
+    await flushCrewProfilesToSupabase()
   }
 }
 
@@ -17114,20 +17337,28 @@ async function removeEntry(id: string): Promise<void> {
     await checkOnlineStatus()
     const browserOnline = typeof navigator !== 'undefined' ? navigator.onLine : true
     if (isOnline.value || browserOnline) {
-      const { data: matchingEntries, error: findError } = await (supabase
-        .from('log_entries') as any)
-        .select('id, date, registration, departure, destination')
-        .eq('date', localEntry.date)
-        .eq('registration', localEntry.registration)
-        .eq('departure', localEntry.departure)
-        .eq('destination', localEntry.destination)
-        .limit(1)
+      try {
+        const { data: matchingEntries, error: findError } = await withTimeout(
+          (supabase
+            .from('log_entries') as any)
+            .select('id, date, registration, departure, destination')
+            .eq('date', localEntry.date)
+            .eq('registration', localEntry.registration)
+            .eq('departure', localEntry.departure)
+            .eq('destination', localEntry.destination)
+            .limit(1),
+          REMOTE_READ_TIMEOUT_MS,
+          'Find entry for delete'
+        )
 
-      if (!findError && matchingEntries && matchingEntries.length > 0) {
-        supabaseId = matchingEntries[0].id
+        if (!findError && matchingEntries && matchingEntries.length > 0) {
+          supabaseId = matchingEntries[0].id
+          existsOnServer = true
+        } else {
+          existsOnServer = false
+        }
+      } catch {
         existsOnServer = true
-      } else {
-        existsOnServer = false
       }
     } else {
       existsOnServer = false
@@ -17148,24 +17379,25 @@ async function removeEntry(id: string): Promise<void> {
   }
 
   try {
-    // The BEFORE DELETE trigger on log_entries writes the 'delete' audit row with the full old row.
-    const { error } = await (supabase
-      .from('log_entries') as any)
-      .delete()
-      .eq('id', supabaseId)
+    const { error } = await withTimeout(
+      (supabase
+        .from('log_entries') as any)
+        .delete()
+        .eq('id', supabaseId),
+      DIRECT_MUTATION_TIMEOUT_MS,
+      'Delete log entry'
+    )
 
     if (!error) {
       await insertLogEntryTombstone(userId, supabaseId)
-    }
-
-    if (error) {
-      if (error.message?.includes('invalid input syntax for type uuid') && !isValidUUID(id)) {
-        return
-      }
-      console.warn('[RemoveEntry] Supabase delete failed; queueing for retry:', error)
-      await addToQueue('delete', supabaseId, undefined, userId)
       return
     }
+
+    if (error.message?.includes('invalid input syntax for type uuid') && !isValidUUID(id)) {
+      return
+    }
+    console.warn('[RemoveEntry] Supabase delete failed; queueing for retry:', error)
+    await addToQueue('delete', supabaseId, undefined, userId)
   } catch (error) {
     console.warn('[RemoveEntry] Delete failed; queueing for retry:', error)
     await addToQueue('delete', supabaseId, undefined, userId)
