@@ -7249,6 +7249,11 @@ import {
   fetchRemoteLogbookHead,
   insertLogEntryTombstone,
 } from '../utils/logEntryInboundSync'
+import {
+  localFirstBatchToast,
+  markEntriesSyncedInIndexedDB,
+  syncEntriesLocalFirst,
+} from '../utils/localFirstEntrySync'
 
 // Browser check (must be defined early for watchers with immediate: true)
 const isBrowser = typeof window !== 'undefined'
@@ -8124,24 +8129,57 @@ async function removeEntityTagFromEntries(entityType: EntityType, entityId: stri
   if (matches.length === 0) return
   const t = (tag || '').trim()
   if (!t) return
+  const changed: LogEntry[] = []
   for (const entry of matches) {
     const tags = entry.tags || []
     const next = tags.filter((x) => x !== t)
     if (next.length === tags.length) continue
     entry.tags = next
+    changed.push(entry)
   }
-  if (!isAuthenticated.value || !user.value) return
-  for (const entry of matches) {
-    const tags = entry.tags || []
-    try {
-      await (supabase.from('log_entries') as any)
-        .update({ tags })
-        .eq('id', entry.id)
-        .eq('user_id', user.value.id)
-    } catch (e) {
-      console.error('[removeEntityTagFromEntries]', entry.id, e)
-    }
-  }
+  if (changed.length === 0) return
+
+  const userId = user.value?.id
+  const authenticated = Boolean(isAuthenticated.value && userId)
+  await syncEntriesLocalFirst({
+    entries: changed,
+    userId,
+    storageUserId: userId ?? getStorageUserId(),
+    authenticated,
+    isOnline: isOnline.value,
+    updateEntryInIndexedDB,
+    logEntryToSupabaseRow,
+    addToQueue,
+    logLabel: 'removeEntityTagFromEntries',
+    tryRemoteSync: async () => {
+      if (!userId) return false
+      let ok = true
+      try {
+        for (const entry of changed) {
+          const { error } = await (supabase.from('log_entries') as any)
+            .update({ tags: entry.tags })
+            .eq('id', entry.id)
+            .eq('user_id', userId)
+          if (error) {
+            console.error('[removeEntityTagFromEntries]', entry.id, error)
+            ok = false
+          }
+        }
+        if (ok) {
+          ok = await markEntriesSyncedInIndexedDB(
+            changed,
+            userId,
+            saveSyncedEntryToIndexedDB,
+            'removeEntityTagFromEntries'
+          )
+        }
+      } catch (e) {
+        console.error('[removeEntityTagFromEntries]', e)
+        ok = false
+      }
+      return ok
+    },
+  })
 }
 
 async function removeEntityTag(entityType: EntityType, entityId: string, tag: string): Promise<void> {
@@ -8183,23 +8221,58 @@ async function backfillEntityTagToEntries(entityType: EntityType, entityId: stri
   })
   if (matches.length === 0) return 0
   const tagSet = new Set<string>([tag])
+  const changed: LogEntry[] = []
   for (const entry of matches) {
     const existing = entry.tags || []
     const merged = [...new Set([...existing, ...tagSet])]
+    if (merged.length === existing.length) continue
     entry.tags = merged
+    changed.push(entry)
   }
-  if (!isAuthenticated.value || !user.value) return matches.length
-  for (const entry of matches) {
-    try {
-      await (supabase.from('log_entries') as any)
-        .update({ tags: entry.tags })
-        .eq('id', entry.id)
-        .eq('user_id', user.value.id)
-    } catch (e) {
-      console.error('[backfillEntityTagToEntries] update entry', entry.id, e)
-    }
-  }
-  return matches.length
+  if (changed.length === 0) return 0
+
+  const userId = user.value?.id
+  const authenticated = Boolean(isAuthenticated.value && userId)
+  await syncEntriesLocalFirst({
+    entries: changed,
+    userId,
+    storageUserId: userId ?? getStorageUserId(),
+    authenticated,
+    isOnline: isOnline.value,
+    updateEntryInIndexedDB,
+    logEntryToSupabaseRow,
+    addToQueue,
+    logLabel: 'backfillEntityTagToEntries',
+    tryRemoteSync: async () => {
+      if (!userId) return false
+      let ok = true
+      try {
+        for (const entry of changed) {
+          const { error } = await (supabase.from('log_entries') as any)
+            .update({ tags: entry.tags })
+            .eq('id', entry.id)
+            .eq('user_id', userId)
+          if (error) {
+            console.error('[backfillEntityTagToEntries] update entry', entry.id, error)
+            ok = false
+          }
+        }
+        if (ok) {
+          ok = await markEntriesSyncedInIndexedDB(
+            changed,
+            userId,
+            saveSyncedEntryToIndexedDB,
+            'backfillEntityTagToEntries'
+          )
+        }
+      } catch (e) {
+        console.error('[backfillEntityTagToEntries]', e)
+        ok = false
+      }
+      return ok
+    },
+  })
+  return changed.length
 }
 
 function normalizeEntityIdForLookup(entityType: 'family' | 'aircraft' | 'person', entityId: string): string {
@@ -12155,23 +12228,41 @@ async function calculateImportStatistics(entries: LogEntry[]): Promise<{ statist
 
 async function persistImportedEntryTags(entry: LogEntry, tags: string[]): Promise<void> {
   entry.tags = tags
-  if (!isAuthenticated.value || !user.value) return
-  try {
-    const { error } = await (supabase.from('log_entries') as any)
-      .update({ tags })
-      .eq('id', entry.id)
-      .eq('user_id', user.value.id)
-    if (error) {
-      console.error('[importEntries] Failed to persist tags:', entry.id, error)
-    }
-  } catch (err) {
-    console.error('[importEntries] Failed to persist tags:', entry.id, err)
-  }
-  try {
-    await updateEntryInIndexedDB(entry, { synced: true, userId: user.value.id })
-  } catch (idbErr) {
-    console.warn('[importEntries] IndexedDB tag update failed:', idbErr)
-  }
+  const userId = user.value?.id
+  const authenticated = Boolean(isAuthenticated.value && userId)
+  await syncEntriesLocalFirst({
+    entries: [entry],
+    userId,
+    storageUserId: userId ?? getStorageUserId(),
+    authenticated,
+    isOnline: isOnline.value,
+    updateEntryInIndexedDB,
+    logEntryToSupabaseRow,
+    addToQueue,
+    logLabel: 'persistImportedEntryTags',
+    tryRemoteSync: async () => {
+      if (!userId) return false
+      try {
+        const { error } = await (supabase.from('log_entries') as any)
+          .update({ tags })
+          .eq('id', entry.id)
+          .eq('user_id', userId)
+        if (error) {
+          console.error('[importEntries] Failed to persist tags:', entry.id, error)
+          return false
+        }
+        return await markEntriesSyncedInIndexedDB(
+          [entry],
+          userId,
+          saveSyncedEntryToIndexedDB,
+          'persistImportedEntryTags'
+        )
+      } catch (err) {
+        console.error('[importEntries] Failed to persist tags:', entry.id, err)
+        return false
+      }
+    },
+  })
 }
 
 async function importEntries(entries: LogEntry[], importDuplicates: boolean = false, importWithErrorsFlag: boolean = false): Promise<{ imported: number; skipped: number; flaggedDuplicates: number; tagsUpdated: number; errors: string[] }> {
@@ -13528,75 +13619,100 @@ async function renameCrewMember(oldName: string, newName: string): Promise<void>
   }
   
   const oldNameLower = oldName.toLowerCase()
-  
-  // Update log entries in Supabase if authenticated
-  if (isAuthenticated.value && user.value) {
-    try {
-      // Fetch all entries that need to be updated
-      const { data: entriesToUpdate, error: fetchError } = await (supabase
-        .from('log_entries') as any)
-        .select('id, training_elements')
-        .eq('user_id', user.value.id)
-        .ilike('training_elements', oldName)
-      
-      if (fetchError) {
-        console.error('[RenameCrewMember] Error fetching entries to update:', fetchError)
-        // Continue with local updates even if database fetch fails
-      } else if (entriesToUpdate && entriesToUpdate.length > 0) {
-        // Update each entry in the database
-        let successCount = 0
-        let failCount = 0
-        
-        for (const entry of entriesToUpdate) {
-          const { error: updateError } = await (supabase
-            .from('log_entries') as any)
-            .update({ training_elements: trimmedNewName })
-            .eq('id', entry.id)
-          
-          if (updateError) {
-            console.error(`[RenameCrewMember] Error updating entry ${entry.id}:`, updateError)
-            failCount++
-          } else {
-            successCount++
-          }
-        }
-        
-        console.log(`[RenameCrewMember] Updated ${successCount} log entries in Supabase${failCount > 0 ? ` (${failCount} failed)` : ''}`)
-      }
-    } catch (error) {
-      console.error('[RenameCrewMember] Exception updating entries in Supabase:', error)
-      // Continue with local updates even if database update fails
-    }
-  }
-  
-  // Update all matching entries in local state
-  logEntries.value = logEntries.value.map(entry => {
+  const entryIds = new Set(
+    logEntries.value
+      .filter(
+        (entry) =>
+          entry.trainingElements && entry.trainingElements.toLowerCase() === oldNameLower
+      )
+      .map((e) => e.id)
+      .filter(Boolean)
+  )
+
+  logEntries.value = logEntries.value.map((entry) => {
     if (entry.trainingElements && entry.trainingElements.toLowerCase() === oldNameLower) {
       return {
         ...entry,
-        trainingElements: trimmedNewName
+        trainingElements: trimmedNewName,
       }
     }
     return entry
   })
-  
-  // Migrate person tags to the new name so Crew modal still shows them (same as family rename)
-  if (isAuthenticated.value && user.value) {
-    const oldId = (oldName || '').trim()
-    const newId = trimmedNewName
-    if (oldId && newId && oldId !== newId) {
+
+  const entriesToSync = logEntries.value.filter((e) => entryIds.has(e.id))
+  const userId = user.value?.id
+  const authenticated = Boolean(isAuthenticated.value && userId)
+  const entryIdList = [...entryIds]
+
+  const outcome = await syncEntriesLocalFirst({
+    entries: entriesToSync,
+    userId,
+    storageUserId: userId ?? getStorageUserId(),
+    authenticated,
+    isOnline: isOnline.value,
+    updateEntryInIndexedDB,
+    logEntryToSupabaseRow,
+    addToQueue,
+    logLabel: 'renameCrewMember',
+    tryRemoteSync: async () => {
+      if (!userId || entryIdList.length === 0) return false
+      let ok = true
       try {
-        const { error } = await (supabase.from('catalog_entity_tags') as any)
-          .update({ entity_id: newId })
-          .eq('user_id', user.value.id)
-          .eq('entity_type', 'person')
-          .eq('entity_id', oldId)
-        if (error) console.error('[renameCrewMember] catalog_entity_tags', error)
-        else await fetchEntityTags()
+        const BATCH_SIZE = 100
+        for (let i = 0; i < entryIdList.length; i += BATCH_SIZE) {
+          const batchIds = entryIdList.slice(i, i + BATCH_SIZE)
+          const { error } = await (supabase.from('log_entries') as any)
+            .update({ training_elements: trimmedNewName })
+            .eq('user_id', userId)
+            .in('id', batchIds)
+          if (error) {
+            console.error('[renameCrewMember] log_entries', error)
+            ok = false
+          }
+        }
+        if (ok) {
+          ok = await markEntriesSyncedInIndexedDB(
+            entriesToSync,
+            userId,
+            saveSyncedEntryToIndexedDB,
+            'renameCrewMember'
+          )
+        }
       } catch (e) {
-        console.error('[renameCrewMember]', e)
+        console.error('[renameCrewMember] log_entries', e)
+        ok = false
       }
+      return ok
+    },
+  })
+
+  const oldId = (oldName || '').trim()
+  const newId = trimmedNewName
+  if (authenticated && userId && oldId && newId && oldId !== newId && isOnline.value) {
+    try {
+      const { error } = await (supabase.from('catalog_entity_tags') as any)
+        .update({ entity_id: newId })
+        .eq('user_id', userId)
+        .eq('entity_type', 'person')
+        .eq('entity_id', oldId)
+      if (error) console.error('[renameCrewMember] catalog_entity_tags', error)
+      else await fetchEntityTags()
+    } catch (e) {
+      console.error('[renameCrewMember] catalog_entity_tags', e)
     }
+  }
+
+  invalidateIosCatalogCache()
+  if (isCatalogDrawerOpen.value) {
+    void scheduleIosCatalogBuild()
+  }
+
+  if (entriesToSync.length > 0) {
+    const toast = localFirstBatchToast(outcome, entriesToSync.length, {
+      noun: 'entry',
+      failureMessage: 'Could not save crew rename locally',
+    })
+    showToast(toast.message, { type: toast.type })
   }
 
   // Update the crew profile key (move profile from old name to new name)
@@ -15174,23 +15290,51 @@ async function backfillFamilySimType(familyName: string, type: SimTypeKey | null
     }
   }
 
-  if (isAuthenticated.value && user.value) {
-    for (const entry of entriesToUpdate) {
+  const userId = user.value?.id
+  const authenticated = Boolean(isAuthenticated.value && userId)
+  await syncEntriesLocalFirst({
+    entries: entriesToUpdate,
+    userId,
+    storageUserId: userId ?? getStorageUserId(),
+    authenticated,
+    isOnline: isOnline.value,
+    updateEntryInIndexedDB,
+    logEntryToSupabaseRow,
+    addToQueue,
+    logLabel: 'backfillFamilySimType',
+    tryRemoteSync: async () => {
+      if (!userId) return false
+      let ok = true
       try {
-        await (supabase.from('log_entries') as any)
-          .update({
-            aircraft_category_class: entry.aircraftCategoryClass,
-            flight_time: entry.flightTime,
-            logbook_type: entry.logbookType,
-          })
-          .eq('id', entry.id)
-          .eq('user_id', user.value.id)
-        await updateEntryInIndexedDB(entry)
+        for (const entry of entriesToUpdate) {
+          const { error } = await (supabase.from('log_entries') as any)
+            .update({
+              aircraft_category_class: entry.aircraftCategoryClass,
+              flight_time: entry.flightTime,
+              logbook_type: entry.logbookType,
+            })
+            .eq('id', entry.id)
+            .eq('user_id', userId)
+          if (error) {
+            console.warn('[backfillFamilySimType] update failed for', entry.id, error)
+            ok = false
+          }
+        }
+        if (ok) {
+          ok = await markEntriesSyncedInIndexedDB(
+            entriesToUpdate,
+            userId,
+            saveSyncedEntryToIndexedDB,
+            'backfillFamilySimType'
+          )
+        }
       } catch (e) {
-        console.warn('[backfillFamilySimType] update failed for', entry.id, e)
+        console.warn('[backfillFamilySimType] update failed', e)
+        ok = false
       }
-    }
-  }
+      return ok
+    },
+  })
 }
 
 async function saveFamilySimTypeSetting(familyName: string, type: '' | SimTypeKey): Promise<void> {
@@ -15709,43 +15853,53 @@ function cancelEditing(): void {
 async function toggleEntryFlag(entry: LogEntry): Promise<void> {
   const newFlaggedValue = !entry.flagged
   entry.flagged = newFlaggedValue
-  
-  // Save to Supabase if authenticated
-  if (isAuthenticated.value && user.value) {
-    try {
-      const { data, error } = await (supabase
-        .from('log_entries') as any)
-        .update({ flagged: newFlaggedValue })
-        .eq('id', entry.id)
-        .select()
-      
-      if (error) {
-        console.error('Error updating flagged status:', error)
-        console.error('Error details:', {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code
-        })
-        // Revert the change if save failed
-        entry.flagged = !newFlaggedValue
-        showToast(`Failed to save flagged status: ${error.message}\n\nCheck console for details.`, { type: 'error' })
-        return
+
+  const userId = user.value?.id
+  const authenticated = Boolean(isAuthenticated.value && userId)
+  const outcome = await syncEntriesLocalFirst({
+    entries: [entry],
+    userId,
+    storageUserId: userId ?? getStorageUserId(),
+    authenticated,
+    isOnline: isOnline.value,
+    updateEntryInIndexedDB,
+    logEntryToSupabaseRow,
+    addToQueue,
+    logLabel: 'toggleEntryFlag',
+    tryRemoteSync: async () => {
+      if (!userId) return false
+      try {
+        const { error } = await (supabase.from('log_entries') as any)
+          .update({ flagged: newFlaggedValue })
+          .eq('id', entry.id)
+          .eq('user_id', userId)
+        if (error) {
+          console.error('[toggleEntryFlag]', error)
+          return false
+        }
+        return await markEntriesSyncedInIndexedDB(
+          [entry],
+          userId,
+          saveSyncedEntryToIndexedDB,
+          'toggleEntryFlag'
+        )
+      } catch (e) {
+        console.error('[toggleEntryFlag]', e)
+        return false
       }
-      
-      // Success - the update worked
-      console.log('Flagged status updated successfully:', newFlaggedValue)
-    } catch (error) {
-      console.error('Error updating flagged status:', error)
-      // Revert the change if save failed
-      entry.flagged = !newFlaggedValue
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error'
-      showToast(`Failed to save flagged status: ${errorMessage}\n\nCheck console for details.`, { type: 'error' })
-      return
-    }
+    },
+  })
+
+  if (!outcome.localPersistOk) {
+    entry.flagged = !newFlaggedValue
+    showToast('Could not save flag locally', { type: 'error' })
+    return
   }
-  
-  // If not authenticated, the watch on logEntries will save to localStorage
+  if (outcome.queuedForSync) {
+    showToast(newFlaggedValue ? 'Flagged locally — queued for sync' : 'Unflagged locally — queued for sync', {
+      type: 'success',
+    })
+  }
 }
 
 // Helper function for import validation - returns first error message if any
