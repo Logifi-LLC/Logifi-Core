@@ -20,8 +20,13 @@ export const CANONICAL_ORIGIN = 'https://www.logifi.io'
 export const APP_STORE_URL = 'https://apps.apple.com/us/app/logifi/id6786842277'
 export const APP_STORE_APP_ID = '6786842277'
 
+/** Default document and social preview copy for the app shell (nuxt.config head). */
+export const DEFAULT_SITE_TITLE = 'Logifi | Free digital pilot logbook'
+export const DEFAULT_SITE_DESCRIPTION =
+  'Built by a pilot. Scan paper logbook pages, import your schedule, and track totals and currency for free.'
+
 /** Share image. Absolute so crawlers do not resolve it against a preview host. */
-export const OG_IMAGE_URL = `${CANONICAL_ORIGIN}/images/og-image.png`
+export const OG_IMAGE_URL = `${CANONICAL_ORIGIN}/images/og-image.png?v=20261210`
 
 /** Mark already used in the marketing header and footer. */
 export const ORGANIZATION_LOGO_URL = `${CANONICAL_ORIGIN}/images/logifi-logo.png`

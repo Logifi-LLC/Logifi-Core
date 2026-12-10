@@ -140,11 +140,13 @@ describe('app store smart banner', () => {
 
 describe('absolute share image', () => {
   it('points og and twitter images at the canonical origin', () => {
-    expect(OG_IMAGE_URL).toBe('https://www.logifi.io/images/og-image.png')
+    expect(OG_IMAGE_URL).toBe('https://www.logifi.io/images/og-image.png?v=20261210')
     expect(existsSync(path.join(root, 'public/images/og-image.png'))).toBe(true)
     const config = readFileSync(path.join(root, 'nuxt.config.ts'), 'utf8')
-    expect(config).toContain("import { OG_IMAGE_URL } from './shared/publicSeo'")
+    expect(config).toContain('OG_IMAGE_URL')
+    expect(config).toContain("from './shared/publicSeo'")
     expect(config).toContain("property: 'og:image', content: OG_IMAGE_URL")
+    expect(config).toContain("property: 'og:image:type', content: 'image/png'")
     expect(config).toContain("name: 'twitter:image', content: OG_IMAGE_URL")
     expect(config).not.toContain("content: '/images/og-image.png'")
   })

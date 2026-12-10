@@ -3,7 +3,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
-import { OG_IMAGE_URL } from './shared/publicSeo'
+import {
+  DEFAULT_SITE_DESCRIPTION,
+  DEFAULT_SITE_TITLE,
+  OG_IMAGE_URL,
+} from './shared/publicSeo'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -232,7 +236,7 @@ export default defineNuxtConfig({
       htmlAttrs: {
         lang: 'en',
       },
-      title: 'Logifi — Digital Pilot Logbooks',
+      title: DEFAULT_SITE_TITLE,
       meta: [
         {
           name: 'viewport',
@@ -240,25 +244,23 @@ export default defineNuxtConfig({
         },
         {
           name: 'description',
-          content:
-            'Free, FAA-compliant digital pilot logbooks. AI-powered paper scanning with Digifi, airline schedule import, and open-source transparency.',
+          content: DEFAULT_SITE_DESCRIPTION,
         },
         { property: 'og:type', content: 'website' },
-        { property: 'og:title', content: 'Logifi — Digital Pilot Logbooks' },
+        { property: 'og:title', content: DEFAULT_SITE_TITLE },
         {
           property: 'og:description',
-          content:
-            'Free, FAA-compliant digital pilot logbooks. AI-powered paper scanning with Digifi, airline schedule import, and open-source transparency.',
+          content: DEFAULT_SITE_DESCRIPTION,
         },
         { property: 'og:image', content: OG_IMAGE_URL },
         { property: 'og:image:width', content: '1200' },
         { property: 'og:image:height', content: '630' },
+        { property: 'og:image:type', content: 'image/png' },
         { name: 'twitter:card', content: 'summary_large_image' },
-        { name: 'twitter:title', content: 'Logifi — Digital Pilot Logbooks' },
+        { name: 'twitter:title', content: DEFAULT_SITE_TITLE },
         {
           name: 'twitter:description',
-          content:
-            'Free, FAA-compliant digital pilot logbooks. AI-powered paper scanning with Digifi, airline schedule import, and open-source transparency.',
+          content: DEFAULT_SITE_DESCRIPTION,
         },
         { name: 'twitter:image', content: OG_IMAGE_URL },
       ],
