@@ -199,6 +199,18 @@ describe('marketing copy pages', () => {
     expect(safeLink('https://evil.example')).toEqual({ href: 'https://evil.example', external: true })
   })
 
+  it('exposes crawlable internal links to Digifi and paper conversion on key pages', () => {
+    const shell = '<div id="__nuxt"></div>'
+    for (const marketingPath of ['/', '/faq', '/how-to-digitize-a-paper-pilot-logbook'] as const) {
+      const body = patchMarketingBody(shell, marketingPath)
+      expect(body, marketingPath).toContain('href="/digifi"')
+      expect(body, marketingPath).toContain('href="/paper-logbook-conversion"')
+    }
+    const indexVue = readFileSync(path.join(root, 'app/pages/index.vue'), 'utf8')
+    expect(indexVue).toContain('to="/digifi"')
+    expect(indexVue).toContain('to="/paper-logbook-conversion"')
+  })
+
   it('patches the homepage shell with the approved share title and description', () => {
     const head = patchShellMarketingHead(SHELL_HEAD, '/')
     expect(head).toContain('<title>Logifi | Free digital pilot logbook</title>')

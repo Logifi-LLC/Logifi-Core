@@ -110,9 +110,15 @@
               </div>
               <h3 class="text-xl font-bold text-gray-100 mb-3">Digifi</h3>
               <p class="text-gray-300 leading-relaxed">
-                Scan paper pages into Logifi when you're coming off a paper book. Credits for scans.
+                Photograph your own paper logbook pages, review the entries, and import them into Logifi. Credits for scans.
+                <NuxtLink to="/digifi" class="mt-2 block text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors">
+                  See how Digifi works
+                </NuxtLink>
                 <NuxtLink to="/how-to-digitize-a-paper-pilot-logbook" class="mt-2 block text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors">
                   How to digitize a paper logbook
+                </NuxtLink>
+                <NuxtLink to="/paper-logbook-conversion" class="mt-2 block text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors">
+                  Paper logbook conversion
                 </NuxtLink>
               </p>
             </div>
