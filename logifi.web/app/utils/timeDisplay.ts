@@ -53,6 +53,14 @@ export function hourStyleFor(mode: TimeDisplayMode, oooi: boolean): HourStyle {
   return oooi ? 'clock' : 'decimal'
 }
 
+/** Empty flight-time input hint in the entry form, matching the active display style. */
+export function entryDurationPlaceholder(
+  mode: TimeDisplayMode,
+  entry: OooiClockEntry | null | undefined
+): string {
+  return hourStyleFor(mode, entry ? hasBlockClock(entry) : false) === 'clock' ? '0:00' : '0.0'
+}
+
 /** A total mixes rows, so Auto stays decimal. Always H:MM is the clock override. */
 export function aggregateHourStyle(mode: TimeDisplayMode): HourStyle {
   return mode === 'clock' ? 'clock' : 'decimal'

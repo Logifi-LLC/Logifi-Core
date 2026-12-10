@@ -1900,7 +1900,7 @@
                       :value="editDurationDisplay('sim-time', simTimeHours(inlineEditEntry))"
                       type="text"
                       inputmode="decimal"
-                      placeholder="0.0"
+                      :placeholder="editFormDurationPlaceholder"
                       :disabled="!getSelectedSimType(inlineEditEntry)"
                       :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200', !getSelectedSimType(inlineEditEntry) ? (isDarkMode ? 'text-gray-500' : 'text-gray-400') : (isDarkMode ? 'text-white' : 'text-gray-900')]"
                       @input="(e) => onSimTimeInput(true, e)"
@@ -1927,7 +1927,7 @@
                       :value="editDurationDisplay('simulatedInstrument', inlineEditEntry?.flightTime.simulatedInstrument)"
                       type="text"
                       inputmode="decimal"
-                      placeholder="0.0"
+                      :placeholder="editFormDurationPlaceholder"
                       :class="['w-full max-w-[120px] rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200', (inlineEditEntry?.flightTime.simulatedInstrument === null || inlineEditEntry?.flightTime.simulatedInstrument === 0 || inlineEditEntry?.flightTime.simulatedInstrument === undefined) ? (isDarkMode ? 'text-gray-500' : 'text-gray-400') : (isDarkMode ? 'text-white' : 'text-gray-900')]"
                       @input="(e) => {
                         if (!inlineEditEntry) return;
@@ -1946,7 +1946,7 @@
                       :value="editDurationDisplay('dual', inlineEditEntry?.flightTime.dual)"
                       type="text"
                       inputmode="decimal"
-                      placeholder="0.0"
+                      :placeholder="editFormDurationPlaceholder"
                       :class="['w-full max-w-[120px] rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200', (inlineEditEntry?.flightTime.dual === null || inlineEditEntry?.flightTime.dual === 0 || inlineEditEntry?.flightTime.dual === undefined) ? (isDarkMode ? 'text-gray-500' : 'text-gray-400') : (isDarkMode ? 'text-white' : 'text-gray-900')]"
                       @input="(e) => {
                         if (!inlineEditEntry) return;
@@ -1965,7 +1965,7 @@
                       :value="editDurationDisplay('night', inlineEditEntry?.flightTime.night)"
                       type="text"
                       inputmode="decimal"
-                      placeholder="0.0"
+                      :placeholder="editFormDurationPlaceholder"
                       :class="['w-full max-w-[120px] rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200', (inlineEditEntry?.flightTime.night === null || inlineEditEntry?.flightTime.night === 0 || inlineEditEntry?.flightTime.night === undefined) ? (isDarkMode ? 'text-gray-500' : 'text-gray-400') : (isDarkMode ? 'text-white' : 'text-gray-900')]"
                       @input="(e) => {
                         if (!inlineEditEntry) return;
@@ -1984,7 +1984,7 @@
                       :value="editDurationDisplay('nvg', inlineEditEntry?.flightTime.nvg)"
                       type="text"
                       inputmode="decimal"
-                      placeholder="0.0"
+                      :placeholder="editFormDurationPlaceholder"
                       :class="['w-full max-w-[120px] rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200', (inlineEditEntry?.flightTime.nvg === null || inlineEditEntry?.flightTime.nvg === 0 || inlineEditEntry?.flightTime.nvg === undefined) ? (isDarkMode ? 'text-gray-500' : 'text-gray-400') : (isDarkMode ? 'text-white' : 'text-gray-900')]"
                       @input="(e) => {
                         if (!inlineEditEntry) return;
@@ -2089,7 +2089,7 @@
                 @toggle="editMoreFieldsOpen = !editMoreFieldsOpen"
               />
               <!-- Conditions, Tags, Remarks, Pilot -->
-              <div v-show="showEditFormField('flightConditions')" :class="isIos ? 'grid gap-2 entry-grid-ios-2' : 'flex flex-wrap gap-3'">
+              <div v-show="showEditFormField('flightConditions')" :class="isIos ? 'mt-4 grid gap-2 entry-grid-ios-2' : 'mt-4 flex flex-wrap gap-3'">
                 <label v-for="condition in activeConditionOptions" :key="condition.value" :class="['rounded-lg border text-sm font-quicksand cursor-pointer transition-all', isIos ? 'entry-chip-ios' : 'inline-flex items-center gap-2 px-4 py-2', (inlineEditEntry.flightConditions || []).includes(condition.value) ? (isDarkMode ? 'border-blue-500 bg-blue-900/30 text-blue-300' : 'border-blue-500 bg-blue-50 text-blue-700') : (isDarkMode ? 'border-gray-600 bg-gray-700 text-gray-200 hover:bg-gray-600' : 'border-gray-300 bg-gray-100 text-gray-900 hover:bg-gray-200')]">
                   <input v-model="inlineEditEntry.flightConditions" :value="condition.value" type="checkbox" :class="['rounded border transition-colors flex-shrink-0', isIos ? 'h-[18px] w-[18px]' : 'h-4 w-4', isDarkMode ? 'border-gray-500 bg-gray-700 text-blue-500 focus:ring-blue-500' : 'border-gray-400 bg-gray-100 text-blue-600 focus:ring-blue-500']" />
                   <span>{{ condition.label }}</span>
@@ -2413,7 +2413,7 @@
                   :value="editDurationDisplay('categoryClassTime', inlineEditEntry.categoryClassTime)"
                   type="text"
                   inputmode="decimal"
-                  placeholder="0.0"
+                  :placeholder="editFormDurationPlaceholder"
                   :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-gray-300 shadow-inner' : 'bg-gray-50 border-gray-200 text-gray-700']"
                   @input="(e) => {
                     onEditDurationInput('categoryClassTime', e, (n) => { inlineEditEntry.categoryClassTime = n })
@@ -2443,7 +2443,7 @@
                     :value="editDurationDisplay(field.key, inlineEditEntry.flightTime[field.key])"
                     type="text"
                     inputmode="decimal"
-                    placeholder="0.0"
+                    :placeholder="editFormDurationPlaceholder"
                     :class="[
                       'w-full rounded border px-2 py-1 text-sm text-center font-mono',
                       field.key !== 'total' ? 'cursor-pointer' : '',
@@ -2471,11 +2471,11 @@
              <div :class="['grid gap-4', isIos ? 'entry-grid-ios-2' : 'grid-cols-1 sm:grid-cols-2']">
                <div>
                   <label for="edit-dayTakeoffs" :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Day T/O</label>
-                  <input id="edit-dayTakeoffs" v-model.number="inlineEditEntry.performance.dayTakeoffs" type="number" min="0" :placeholder="inlineEditEntry.performance.dayLandings != null ? String(inlineEditEntry.performance.dayLandings) : ''" :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner placeholder:text-gray-600' : 'bg-white border-gray-300 text-gray-900 placeholder:text-gray-400']" />
+                  <input id="edit-dayTakeoffs" v-model.number="inlineEditEntry.performance.dayTakeoffs" type="number" min="0" :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']" />
                </div>
                <div>
                   <label for="edit-nightTakeoffs" :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Night T/O</label>
-                  <input id="edit-nightTakeoffs" v-model.number="inlineEditEntry.performance.nightTakeoffs" type="number" min="0" :placeholder="inlineEditEntry.performance.nightLandings != null ? String(inlineEditEntry.performance.nightLandings) : ''" :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner placeholder:text-gray-600' : 'bg-white border-gray-300 text-gray-900 placeholder:text-gray-400']" />
+                  <input id="edit-nightTakeoffs" v-model.number="inlineEditEntry.performance.nightTakeoffs" type="number" min="0" :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']" />
                </div>
                <div>
                   <label for="edit-dayLandings" :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Day Ldg</label>
@@ -2523,7 +2523,7 @@
               @toggle="editMoreFieldsOpen = !editMoreFieldsOpen"
             />
 
-            <div v-show="showEditFormField('flightConditions')" :class="isIos ? 'grid gap-2 entry-grid-ios-2' : 'flex flex-wrap gap-3'">
+            <div v-show="showEditFormField('flightConditions')" :class="isIos ? 'mt-4 grid gap-2 entry-grid-ios-2' : 'mt-4 flex flex-wrap gap-3'">
               <label
                 v-for="condition in activeConditionOptions"
                 :key="condition.value"
@@ -3242,7 +3242,7 @@
                           :value="addDurationDisplay('sim-time', simTimeHours(newEntry))"
                           type="text"
                           inputmode="decimal"
-                          placeholder="0.0"
+                          :placeholder="addFormDurationPlaceholder"
                           :disabled="!getSelectedSimType(newEntry)"
                           :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200', !getSelectedSimType(newEntry) ? (isDarkMode ? 'text-gray-500' : 'text-gray-400') : (isDarkMode ? 'text-white' : 'text-gray-900')]"
                           @input="(e) => onSimTimeInput(false, e)"
@@ -3269,7 +3269,7 @@
                           :value="addDurationDisplay('simulatedInstrument', newEntry.flightTime.simulatedInstrument)"
                           type="text"
                           inputmode="decimal"
-                          placeholder="0.0"
+                          :placeholder="addFormDurationPlaceholder"
                           :class="['w-full max-w-[120px] rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200', (newEntry.flightTime.simulatedInstrument === null || newEntry.flightTime.simulatedInstrument === 0 || newEntry.flightTime.simulatedInstrument === undefined) ? (isDarkMode ? 'text-gray-500' : 'text-gray-400') : (isDarkMode ? 'text-white' : 'text-gray-900')]"
                           @input="(e) => {
                             onAddDurationInput('simulatedInstrument', e, (n) => { newEntry.flightTime.simulatedInstrument = n })
@@ -3286,7 +3286,7 @@
                           :value="addDurationDisplay('dual', newEntry.flightTime.dual)"
                           type="text"
                           inputmode="decimal"
-                          placeholder="0.0"
+                          :placeholder="addFormDurationPlaceholder"
                           :class="['w-full max-w-[120px] rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200', (newEntry.flightTime.dual === null || newEntry.flightTime.dual === 0 || newEntry.flightTime.dual === undefined) ? (isDarkMode ? 'text-gray-500' : 'text-gray-400') : (isDarkMode ? 'text-white' : 'text-gray-900')]"
                           @input="(e) => {
                             onAddDurationInput('dual', e, (n) => { newEntry.flightTime.dual = n })
@@ -3303,7 +3303,7 @@
                           :value="addDurationDisplay('night', newEntry.flightTime.night)"
                           type="text"
                           inputmode="decimal"
-                          placeholder="0.0"
+                          :placeholder="addFormDurationPlaceholder"
                           :class="['w-full max-w-[120px] rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200', (newEntry.flightTime.night === null || newEntry.flightTime.night === 0 || newEntry.flightTime.night === undefined) ? (isDarkMode ? 'text-gray-500' : 'text-gray-400') : (isDarkMode ? 'text-white' : 'text-gray-900')]"
                           @input="(e) => {
                             onAddDurationInput('night', e, (n) => { newEntry.flightTime.night = n })
@@ -3320,7 +3320,7 @@
                           :value="addDurationDisplay('nvg', newEntry.flightTime.nvg)"
                           type="text"
                           inputmode="decimal"
-                          placeholder="0.0"
+                          :placeholder="addFormDurationPlaceholder"
                           :class="['w-full max-w-[120px] rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200', (newEntry.flightTime.nvg === null || newEntry.flightTime.nvg === 0 || newEntry.flightTime.nvg === undefined) ? (isDarkMode ? 'text-gray-500' : 'text-gray-400') : (isDarkMode ? 'text-white' : 'text-gray-900')]"
                           @input="(e) => {
                             onAddDurationInput('nvg', e, (n) => { newEntry.flightTime.nvg = n })
@@ -3462,7 +3462,7 @@
                   />
 
                   <!-- Conditions, Tags, Remarks, Pilot -->
-                  <div v-show="showAddFormField('flightConditions')" :class="isIos ? 'grid gap-2 entry-grid-ios-2' : 'flex flex-wrap gap-3'">
+                  <div v-show="showAddFormField('flightConditions')" :class="isIos ? 'mt-4 grid gap-2 entry-grid-ios-2' : 'mt-4 flex flex-wrap gap-3'">
                     <label v-for="condition in activeConditionOptions" :key="condition.value" :class="['rounded-lg border text-sm font-quicksand cursor-pointer transition-all', isIos ? 'entry-chip-ios' : 'inline-flex items-center gap-2 px-4 py-2', (newEntry.flightConditions || []).includes(condition.value) ? (isDarkMode ? 'border-blue-500 bg-blue-900/30 text-blue-300' : 'border-blue-500 bg-blue-50 text-blue-700') : (isDarkMode ? 'border-gray-600 bg-gray-700 text-gray-200 hover:bg-gray-600' : 'border-gray-300 bg-gray-100 text-gray-900 hover:bg-gray-200')]">
                       <input v-model="newEntry.flightConditions" :value="condition.value" type="checkbox" :class="['rounded border transition-colors flex-shrink-0', isIos ? 'h-[18px] w-[18px]' : 'h-4 w-4', isDarkMode ? 'border-gray-500 bg-gray-700 text-blue-500 focus:ring-blue-500' : 'border-gray-400 bg-gray-100 text-blue-600 focus:ring-blue-500']" />
                       <span>{{ condition.label }}</span>
@@ -3802,7 +3802,7 @@
                     :value="addDurationDisplay('categoryClassTime', newEntry.categoryClassTime)"
                     type="text"
                     inputmode="decimal"
-                    placeholder="0.0"
+                    :placeholder="addFormDurationPlaceholder"
                     :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-gray-300 shadow-inner' : 'bg-gray-50 border-gray-200 text-gray-700']"
                     @input="(e) => {
                       onAddDurationInput('categoryClassTime', e, (n) => { newEntry.categoryClassTime = n })
@@ -3832,7 +3832,7 @@
                       :value="addDurationDisplay(field.key, newEntry.flightTime[field.key])"
                       type="text"
                       inputmode="decimal"
-                      :placeholder="'0.0'"
+                      :placeholder="addFormDurationPlaceholder"
                       :class="[
                         'w-full rounded border px-2 py-1 text-sm text-center font-mono',
                         field.key !== 'total' ? 'cursor-pointer' : '',
@@ -3862,11 +3862,11 @@
                <div :class="['grid gap-4', isIos ? 'entry-grid-ios-2' : 'grid-cols-1 sm:grid-cols-2']">
                  <div>
                     <label for="entry-dayTakeoffs" :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Day T/O</label>
-                    <input id="entry-dayTakeoffs" v-model.number="newEntry.performance.dayTakeoffs" type="number" min="0" :placeholder="newEntry.performance.dayLandings != null ? String(newEntry.performance.dayLandings) : ''" :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner placeholder:text-gray-600' : 'bg-white border-gray-300 text-gray-900 placeholder:text-gray-400']" />
+                    <input id="entry-dayTakeoffs" v-model.number="newEntry.performance.dayTakeoffs" type="number" min="0" :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']" />
                  </div>
                  <div>
                     <label for="entry-nightTakeoffs" :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Night T/O</label>
-                    <input id="entry-nightTakeoffs" v-model.number="newEntry.performance.nightTakeoffs" type="number" min="0" :placeholder="newEntry.performance.nightLandings != null ? String(newEntry.performance.nightLandings) : ''" :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner placeholder:text-gray-600' : 'bg-white border-gray-300 text-gray-900 placeholder:text-gray-400']" />
+                    <input id="entry-nightTakeoffs" v-model.number="newEntry.performance.nightTakeoffs" type="number" min="0" :class="['w-full rounded border px-2 py-1 text-sm text-center font-mono', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']" />
                  </div>
                  <div>
                     <label for="entry-dayLandings" :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Day Ldg</label>
@@ -3914,7 +3914,7 @@
                 @toggle="addMoreFieldsOpen = !addMoreFieldsOpen"
               />
 
-              <div v-show="showAddFormField('flightConditions')" :class="isIos ? 'grid gap-2 entry-grid-ios-2' : 'flex flex-wrap gap-3'">
+              <div v-show="showAddFormField('flightConditions')" :class="isIos ? 'mt-4 grid gap-2 entry-grid-ios-2' : 'mt-4 flex flex-wrap gap-3'">
                 <label
                   v-for="condition in activeConditionOptions"
                   :key="condition.value"
@@ -7060,6 +7060,7 @@ import {
 import {
   aggregateHourStyle,
   effectiveHours,
+  entryDurationPlaceholder,
   formatClockHours,
   hasBlockClock,
   formatEntryHour,
@@ -13891,6 +13892,14 @@ function editDurationDisplay(field: string, value: number | null | undefined): s
   )
 }
 
+const editFormDurationPlaceholder = computed(() =>
+  entryDurationPlaceholder(pilotProfile.timeDisplay, inlineEditEntry.value)
+)
+
+const addFormDurationPlaceholder = computed(() =>
+  entryDurationPlaceholder(pilotProfile.timeDisplay, newEntry)
+)
+
 function simTimeHours(entry: { flightTime: { ffs?: number | null; ftd?: number | null; atd?: number | null } } | null): number | null {
   if (!entry) return null
   const sel = getSelectedSimType(entry)
@@ -19762,7 +19771,7 @@ function formatSimTotalValue(key: TotalsMetricKey): string {
   padding-right: 1.75rem;
 }
 
-.entry-panel-ios .entry-chip-ios {
+.entry-panel-ios :deep(.entry-chip-ios) {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
