@@ -36,7 +36,9 @@
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSCameraUsageDescription</key>
-    <string>Logifi uses the camera to scan Digifi QR codes and capture logbook page photos.</string>
+    <string>Logifi uses the camera to scan Digifi QR codes, capture logbook page photos, and photograph ACARS/MCDU screens for flight time entry.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Logifi can read photos you choose from your library to scan ACARS/MCDU flight time screens into your logbook.</string>
     <key>UILaunchStoryboardName</key>
     <string>LaunchScreen</string>
     <key>UIMainStoryboardFile</key>

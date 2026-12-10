@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon'
+import { formatOooiClockToHhMm } from '../../shared/oooiClock'
 import { getAirportIanaTimezoneServer } from './airportIana'
 import { getFlightAwareEnv } from './flightAwareEnv'
 import { flightAwareSearchIdentTiers } from './flightEnrichCandidates'
@@ -66,6 +67,11 @@ interface CachedHttp {
   data: unknown | null
   retryAfterWaitMs?: number
 }
+
+/** Cache rows must match parsed ACARS OUT within this window (shuttle turns). */
+export const FLIGHT_LOOKUP_EXPECTED_OUT_CACHE_MINUTES = 60
+/** When multiple FA legs share a route, prefer one within this window of expected OUT. */
+export const FLIGHT_LOOKUP_EXPECTED_OUT_SELECT_MINUTES = 180
 
 const FA_DEFAULT_MIN_INTERVAL_MS = 200
 const RATE_LIMIT_COOLDOWN_MS = 60_000
@@ -286,6 +292,49 @@ function parseFlightAwareResponse(data: unknown): FlightAwareFlight[] {
 }
 
 /** Local calendar date of scheduled_out (else scheduled_off, else an actual). Null when the zone is unknown. */
+export function parseExpectedOutUtc(
+  expectedOutUtc: string | undefined,
+  departureDate?: string
+): DateTime | null {
+  const raw = (expectedOutUtc ?? '').trim()
+  if (!raw) return null
+  if (raw.includes('T') || /[zZ]$/.test(raw) || /[+-]\d{2}/.test(raw)) {
+    const iso = DateTime.fromISO(raw, { zone: 'utc' })
+    return iso.isValid ? iso.toUTC() : null
+  }
+  if (!departureDate || !/^\d{4}-\d{2}-\d{2}$/.test(departureDate)) return null
+  const hhmm = formatOooiClockToHhMm(raw)
+  if (!hhmm) return null
+  const [hour, minute] = hhmm.split(':').map((v) => parseInt(v, 10))
+  const [year, month, day] = departureDate.split('-').map((v) => parseInt(v, 10))
+  const dt = DateTime.utc(year, month, day, hour, minute, 0)
+  return dt.isValid ? dt : null
+}
+
+function flightOutUtcInstant(flight: FlightAwareFlight): DateTime | null {
+  const iso =
+    nonEmptyString(flight.actual_out) || nonEmptyString(flight.scheduled_out)
+  if (!iso) return null
+  const parsed = DateTime.fromISO(iso, { zone: 'utc' })
+  return parsed.isValid ? parsed.toUTC() : null
+}
+
+function flightOutUtcInstantFromCache(row: FlightLookupCacheRecord): DateTime | null {
+  const iso = row.actualOut || row.scheduledOut
+  if (!iso) return null
+  const parsed = DateTime.fromISO(iso, { zone: 'utc' })
+  return parsed.isValid ? parsed.toUTC() : null
+}
+
+export function expectedOutMatchesInstant(
+  expected: DateTime,
+  actual: DateTime | null,
+  maxMinutes: number
+): boolean {
+  if (!actual) return false
+  return Math.abs(actual.diff(expected, 'minutes').minutes) <= maxMinutes
+}
+
 function flightDepartureLocalDate(
   flight: FlightAwareFlight,
   depIcao?: string
@@ -304,11 +353,12 @@ function flightDepartureLocalDate(
   return parsed.setZone(zone).toFormat('yyyy-MM-dd')
 }
 
-function selectMatchingFlight(
+export function selectMatchingFlight(
   flights: FlightAwareFlight[],
   dateYYYYMMDD: string,
   depIcao?: string,
-  arrIcao?: string
+  arrIcao?: string,
+  expectedOutUtc?: string
 ): FlightAwareFlight | null {
   if (!flights.length) return null
 
@@ -330,12 +380,32 @@ function selectMatchingFlight(
   const dated = airportFiltered.filter(
     (f) => flightDepartureLocalDate(f, depIcao) === dateYYYYMMDD
   )
-  if (dated.length) return dated[0]!
-
   const undated = airportFiltered.filter((f) => flightDepartureLocalDate(f, depIcao) == null)
-  if (undated.length) return undated[0]!
+  let candidates = dated.length ? dated : undated
+  if (!candidates.length) return null
 
-  return null
+  const expected = parseExpectedOutUtc(expectedOutUtc, dateYYYYMMDD)
+  if (expected) {
+    const scored = candidates
+      .map((flight) => ({ flight, out: flightOutUtcInstant(flight) }))
+      .filter(
+        (row) =>
+          row.out &&
+          expectedOutMatchesInstant(
+            expected,
+            row.out,
+            FLIGHT_LOOKUP_EXPECTED_OUT_SELECT_MINUTES
+          )
+      )
+      .sort(
+        (a, b) =>
+          Math.abs(a.out!.diff(expected, 'minutes').minutes) -
+          Math.abs(b.out!.diff(expected, 'minutes').minutes)
+      )
+    return scored[0]?.flight ?? null
+  }
+
+  return candidates[0]!
 }
 
 function wait(ms: number): Promise<void> {
@@ -453,7 +523,8 @@ async function readTrustedCacheActuals(
   searchIdent: string,
   date: string,
   depIcao: string | undefined,
-  arrIcao: string | undefined
+  arrIcao: string | undefined,
+  expectedOutUtc?: string
 ): Promise<FlightAwareActuals | null> {
   const dep = normalizeAirportCode(depIcao)
   const arr = normalizeAirportCode(arrIcao)
@@ -466,6 +537,17 @@ async function readTrustedCacheActuals(
     arrAirport: arr,
   })
   if (!row || !flightLookupIsFinal(row)) return null
+  const expected = parseExpectedOutUtc(expectedOutUtc, date)
+  if (
+    expected &&
+    !expectedOutMatchesInstant(
+      expected,
+      flightOutUtcInstantFromCache(row),
+      FLIGHT_LOOKUP_EXPECTED_OUT_CACHE_MINUTES
+    )
+  ) {
+    return null
+  }
   const actuals = actualsFromCacheRow(row, dep, arr)
   return isUsableFlightAwareHit(actuals) ? actuals : null
 }
@@ -521,7 +603,8 @@ async function lookupFlightActualsOnce(
   depIcao: string | undefined,
   arrIcao: string | undefined,
   apiKey: string,
-  apiBase: string
+  apiBase: string,
+  expectedOutUtc?: string
 ): Promise<OnceLookupOutcome> {
   const queryWindow = flightAwareDateQueryWindow(date, depIcao)
   const target = routeFlightAwareQuery(queryWindow.start, queryWindow.end)
@@ -593,7 +676,7 @@ async function lookupFlightActualsOnce(
     }
   }
 
-  const match = selectMatchingFlight(flights, date, depIcao, arrIcao)
+  const match = selectMatchingFlight(flights, date, depIcao, arrIcao, expectedOutUtc)
   if (!match) {
     return {
       actuals: null,
@@ -641,7 +724,8 @@ export async function lookupFlightAwareActuals(
   dateYYYYMMDD: string,
   depIcao?: string,
   arrIcao?: string,
-  airlineCode?: string
+  airlineCode?: string,
+  expectedOutUtc?: string
 ): Promise<FlightAwareLookupResult> {
   const num = flightNumber.trim()
   const date = dateYYYYMMDD.trim()
@@ -661,7 +745,13 @@ export async function lookupFlightAwareActuals(
 
   for (const tier of tiers) {
     for (const searchIdent of tier) {
-      const cachedActuals = await readTrustedCacheActuals(searchIdent, date, depIcao, arrIcao)
+      const cachedActuals = await readTrustedCacheActuals(
+        searchIdent,
+        date,
+        depIcao,
+        arrIcao,
+        expectedOutUtc
+      )
       if (!cachedActuals) continue
       const prefix = identPrefixFromSearchIdent(searchIdent)
       if (prefix) enrichStickyPrefix = prefix
@@ -695,7 +785,8 @@ export async function lookupFlightAwareActuals(
         depIcao,
         arrIcao,
         apiKey,
-        apiBase
+        apiBase,
+        expectedOutUtc
       )
       if (outcome.authRejected) {
         return {
@@ -753,14 +844,16 @@ export async function fetchFlightAwareActuals(
   dateYYYYMMDD: string,
   depIcao?: string,
   arrIcao?: string,
-  airlineCode?: string
+  airlineCode?: string,
+  expectedOutUtc?: string
 ): Promise<FlightAwareActuals | null> {
   const result = await lookupFlightAwareActuals(
     flightNumber,
     dateYYYYMMDD,
     depIcao,
     arrIcao,
-    airlineCode
+    airlineCode,
+    expectedOutUtc
   )
   return result.actuals
 }
