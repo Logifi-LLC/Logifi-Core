@@ -21,6 +21,7 @@ export const ACCOUNT_SCOPED_STORAGE_KEYS = {
   BUILDER_LAST_TEMPLATE: 'logifi-logbook-builder-last-template-id',
   BUILDER_DEFAULT_YEAR: 'logifi-logbook-builder-default-year',
   AIRCRAFT_TAIL_CONSOLIDATION: 'logifi://aircraft-tail-consolidation-v3',
+  SIGNED_ENTRY_IDS: 'logifi://signed-entry-ids/v1',
 } as const
 
 export type AccountScopedStorageKey =

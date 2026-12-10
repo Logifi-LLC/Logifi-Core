@@ -5,6 +5,7 @@ import {
   type FullBackupStorageBucket,
 } from './fullBackupConstants'
 import type { ListedStorageObject } from './fullBackupTypes'
+import { FULL_BACKUP_REMOTE_TIMEOUT_MS, withTimeout } from './promiseTimeout'
 
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', bytes)
@@ -19,11 +20,15 @@ async function listFolderObjects(
   let offset = 0
 
   for (;;) {
-    const { data, error } = await supabase.storage.from(bucket).list(folder, {
-      limit: FULL_BACKUP_LIST_PAGE_SIZE,
-      offset,
-      sortBy: { column: 'name', order: 'asc' },
-    })
+    const { data, error } = await withTimeout(
+      supabase.storage.from(bucket).list(folder, {
+        limit: FULL_BACKUP_LIST_PAGE_SIZE,
+        offset,
+        sortBy: { column: 'name', order: 'asc' },
+      }),
+      FULL_BACKUP_REMOTE_TIMEOUT_MS,
+      `List backup files (${bucket})`
+    )
     if (error) {
       throw new Error(`Could not list ${bucket}/${folder}: ${error.message}`)
     }
@@ -68,7 +73,11 @@ export async function downloadStorageObject(
   bucket: string,
   objectPath: string
 ): Promise<Uint8Array | null> {
-  const { data, error } = await supabase.storage.from(bucket).download(objectPath)
+  const { data, error } = await withTimeout(
+    supabase.storage.from(bucket).download(objectPath),
+    FULL_BACKUP_REMOTE_TIMEOUT_MS,
+    'Download backup file'
+  )
   if (error || !data) {
     return null
   }

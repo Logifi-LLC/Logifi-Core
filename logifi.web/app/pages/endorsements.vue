@@ -68,6 +68,11 @@ async function loadRole(): Promise<void> {
       getUserId: () => user.value?.id ?? null,
       readLocalRole: loadRoleFromLocal,
       readRemoteRole,
+      onRoleRefreshed: (nextRole) => {
+        role.value = nextRole
+        const uid = user.value?.id
+        if (uid) writeCachedAccountRole(uid, nextRole)
+      },
     })
     role.value = result.role
     loadError.value = result.error
