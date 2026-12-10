@@ -27,9 +27,13 @@ Pulls your pairings into the book so you're not typing after a trip. Free while 
 
 ## Digifi
 
-Scan paper pages into Logifi when you're coming off a paper book. Credits for scans.
+Photograph your own paper logbook pages, review the entries, and import them into Logifi. Credits for scans.
+
+[See how Digifi works](https://www.logifi.io/digifi)
 
 [How to digitize a paper logbook](https://www.logifi.io/how-to-digitize-a-paper-pilot-logbook)
+
+[Paper logbook conversion](https://www.logifi.io/paper-logbook-conversion)
 
 ## Import
 
