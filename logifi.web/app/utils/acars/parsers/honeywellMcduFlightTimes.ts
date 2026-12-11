@@ -103,18 +103,24 @@ function horizontalOverlap(a: BoxedLine, b: BoxedLine): number {
   return Math.max(0, Math.min(aRight, bRight) - Math.max(aLeft, bLeft))
 }
 
+function isMcduFlightDurationLabel(t: string): boolean {
+  if (/\bFLIGHT\s*\/\s*FUEL\b/.test(t)) return true
+  if (/\bACARS\b/.test(t) || /\bPREVIOUS\b/.test(t)) return false
+  if (/\bTIMES\b/.test(t) && /\bFLIGHT\b/.test(t)) return false
+  if (/\bBLOCK\b/.test(t) && /\bFLIGHT\b/.test(t)) return true
+  return /\bFLIGHT\b/.test(t)
+}
+
 function detectMcduLabel(text: string): McduLabel | null {
   const t = normalizeNoise(text)
   if (/FLT\s*NO\s*\/\s*DAY/.test(t)) return 'flt'
   if (/DEP\s*\/\s*DEST/.test(t)) return 'dep'
-  if (/\bOUT\s*\/\s*FUEL\b/.test(t) || /\bOUT\b/.test(t)) {
-    if (!/\bFLIGHT\b/.test(t)) return 'out'
-  }
+  if (/\bOUT\s*\/\s*FUEL\b/.test(t) || (/\bOUT\b/.test(t) && !/\bFLIGHT\b/.test(t))) return 'out'
   if (/\bOFF\s*\/\s*FUEL\b/.test(t) || /\bOFF\b/.test(t)) return 'off'
   if (/\bIN\s*\/\s*FUEL\b/.test(t)) return 'in'
-  if (/\bON\s*\/\s*FUEL\b/.test(t) || /\bON\b/.test(t)) return 'on'
+  if (/\bON\s*\/\s*FUEL\b/.test(t) || (/\bON\b/.test(t) && !/\bDEST\b/.test(t))) return 'on'
   if (/\bBLOCK\b/.test(t)) return 'block'
-  if (/\bFLIGHT\b/.test(t)) return 'flight'
+  if (isMcduFlightDurationLabel(t)) return 'flight'
   return null
 }
 
@@ -128,23 +134,60 @@ function labelsOnLine(text: string): McduLabel[] {
   if (/\bIN\s*\/\s*FUEL\b/.test(t)) found.push('in')
   if (/\bON\s*\/\s*FUEL\b/.test(t) || (/\bON\b/.test(t) && !/\bDEST\b/.test(t))) found.push('on')
   if (/\bBLOCK\b/.test(t)) found.push('block')
-  if (/\bFLIGHT\b/.test(t)) found.push('flight')
+  if (isMcduFlightDurationLabel(t)) found.push('flight')
   return found
 }
 
+function parseAirportsFromCombinedRow(text: string): { dep: string | null; arr: string | null } {
+  const t = normalizeNoise(text)
+  for (const match of t.matchAll(/([A-Z0-9]{3,4})\s*\/\s*([A-Z0-9]{3,4})/g)) {
+    const dep = match[1]!.toUpperCase()
+    const arr = match[2]!.toUpperCase()
+    if (dep === 'DEP' && arr === 'DEST') continue
+    if (arr.length < 3) continue
+    return { dep, arr }
+  }
+  return { dep: null, arr: null }
+}
+
+function applyFlightDepValueRow(grid: GridExtract, valueLine: string): void {
+  const parts = splitTwoColumnText(valueLine)
+  if (parts) {
+    const flt = parseFlightDayValue(parts[0]!)
+    const airports = parseDepDestValue(parts[1]!)
+    if (flt.flightNumber) grid.flightNumber = flt.flightNumber
+    if (flt.day != null) grid.day = flt.day
+    if (airports.dep) grid.dep = airports.dep
+    if (airports.arr) grid.arr = airports.arr
+    return
+  }
+  const flt = parseFlightDayValue(valueLine)
+  const airports = parseAirportsFromCombinedRow(valueLine)
+  if (flt.flightNumber) grid.flightNumber = flt.flightNumber
+  if (flt.day != null) grid.day = flt.day
+  if (airports.dep) grid.dep = airports.dep
+  if (airports.arr) grid.arr = airports.arr
+}
+
 function splitTwoColumnText(text: string): [string, string] | null {
-  const parts = normalizeNoise(text)
+  const raw = text.replace(/[|]/g, 'I').trim()
+  const parts = raw
     .split(/\s{2,}/)
     .map((p) => p.trim())
     .filter(Boolean)
   if (parts.length >= 2) return [parts[0]!, parts[1]!]
-  const mid = Math.floor(text.length / 2)
-  const gap = text.slice(mid - 3, mid + 3).search(/\s{2,}/)
+  const mid = Math.floor(raw.length / 2)
+  const gap = raw.slice(Math.max(0, mid - 3), mid + 3).search(/\s{2,}/)
   if (gap >= 0) {
-    const idx = mid - 3 + gap
-    const left = text.slice(0, idx).trim()
-    const right = text.slice(idx).replace(/^\s+/, '').trim()
+    const idx = Math.max(0, mid - 3) + gap
+    const left = raw.slice(0, idx).trim()
+    const right = raw.slice(idx).replace(/^\s+/, '').trim()
     if (left && right) return [left, right]
+  }
+  const flt = parseFlightDayValue(raw)
+  const airports = parseAirportsFromCombinedRow(raw)
+  if (flt.flightNumber && airports.dep && airports.arr) {
+    return [`${flt.flightNumber} /${flt.day}`, `${airports.dep}/${airports.arr}`]
   }
   return null
 }
@@ -332,15 +375,7 @@ function parseSpatialGrid(lines: AcarsOcrLine[]): GridExtract {
         continue
       }
       if (left === 'flt' && right === 'dep') {
-        const parts = splitTwoColumnText(valueLine.text)
-        if (parts) {
-          const flt = parseFlightDayValue(parts[0]!)
-          const airports = parseDepDestValue(parts[1]!)
-          if (flt.flightNumber) grid.flightNumber = flt.flightNumber
-          if (flt.day != null) grid.day = flt.day
-          if (airports.dep) grid.dep = airports.dep
-          if (airports.arr) grid.arr = airports.arr
-        }
+        applyFlightDepValueRow(grid, valueLine.text)
         continue
       }
     }
@@ -399,15 +434,7 @@ function parseTextGridPairs(lines: AcarsOcrLine[]): GridExtract {
     const [left, right] = labelSet
 
     if (left === 'flt' && right === 'dep') {
-      const parts = splitTwoColumnText(valueLine)
-      if (parts) {
-        const flt = parseFlightDayValue(parts[0]!)
-        const airports = parseDepDestValue(parts[1]!)
-        if (flt.flightNumber) grid.flightNumber = flt.flightNumber
-        if (flt.day != null) grid.day = flt.day
-        if (airports.dep) grid.dep = airports.dep
-        if (airports.arr) grid.arr = airports.arr
-      }
+      applyFlightDepValueRow(grid, valueLine)
       i++
       continue
     }

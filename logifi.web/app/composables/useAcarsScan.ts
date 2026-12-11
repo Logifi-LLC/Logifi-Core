@@ -64,6 +64,23 @@ export function acarsEnrichFailureNotice(reason: AcarsEnrichFailureReason): stri
   return 'Could not look up tail and aircraft type right now — enter them manually.'
 }
 
+export function acarsEnrichFailureReasonFromError(
+  err: unknown,
+  isOnline: boolean
+): AcarsEnrichFailureReason {
+  if (!isOnline) return 'offline'
+  if (err && typeof err === 'object') {
+    const e = err as {
+      statusCode?: number
+      status?: number
+      response?: { status?: number }
+    }
+    const httpStatus = e.statusCode ?? e.status ?? e.response?.status
+    if (typeof httpStatus === 'number' && httpStatus >= 400) return 'no_match'
+  }
+  return 'network'
+}
+
 export interface AcarsEnrichContext {
   flightNumber: string
   departureDate: string
@@ -153,8 +170,11 @@ export function useAcarsScan(options: {
         filled = true
       }
       return filled ? { ok: true } : { ok: false, reason: 'no_match' }
-    } catch {
-      return { ok: false, reason: 'network' }
+    } catch (err) {
+      return {
+        ok: false,
+        reason: acarsEnrichFailureReasonFromError(err, options.isOnline.value),
+      }
     }
   }
 
