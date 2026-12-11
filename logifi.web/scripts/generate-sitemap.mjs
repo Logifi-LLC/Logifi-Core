@@ -27,6 +27,10 @@ const PUBLIC_MARKETING_PATHS = [
   '/paper-logbook-conversion',
   '/import-foreflight-logten-logbook',
   '/airline-pilot-logbook-app',
+  '/free-pilot-logbook-app',
+  '/foreflight-logten-myflightbook-alternatives',
+  '/faa-currency-tracking',
+  '/republic-flica-schedule-import',
 ]
 
 const CANONICAL_ORIGIN = 'https://www.logifi.io'
@@ -46,12 +50,32 @@ const SOURCE_FILES_BY_PATH = {
   '/data-sources': ['logifi.web/app/pages/data-sources.vue'],
   '/terms': ['logifi.web/app/pages/terms.vue'],
   '/privacy': ['logifi.web/app/pages/privacy.vue'],
-  '/digifi': ['logifi.web/app/pages/digifi.vue', 'logifi.web/shared/digifiPageSeo.ts'],
+  '/digifi': [
+    'logifi.web/app/pages/digifi.vue',
+    'logifi.web/shared/digifiPageSeo.ts',
+    'logifi.web/shared/digifiPageFaq.ts',
+  ],
   '/faq': ['logifi.web/shared/marketingPagesContent.ts'],
   '/how-to-digitize-a-paper-pilot-logbook': ['logifi.web/shared/marketingPagesContent.ts'],
   '/paper-logbook-conversion': ['logifi.web/shared/marketingPagesContent.ts'],
   '/import-foreflight-logten-logbook': ['logifi.web/shared/marketingPagesContent.ts'],
   '/airline-pilot-logbook-app': ['logifi.web/shared/marketingPagesContent.ts'],
+  '/free-pilot-logbook-app': [
+    'logifi.web/app/pages/free-pilot-logbook-app.vue',
+    'logifi.web/shared/marketingPagesContent.ts',
+  ],
+  '/foreflight-logten-myflightbook-alternatives': [
+    'logifi.web/app/pages/foreflight-logten-myflightbook-alternatives.vue',
+    'logifi.web/shared/marketingPagesContent.ts',
+  ],
+  '/faa-currency-tracking': [
+    'logifi.web/app/pages/faa-currency-tracking.vue',
+    'logifi.web/shared/marketingPagesContent.ts',
+  ],
+  '/republic-flica-schedule-import': [
+    'logifi.web/app/pages/republic-flica-schedule-import.vue',
+    'logifi.web/shared/marketingPagesContent.ts',
+  ],
 }
 
 function gitLastModIso(files) {

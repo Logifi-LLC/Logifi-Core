@@ -42,7 +42,7 @@ const root = path.resolve(process.cwd())
 
 describe('public marketing pages', () => {
   it('lists the public pages and skips app routes', () => {
-    expect(PUBLIC_MARKETING_PATHS).toHaveLength(14)
+    expect(PUBLIC_MARKETING_PATHS).toHaveLength(18)
     expect(publicCanonicalUrls()).toEqual([
       `${CANONICAL_ORIGIN}/`,
       `${CANONICAL_ORIGIN}/integrations`,
@@ -58,6 +58,10 @@ describe('public marketing pages', () => {
       `${CANONICAL_ORIGIN}/paper-logbook-conversion`,
       `${CANONICAL_ORIGIN}/import-foreflight-logten-logbook`,
       `${CANONICAL_ORIGIN}/airline-pilot-logbook-app`,
+      `${CANONICAL_ORIGIN}/free-pilot-logbook-app`,
+      `${CANONICAL_ORIGIN}/foreflight-logten-myflightbook-alternatives`,
+      `${CANONICAL_ORIGIN}/faa-currency-tracking`,
+      `${CANONICAL_ORIGIN}/republic-flica-schedule-import`,
     ])
     for (const appPath of ['/dashboard', '/logbook-builder', '/logbook-check', '/login', '/reset-password', '/auth/callback', '/auth/confirm', '/digifi-eye', '/digifi-scan', '/totals-report']) {
       expect(canonicalHrefForPath(appPath)).toBeNull()

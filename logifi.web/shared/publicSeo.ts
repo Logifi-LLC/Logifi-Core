@@ -1,6 +1,7 @@
 import { rateDollarsForMethod } from '../app/utils/creditsPricing'
 import { WELCOME_CREDITS } from './creditsWelcome'
 import { DIGIFI_HOW_TO_STEPS } from './digifiPageSeo'
+import { DIGIFI_PAGE_FAQ } from './digifiPageFaq'
 import { PRICING_PAGE_FAQ } from './pricingPageSeo'
 import { SITEMAP_LASTMOD_BY_PATH } from './sitemapLastmod.generated'
 
@@ -20,6 +21,10 @@ export const PUBLIC_MARKETING_PATHS = [
   '/paper-logbook-conversion',
   '/import-foreflight-logten-logbook',
   '/airline-pilot-logbook-app',
+  '/free-pilot-logbook-app',
+  '/foreflight-logten-myflightbook-alternatives',
+  '/faa-currency-tracking',
+  '/republic-flica-schedule-import',
 ] as const
 
 export const CANONICAL_ORIGIN = 'https://www.logifi.io'
@@ -314,6 +319,7 @@ export function digifiPageStructuredData(pathname: string): Record<string, unkno
     '@graph': [
       digifiSoftwareApplication(),
       howToJsonLd('How Digifi Works', DIGIFI_HOW_TO_STEPS),
+      faqPageJsonLd(DIGIFI_PAGE_FAQ),
     ],
   }
 }
@@ -396,6 +402,22 @@ export function homepageJsonLdJson(pathname: string): string | null {
   const data = homepageStructuredData(pathname)
   if (!data) return null
   return JSON.stringify(data).replace(/</g, '\\u003c')
+}
+
+export function digifiFaqStructuredData(): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: DIGIFI_PAGE_FAQ.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: { '@type': 'Answer', text: item.answer },
+    })),
+  }
+}
+
+export function digifiFaqJsonLdJson(): string {
+  return JSON.stringify(digifiFaqStructuredData()).replace(/</g, '\\u003c')
 }
 
 export function homepageJsonLdScript(pathname: string): string | null {
