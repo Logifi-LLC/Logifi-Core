@@ -14121,9 +14121,7 @@ async function renameCrewMember(oldName: string, newName: string): Promise<void>
   }
 
   invalidateIosCatalogCache()
-  if (isCatalogDrawerOpen.value) {
-    void scheduleIosCatalogBuild()
-  }
+  void scheduleIosCatalogBuild()
 
   if (entriesToSync.length > 0) {
     const toast = localFirstBatchToast(outcome, entriesToSync.length, {
@@ -14821,6 +14819,7 @@ function openNewEntryForm(draft?: EditableLogEntry): void {
   captureAddHobbsDerivedTimeBaseline()
   clearAddOooiFieldTouched()
   ensureDefaultSignInstructor()
+  ensureIosCatalogIndex()
 }
 
 function closeAddEntryPanel(): void {
@@ -15261,7 +15260,6 @@ async function scheduleIosCatalogBuild(): Promise<void> {
   if (!isIos.value) return
 
   iosCatalogBuilding.value = true
-  iosCatalogBuilt.value = false
   const generation = ++iosCatalogBuildGeneration
 
   const tailFamilyMap = getCatalogTailFamilyMap()
@@ -15273,10 +15271,6 @@ async function scheduleIosCatalogBuild(): Promise<void> {
 
   for (let i = 0; i < entriesForActiveCatalog.length; i += IOS_CATALOG_BATCH_SIZE) {
     if (generation !== iosCatalogBuildGeneration) return
-    if (!isCatalogDrawerOpen.value) {
-      iosCatalogBuilding.value = false
-      return
-    }
 
     const batch = entriesForActiveCatalog.slice(i, i + IOS_CATALOG_BATCH_SIZE)
     for (const entry of batch) {
@@ -15286,7 +15280,7 @@ async function scheduleIosCatalogBuild(): Promise<void> {
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
   }
 
-  if (generation !== iosCatalogBuildGeneration || !isCatalogDrawerOpen.value) {
+  if (generation !== iosCatalogBuildGeneration) {
     iosCatalogBuilding.value = false
     return
   }
@@ -15310,18 +15304,7 @@ function buildIosCatalogIndex(): void {
 function invalidateIosCatalogCache(): void {
   if (!isIos.value) return
   iosCatalogBuildGeneration++
-  iosCatalogBuilt.value = false
   iosCatalogBuilding.value = false
-  iosCatalogCache.value = {
-    aircraft: [],
-    airports: [],
-    pilots: [],
-    categoryClass: [],
-    families: [],
-    familyToItems: {},
-    familyDisplayName: {},
-    totalAircraftItems: 0,
-  }
 }
 
 function ensureIosCatalogIndex(): void {
@@ -15344,18 +15327,14 @@ watch(() => logEntries.value.length, () => {
   iosCatalogDebounceTimer = setTimeout(() => {
     refreshIosTailCatalogFamilyMap()
     invalidateIosCatalogCache()
-    if (isCatalogDrawerOpen.value) {
-      void scheduleIosCatalogBuild()
-    }
+    void scheduleIosCatalogBuild()
   }, IOS_CATALOG_DEBOUNCE_MS)
 })
 
 watch(activeLogbook, () => {
   if (isIos.value) {
     invalidateIosCatalogCache()
-    if (isCatalogDrawerOpen.value) {
-      void scheduleIosCatalogBuild()
-    }
+    void scheduleIosCatalogBuild()
   }
 })
 
@@ -15369,8 +15348,6 @@ function openCatalogDrawer(): void {
 }
 
 function closeCatalogDrawer(): void {
-  iosCatalogBuildGeneration++
-  iosCatalogBuilding.value = false
   isCatalogDrawerOpen.value = false
 }
 
@@ -15958,9 +15935,7 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
 
   refreshIosTailCatalogFamilyMap()
   invalidateIosCatalogCache()
-  if (isCatalogDrawerOpen.value) {
-    void scheduleIosCatalogBuild()
-  }
+  void scheduleIosCatalogBuild()
 
   closeRenameFamilyModal()
 
