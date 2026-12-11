@@ -2,9 +2,11 @@ import { isCapacitorNative } from '~/composables/useCapacitorPlatform'
 import {
   APP_STORE_APP_ID,
   HOMEPAGE_JSON_LD_ID,
+  MARKETING_SHELL_JSON_LD_ID,
   canonicalHrefForPath,
   homepageJsonLdJson,
   isVercelAppHost,
+  shellPageJsonLdJson,
 } from '../../shared/publicSeo'
 
 function ensureMeta(name: string, content: string | null) {
@@ -18,9 +20,8 @@ function ensureMeta(name: string, content: string | null) {
   el.setAttribute('content', content)
 }
 
-function ensureHomepageJsonLd(path: string) {
-  const json = homepageJsonLdJson(path)
-  const existing = document.getElementById(HOMEPAGE_JSON_LD_ID)
+function ensureJsonLdScript(id: string, json: string | null) {
+  const existing = document.getElementById(id)
   if (!json) {
     existing?.remove()
     return
@@ -28,7 +29,7 @@ function ensureHomepageJsonLd(path: string) {
   const el =
     (existing as HTMLScriptElement | null) ??
     document.head.appendChild(document.createElement('script'))
-  el.id = HOMEPAGE_JSON_LD_ID
+  el.id = id
   el.type = 'application/ld+json'
   el.textContent = json
 }
@@ -55,7 +56,8 @@ export default defineNuxtPlugin(() => {
 
   const apply = (path: string) => {
     ensureCanonical(canonicalHrefForPath(path))
-    ensureHomepageJsonLd(path)
+    ensureJsonLdScript(HOMEPAGE_JSON_LD_ID, homepageJsonLdJson(path))
+    ensureJsonLdScript(MARKETING_SHELL_JSON_LD_ID, shellPageJsonLdJson(path))
     ensureMeta('apple-itunes-app', native ? null : `app-id=${APP_STORE_APP_ID}`)
     if (isVercelAppHost(window.location.hostname)) ensureMeta('robots', 'noindex')
   }

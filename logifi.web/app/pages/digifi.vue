@@ -157,6 +157,32 @@
         </div>
       </section>
 
+      <section class="relative bg-[#0a0e1a] py-16 lg:py-20">
+        <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+          <h2 class="text-2xl font-bold text-gray-100">Common questions</h2>
+          <div class="mt-6 border-y border-gray-800">
+            <details
+              v-for="item in digifiFaq"
+              :key="item.question"
+              class="group border-b border-gray-800 last:border-b-0"
+            >
+              <summary
+                class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-2 text-base font-bold text-gray-100 [&::-webkit-details-marker]:hidden"
+              >
+                <span>{{ item.question }}</span>
+                <Icon
+                  name="ri:arrow-down-s-line"
+                  class="shrink-0 text-gray-400 transition-transform group-open:rotate-180"
+                  size="20"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p class="pb-4 text-sm leading-relaxed text-gray-300">{{ item.answer }}</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
       <MarketingFooter />
     </main>
     </div>
@@ -182,7 +208,11 @@ import ProductSwitcher from '~/components/ProductSwitcher.vue'
 import { useAuth } from '~/composables/useAuth'
 import { isIosApp } from '~/utils/platform'
 import { resolveDigifiAppRoute } from '~/utils/digifiMobileReview'
-import { MARKETING_SHELL_SEO } from '../../shared/publicSeo'
+import { DIGIFI_PAGE_FAQ } from '../../shared/digifiPageFaq'
+import { serializeJsonLd } from '../../shared/marketingPages'
+import { MARKETING_SHELL_SEO, shellPageStructuredData } from '../../shared/publicSeo'
+
+const digifiFaq = DIGIFI_PAGE_FAQ
 
 const { theme, isDark, applyDocumentTheme } = useTheme()
 
@@ -240,6 +270,13 @@ const digifiSeo = MARKETING_SHELL_SEO['/digifi']
 useHead({
   title: digifiSeo.title,
   meta: [{ name: 'description', content: digifiSeo.description }],
+  script: [
+    {
+      id: 'digifi-faq-jsonld',
+      type: 'application/ld+json',
+      textContent: serializeJsonLd(shellPageStructuredData('/digifi')),
+    },
+  ],
 })
 </script>
 

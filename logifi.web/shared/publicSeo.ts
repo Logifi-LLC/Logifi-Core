@@ -1,3 +1,10 @@
+import { rateDollarsForMethod } from '../app/utils/creditsPricing'
+import { WELCOME_CREDITS } from './creditsWelcome'
+import { DIGIFI_HOW_TO_STEPS } from './digifiPageSeo'
+import { DIGIFI_PAGE_FAQ } from './digifiPageFaq'
+import { PRICING_PAGE_FAQ } from './pricingPageSeo'
+import { SITEMAP_LASTMOD_BY_PATH } from './sitemapLastmod.generated'
+
 /** Public marketing pages. App routes (login, logbook, builder) stay out. */
 export const PUBLIC_MARKETING_PATHS = [
   '/',
@@ -14,10 +21,15 @@ export const PUBLIC_MARKETING_PATHS = [
   '/paper-logbook-conversion',
   '/import-foreflight-logten-logbook',
   '/airline-pilot-logbook-app',
+  '/free-pilot-logbook-app',
+  '/foreflight-logten-myflightbook-alternatives',
+  '/faa-currency-tracking',
+  '/republic-flica-schedule-import',
 ] as const
 
 export const CANONICAL_ORIGIN = 'https://www.logifi.io'
-export const APP_STORE_URL = 'https://apps.apple.com/us/app/logifi/id6786842277'
+export const APP_STORE_URL =
+  'https://apps.apple.com/us/app/logifi-pilot-logbook/id6786842277'
 export const APP_STORE_APP_ID = '6786842277'
 
 /** Default document and social preview copy for the app shell (nuxt.config head). */
@@ -41,6 +53,27 @@ export const ORGANIZATION_NAME = 'Logifi LLC'
 export const IOS_APP_APPLICATION_CATEGORY = 'UtilitiesApplication'
 
 export const HOMEPAGE_JSON_LD_ID = 'logifi-homepage-jsonld'
+export const MARKETING_SHELL_JSON_LD_ID = 'marketing-shell-jsonld'
+
+export const FOUNDER_PERSON = {
+  '@type': 'Person',
+  name: 'Derek Farmer',
+} as const
+
+export const LOGIFI_PRODUCT_DESCRIPTION =
+  'Built for 121 CA and FO flying: pairings, legs, and hours that match the job.'
+
+/** Features described on the public marketing site (homepage and pricing). */
+export const LOGIFI_FEATURE_LIST = [
+  'Logging, totals, history, currency tracking, and export',
+  'Autofi schedule import for Republic pilots during public beta',
+  'Import ForeFlight, LogTen Pro, MyFlightbook, or CSV',
+  'iPhone and web, with offline editing that syncs later',
+  'Form 8710 PDF, plus CSV and PDF export',
+  'Digifi paper logbook page scanning with review before import',
+  'Totals report with custom date ranges and CSV export',
+  'AC 120-78B-oriented recordkeeping and Part 61.57 currency tracking',
+] as const
 
 /** Dark marketing shell background (footer, landing pages). */
 export const MARKETING_DARK_BG = '#0a0e1a'
@@ -66,26 +99,11 @@ export const ORGANIZATION_SAME_AS = [
 export const SITEMAP_URL = `${CANONICAL_ORIGIN}/sitemap.xml`
 export const ROBOTS_NOINDEX = 'noindex'
 
-/** Article + FAQ pages shipped with release #233. */
-export const SITEMAP_MARKETING_COPY_LASTMOD = '2026-11-21'
-
-/** Paper logbook conversion page. */
-export const SITEMAP_PAPER_CONVERSION_LASTMOD = '2026-12-03'
-
-/** Older public marketing routes (pre-Nov 2026 article set). */
-export const SITEMAP_CORE_LASTMOD = '2026-09-14'
-
-const SITEMAP_LASTMOD: Record<string, string> = {
-  '/faq': SITEMAP_MARKETING_COPY_LASTMOD,
-  '/how-to-digitize-a-paper-pilot-logbook': SITEMAP_MARKETING_COPY_LASTMOD,
-  '/paper-logbook-conversion': SITEMAP_PAPER_CONVERSION_LASTMOD,
-  '/import-foreflight-logten-logbook': SITEMAP_MARKETING_COPY_LASTMOD,
-  '/airline-pilot-logbook-app': SITEMAP_MARKETING_COPY_LASTMOD,
-}
-
 export function lastmodForPublicPath(path: string): string {
   const normalized = normalizePublicPath(path)
-  return SITEMAP_LASTMOD[normalized] ?? SITEMAP_CORE_LASTMOD
+  const lastmod = SITEMAP_LASTMOD_BY_PATH[normalized]
+  if (!lastmod) throw new Error(`Missing sitemap lastmod for ${normalized}`)
+  return lastmod
 }
 
 /** Per-path title and description patched into the first HTML response (ssr:false shell). */
@@ -193,7 +211,62 @@ export function shouldEmbedItunesAppMeta(options?: {
   return true
 }
 
-/** Organization + iOS app facts already published on the marketing site. Homepage only. */
+function faqPageJsonLd(
+  pairs: ReadonlyArray<{ question: string; answer: string }>,
+): Record<string, unknown> {
+  return {
+    '@type': 'FAQPage',
+    mainEntity: pairs.map((pair) => ({
+      '@type': 'Question',
+      name: pair.question,
+      acceptedAnswer: { '@type': 'Answer', text: pair.answer },
+    })),
+  }
+}
+
+function howToJsonLd(
+  name: string,
+  steps: ReadonlyArray<{ name: string; text: string }>,
+): Record<string, unknown> {
+  return {
+    '@type': 'HowTo',
+    name,
+    step: steps.map((step) => ({
+      '@type': 'HowToStep',
+      name: step.name,
+      text: step.text,
+    })),
+  }
+}
+
+function digifiSoftwareApplication(): Record<string, unknown> {
+  const stripeRate = rateDollarsForMethod('stripe').toFixed(2)
+  return {
+    '@type': 'SoftwareApplication',
+    name: 'Digifi',
+    applicationCategory: IOS_APP_APPLICATION_CATEGORY,
+    operatingSystem: 'iOS, Web',
+    url: `${CANONICAL_ORIGIN}/digifi`,
+    description:
+      'Photograph paper logbook pages and review Digifi transcription before import. Every account includes 10 free pages.',
+    offers: [
+      {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+        description: `First ${WELCOME_CREDITS} pages free`,
+      },
+      {
+        '@type': 'Offer',
+        price: stripeRate,
+        priceCurrency: 'USD',
+        description: `Per page after ${WELCOME_CREDITS} free pages`,
+      },
+    ],
+  }
+}
+
+/** Organization + apps on the marketing homepage only. */
 export function homepageStructuredData(pathname: string): Record<string, unknown> | null {
   if (normalizePublicPath(pathname) !== '/') return null
   return {
@@ -204,6 +277,8 @@ export function homepageStructuredData(pathname: string): Record<string, unknown
         name: ORGANIZATION_NAME,
         url: CANONICAL_ORIGIN,
         logo: ORGANIZATION_LOGO_URL,
+        description: LOGIFI_PRODUCT_DESCRIPTION,
+        founder: FOUNDER_PERSON,
         sameAs: [...ORGANIZATION_SAME_AS],
       },
       {
@@ -212,6 +287,21 @@ export function homepageStructuredData(pathname: string): Record<string, unknown
         operatingSystem: 'iOS',
         applicationCategory: IOS_APP_APPLICATION_CATEGORY,
         url: APP_STORE_URL,
+        description: DEFAULT_SITE_DESCRIPTION,
+        featureList: [...LOGIFI_FEATURE_LIST],
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
+        },
+      },
+      {
+        '@type': 'WebApplication',
+        name: 'Logifi',
+        url: CANONICAL_ORIGIN,
+        applicationCategory: IOS_APP_APPLICATION_CATEGORY,
+        description: DEFAULT_SITE_DESCRIPTION,
+        featureList: [...LOGIFI_FEATURE_LIST],
         offers: {
           '@type': 'Offer',
           price: '0',
@@ -222,10 +312,112 @@ export function homepageStructuredData(pathname: string): Record<string, unknown
   }
 }
 
+export function digifiPageStructuredData(pathname: string): Record<string, unknown> | null {
+  if (normalizePublicPath(pathname) !== '/digifi') return null
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      digifiSoftwareApplication(),
+      howToJsonLd('How Digifi Works', DIGIFI_HOW_TO_STEPS),
+      faqPageJsonLd(DIGIFI_PAGE_FAQ),
+    ],
+  }
+}
+
+export function pricingPageStructuredData(pathname: string): Record<string, unknown> | null {
+  if (normalizePublicPath(pathname) !== '/pricing') return null
+  const stripeRate = rateDollarsForMethod('stripe').toFixed(2)
+  const lightningRate = rateDollarsForMethod('lightning').toFixed(2)
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'SoftwareApplication',
+        name: 'Logifi',
+        applicationCategory: IOS_APP_APPLICATION_CATEGORY,
+        operatingSystem: 'iOS, Web',
+        url: CANONICAL_ORIGIN,
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
+        },
+      },
+      {
+        '@type': 'SoftwareApplication',
+        name: 'Digifi',
+        applicationCategory: IOS_APP_APPLICATION_CATEGORY,
+        operatingSystem: 'iOS, Web',
+        url: `${CANONICAL_ORIGIN}/digifi`,
+        offers: [
+          {
+            '@type': 'Offer',
+            price: '0',
+            priceCurrency: 'USD',
+            description: `First ${WELCOME_CREDITS} pages free`,
+          },
+          {
+            '@type': 'Offer',
+            price: stripeRate,
+            priceCurrency: 'USD',
+            description: 'Per page by card after free pages',
+          },
+          {
+            '@type': 'Offer',
+            price: lightningRate,
+            priceCurrency: 'USD',
+            description: 'Per page with Bitcoin Lightning after free pages',
+          },
+        ],
+      },
+      faqPageJsonLd(PRICING_PAGE_FAQ),
+    ],
+  }
+}
+
+export function shellPageStructuredData(pathname: string): Record<string, unknown> | null {
+  return digifiPageStructuredData(pathname) ?? pricingPageStructuredData(pathname)
+}
+
+function structuredDataToScript(
+  id: string,
+  data: Record<string, unknown> | null,
+): string | null {
+  if (!data) return null
+  const json = JSON.stringify(data).replace(/</g, '\\u003c')
+  return `<script type="application/ld+json" id="${id}">${json}</script>`
+}
+
+export function shellPageJsonLdScript(pathname: string): string | null {
+  return structuredDataToScript(MARKETING_SHELL_JSON_LD_ID, shellPageStructuredData(pathname))
+}
+
+export function shellPageJsonLdJson(pathname: string): string | null {
+  const data = shellPageStructuredData(pathname)
+  if (!data) return null
+  return JSON.stringify(data).replace(/</g, '\\u003c')
+}
+
 export function homepageJsonLdJson(pathname: string): string | null {
   const data = homepageStructuredData(pathname)
   if (!data) return null
   return JSON.stringify(data).replace(/</g, '\\u003c')
+}
+
+export function digifiFaqStructuredData(): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: DIGIFI_PAGE_FAQ.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: { '@type': 'Answer', text: item.answer },
+    })),
+  }
+}
+
+export function digifiFaqJsonLdJson(): string {
+  return JSON.stringify(digifiFaqStructuredData()).replace(/</g, '\\u003c')
 }
 
 export function homepageJsonLdScript(pathname: string): string | null {

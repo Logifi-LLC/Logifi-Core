@@ -3,11 +3,28 @@
  * Vue renders the blocks as elements. The document hook uses the same blocks
  * for the crawlable HTML and JSON-LD in the first response.
  */
-import { CANONICAL_ORIGIN, MARKETING_SHELL_SEO, normalizePublicPath } from './publicSeo'
+import {
+  CANONICAL_ORIGIN,
+  FOUNDER_PERSON,
+  MARKETING_SHELL_SEO,
+  normalizePublicPath,
+  shellPageStructuredData,
+} from './publicSeo'
+import { DIGITIZE_GUIDE_HOW_TO_STEPS } from './digifiPageSeo'
 import { MARKETING_PAGE_SOURCES } from './marketingPagesContent'
 import { MARKETING_SHELL_BODIES } from './marketingShellBodies'
 
 export const MARKETING_ARTICLE_DATE = '2026-11-21'
+
+export const MARKETING_ARTICLE_AUTHOR = FOUNDER_PERSON
+
+/** Article dateModified by path (git dates or content edit dates). */
+export const MARKETING_ARTICLE_DATE_MODIFIED: Record<string, string> = {
+  '/how-to-digitize-a-paper-pilot-logbook': '2026-12-11',
+  '/import-foreflight-logten-logbook': '2026-12-11',
+  '/airline-pilot-logbook-app': '2026-12-11',
+  '/paper-logbook-conversion': '2026-12-10',
+}
 
 export type MarketingCopyActivePage =
   | 'faq'
@@ -15,6 +32,10 @@ export type MarketingCopyActivePage =
   | 'paper-conversion'
   | 'import-logbook'
   | 'airline-logbook'
+  | 'free-logbook'
+  | 'logbook-alternatives'
+  | 'faa-currency'
+  | 'flica-import'
 
 export type Inline =
   | { type: 'text'; text: string }
@@ -46,6 +67,10 @@ const ACTIVE_PAGE: Record<string, MarketingCopyActivePage> = {
   '/paper-logbook-conversion': 'paper-conversion',
   '/import-foreflight-logten-logbook': 'import-logbook',
   '/airline-pilot-logbook-app': 'airline-logbook',
+  '/free-pilot-logbook-app': 'free-logbook',
+  '/foreflight-logten-myflightbook-alternatives': 'logbook-alternatives',
+  '/faa-currency-tracking': 'faa-currency',
+  '/republic-flica-schedule-import': 'flica-import',
 }
 
 const INLINE_RE =
@@ -203,10 +228,14 @@ export function renderCrawlableHtml(blocks: Block[]): string {
 
 const CRAWLABLE_GUIDE_LINKS = [
   { href: '/faq', label: 'FAQ' },
+  { href: '/free-pilot-logbook-app', label: 'Free pilot logbook app' },
   { href: '/how-to-digitize-a-paper-pilot-logbook', label: 'Digitize a paper logbook' },
   { href: '/paper-logbook-conversion', label: 'Paper logbook conversion' },
   { href: '/import-foreflight-logten-logbook', label: 'Import ForeFlight or LogTen' },
+  { href: '/foreflight-logten-myflightbook-alternatives', label: 'ForeFlight and LogTen alternatives' },
   { href: '/airline-pilot-logbook-app', label: 'Airline pilot logbook' },
+  { href: '/faa-currency-tracking', label: 'FAA currency tracking' },
+  { href: '/republic-flica-schedule-import', label: 'Republic FLICA import' },
 ] as const
 
 /** Guides row for prerendered marketing copy pages (ssr:false shell). */
@@ -254,14 +283,49 @@ function faqJsonLd(blocks: Block[]): Record<string, unknown> {
   }
 }
 
-function articleJsonLd(headline: string, description: string): Record<string, unknown> {
+function articleJsonLd(
+  path: string,
+  headline: string,
+  description: string,
+): Record<string, unknown> {
+  const dateModified = MARKETING_ARTICLE_DATE_MODIFIED[path] ?? MARKETING_ARTICLE_DATE
   return {
     '@context': 'https://schema.org',
     '@type': 'Article',
     headline,
     description,
     datePublished: MARKETING_ARTICLE_DATE,
+    dateModified,
+    author: MARKETING_ARTICLE_AUTHOR,
     publisher: { '@type': 'Organization', name: 'Logifi' },
+  }
+}
+
+function digitizeGuideJsonLd(headline: string, description: string): Record<string, unknown> {
+  const path = '/how-to-digitize-a-paper-pilot-logbook'
+  const dateModified = MARKETING_ARTICLE_DATE_MODIFIED[path] ?? MARKETING_ARTICLE_DATE
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Article',
+        headline,
+        description,
+        datePublished: MARKETING_ARTICLE_DATE,
+        dateModified,
+        author: MARKETING_ARTICLE_AUTHOR,
+        publisher: { '@type': 'Organization', name: 'Logifi' },
+      },
+      {
+        '@type': 'HowTo',
+        name: headline,
+        step: DIGITIZE_GUIDE_HOW_TO_STEPS.map((step) => ({
+          '@type': 'HowToStep',
+          name: step.name,
+          text: step.text,
+        })),
+      },
+    ],
   }
 }
 
@@ -288,11 +352,13 @@ export function faqPairsFromBlocks(blocks: Block[]): Array<{ name: string; text:
 }
 
 function articleWithFaqJsonLd(
+  path: string,
   headline: string,
   description: string,
   blocks: Block[],
   datePublished: string,
 ): Record<string, unknown> {
+  const dateModified = MARKETING_ARTICLE_DATE_MODIFIED[path] ?? datePublished
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -301,6 +367,8 @@ function articleWithFaqJsonLd(
         headline,
         description,
         datePublished,
+        dateModified,
+        author: MARKETING_ARTICLE_AUTHOR,
         publisher: { '@type': 'Organization', name: 'Logifi' },
       },
       {
@@ -332,9 +400,11 @@ function buildPage(source: (typeof MARKETING_PAGE_SOURCES)[number]): MarketingPa
     jsonLd:
       source.kind === 'faq'
         ? faqJsonLd(blocks)
-        : source.kind === 'article-faq'
-          ? articleWithFaqJsonLd(headline.text, source.description, blocks, '2026-12-03')
-          : articleJsonLd(headline.text, source.description),
+        : source.path === '/how-to-digitize-a-paper-pilot-logbook'
+          ? digitizeGuideJsonLd(headline.text, source.description)
+          : source.kind === 'article-faq'
+            ? articleWithFaqJsonLd(source.path, headline.text, source.description, blocks, '2026-12-03')
+            : articleJsonLd(source.path, headline.text, source.description),
   }
 }
 
@@ -405,11 +475,13 @@ export function patchShellMarketingHead(headHtml: string, pathname: string): str
   const shell = MARKETING_SHELL_SEO[path]
   if (!shell) return null
   const canonical = path === '/' ? `${CANONICAL_ORIGIN}/` : `${CANONICAL_ORIGIN}${path}`
+  const structured = shellPageStructuredData(path)
   return patchMarketingMetaHead(headHtml, {
     title: shell.title,
     description: shell.description,
     ogType: 'website',
     ogUrl: canonical,
+    jsonLd: structured ?? undefined,
   })
 }
 

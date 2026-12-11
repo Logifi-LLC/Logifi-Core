@@ -66,10 +66,14 @@
         <h2 class="text-sm font-bold text-gray-200">Guides</h2>
         <nav class="mt-3 flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:gap-x-6 sm:gap-y-1" aria-label="Guides">
           <NuxtLink to="/faq" :class="guideLinkClass('faq')">FAQ</NuxtLink>
+          <NuxtLink to="/free-pilot-logbook-app" :class="guideLinkClass('free-logbook')">Free pilot logbook app</NuxtLink>
           <NuxtLink to="/how-to-digitize-a-paper-pilot-logbook" :class="guideLinkClass('digitize-logbook')">Digitize a paper logbook</NuxtLink>
           <NuxtLink to="/paper-logbook-conversion" :class="guideLinkClass('paper-conversion')">Paper logbook conversion</NuxtLink>
           <NuxtLink to="/import-foreflight-logten-logbook" :class="guideLinkClass('import-logbook')">Import ForeFlight or LogTen</NuxtLink>
+          <NuxtLink to="/foreflight-logten-myflightbook-alternatives" :class="guideLinkClass('logbook-alternatives')">ForeFlight and LogTen alternatives</NuxtLink>
           <NuxtLink to="/airline-pilot-logbook-app" :class="guideLinkClass('airline-logbook')">Airline pilot logbook</NuxtLink>
+          <NuxtLink to="/faa-currency-tracking" :class="guideLinkClass('faa-currency')">FAA currency tracking</NuxtLink>
+          <NuxtLink to="/republic-flica-schedule-import" :class="guideLinkClass('flica-import')">Republic FLICA import</NuxtLink>
         </nav>
       </div>
 
