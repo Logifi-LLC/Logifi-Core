@@ -3185,15 +3185,32 @@
                 Simulator
               </span>
             </div>
-            <NuxtLink
-              :to="startScanningRoute"
-              :class="[
-                'flex-shrink-0 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-3.5 py-2.5 text-sm font-quicksand font-semibold text-white shadow-sm transition-colors hover:bg-blue-700'
-              ]"
-            >
-              <Icon name="ri:scan-line" size="18" />
-              Start Scanning
-            </NuxtLink>
+            <div class="flex flex-shrink-0 items-center gap-2">
+              <NuxtLink
+                :to="startScanningRoute"
+                :class="[
+                  'inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-3.5 py-2.5 text-sm font-quicksand font-semibold text-white shadow-sm transition-colors hover:bg-blue-700'
+                ]"
+              >
+                <Icon name="ri:scan-line" size="18" />
+                Start Scanning
+              </NuxtLink>
+              <button
+                v-if="isIosAcarsAvailable && activeLogbook !== 'simulator'"
+                type="button"
+                :disabled="isAcarsScanning"
+                :class="[
+                  'inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-quicksand font-semibold transition-colors',
+                  isDarkMode
+                    ? 'border-gray-600 bg-gray-800 text-gray-100 hover:bg-gray-700 disabled:opacity-50'
+                    : 'border-gray-300 bg-white text-gray-900 hover:bg-gray-100 disabled:opacity-50'
+                ]"
+                @click="scanAcarsIntoEntry(newEntry)"
+              >
+                <Icon name="ri:camera-line" size="18" />
+                Scan ACARS
+              </button>
+            </div>
             <button
               type="button"
               @mousedown.prevent
@@ -3222,6 +3239,18 @@
               :aria-busy="isSavingEntry ? 'true' : undefined"
               @submit.prevent="onAddEntryFormSubmit"
             >
+              <p
+                v-if="acarsScanNotice"
+                :class="[
+                  'text-sm font-quicksand rounded-lg border px-3 py-2',
+                  isDarkMode
+                    ? 'border-blue-800/60 bg-blue-950/40 text-blue-100'
+                    : 'border-blue-200 bg-blue-50 text-blue-900'
+                ]"
+                role="status"
+              >
+                {{ acarsScanNotice }}
+              </p>
 
               <!-- Simulator layout -->
               <template v-if="activeLogbook === 'simulator'">
@@ -7193,6 +7222,7 @@ import {
   setFar117LookbackFlightEntries,
 } from '../utils/far117LookbackEntryCache'
 import { useCapacitorPlatform, isCapacitorNative } from '../composables/useCapacitorPlatform'
+import { useAcarsScan } from '../composables/useAcarsScan'
 import { resolveDigifiAppRoute } from '../utils/digifiMobileReview'
 import { useCatalogDrawerGestures } from '../composables/useCatalogDrawerGestures'
 import { usePullToRefresh } from '../composables/usePullToRefresh'
@@ -7328,6 +7358,23 @@ const { validateEntry: validateFlightTimeEntry, validationErrors, validationWarn
 
 // Offline support
 const { isOnline, connectivityReady, isSyncing, syncProgress, updateSyncProgress, checkOnlineStatus } = useOffline()
+const {
+  notice: acarsScanNotice,
+  scanning: isAcarsScanning,
+  scanAcarsIntoEntry,
+  queueBackfillAfterSave,
+  processPendingBackfillForUser,
+  isIosAcarsAvailable,
+} = useAcarsScan({
+  isOnline,
+  getUserId: () => user.value?.id ?? null,
+})
+watch(
+  () => user.value?.id,
+  (userId) => {
+    if (userId && isOnline.value) void processPendingBackfillForUser(userId)
+  }
+)
 const { showToast } = useToast()
 const {
   fetchSignaturesForEntries,
@@ -17331,6 +17378,8 @@ async function submitEntry(): Promise<void> {
         await addToQueue('insert', entryId, dbEntry, userId, { awaitSync })
       }
     }
+
+    queueBackfillAfterSave(entryToSave, userId)
 
     // Show success and close Add Entry form; for dual entries open finish signing flow
     const wasEditingExisting = !!editingEntryId.value

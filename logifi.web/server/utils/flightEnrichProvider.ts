@@ -54,7 +54,8 @@ export async function lookupFlightActuals(
   depIcao: string | undefined,
   arrIcao: string | undefined,
   airlineCode: string,
-  provider?: FlightEnrichProvider
+  provider?: FlightEnrichProvider,
+  expectedOutUtc?: string
 ): Promise<EnrichmentResult> {
   const p = provider ?? getFlightEnrichProvider()
   
@@ -64,7 +65,8 @@ export async function lookupFlightActuals(
       dateYYYYMMDD,
       depIcao,
       arrIcao,
-      airlineCode
+      airlineCode,
+      expectedOutUtc
     )
   }
   
