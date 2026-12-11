@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://www.logifi.io/</loc><lastmod>2026-12-10</lastmod></url>
+  <url><loc>https://www.logifi.io/</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://www.logifi.io/integrations</loc><lastmod>2026-12-10</lastmod></url>
-  <url><loc>https://www.logifi.io/pricing</loc><lastmod>2026-12-03</lastmod></url>
+  <url><loc>https://www.logifi.io/pricing</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://www.logifi.io/developers</loc><lastmod>2026-12-08</lastmod></url>
   <url><loc>https://www.logifi.io/feedback</loc><lastmod>2026-12-08</lastmod></url>
   <url><loc>https://www.logifi.io/data-sources</loc><lastmod>2026-12-08</lastmod></url>
   <url><loc>https://www.logifi.io/terms</loc><lastmod>2026-12-08</lastmod></url>
   <url><loc>https://www.logifi.io/privacy</loc><lastmod>2026-12-08</lastmod></url>
-  <url><loc>https://www.logifi.io/digifi</loc><lastmod>2026-12-03</lastmod></url>
-  <url><loc>https://www.logifi.io/faq</loc><lastmod>2026-12-10</lastmod></url>
-  <url><loc>https://www.logifi.io/how-to-digitize-a-paper-pilot-logbook</loc><lastmod>2026-12-10</lastmod></url>
-  <url><loc>https://www.logifi.io/paper-logbook-conversion</loc><lastmod>2026-12-10</lastmod></url>
-  <url><loc>https://www.logifi.io/import-foreflight-logten-logbook</loc><lastmod>2026-12-10</lastmod></url>
-  <url><loc>https://www.logifi.io/airline-pilot-logbook-app</loc><lastmod>2026-12-10</lastmod></url>
+  <url><loc>https://www.logifi.io/digifi</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://www.logifi.io/faq</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://www.logifi.io/how-to-digitize-a-paper-pilot-logbook</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://www.logifi.io/paper-logbook-conversion</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://www.logifi.io/import-foreflight-logten-logbook</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://www.logifi.io/airline-pilot-logbook-app</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://www.logifi.io/free-pilot-logbook-app</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://www.logifi.io/foreflight-logten-myflightbook-alternatives</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://www.logifi.io/faa-currency-tracking</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://www.logifi.io/republic-flica-schedule-import</loc><lastmod>2026-12-11</lastmod></url>
 </urlset>

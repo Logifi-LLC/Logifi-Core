@@ -175,6 +175,10 @@ export type MarketingActivePage =
   | 'paper-conversion'
   | 'import-logbook'
   | 'airline-logbook'
+  | 'free-logbook'
+  | 'logbook-alternatives'
+  | 'faa-currency'
+  | 'flica-import'
 
 const props = withDefaults(
   defineProps<{

@@ -83,6 +83,10 @@ describe('marketing copy pages', () => {
       '/how-to-digitize-a-paper-pilot-logbook',
       '/import-foreflight-logten-logbook',
       '/airline-pilot-logbook-app',
+      '/free-pilot-logbook-app',
+      '/foreflight-logten-myflightbook-alternatives',
+      '/faa-currency-tracking',
+      '/republic-flica-schedule-import',
       '/paper-logbook-conversion',
     ])
     for (const source of MARKETING_PAGE_SOURCES) {

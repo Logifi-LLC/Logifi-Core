@@ -39,6 +39,10 @@ const EXACT_APP_PATHS = new Set([
   '/paper-logbook-conversion',
   '/import-foreflight-logten-logbook',
   '/airline-pilot-logbook-app',
+  '/free-pilot-logbook-app',
+  '/foreflight-logten-myflightbook-alternatives',
+  '/faa-currency-tracking',
+  '/republic-flica-schedule-import',
 ])
 
 const DYNAMIC_APP_PATHS = [

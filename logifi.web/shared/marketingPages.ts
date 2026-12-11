@@ -32,6 +32,10 @@ export type MarketingCopyActivePage =
   | 'paper-conversion'
   | 'import-logbook'
   | 'airline-logbook'
+  | 'free-logbook'
+  | 'logbook-alternatives'
+  | 'faa-currency'
+  | 'flica-import'
 
 export type Inline =
   | { type: 'text'; text: string }
@@ -63,6 +67,10 @@ const ACTIVE_PAGE: Record<string, MarketingCopyActivePage> = {
   '/paper-logbook-conversion': 'paper-conversion',
   '/import-foreflight-logten-logbook': 'import-logbook',
   '/airline-pilot-logbook-app': 'airline-logbook',
+  '/free-pilot-logbook-app': 'free-logbook',
+  '/foreflight-logten-myflightbook-alternatives': 'logbook-alternatives',
+  '/faa-currency-tracking': 'faa-currency',
+  '/republic-flica-schedule-import': 'flica-import',
 }
 
 const INLINE_RE =
@@ -220,10 +228,14 @@ export function renderCrawlableHtml(blocks: Block[]): string {
 
 const CRAWLABLE_GUIDE_LINKS = [
   { href: '/faq', label: 'FAQ' },
+  { href: '/free-pilot-logbook-app', label: 'Free pilot logbook app' },
   { href: '/how-to-digitize-a-paper-pilot-logbook', label: 'Digitize a paper logbook' },
   { href: '/paper-logbook-conversion', label: 'Paper logbook conversion' },
   { href: '/import-foreflight-logten-logbook', label: 'Import ForeFlight or LogTen' },
+  { href: '/foreflight-logten-myflightbook-alternatives', label: 'ForeFlight and LogTen alternatives' },
   { href: '/airline-pilot-logbook-app', label: 'Airline pilot logbook' },
+  { href: '/faa-currency-tracking', label: 'FAA currency tracking' },
+  { href: '/republic-flica-schedule-import', label: 'Republic FLICA import' },
 ] as const
 
 /** Guides row for prerendered marketing copy pages (ssr:false shell). */
