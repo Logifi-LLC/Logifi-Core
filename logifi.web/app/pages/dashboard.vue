@@ -7228,6 +7228,7 @@ import {
   parseLocalFirstEnvelope,
   serializeLocalFirstEnvelope,
 } from '../utils/localFirstProfileStorage'
+import { fillLocalPilotProfileFromRemoteWhereStillDefault } from '../utils/pilotProfileRemoteMerge'
 import { isTransientSyncError } from '../utils/syncTransientErrors'
 import { apiFetch } from '../utils/apiFetch'
 import { useSyncQueue } from '../composables/useSyncQueue'
@@ -11298,6 +11299,8 @@ const simOverviewFields = computed((): { key: TotalsMetricKey; label: string }[]
   return fields
 })
 const pilotProfileLoaded = ref(false)
+/** False until first pilot profile cloud reconcile finishes (or is skipped). Blocks autosave flush on stale local. */
+const pilotProfileRemoteSynced = ref(false)
 const csvFileInput = ref<HTMLInputElement | null>(null)
 
 // Form 8710 state
@@ -13429,6 +13432,7 @@ async function handleSettingsProviderImportFile(payload: {
 
 function loadPilotProfilePrefs(): void {
   if (!isBrowser) return
+  pilotProfileRemoteSynced.value = false
   try {
     const stored = readUserScopedLocal(PILOT_PROFILE_STORAGE_KEY, true)
     const envelope = parseLocalFirstEnvelope(stored, (legacy) => ({
@@ -13557,11 +13561,62 @@ async function flushPilotProfileToSupabase(): Promise<boolean> {
   }
 }
 
+function pilotProfilePrefsFromSupabaseRow(row: Record<string, unknown>): Partial<PilotProfilePrefs> {
+  const prefs: Partial<PilotProfilePrefs> = {}
+  if (row.full_name != null) prefs.name = row.full_name as string
+  if (row.certificate_number != null) prefs.certificateNumber = row.certificate_number as string
+  if (row.date_of_birth != null) prefs.dateOfBirth = String(row.date_of_birth)
+  if (row.place_of_birth != null) prefs.placeOfBirth = row.place_of_birth as string
+  if (row.role === 'STUDENT' || row.role === 'INSTRUCTOR' || row.role === 'DUAL') {
+    prefs.role = row.role
+  }
+  if (row.cfi_number != null) prefs.cfiNumber = row.cfi_number as string
+  if (row.cfi_expiration != null) {
+    prefs.cfiExpiration = normalizeCfiExpiration(String(row.cfi_expiration))
+  }
+  if (row.medical_class != null) prefs.medicalClass = String(row.medical_class)
+  if (row.medical_expires_on != null) prefs.medicalExpiresOn = String(row.medical_expires_on).slice(0, 10)
+  const res = row.residential_address as { street?: string; city?: string; state?: string; zip?: string } | null
+  if (res) {
+    prefs.residentialAddress = res.street ?? ''
+    prefs.residentialCity = res.city ?? ''
+    prefs.residentialState = res.state ?? ''
+    prefs.residentialZip = res.zip ?? ''
+  }
+  const mail = row.mailing_address as { street?: string; city?: string; state?: string; zip?: string } | null
+  if (mail) {
+    prefs.mailingAddress = mail.street ?? ''
+    prefs.mailingCity = mail.city ?? ''
+    prefs.mailingState = mail.state ?? ''
+    prefs.mailingZip = mail.zip ?? ''
+  }
+  const pref = row.preferences as Record<string, unknown> | null
+  if (pref) {
+    prefs.callsign = (pref.callsign as string) ?? ''
+    prefs.homeBase = (pref.homeBase as string) ?? ''
+    prefs.certificates = (pref.certificates as string) ?? ''
+    prefs.flightGoals = (pref.flightGoals as string) ?? ''
+    prefs.notes = (pref.notes as string) ?? ''
+    if (pref.enableMilitaryFields != null) {
+      prefs.enableMilitaryFields = pref.enableMilitaryFields === true || pref.enableMilitaryFields === 'true'
+    }
+    const dfr = pref.defaultFlightRole
+    if (dfr === 'PIC' || dfr === 'SIC' || dfr === '') {
+      prefs.defaultFlightRole = dfr
+    }
+    prefs.timeDisplay = parseTimeDisplayMode(pref.timeDisplay)
+    const simTypes = pref.simDeviceTypes as Record<string, SimTypeKey> | undefined
+    if (simTypes && typeof simTypes === 'object') {
+      mergeSimDeviceCatalog(simTypes)
+    }
+  }
+  return prefs
+}
+
 /** Load pilot profile from Supabase when local copy is not newer / dirty. */
 async function loadPilotProfileFromSupabase(): Promise<void> {
-  if (!user.value?.id || !isBrowser) return
-  if (pilotProfileHasPendingLocalChanges()) {
-    await flushPilotProfileToSupabase()
+  if (!user.value?.id || !isBrowser) {
+    pilotProfileRemoteSynced.value = true
     return
   }
   try {
@@ -13596,70 +13651,38 @@ async function loadPilotProfileFromSupabase(): Promise<void> {
       }
       return
     }
+    const remotePrefs = pilotProfilePrefsFromSupabaseRow(row as Record<string, unknown>)
     const remoteUpdatedAt =
       typeof row.updated_at === 'string' ? new Date(row.updated_at).getTime() : 0
     const localUpdatedAt = pilotProfileStorageEnvelope?.localUpdatedAt
       ? new Date(pilotProfileStorageEnvelope.localUpdatedAt).getTime()
       : 0
-    if (localUpdatedAt > remoteUpdatedAt && localUpdatedAt > 0) {
+    if (pilotProfileHasPendingLocalChanges()) {
+      fillLocalPilotProfileFromRemoteWhereStillDefault(pilotProfile, remotePrefs, pilotProfileDefaults)
+      savePilotProfilePrefs(true)
       await flushPilotProfileToSupabase()
       return
     }
-    const prefs: Partial<PilotProfilePrefs> = {}
-    if (row.full_name != null) prefs.name = row.full_name
-    if (row.certificate_number != null) prefs.certificateNumber = row.certificate_number
-    if (row.date_of_birth != null) prefs.dateOfBirth = row.date_of_birth
-    if (row.place_of_birth != null) prefs.placeOfBirth = row.place_of_birth
-    if (row.role === 'STUDENT' || row.role === 'INSTRUCTOR' || row.role === 'DUAL') {
-      prefs.role = row.role
-    }
-    if (row.cfi_number != null) prefs.cfiNumber = row.cfi_number
-    if (row.cfi_expiration != null) {
-      prefs.cfiExpiration = normalizeCfiExpiration(String(row.cfi_expiration))
-    }
-    if (row.medical_class != null) prefs.medicalClass = String(row.medical_class)
-    if (row.medical_expires_on != null) prefs.medicalExpiresOn = String(row.medical_expires_on).slice(0, 10)
-    const res = row.residential_address as { street?: string; city?: string; state?: string; zip?: string } | null
-    if (res) {
-      prefs.residentialAddress = res.street ?? ''
-      prefs.residentialCity = res.city ?? ''
-      prefs.residentialState = res.state ?? ''
-      prefs.residentialZip = res.zip ?? ''
-    }
-    const mail = row.mailing_address as { street?: string; city?: string; state?: string; zip?: string } | null
-    if (mail) {
-      prefs.mailingAddress = mail.street ?? ''
-      prefs.mailingCity = mail.city ?? ''
-      prefs.mailingState = mail.state ?? ''
-      prefs.mailingZip = mail.zip ?? ''
-    }
-    const pref = row.preferences as Record<string, unknown> | null
-    if (pref) {
-      prefs.callsign = (pref.callsign as string) ?? ''
-      prefs.homeBase = (pref.homeBase as string) ?? ''
-      prefs.certificates = (pref.certificates as string) ?? ''
-      prefs.flightGoals = (pref.flightGoals as string) ?? ''
-      prefs.notes = (pref.notes as string) ?? ''
-      if (pref.enableMilitaryFields != null) {
-        prefs.enableMilitaryFields = pref.enableMilitaryFields === true || pref.enableMilitaryFields === 'true'
+    if (localUpdatedAt > remoteUpdatedAt && localUpdatedAt > 0) {
+      fillLocalPilotProfileFromRemoteWhereStillDefault(pilotProfile, remotePrefs, pilotProfileDefaults)
+      if (pilotProfileHasPendingLocalChanges()) {
+        savePilotProfilePrefs(true)
+        await flushPilotProfileToSupabase()
+      } else {
+        Object.assign(pilotProfile, pilotProfileDefaults, remotePrefs)
+        savePilotProfilePrefs(false)
       }
-      const dfr = pref.defaultFlightRole
-      if (dfr === 'PIC' || dfr === 'SIC' || dfr === '') {
-        prefs.defaultFlightRole = dfr
-      }
-      prefs.timeDisplay = parseTimeDisplayMode(pref.timeDisplay)
-      const simTypes = pref.simDeviceTypes as Record<string, SimTypeKey> | undefined
-      if (simTypes && typeof simTypes === 'object') {
-        mergeSimDeviceCatalog(simTypes)
-      }
+      return
     }
-    Object.assign(pilotProfile, pilotProfileDefaults, prefs)
+    Object.assign(pilotProfile, pilotProfileDefaults, remotePrefs)
     savePilotProfilePrefs(false)
   } catch (err) {
     console.warn('[LoadPilotProfile] Error loading from Supabase:', err)
     if (pilotProfileHasPendingLocalChanges()) {
       await flushPilotProfileToSupabase()
     }
+  } finally {
+    pilotProfileRemoteSynced.value = true
   }
 }
 
@@ -19006,6 +19029,7 @@ watch(
 watch(
   pilotProfile,
   () => {
+    if (!pilotProfileLoaded.value || !pilotProfileRemoteSynced.value) return
     savePilotProfilePrefs()
     savePilotProfileToSupabase()
   },

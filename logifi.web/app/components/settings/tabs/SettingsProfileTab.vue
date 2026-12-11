@@ -145,44 +145,72 @@
             </p>
           </div>
           <div v-if="showCfiFields" class="space-y-3 px-4 py-3">
-            <SettingsField
-              label="Signing PIN"
-              hint="Used when signing student log entries. 4–12 characters."
-              :is-dark-mode="isDarkMode"
-            >
-              <template #default="{ inputClass }">
-                <input
-                  v-model="signingPin"
-                  type="password"
-                  autocomplete="new-password"
-                  maxlength="12"
-                  placeholder="Enter PIN"
-                  :class="inputClass"
-                  :disabled="isSavingPin"
-                />
-              </template>
-            </SettingsField>
-            <SettingsField label="Confirm signing PIN" :is-dark-mode="isDarkMode">
-              <template #default="{ inputClass }">
-                <input
-                  v-model="signingPinConfirm"
-                  type="password"
-                  autocomplete="new-password"
-                  maxlength="12"
-                  placeholder="Confirm PIN"
-                  :class="inputClass"
-                  :disabled="isSavingPin"
-                />
-              </template>
-            </SettingsField>
-            <button
-              type="button"
-              :class="[btnPrimary, 'w-full']"
-              :disabled="isSavingPin || !signingPin || !signingPinConfirm"
-              @click="onSaveSigningPin"
-            >
-              {{ isSavingPin ? 'Saving…' : 'Save signing PIN' }}
-            </button>
+            <template v-if="signingPinIsSet && !changingSigningPin">
+              <p class="text-sm" :class="isDarkMode ? 'text-gray-200' : 'text-gray-700'">
+                Signing PIN is set
+              </p>
+              <button
+                type="button"
+                class="min-h-11 w-full rounded-lg border px-4 py-2 text-sm font-semibold transition-colors"
+                :class="
+                  isDarkMode
+                    ? 'border-gray-600 text-gray-100 hover:bg-gray-700/50'
+                    : 'border-gray-300 text-gray-900 hover:bg-gray-50'
+                "
+                @click="beginChangeSigningPin"
+              >
+                Change PIN
+              </button>
+            </template>
+            <template v-else>
+              <SettingsField
+                label="Signing PIN"
+                hint="Used when signing student log entries. 4–12 characters."
+                :is-dark-mode="isDarkMode"
+              >
+                <template #default="{ inputClass }">
+                  <input
+                    v-model="signingPin"
+                    type="password"
+                    autocomplete="new-password"
+                    maxlength="12"
+                    placeholder="Enter PIN"
+                    :class="[inputClass, 'min-h-11']"
+                    :disabled="isSavingPin"
+                  />
+                </template>
+              </SettingsField>
+              <SettingsField label="Confirm signing PIN" :is-dark-mode="isDarkMode">
+                <template #default="{ inputClass }">
+                  <input
+                    v-model="signingPinConfirm"
+                    type="password"
+                    autocomplete="new-password"
+                    maxlength="12"
+                    placeholder="Confirm PIN"
+                    :class="[inputClass, 'min-h-11']"
+                    :disabled="isSavingPin"
+                  />
+                </template>
+              </SettingsField>
+              <button
+                type="button"
+                :class="[btnPrimary, 'min-h-11 w-full']"
+                :disabled="isSavingPin || !signingPin || !signingPinConfirm"
+                @click="onSaveSigningPin"
+              >
+                {{ isSavingPin ? 'Saving…' : 'Save signing PIN' }}
+              </button>
+              <button
+                v-if="signingPinIsSet && changingSigningPin"
+                type="button"
+                class="min-h-11 w-full text-sm font-medium"
+                :class="isDarkMode ? 'text-gray-400' : 'text-gray-600'"
+                @click="cancelChangeSigningPin"
+              >
+                Cancel
+              </button>
+            </template>
           </div>
           <div class="px-4 py-3">
             <SettingsField
@@ -384,7 +412,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
   cfiCertificateNumberError,
   cfiExpirationError,
@@ -447,12 +475,14 @@ defineEmits<{
 
 const { helper, btnPrimary } = useSettingsClasses(computed(() => props.isDarkMode))
 const { showToast } = useToast()
-const { setSigningPin } = useFlightSigning()
+const { setSigningPin, fetchSigningPinIsSet } = useFlightSigning()
 
 const certificatesTextareaRef = ref<InstanceType<typeof SettingsAutoTextarea> | null>(null)
 const signingPin = ref('')
 const signingPinConfirm = ref('')
 const isSavingPin = ref(false)
+const signingPinIsSet = ref(false)
+const changingSigningPin = ref(false)
 const cfiNumberError = ref<string | null>(null)
 const cfiExpirationErrorText = ref<string | null>(null)
 const medicalError = ref<string | null>(null)
@@ -474,6 +504,43 @@ const showCfiFields = computed(
   () => props.profile.role === 'INSTRUCTOR' || props.profile.role === 'DUAL'
 )
 
+async function refreshSigningPinStatus(): Promise<void> {
+  if (!showCfiFields.value) {
+    signingPinIsSet.value = false
+    changingSigningPin.value = false
+    return
+  }
+  const result = await fetchSigningPinIsSet()
+  signingPinIsSet.value = result.success && result.data === true
+  if (!signingPinIsSet.value) {
+    changingSigningPin.value = false
+  }
+}
+
+onMounted(() => {
+  void refreshSigningPinStatus()
+})
+
+watch(showCfiFields, (visible) => {
+  if (visible) void refreshSigningPinStatus()
+  else {
+    signingPinIsSet.value = false
+    changingSigningPin.value = false
+  }
+})
+
+function beginChangeSigningPin(): void {
+  changingSigningPin.value = true
+  signingPin.value = ''
+  signingPinConfirm.value = ''
+}
+
+function cancelChangeSigningPin(): void {
+  changingSigningPin.value = false
+  signingPin.value = ''
+  signingPinConfirm.value = ''
+}
+
 const profileSubTabs = [
   { value: 'profile', label: 'Personal', id: 'pilot-profile-tab-form', panelId: 'pilot-profile-panel-profile' },
   { value: 'stats', label: 'Stats & currency', id: 'pilot-profile-tab-stats', panelId: 'pilot-profile-panel-stats' },
@@ -493,6 +560,8 @@ async function onSaveSigningPin() {
     }
     signingPin.value = ''
     signingPinConfirm.value = ''
+    signingPinIsSet.value = true
+    changingSigningPin.value = false
     showToast('Signing PIN saved', { type: 'success' })
   } finally {
     isSavingPin.value = false

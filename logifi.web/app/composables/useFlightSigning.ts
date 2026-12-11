@@ -169,6 +169,26 @@ export const useFlightSigning = () => {
     return userId
   }
 
+  /** Whether the signed-in user has a signing PIN (never fetches the hash). */
+  const fetchSigningPinIsSet = async (): Promise<SigningResult<boolean>> => {
+    try {
+      error.value = null
+      const userId = requireUserId()
+      const { count, error: queryError } = await supabase
+        .from('user_profiles')
+        .select('id', { count: 'exact', head: true })
+        .eq('id', userId)
+        .not('signing_pin_hash', 'is', null)
+      if (queryError) throw queryError
+      return { success: true, data: (count ?? 0) > 0 }
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : 'Failed to check signing PIN status'
+      error.value = errorMessage
+      return { success: false, error: errorMessage }
+    }
+  }
+
   const setSigningPin = async (pin: string): Promise<SigningResult<true>> => {
     try {
       isLoading.value = true
@@ -730,6 +750,7 @@ export const useFlightSigning = () => {
     pendingSignatures,
     isLoading,
     error,
+    fetchSigningPinIsSet,
     setSigningPin,
     signLogEntry,
     guestSignLogEntry,
