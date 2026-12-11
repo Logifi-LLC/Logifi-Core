@@ -7,22 +7,22 @@ function linesFromText(text: string) {
 }
 
 describe('acarsParser honeywell MCDU', () => {
-  const republicSample = `
-FLT NO/DAY: RPA4460 /10
-DEP/DEST: KLGA/KATL
+  const inlineSample = `
+FLT NO/DAY: TST1234 /10
+DEP/DEST: KAAA/KBBB
 OUT 1234 OFF 1245 ON 1502 IN 1515
 BLOCK 170
 FLIGHT 02:27
 `
 
-  it('parses a Republic Honeywell MCDU sample', () => {
-    const result = parseAcarsLines(linesFromText(republicSample), {
+  it('parses a synthetic Honeywell MCDU inline sample', () => {
+    const result = parseAcarsLines(linesFromText(inlineSample), {
       referenceUtc: new Date('2026-08-10T12:00:00Z'),
     })
-    expect(result.fields.flightNumber).toBe('RPA4460')
+    expect(result.fields.flightNumber).toBe('TST1234')
     expect(result.fields.date).toBe('2026-08-10')
-    expect(result.fields.departure).toBe('KLGA')
-    expect(result.fields.destination).toBe('KATL')
+    expect(result.fields.departure).toBe('KAAA')
+    expect(result.fields.destination).toBe('KBBB')
     expect(result.fields.oooi.out).toBe('12:34')
     expect(result.fields.oooi.off).toBe('12:45')
     expect(result.fields.oooi.on).toBe('15:02')
@@ -33,8 +33,8 @@ FLIGHT 02:27
 
   it('tolerates missing IN before brake-set', () => {
     const text = `
-FLT NO/DAY: RPA4460/10
-DEP/DEST: KLGA/KATL
+FLT NO/DAY: TST1234/10
+DEP/DEST: KAAA/KBBB
 OUT 1234 OFF 1245 ON 1502 IN
 BLOCK 02:50
 `
@@ -48,8 +48,8 @@ BLOCK 02:50
 
   it('normalizes OCR O vs 0 in clocks', () => {
     const text = `
-FLT NO/DAY: RPA4460/10
-DEP/DEST: KLGA/KATL
+FLT NO/DAY: TST1234/10
+DEP/DEST: KAAA/KBBB
 OUT 12O4 OFF 1245 ON 1502 IN 1515
 `
     const result = parseAcarsLines(linesFromText(text), {
@@ -60,8 +60,8 @@ OUT 12O4 OFF 1245 ON 1502 IN 1515
 
   it('parses HH:MM block time', () => {
     const text = `
-FLT NO/DAY: RPA123/15
-DEP/DEST: KBOS/KLGA
+FLT NO/DAY: TST001/15
+DEP/DEST: KCCC/KDDD
 OUT 1800 OFF 1810 ON 1910 IN 1920
 BLOCK 01:20
 `

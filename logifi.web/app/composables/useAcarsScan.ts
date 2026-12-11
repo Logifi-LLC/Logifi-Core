@@ -55,6 +55,32 @@ function airportDisplay(code: string | null | undefined): string {
 
 export type AcarsScanNotice = string | null
 
+export type AcarsEnrichFailureReason = 'offline' | 'network' | 'no_match'
+
+export function acarsEnrichFailureNotice(reason: AcarsEnrichFailureReason): string {
+  if (reason === 'offline' || reason === 'network') {
+    return 'Tail and aircraft type will backfill when you are online.'
+  }
+  return 'Could not look up tail and aircraft type right now — enter them manually.'
+}
+
+export function acarsEnrichFailureReasonFromError(
+  err: unknown,
+  isOnline: boolean
+): AcarsEnrichFailureReason {
+  if (!isOnline) return 'offline'
+  if (err && typeof err === 'object') {
+    const e = err as {
+      statusCode?: number
+      status?: number
+      response?: { status?: number }
+    }
+    const httpStatus = e.statusCode ?? e.status ?? e.response?.status
+    if (typeof httpStatus === 'number' && httpStatus >= 400) return 'no_match'
+  }
+  return 'network'
+}
+
 export interface AcarsEnrichContext {
   flightNumber: string
   departureDate: string
@@ -114,8 +140,8 @@ export function useAcarsScan(options: {
   async function enrichTailAndType(
     entry: EditableLogEntry,
     context: AcarsEnrichContext
-  ): Promise<boolean> {
-    if (!options.isOnline.value) return false
+  ): Promise<{ ok: true } | { ok: false; reason: AcarsEnrichFailureReason }> {
+    if (!options.isOnline.value) return { ok: false, reason: 'offline' }
     try {
       const response = await withTimeout(
         apiFetch<{
@@ -143,9 +169,12 @@ export function useAcarsScan(options: {
         entry.aircraftMakeModel = response.aircraftType.toUpperCase()
         filled = true
       }
-      return filled
-    } catch {
-      return false
+      return filled ? { ok: true } : { ok: false, reason: 'no_match' }
+    } catch (err) {
+      return {
+        ok: false,
+        reason: acarsEnrichFailureReasonFromError(err, options.isOnline.value),
+      }
     }
   }
 
@@ -163,8 +192,8 @@ export function useAcarsScan(options: {
       if (!context) return
       lastEnrichContext = context
       const enriched = await enrichTailAndType(entry, context)
-      if (!enriched) {
-        notice.value = `${notice.value ?? ''} Tail and aircraft type will backfill when you are online.`.trim()
+      if (!enriched.ok) {
+        notice.value = `${notice.value ?? ''} ${acarsEnrichFailureNotice(enriched.reason)}`.trim()
       }
     } catch (err) {
       console.warn('[useAcarsScan] scan failed', err)

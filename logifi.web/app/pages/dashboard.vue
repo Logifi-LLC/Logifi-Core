@@ -3193,7 +3193,7 @@
                 ]"
               >
                 <Icon name="ri:scan-line" size="18" />
-                Start Scanning
+                Scan Paper
               </NuxtLink>
               <button
                 v-if="isIosAcarsAvailable && activeLogbook !== 'simulator'"
