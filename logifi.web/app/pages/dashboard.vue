@@ -7368,6 +7368,15 @@ const {
 } = useAcarsScan({
   isOnline,
   getUserId: () => user.value?.id ?? null,
+  getDefaultFlightRole: () => pilotProfile.defaultFlightRole,
+  onOooiTimesPopulated: () => {
+    if (isCommercialMode.value) return
+    isCommercialMode.value = true
+    isMetersMode.value = false
+    newEntry.meters = undefined
+    captureAddOooiDerivedTimeBaseline()
+    clearAddOooiFieldTouched()
+  },
 })
 watch(
   () => user.value?.id,
@@ -8525,6 +8534,8 @@ interface PilotProfilePrefs {
   notes: string
   /** Show military logbook fields (e.g. NVG time + condition) */
   enableMilitaryFields: boolean
+  /** Prefill PIC/SIC block time when scanning ACARS */
+  defaultFlightRole: '' | 'PIC' | 'SIC'
   timeDisplay: 'auto' | 'clock' | 'decimal'
   role: 'STUDENT' | 'INSTRUCTOR' | 'DUAL'
   cfiNumber: string
@@ -8570,6 +8581,7 @@ const pilotProfileDefaults: PilotProfilePrefs = {
   flightGoals: '',
   notes: '',
   enableMilitaryFields: false,
+  defaultFlightRole: '',
   timeDisplay: 'auto',
   role: 'STUDENT',
   cfiNumber: '',
@@ -13436,6 +13448,11 @@ async function buildPilotProfileSupabasePayload(
   if (pilotProfile.flightGoals) preferences.flightGoals = pilotProfile.flightGoals
   if (pilotProfile.notes) preferences.notes = pilotProfile.notes
   preferences.enableMilitaryFields = pilotProfile.enableMilitaryFields
+  if (pilotProfile.defaultFlightRole === 'PIC' || pilotProfile.defaultFlightRole === 'SIC') {
+    preferences.defaultFlightRole = pilotProfile.defaultFlightRole
+  } else {
+    preferences.defaultFlightRole = ''
+  }
   preferences.timeDisplay = parseTimeDisplayMode(pilotProfile.timeDisplay)
   const simCatalog = getSimDeviceCatalogSnapshot()
   if (Object.keys(simCatalog).length > 0) {
@@ -13566,6 +13583,10 @@ async function loadPilotProfileFromSupabase(): Promise<void> {
       prefs.notes = (pref.notes as string) ?? ''
       if (pref.enableMilitaryFields != null) {
         prefs.enableMilitaryFields = pref.enableMilitaryFields === true || pref.enableMilitaryFields === 'true'
+      }
+      const dfr = pref.defaultFlightRole
+      if (dfr === 'PIC' || dfr === 'SIC' || dfr === '') {
+        prefs.defaultFlightRole = dfr
       }
       prefs.timeDisplay = parseTimeDisplayMode(pref.timeDisplay)
       const simTypes = pref.simDeviceTypes as Record<string, SimTypeKey> | undefined
