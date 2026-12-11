@@ -3,12 +3,21 @@ import { ref } from 'vue'
 import {
   acarsEnrichFailureNotice,
   acarsEnrichFailureReasonFromError,
+  acarsParseResultHasOooiTime,
+  applyAcarsParseResultToEntry,
 } from '../useAcarsScan'
+import type { AcarsParseResult } from '~/utils/acarsParser'
+import { createEmptyFlightTime } from '~/utils/logbookTypes'
 
 const apiFetchMock = vi.hoisted(() => vi.fn())
+const getAccessTokenMock = vi.hoisted(() => vi.fn(() => 'test-access-token'))
 
 vi.mock('~/utils/apiFetch', () => ({
   apiFetch: apiFetchMock,
+}))
+
+vi.mock('~/composables/useAuth', () => ({
+  useAuth: () => ({ getAccessToken: getAccessTokenMock }),
 }))
 
 vi.mock('~/composables/useSyncQueue', () => ({
@@ -28,6 +37,39 @@ vi.mock('@capacitor/core', () => ({
     }),
   }),
 }))
+
+function sampleParseResult(overrides?: Partial<AcarsParseResult['fields']>): AcarsParseResult {
+  return {
+    templateId: 'honeywell-mcdu-flight-times',
+    fields: {
+      date: '2024-06-10',
+      flightNumber: 'TST1234',
+      departure: 'KAAA',
+      destination: 'KBBB',
+      oooi: { isZulu: true, out: '16:38', off: '16:54', on: '19:21', in: '19:28' },
+      blockTimeHours: 2.9,
+      expectedOutUtc: null,
+      ...overrides,
+    },
+    readFields: [],
+    warnings: [],
+    confidence: 'high',
+  }
+}
+
+function blankEditableEntry() {
+  return {
+    date: '',
+    flightNumber: '',
+    departure: '',
+    destination: '',
+    registration: '',
+    aircraftMakeModel: '',
+    oooi: { isZulu: true },
+    flightTime: createEmptyFlightTime(),
+    categoryClassTime: 0,
+  } as import('~/utils/logbookTypes').EditableLogEntry
+}
 
 describe('acarsEnrichFailureReasonFromError', () => {
   it('maps HTTP 4xx/5xx to no_match when online', () => {
@@ -53,21 +95,64 @@ describe('acarsEnrichFailureNotice', () => {
   })
 })
 
+describe('acarsParseResultHasOooiTime', () => {
+  it('is false when no OOOI clocks are present', () => {
+    expect(
+      acarsParseResultHasOooiTime(
+        sampleParseResult({
+          oooi: { isZulu: true },
+        })
+      )
+    ).toBe(false)
+  })
+
+  it('is true when any OOOI clock is present', () => {
+    expect(acarsParseResultHasOooiTime(sampleParseResult())).toBe(true)
+    expect(
+      acarsParseResultHasOooiTime(
+        sampleParseResult({
+          oooi: { isZulu: true, on: '19:21' },
+        })
+      )
+    ).toBe(true)
+  })
+})
+
+describe('applyAcarsParseResultToEntry defaultFlightRole', () => {
+  it('prefills PIC when defaultFlightRole is PIC', () => {
+    const entry = blankEditableEntry()
+    applyAcarsParseResultToEntry(entry, sampleParseResult(), { defaultFlightRole: 'PIC' })
+    expect(entry.flightTime.pic).toBe(2.9)
+    expect(entry.flightTime.sic).toBeNull()
+  })
+
+  it('prefills SIC when defaultFlightRole is SIC', () => {
+    const entry = blankEditableEntry()
+    applyAcarsParseResultToEntry(entry, sampleParseResult(), { defaultFlightRole: 'SIC' })
+    expect(entry.flightTime.sic).toBe(2.9)
+    expect(entry.flightTime.pic).toBeNull()
+  })
+
+  it('does not prefill PIC or SIC when defaultFlightRole is empty', () => {
+    const entry = blankEditableEntry()
+    applyAcarsParseResultToEntry(entry, sampleParseResult(), { defaultFlightRole: '' })
+    expect(entry.flightTime.pic).toBeNull()
+    expect(entry.flightTime.sic).toBeNull()
+  })
+
+  it('does not overwrite manually set PIC time', () => {
+    const entry = blankEditableEntry()
+    entry.flightTime.pic = 1.2
+    applyAcarsParseResultToEntry(entry, sampleParseResult(), { defaultFlightRole: 'PIC' })
+    expect(entry.flightTime.pic).toBe(1.2)
+  })
+})
+
 describe('useAcarsScan enrich notice', () => {
   it('appends manual-entry message when online enrich returns empty', async () => {
     apiFetchMock.mockResolvedValue({ registration: null, aircraftType: null })
     const { useAcarsScan } = await import('../useAcarsScan')
-    const entry = {
-      date: '',
-      flightNumber: '',
-      departure: '',
-      destination: '',
-      registration: '',
-      aircraftMakeModel: '',
-      oooi: { isZulu: true },
-      flightTime: { total: 0 },
-      categoryClassTime: 0,
-    } as import('~/utils/logbookTypes').EditableLogEntry
+    const entry = blankEditableEntry()
 
     const { scanAcarsIntoEntry, notice } = useAcarsScan({
       isOnline: ref(true),
@@ -82,17 +167,7 @@ describe('useAcarsScan enrich notice', () => {
   it('appends manual-entry message when apiFetch rejects with HTTP 404 while online', async () => {
     apiFetchMock.mockRejectedValue({ statusCode: 404 })
     const { useAcarsScan } = await import('../useAcarsScan')
-    const entry = {
-      date: '',
-      flightNumber: '',
-      departure: '',
-      destination: '',
-      registration: '',
-      aircraftMakeModel: '',
-      oooi: { isZulu: true },
-      flightTime: { total: 0 },
-      categoryClassTime: 0,
-    } as import('~/utils/logbookTypes').EditableLogEntry
+    const entry = blankEditableEntry()
 
     const { scanAcarsIntoEntry, notice } = useAcarsScan({
       isOnline: ref(true),
@@ -106,17 +181,7 @@ describe('useAcarsScan enrich notice', () => {
 
   it('appends backfill message when offline', async () => {
     const { useAcarsScan } = await import('../useAcarsScan')
-    const entry = {
-      date: '',
-      flightNumber: '',
-      departure: '',
-      destination: '',
-      registration: '',
-      aircraftMakeModel: '',
-      oooi: { isZulu: true },
-      flightTime: { total: 0 },
-      categoryClassTime: 0,
-    } as import('~/utils/logbookTypes').EditableLogEntry
+    const entry = blankEditableEntry()
 
     const { scanAcarsIntoEntry, notice } = useAcarsScan({
       isOnline: ref(false),
@@ -125,5 +190,60 @@ describe('useAcarsScan enrich notice', () => {
 
     await scanAcarsIntoEntry(entry)
     expect(notice.value).toContain('backfill when you are online')
+  })
+
+  it('sends Authorization Bearer token on acars-enrich', async () => {
+    apiFetchMock.mockResolvedValue({
+      registration: 'N12345',
+      aircraftType: 'B737',
+    })
+    const { useAcarsScan } = await import('../useAcarsScan')
+    const entry = blankEditableEntry()
+
+    const { scanAcarsIntoEntry } = useAcarsScan({
+      isOnline: ref(true),
+      getUserId: () => 'user-1',
+    })
+
+    await scanAcarsIntoEntry(entry)
+    expect(apiFetchMock).toHaveBeenCalledWith(
+      '/api/flights/acars-enrich',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { Authorization: 'Bearer test-access-token' },
+      })
+    )
+  })
+
+  it('calls onOooiTimesPopulated when OOOI clocks are parsed', async () => {
+    apiFetchMock.mockResolvedValue({ registration: null, aircraftType: null })
+    const onOooiTimesPopulated = vi.fn()
+    const { useAcarsScan } = await import('../useAcarsScan')
+    const entry = blankEditableEntry()
+
+    const { scanAcarsIntoEntry } = useAcarsScan({
+      isOnline: ref(true),
+      getUserId: () => 'user-1',
+      onOooiTimesPopulated,
+    })
+
+    await scanAcarsIntoEntry(entry)
+    expect(onOooiTimesPopulated).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes defaultFlightRole into apply when scanning', async () => {
+    apiFetchMock.mockResolvedValue({ registration: null, aircraftType: null })
+    const { useAcarsScan } = await import('../useAcarsScan')
+    const entry = blankEditableEntry()
+
+    const { scanAcarsIntoEntry } = useAcarsScan({
+      isOnline: ref(true),
+      getUserId: () => 'user-1',
+      getDefaultFlightRole: () => 'SIC',
+    })
+
+    await scanAcarsIntoEntry(entry)
+    expect(entry.flightTime.sic).toBeGreaterThan(0)
+    expect(entry.flightTime.pic).toBeNull()
   })
 })

@@ -16,6 +16,7 @@ import {
 import { withTimeout } from '~/utils/promiseTimeout'
 
 const ACARS_ENRICH_TIMEOUT_MS = 6_000
+import { useAuth } from '~/composables/useAuth'
 import { useSyncQueue } from '~/composables/useSyncQueue'
 
 type ScanSource = 'prompt' | 'camera' | 'photos'
@@ -89,10 +90,69 @@ export interface AcarsEnrichContext {
   expectedOutUtc?: string
 }
 
+export type DefaultFlightRolePref = '' | 'PIC' | 'SIC'
+
+function isFlightTimeSeatUnset(value: number | null | undefined): boolean {
+  return value == null || value === 0
+}
+
+export function acarsParseResultHasOooiTime(result: AcarsParseResult): boolean {
+  const { oooi } = result.fields
+  return Boolean(oooi.out || oooi.off || oooi.on || oooi.in)
+}
+
+export function applyAcarsParseResultToEntry(
+  entry: EditableLogEntry,
+  result: AcarsParseResult,
+  opts?: { defaultFlightRole?: DefaultFlightRolePref }
+): AcarsEnrichContext | null {
+  const { fields } = result
+  if (fields.date) entry.date = fields.date
+  if (fields.flightNumber) entry.flightNumber = fields.flightNumber
+  if (fields.departure) entry.departure = airportDisplay(fields.departure)
+  if (fields.destination) entry.destination = airportDisplay(fields.destination)
+  if (!entry.oooi) entry.oooi = { isZulu: true }
+  entry.oooi.isZulu = true
+  if (fields.oooi.out) entry.oooi.out = fields.oooi.out
+  if (fields.oooi.off) entry.oooi.off = fields.oooi.off
+  if (fields.oooi.on) entry.oooi.on = fields.oooi.on
+  if (fields.oooi.in) entry.oooi.in = fields.oooi.in
+  const blockHours =
+    fields.blockTimeHours != null ? fields.blockTimeHours : entry.flightTime.total
+  if (fields.blockTimeHours != null) {
+    entry.flightTime.total = fields.blockTimeHours
+    entry.categoryClassTime = fields.blockTimeHours
+  }
+  const defaultFlightRole = opts?.defaultFlightRole ?? ''
+  if (defaultFlightRole === 'PIC' && blockHours != null && isFlightTimeSeatUnset(entry.flightTime.pic)) {
+    entry.flightTime.pic = blockHours
+  } else if (
+    defaultFlightRole === 'SIC' &&
+    blockHours != null &&
+    isFlightTimeSeatUnset(entry.flightTime.sic)
+  ) {
+    entry.flightTime.sic = blockHours
+  }
+
+  if (!fields.flightNumber || !fields.date || !fields.departure || !fields.destination) {
+    return null
+  }
+  return {
+    flightNumber: fields.flightNumber,
+    departureDate: fields.date,
+    depAirport: normalizeAirport(fields.departure),
+    arrAirport: normalizeAirport(fields.destination),
+    expectedOutUtc: fields.expectedOutUtc ?? undefined,
+  }
+}
+
 export function useAcarsScan(options: {
   isOnline: Ref<boolean>
   getUserId: () => string | null
+  getDefaultFlightRole?: () => DefaultFlightRolePref
+  onOooiTimesPopulated?: () => void
 }) {
+  const { getAccessToken } = useAuth()
   const notice = ref<AcarsScanNotice>(null)
   const scanning = ref(false)
   let lastEnrichContext: AcarsEnrichContext | null = null
@@ -108,33 +168,10 @@ export function useAcarsScan(options: {
     return `Read ${readCount} field${readCount === 1 ? '' : 's'} from ACARS. Review and add Crew, Actual, Holds, or Approaches before saving.${missing}`
   }
 
-  function applyParsedToEntry(entry: EditableLogEntry, result: AcarsParseResult): AcarsEnrichContext | null {
-    const { fields } = result
-    if (fields.date) entry.date = fields.date
-    if (fields.flightNumber) entry.flightNumber = fields.flightNumber
-    if (fields.departure) entry.departure = airportDisplay(fields.departure)
-    if (fields.destination) entry.destination = airportDisplay(fields.destination)
-    if (!entry.oooi) entry.oooi = { isZulu: true }
-    entry.oooi.isZulu = true
-    if (fields.oooi.out) entry.oooi.out = fields.oooi.out
-    if (fields.oooi.off) entry.oooi.off = fields.oooi.off
-    if (fields.oooi.on) entry.oooi.on = fields.oooi.on
-    if (fields.oooi.in) entry.oooi.in = fields.oooi.in
-    if (fields.blockTimeHours != null) {
-      entry.flightTime.total = fields.blockTimeHours
-      entry.categoryClassTime = fields.blockTimeHours
-    }
-
-    if (!fields.flightNumber || !fields.date || !fields.departure || !fields.destination) {
-      return null
-    }
-    return {
-      flightNumber: fields.flightNumber,
-      departureDate: fields.date,
-      depAirport: normalizeAirport(fields.departure),
-      arrAirport: normalizeAirport(fields.destination),
-      expectedOutUtc: fields.expectedOutUtc ?? undefined,
-    }
+  function authHeaders(): Record<string, string> {
+    const token = getAccessToken()
+    if (!token) return {}
+    return { Authorization: `Bearer ${token}` }
   }
 
   async function enrichTailAndType(
@@ -149,6 +186,7 @@ export function useAcarsScan(options: {
           aircraftType: string | null
         }>('/api/flights/acars-enrich', {
           method: 'POST',
+          headers: authHeaders(),
           body: {
             flightNumber: context.flightNumber,
             departureDate: context.departureDate,
@@ -188,7 +226,12 @@ export function useAcarsScan(options: {
       if (scan.cancelled) return
       const result = parseAcarsLines(scan.lines ?? [])
       notice.value = buildNotice(result)
-      const context = applyParsedToEntry(entry, result)
+      if (acarsParseResultHasOooiTime(result)) {
+        options.onOooiTimesPopulated?.()
+      }
+      const context = applyAcarsParseResultToEntry(entry, result, {
+        defaultFlightRole: options.getDefaultFlightRole?.() ?? '',
+      })
       if (!context) return
       lastEnrichContext = context
       const enriched = await enrichTailAndType(entry, context)
@@ -249,6 +292,7 @@ export function useAcarsScan(options: {
           aircraftType: string | null
         }>('/api/flights/acars-enrich', {
           method: 'POST',
+          headers: authHeaders(),
           body: {
             flightNumber: item.flightNumber,
             departureDate: item.departureDate,

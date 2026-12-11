@@ -18,6 +18,7 @@ const profile = {
   flightGoals: '',
   notes: '',
   enableMilitaryFields: false,
+  defaultFlightRole: '' as const,
   role: 'STUDENT' as const,
   cfiNumber: '',
   cfiExpiration: '',

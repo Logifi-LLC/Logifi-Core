@@ -186,6 +186,25 @@
           </div>
           <div class="px-4 py-3">
             <SettingsField
+              label="Default flight role"
+              hint="Used to prefill PIC or SIC time when scanning ACARS"
+              :is-dark-mode="isDarkMode"
+            >
+              <template #default="{ inputClass, inputId }">
+                <select
+                  :id="inputId"
+                  v-model="profile.defaultFlightRole"
+                  :class="[inputClass, 'min-h-11 w-full']"
+                >
+                  <option value="">None (choose per flight)</option>
+                  <option value="PIC">PIC (Pilot in Command)</option>
+                  <option value="SIC">SIC (Second in Command)</option>
+                </select>
+              </template>
+            </SettingsField>
+          </div>
+          <div class="px-4 py-3">
+            <SettingsField
               label="Military logbook fields"
               hint="NVG time and condition for military flight records"
               :is-dark-mode="isDarkMode"
@@ -389,6 +408,7 @@ export interface PilotProfileForm {
   flightGoals: string
   notes: string
   enableMilitaryFields: boolean
+  defaultFlightRole: '' | 'PIC' | 'SIC'
   role: PilotAccountRole
   cfiNumber: string
   cfiExpiration: string
