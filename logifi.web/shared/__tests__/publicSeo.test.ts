@@ -29,7 +29,10 @@ import {
   publicCanonicalUrls,
   lastmodForPublicPath,
   renderSitemapXml,
-  SITEMAP_MARKETING_COPY_LASTMOD,
+  LOGIFI_FEATURE_LIST,
+  FOUNDER_PERSON,
+  digifiPageStructuredData,
+  pricingPageStructuredData,
   robotsNoindexHeader,
   seoHeadTags,
   shouldEmbedItunesAppMeta,
@@ -77,7 +80,9 @@ describe('sitemap and robots', () => {
       const path = loc === `${CANONICAL_ORIGIN}/` ? '/' : loc.replace(CANONICAL_ORIGIN, '')
       expect(xml).toContain(`<lastmod>${lastmodForPublicPath(path)}</lastmod>`)
     }
-    expect(lastmodForPublicPath('/faq')).toBe(SITEMAP_MARKETING_COPY_LASTMOD)
+    expect(lastmodForPublicPath('/')).not.toBe('2026-09-14')
+    expect(lastmodForPublicPath('/pricing')).not.toBe('2026-09-14')
+    expect(lastmodForPublicPath('/digifi')).not.toBe('2026-09-14')
     expect(xml).not.toContain('/dashboard')
     expect(xml).not.toContain('/logbook-builder')
     expect(xml).not.toContain('/logbook-check')
@@ -137,7 +142,9 @@ describe('app store smart banner', () => {
   })
 
   it('uses the App Store listing URL', () => {
-    expect(APP_STORE_URL).toBe('https://apps.apple.com/us/app/logifi/id6786842277')
+    expect(APP_STORE_URL).toBe(
+      'https://apps.apple.com/us/app/logifi-pilot-logbook/id6786842277',
+    )
   })
 })
 
@@ -182,12 +189,14 @@ describe('homepage JSON-LD', () => {
       '@graph': Array<Record<string, unknown>>
     }
     expect(JSON.parse(homepageJsonLdJson('/')!)).toEqual(data)
-    const [org, app] = data['@graph']
+    const [org, iosApp, webApp] = data['@graph']
     expect(org).toEqual({
       '@type': 'Organization',
       name: ORGANIZATION_NAME,
       url: CANONICAL_ORIGIN,
       logo: ORGANIZATION_LOGO_URL,
+      description: expect.any(String),
+      founder: FOUNDER_PERSON,
       sameAs: [...ORGANIZATION_SAME_AS],
     })
     expect(ORGANIZATION_NAME).toBe('Logifi LLC')
@@ -201,17 +210,37 @@ describe('homepage JSON-LD', () => {
       APP_STORE_URL,
     ])
     expect(ORGANIZATION_SAME_AS).not.toContain(FOUNDER_X_URL)
-    expect(app).toEqual({
+    expect(iosApp).toEqual({
       '@type': 'MobileApplication',
       name: 'Logifi',
       operatingSystem: 'iOS',
       applicationCategory: IOS_APP_APPLICATION_CATEGORY,
       url: APP_STORE_URL,
+      description: DEFAULT_SITE_DESCRIPTION,
+      featureList: [...LOGIFI_FEATURE_LIST],
       offers: {
         '@type': 'Offer',
         price: '0',
         priceCurrency: 'USD',
       },
+    })
+    expect(webApp).toMatchObject({
+      '@type': 'WebApplication',
+      name: 'Logifi',
+      url: CANONICAL_ORIGIN,
+      featureList: [...LOGIFI_FEATURE_LIST],
+    })
+    expect(digifiPageStructuredData('/digifi')).toMatchObject({
+      '@graph': expect.arrayContaining([
+        expect.objectContaining({ '@type': 'SoftwareApplication', name: 'Digifi' }),
+        expect.objectContaining({ '@type': 'HowTo', name: 'How Digifi Works' }),
+      ]),
+    })
+    expect(pricingPageStructuredData('/pricing')).toMatchObject({
+      '@graph': expect.arrayContaining([
+        expect.objectContaining({ '@type': 'FAQPage' }),
+        expect.objectContaining({ '@type': 'SoftwareApplication', name: 'Digifi' }),
+      ]),
     })
     expect(IOS_APP_APPLICATION_CATEGORY).toBe('UtilitiesApplication')
     const serialized = JSON.stringify(data)

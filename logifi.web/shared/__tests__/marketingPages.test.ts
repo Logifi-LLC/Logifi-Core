@@ -128,19 +128,30 @@ describe('marketing copy pages', () => {
     expect(JSON.stringify(faq?.jsonLd)).not.toContain('Derek Farmer')
   })
 
-  it('adds Article JSON-LD without an author name the copy does not use', () => {
+  it('adds Article JSON-LD with author and dateModified on guide pages', () => {
     for (const page of MARKETING_COPY_PAGES.filter((item) => item.kind === 'article')) {
       const headline = page.blocks.find((block) => block.type === 'h1')
+      if (page.path === '/how-to-digitize-a-paper-pilot-logbook') {
+        const graph = page.jsonLd['@graph'] as Array<Record<string, unknown>>
+        expect(graph.map((node) => node['@type'])).toEqual(['Article', 'HowTo'])
+        const article = graph[0]
+        expect(article).toMatchObject({
+          headline: headline && headline.type === 'h1' ? headline.text : '',
+          author: { '@type': 'Person', name: 'Derek Farmer' },
+          dateModified: '2026-12-11',
+        })
+        continue
+      }
       expect(page.jsonLd).toMatchObject({
         '@type': 'Article',
         headline: headline && headline.type === 'h1' ? headline.text : '',
         description: page.description,
         datePublished: MARKETING_ARTICLE_DATE,
+        author: { '@type': 'Person', name: 'Derek Farmer' },
         publisher: { '@type': 'Organization', name: 'Logifi' },
       })
-      expect(page.jsonLd).not.toHaveProperty('author')
+      expect(page.jsonLd).toHaveProperty('dateModified')
       expect(page.jsonLd).not.toHaveProperty('aggregateRating')
-      expect(JSON.stringify(page.jsonLd)).not.toContain('Derek Farmer')
     }
     expect(MARKETING_ARTICLE_DATE).toBe('2026-11-21')
   })
@@ -186,7 +197,11 @@ describe('marketing copy pages', () => {
           { type: 'text', text: '<script>alert(1)</script>' },
           { type: 'link', text: 'bad', href: 'javascript:alert(1)' },
           { type: 'link', text: 'site', href: 'https://www.logifi.io/pricing' },
-          { type: 'link', text: 'store', href: 'https://apps.apple.com/us/app/logifi/id6786842277' },
+          {
+            type: 'link',
+            text: 'store',
+            href: 'https://apps.apple.com/us/app/logifi-pilot-logbook/id6786842277',
+          },
         ],
       },
     ])
