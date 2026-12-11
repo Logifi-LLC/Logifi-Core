@@ -2160,8 +2160,8 @@
                   <div :class="['relative', isIos ? 'col-span-2' : '']">
                     <label for="edit-trainingElements" :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Name</label>
                     <input id="edit-trainingElements" v-model="inlineEditEntry.trainingElements" type="text" :class="['w-full rounded border px-2 py-1 text-sm', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']" placeholder="Pilot Name" autocomplete="off" @focus="showInlinePilotNameDropdown = true; highlightedInlinePilotIndex = filteredPilotsForInline.length > 0 ? 0 : -1" @keydown="(e) => handleDropdownKeydown(e, 'inlinePilot', filteredPilotsForInline, (item) => selectPilotNameForInline(item))" @blur="handleInlinePilotNameBlur" />
-                    <div v-if="showInlinePilotNameDropdown && filteredPilotsForInline.length > 0" data-dropdown="inlinePilot" :class="['absolute z-50 w-full mt-1 max-h-48 overflow-y-auto rounded border shadow-lg', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200']">
-                      <button v-for="(pilot, index) in filteredPilotsForInline" :key="pilot" :data-index="index" type="button" :class="['w-full px-3 py-2 text-left text-sm transition-colors', highlightedInlinePilotIndex === index ? (isDarkMode ? 'bg-blue-600 text-white' : 'bg-blue-500 text-white') : (isDarkMode ? 'text-white hover:bg-gray-700' : 'text-gray-900 hover:bg-gray-200')]" @mousedown.prevent="selectPilotNameForInline(pilot)">{{ pilot }}</button>
+                    <div v-if="showInlinePilotNameDropdown && filteredPilotsForInline.length > 0" data-dropdown="inlinePilot" :class="['absolute bottom-full left-0 z-50 mb-1 w-full max-h-48 overflow-y-auto rounded border shadow-lg', isDarkMode ? 'border-white/15 bg-gray-900 shadow-lg' : 'border-gray-200 bg-white']">
+                      <button v-for="(pilot, index) in filteredPilotsForInline" :key="pilot" :data-index="index" type="button" :class="['flex w-full min-h-[44px] items-center px-3 py-2 text-left text-sm transition-colors', highlightedInlinePilotIndex === index ? (isDarkMode ? 'bg-blue-600 text-white' : 'bg-blue-500 text-white') : (isDarkMode ? 'text-white hover:bg-gray-700' : 'text-gray-900 hover:bg-gray-200')]" @pointerdown.prevent="selectPilotNameForInline(pilot)">{{ pilot }}</button>
                     </div>
                   </div>
                 </div>
@@ -2651,7 +2651,7 @@
                   <div 
                     v-if="showInlinePilotNameDropdown && filteredPilotsForInline.length > 0"
                     data-dropdown="inlinePilot"
-                    :class="['absolute z-50 w-full mt-1 max-h-48 overflow-y-auto rounded border shadow-lg', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200']"
+                    :class="['absolute bottom-full left-0 z-50 mb-1 w-full max-h-48 overflow-y-auto rounded border shadow-lg', isDarkMode ? 'border-white/15 bg-gray-900 shadow-lg' : 'border-gray-200 bg-white']"
                   >
                     <button
                       v-for="(pilot, index) in filteredPilotsForInline"
@@ -2659,12 +2659,12 @@
                       :data-index="index"
                       type="button"
                       :class="[
-                        'w-full px-3 py-2 text-left text-sm transition-colors',
+                        'flex w-full min-h-[44px] items-center px-3 py-2 text-left text-sm transition-colors',
                         highlightedInlinePilotIndex === index
                           ? (isDarkMode ? 'bg-blue-600 text-white' : 'bg-blue-500 text-white')
                           : (isDarkMode ? 'text-white hover:bg-gray-700' : 'text-gray-900 hover:bg-gray-200')
                       ]"
-                      @mousedown.prevent="selectPilotNameForInline(pilot)"
+                      @pointerdown.prevent="selectPilotNameForInline(pilot)"
                     >
                       {{ pilot }}
                     </button>
@@ -3173,58 +3173,117 @@
           ]"
         >
           <!-- Panel Header -->
-          <div class="flex items-center justify-between gap-3 p-4 border-b" :class="[isDarkMode ? 'border-gray-700' : 'border-gray-200']">
-            <div class="flex items-center gap-2 min-w-0">
-              <h2 class="text-lg font-semibold font-quicksand truncate" :class="[isDarkMode ? 'text-gray-100' : 'text-gray-900']">
-                {{ activeLogbook === 'simulator' ? (editingEntryId ? 'Edit Simulator Entry' : 'New Simulator Entry') : (editingEntryId ? 'Edit Log Entry' : 'New Log Entry') }}
-              </h2>
-              <span
-                v-if="activeLogbook === 'simulator'"
-                :class="['text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded flex-shrink-0', isDarkMode ? 'bg-blue-900/40 text-blue-300 border border-blue-700/50' : 'bg-blue-100 text-blue-700 border border-blue-200']"
-              >
-                Simulator
-              </span>
+          <div class="border-b" :class="[isDarkMode ? 'border-gray-700' : 'border-gray-200']">
+            <!-- Mobile: title + close, then centered scan actions -->
+            <div class="flex flex-col gap-3 p-4 sm:hidden">
+              <div class="flex items-center justify-between gap-3 min-w-0">
+                <div class="flex min-w-0 items-center gap-2">
+                  <h2 class="truncate text-lg font-semibold font-quicksand" :class="[isDarkMode ? 'text-gray-100' : 'text-gray-900']">
+                    {{ activeLogbook === 'simulator' ? (editingEntryId ? 'Edit Simulator Entry' : 'New Simulator Entry') : (editingEntryId ? 'Edit Log Entry' : 'New Log Entry') }}
+                  </h2>
+                  <span
+                    v-if="activeLogbook === 'simulator'"
+                    :class="['flex-shrink-0 rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wider', isDarkMode ? 'border border-blue-700/50 bg-blue-900/40 text-blue-300' : 'border border-blue-200 bg-blue-100 text-blue-700']"
+                  >
+                    Simulator
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  @mousedown.prevent
+                  @click="closeAddEntryPanel"
+                  :class="[
+                    'inline-flex min-h-[44px] min-w-[44px] flex-shrink-0 items-center justify-center rounded-lg p-2 transition-colors',
+                    isDarkMode
+                      ? 'text-gray-400 hover:bg-white/10 hover:text-gray-200'
+                      : 'text-gray-500 hover:bg-gray-200 hover:text-gray-900'
+                  ]"
+                  aria-label="Close panel"
+                >
+                  <Icon name="ri:close-line" size="20" />
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center justify-center gap-2">
+                <NuxtLink
+                  :to="startScanningRoute"
+                  :class="[
+                    'inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-3.5 py-2.5 text-sm font-quicksand font-semibold text-white shadow-sm transition-colors hover:bg-blue-700'
+                  ]"
+                >
+                  <Icon name="ri:scan-line" size="18" />
+                  Scan Paper
+                </NuxtLink>
+                <button
+                  v-if="isIosAcarsAvailable && activeLogbook !== 'simulator'"
+                  type="button"
+                  :disabled="isAcarsScanning"
+                  :class="[
+                    'inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-quicksand font-semibold transition-colors',
+                    isDarkMode
+                      ? 'border-gray-600 bg-gray-800 text-gray-100 hover:bg-gray-700 disabled:opacity-50'
+                      : 'border-gray-300 bg-white text-gray-900 hover:bg-gray-100 disabled:opacity-50'
+                  ]"
+                  @click="scanAcarsIntoEntry(newEntry)"
+                >
+                  <Icon name="ri:camera-line" size="18" />
+                  Scan ACARS
+                </button>
+              </div>
             </div>
-            <div class="flex flex-shrink-0 items-center gap-2">
-              <NuxtLink
-                :to="startScanningRoute"
-                :class="[
-                  'inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-3.5 py-2.5 text-sm font-quicksand font-semibold text-white shadow-sm transition-colors hover:bg-blue-700'
-                ]"
-              >
-                <Icon name="ri:scan-line" size="18" />
-                Scan Paper
-              </NuxtLink>
+            <!-- Desktop: title | centered scans | close -->
+            <div class="hidden items-center gap-3 p-4 sm:flex">
+              <div class="flex min-w-0 flex-shrink-0 items-center gap-2">
+                <h2 class="truncate text-lg font-semibold font-quicksand" :class="[isDarkMode ? 'text-gray-100' : 'text-gray-900']">
+                  {{ activeLogbook === 'simulator' ? (editingEntryId ? 'Edit Simulator Entry' : 'New Simulator Entry') : (editingEntryId ? 'Edit Log Entry' : 'New Log Entry') }}
+                </h2>
+                <span
+                  v-if="activeLogbook === 'simulator'"
+                  :class="['flex-shrink-0 rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wider', isDarkMode ? 'border border-blue-700/50 bg-blue-900/40 text-blue-300' : 'border border-blue-200 bg-blue-100 text-blue-700']"
+                >
+                  Simulator
+                </span>
+              </div>
+              <div class="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-2">
+                <NuxtLink
+                  :to="startScanningRoute"
+                  :class="[
+                    'inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-3.5 py-2.5 text-sm font-quicksand font-semibold text-white shadow-sm transition-colors hover:bg-blue-700'
+                  ]"
+                >
+                  <Icon name="ri:scan-line" size="18" />
+                  Scan Paper
+                </NuxtLink>
+                <button
+                  v-if="isIosAcarsAvailable && activeLogbook !== 'simulator'"
+                  type="button"
+                  :disabled="isAcarsScanning"
+                  :class="[
+                    'inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-quicksand font-semibold transition-colors',
+                    isDarkMode
+                      ? 'border-gray-600 bg-gray-800 text-gray-100 hover:bg-gray-700 disabled:opacity-50'
+                      : 'border-gray-300 bg-white text-gray-900 hover:bg-gray-100 disabled:opacity-50'
+                  ]"
+                  @click="scanAcarsIntoEntry(newEntry)"
+                >
+                  <Icon name="ri:camera-line" size="18" />
+                  Scan ACARS
+                </button>
+              </div>
               <button
-                v-if="isIosAcarsAvailable && activeLogbook !== 'simulator'"
                 type="button"
-                :disabled="isAcarsScanning"
+                @mousedown.prevent
+                @click="closeAddEntryPanel"
                 :class="[
-                  'inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-quicksand font-semibold transition-colors',
+                  'inline-flex min-h-[44px] min-w-[44px] flex-shrink-0 items-center justify-center rounded-lg p-2 transition-colors',
                   isDarkMode
-                    ? 'border-gray-600 bg-gray-800 text-gray-100 hover:bg-gray-700 disabled:opacity-50'
-                    : 'border-gray-300 bg-white text-gray-900 hover:bg-gray-100 disabled:opacity-50'
+                    ? 'text-gray-400 hover:bg-white/10 hover:text-gray-200'
+                    : 'text-gray-500 hover:bg-gray-200 hover:text-gray-900'
                 ]"
-                @click="scanAcarsIntoEntry(newEntry)"
+                aria-label="Close panel"
               >
-                <Icon name="ri:camera-line" size="18" />
-                Scan ACARS
+                <Icon name="ri:close-line" size="20" />
               </button>
             </div>
-            <button
-              type="button"
-              @mousedown.prevent
-              @click="closeAddEntryPanel"
-              :class="[
-                'p-2 rounded-lg transition-colors',
-                isDarkMode 
-                  ? 'text-gray-400 hover:text-gray-200 hover:bg-white/10' 
-                  : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200'
-              ]"
-              aria-label="Close panel"
-            >
-              <Icon name="ri:close-line" size="20" />
-            </button>
           </div>
           
           <!-- Scrollable Form Content -->
@@ -3570,8 +3629,8 @@
                       <div :class="['relative', isIos ? 'col-span-2' : '']">
                         <label for="entry-trainingElements" :class="['block text-xs uppercase font-bold mb-1', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Name</label>
                         <input id="entry-trainingElements" v-model="newEntry.trainingElements" type="text" :class="['w-full rounded border px-2 py-1 text-sm', isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900']" placeholder="Pilot Name" autocomplete="off" @focus="showPilotNameDropdown = true; highlightedPilotIndex = filteredPilots.length > 0 ? 0 : -1" @keydown="(e) => handleDropdownKeydown(e, 'pilot', filteredPilots, (item) => selectPilotName(item))" @blur="handlePilotNameBlur" />
-                        <div v-if="showPilotNameDropdown && filteredPilots.length > 0" data-dropdown="pilot" :class="['absolute z-50 w-full mt-1 max-h-48 overflow-y-auto rounded border shadow-lg', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200']">
-                          <button v-for="(pilot, index) in filteredPilots" :key="pilot" :data-index="index" type="button" :class="['w-full px-3 py-2 text-left text-sm transition-colors', highlightedPilotIndex === index ? (isDarkMode ? 'bg-blue-600 text-white' : 'bg-blue-500 text-white') : (isDarkMode ? 'text-white hover:bg-gray-700' : 'text-gray-900 hover:bg-gray-200')]" @mousedown.prevent="selectPilotName(pilot)">{{ pilot }}</button>
+                        <div v-if="showPilotNameDropdown && filteredPilots.length > 0" data-dropdown="pilot" :class="['absolute bottom-full left-0 z-50 mb-1 w-full max-h-48 overflow-y-auto rounded border shadow-lg', isDarkMode ? 'border-white/15 bg-gray-900 shadow-lg' : 'border-gray-200 bg-white']">
+                          <button v-for="(pilot, index) in filteredPilots" :key="pilot" :data-index="index" type="button" :class="['flex w-full min-h-[44px] items-center px-3 py-2 text-left text-sm transition-colors', highlightedPilotIndex === index ? (isDarkMode ? 'bg-blue-600 text-white' : 'bg-blue-500 text-white') : (isDarkMode ? 'text-white hover:bg-gray-700' : 'text-gray-900 hover:bg-gray-200')]" @pointerdown.prevent="selectPilotName(pilot)">{{ pilot }}</button>
                         </div>
                       </div>
                     </div>
@@ -4070,7 +4129,7 @@
                     <div 
                       v-if="showPilotNameDropdown && filteredPilots.length > 0"
                       data-dropdown="pilot"
-                      :class="['absolute z-50 w-full mt-1 max-h-48 overflow-y-auto rounded border shadow-lg', isDarkMode ? 'bg-black/20 border-white/10 shadow-inner' : 'bg-white border-gray-200']"
+                      :class="['absolute bottom-full left-0 z-50 mb-1 w-full max-h-48 overflow-y-auto rounded border shadow-lg', isDarkMode ? 'border-white/15 bg-gray-900 shadow-lg' : 'border-gray-200 bg-white']"
                     >
                       <button
                         v-for="(pilot, index) in filteredPilots"
@@ -4078,12 +4137,12 @@
                         :data-index="index"
                         type="button"
                         :class="[
-                          'w-full px-3 py-2 text-left text-sm transition-colors',
+                          'flex w-full min-h-[44px] items-center px-3 py-2 text-left text-sm transition-colors',
                           highlightedPilotIndex === index
                             ? (isDarkMode ? 'bg-blue-600 text-white' : 'bg-blue-500 text-white')
                             : (isDarkMode ? 'text-white hover:bg-gray-700' : 'text-gray-900 hover:bg-gray-200')
                         ]"
-                        @mousedown.prevent="selectPilotName(pilot)"
+                        @pointerdown.prevent="selectPilotName(pilot)"
                       >
                         {{ pilot }}
                       </button>
