@@ -5,7 +5,7 @@
   "private": true,
   "packageManager": "pnpm@10.28.0",
   "scripts": {
-    "build": "nuxt build",
+    "build": "node scripts/generate-sitemap.mjs && nuxt build",
     "dev": "nuxt dev",
     "dev:lan": "nuxt dev --host 0.0.0.0 --port 3000",
     "generate": "nuxt generate",
@@ -16,7 +16,7 @@
     "build-airport-supplement": "node scripts/build-us-airport-supplement.mjs",
     "build-airports-client-db": "node scripts/build-airports-client-db.mjs",
     "build-navaid-index": "node scripts/build-navaid-index.mjs",
-    "test": "vitest run",
+    "test": "node scripts/generate-sitemap.mjs && vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage",
