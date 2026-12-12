@@ -62,6 +62,12 @@ describe('getTotalTimeColorClass', () => {
       getTotalTimeColorClass(entry({ importSource: 'csv' }), false)
     ).toBe('text-red-600')
   })
+
+  it('uses blue for ACARS scan provenance (manual entry, not imported)', () => {
+    const acars = entry({ isImported: false, importSource: 'acars_scan' })
+    expect(getTotalTimeColorClass(acars, false)).toBe('text-blue-600')
+    expect(getTotalTimeColorClass(acars, true)).toBe('text-blue-400')
+  })
 })
 
 describe('formatEntryAirportCode', () => {
