@@ -14766,7 +14766,8 @@ function createBlankEntry(): EditableLogEntry {
     meters: undefined,
     isTurbine: null,
     isComplex: null,
-    flagged: false
+    flagged: false,
+    importSource: undefined,
   }
 }
 
@@ -17377,6 +17378,7 @@ async function submitEntry(): Promise<void> {
       id: entryId,
       flagged: shouldFlag,
       isImported: false,
+      importSource: newEntry.importSource,
       signaturePending: pendingSaveSigningIntent.value === 'later',
       pendingInstructorId:
         pendingSaveSigningIntent.value === 'later'
@@ -17438,6 +17440,7 @@ async function submitEntry(): Promise<void> {
       meters: baseEntry.meters || null,
       flagged: shouldFlag,
       is_imported: false,
+      import_source: entryToSave.importSource ?? null,
       signature_pending: pendingSaveSigningIntent.value === 'later',
       pending_instructor_id:
         pendingSaveSigningIntent.value === 'later'
