@@ -13,6 +13,22 @@ describe('normalizeFcvAircraftType', () => {
   it('maps Republic FLICA EM7 to ERJ-175', () => {
     expect(normalizeFcvAircraftType('EM7')).toBe('ERJ-175')
   })
+
+  it('preserves logbook combined family labels with a slash', () => {
+    expect(normalizeFcvAircraftType('ERJ-170/175')).toBe('ERJ-170/175')
+    expect(normalizeFcvAircraftType('ERJ170/175')).toBe('ERJ170/175')
+  })
+
+  it('maps compact combined family ERJ170175 to ERJ-170/175', () => {
+    expect(normalizeFcvAircraftType('ERJ170175')).toBe('ERJ-170/175')
+  })
+
+  it('keeps single-variant ERJ types unchanged from prior behavior', () => {
+    expect(normalizeFcvAircraftType('E75S')).toBe('ERJ-175')
+    expect(normalizeFcvAircraftType('E170')).toBe('ERJ-170')
+    expect(normalizeFcvAircraftType('ERJ-175')).toBe('ERJ-175')
+    expect(normalizeFcvAircraftType('ERJ-170')).toBe('ERJ-170')
+  })
 })
 
 describe('normalizeCrewNameForMatching', () => {
@@ -138,6 +154,22 @@ describe('alignMappedFcvEntry', () => {
 
     expect(aligned.aircraft_make_model).toBe('ERJ170/175')
     expect((aligned.import_metadata as { alignment?: { aircraft_strategy?: string } })?.alignment?.aircraft_strategy).toBe('tail_match')
+  })
+
+  it('preserves catalog family on type_normalized path when tail is not in the index', () => {
+    const index = buildAlignmentIndex([])
+    const aligned = alignMappedFcvEntry(
+      buildMappedEntry({
+        aircraft_make_model: 'ERJ-170/175',
+        registration: 'N999ZZ',
+      }),
+      index
+    )
+    expect(aligned.aircraft_make_model).toBe('ERJ-170/175')
+    expect(
+      (aligned.import_metadata as { alignment?: { aircraft_strategy?: string } })?.alignment
+        ?.aircraft_strategy
+    ).toBe('type_normalized')
   })
 })
 
