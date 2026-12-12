@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   validateDate,
   validateDateFormat,
+  latestLocalOrUtcTodayMidnight,
   validateFlightTime,
   validateCrossCountry,
   validatePart61RequiredFields,
@@ -79,18 +80,79 @@ describe('validation', () => {
       expect(results[0].field).toBe('date')
     })
 
-    describe('local calendar day', () => {
+    describe('local and UTC calendar day', () => {
       afterEach(() => {
         vi.useRealTimers()
       })
 
-      it('rejects tomorrow and accepts today in the device time zone', () => {
+      it('accepts UTC entry date when UTC is ahead of local (evening Americas)', () => {
+        // 2026-12-11 9:36 PM ET = 2026-12-12 02:36Z
         vi.useFakeTimers()
-        vi.setSystemTime(new Date(2026, 10, 25, 20, 0, 0))
-        expect(validateDate(createTestEntry({ date: '2026-11-26' })).some((r) => r.type === 'error')).toBe(true)
-        expect(validateDateFormat('2026-11-26').some((r) => r.type === 'error')).toBe(true)
+        vi.setSystemTime(new Date('2026-12-12T02:36:00Z'))
+        expect(validateDate(createTestEntry({ date: '2026-12-12' }))).toEqual([])
+        expect(validateDateFormat('2026-12-12')).toEqual([])
+      })
+
+      it('rejects the day after the latest of local and UTC today', () => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date('2026-12-12T02:36:00Z'))
+        expect(
+          validateDate(createTestEntry({ date: '2026-12-13' })).some((r) => r.type === 'error')
+        ).toBe(true)
+        expect(validateDateFormat('2026-12-13')).toEqual([])
+      })
+
+      it('accepts local today when local calendar is ahead of UTC', () => {
+        const aheadOfUtc = {
+          getFullYear: () => 2026,
+          getMonth: () => 11,
+          getDate: () => 12,
+          getUTCFullYear: () => 2026,
+          getUTCMonth: () => 11,
+          getUTCDate: () => 11,
+        } as Date
+        vi.useFakeTimers()
+        vi.setSystemTime(aheadOfUtc)
+        expect(validateDate(createTestEntry({ date: '2026-12-12' }))).toEqual([])
+      })
+
+      it('rejects local tomorrow when local and UTC share the same calendar day', () => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date(2026, 10, 25, 12, 0, 0))
+        expect(
+          validateDate(createTestEntry({ date: '2026-11-26' })).some((r) => r.type === 'error')
+        ).toBe(true)
         expect(validateDate(createTestEntry({ date: '2026-11-25' }))).toEqual([])
-        expect(validateDateFormat('2026-11-25')).toEqual([])
+      })
+    })
+
+    describe('latestLocalOrUtcTodayMidnight', () => {
+      it('uses UTC today when UTC date is ahead of local', () => {
+        const now = {
+          getFullYear: () => 2026,
+          getMonth: () => 11,
+          getDate: () => 11,
+          getUTCFullYear: () => 2026,
+          getUTCMonth: () => 11,
+          getUTCDate: () => 12,
+        } as Date
+        const latest = latestLocalOrUtcTodayMidnight(now)
+        expect(latest.getFullYear()).toBe(2026)
+        expect(latest.getMonth()).toBe(11)
+        expect(latest.getDate()).toBe(12)
+      })
+
+      it('uses local today when local date is ahead of UTC', () => {
+        const now = {
+          getFullYear: () => 2026,
+          getMonth: () => 11,
+          getDate: () => 12,
+          getUTCFullYear: () => 2026,
+          getUTCMonth: () => 11,
+          getUTCDate: () => 11,
+        } as Date
+        const latest = latestLocalOrUtcTodayMidnight(now)
+        expect(latest.getDate()).toBe(12)
       })
     })
 
