@@ -60,9 +60,9 @@ export function formatDisplayDate(date: string): string {
   return '—'
 }
 
-type SimTypeKey = 'FFS' | 'FTD' | 'ATD'
+export type SimTypeKey = 'FFS' | 'FTD' | 'ATD'
 
-function getSelectedSimType(entry: LogEntry): '' | SimTypeKey {
+export function getSelectedSimType(entry: LogEntry): '' | SimTypeKey {
   const ft = entry.flightTime
   if (ft.ffs != null) return 'FFS'
   if (ft.ftd != null) return 'FTD'

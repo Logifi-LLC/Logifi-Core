@@ -16,7 +16,7 @@ const TOOLS = [
     scope: 'logbook:read',
     title: 'Logbook entries',
     description:
-      'Read the connected pilot logbook. Read-only. Filters: from, to (YYYY-MM-DD), role, excludeFlightNumberPrefix, limit, cursor. No account id is accepted or returned.',
+      'Read the connected pilot logbook. Read-only. Each entry has entryType flight or simulator; clients summing airplane time should skip entryType simulator (use get_totals for filtered hour sums). simDevice and times.ffs, times.ftd, times.atd mark simulator device time. Filters: from, to (YYYY-MM-DD), role, excludeFlightNumberPrefix, limit, cursor. No account id is accepted or returned.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

@@ -46,6 +46,8 @@ The user id is taken from the token. A `user_id` query parameter is ignored.
     {
       "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       "date": "2026-03-02",
+      "entryType": "flight",
+      "simDevice": null,
       "role": "PIC",
       "aircraft": "Cessna 172S",
       "tail": "N123AB",
@@ -61,7 +63,10 @@ The user id is taken from the token. A `user_id` query parameter is ignored.
         "actualInstrument": null,
         "simulatedInstrument": null,
         "dualGiven": null,
-        "crossCountry": null
+        "crossCountry": null,
+        "ffs": null,
+        "ftd": null,
+        "atd": null
       },
       "remarks": "Pattern work for Alex Kim.",
       "importSource": null
@@ -71,7 +76,7 @@ The user id is taken from the token. A `user_id` query parameter is ignored.
 }
 ```
 
-`id` is the stable entry id. The response has no account id, batch id, or signature hash. `route` is the stored route, or `departure-destination` when the stored route is blank.
+`id` is the stable entry id. The response has no account id, batch id, or signature hash. `route` is the stored route, or `departure-destination` when the stored route is blank. `entryType` is `flight` or `simulator`, using the same rules as the totals report. `simDevice` is `FFS`, `FTD`, `ATD`, or null. Simulator rows still expose session length on `times.total`; clients summing airplane time should skip `entryType` `simulator` or use `GET /totals`.
 
 Hours on `times` are the values used for display and totals. On an OOOI row, when the stored tenth matches the block from out to in, `hours` is that block in minutes divided by 60. A stored 2.8 with out 1402 and in 1654 is `{ "hours": 2.8667, "display": "2:52", "mode": "clock" }` when Time display is Auto. A hand-edited tenth that does not match stays as stored. `timeDisplay` repeats each hour with the string the logbook shows. Always decimal shows `2.8`.
 

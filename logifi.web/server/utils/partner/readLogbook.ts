@@ -1,3 +1,5 @@
+import { getSelectedSimType } from '../../../app/utils/entryFieldDisplay'
+import { inferLogbookType } from '../../../app/utils/importSimulator'
 import type { FlightTimeKey, LogEntry } from '../../../app/utils/logbookTypes'
 import {
   aggregateHourStyle,
@@ -27,6 +29,8 @@ import { encodeCursor, type ReadQuery } from './readQuery'
 export type PublicEntry = {
   id: string
   date: string
+  entryType: 'flight' | 'simulator'
+  simDevice: 'FFS' | 'FTD' | 'ATD' | null
   role: string
   aircraft: string
   tail: string
@@ -43,6 +47,9 @@ export type PublicEntry = {
     simulatedInstrument: number | null
     dualGiven: number | null
     crossCountry: number | null
+    ffs: number | null
+    ftd: number | null
+    atd: number | null
   }
   timeDisplay: {
     setting: TimeDisplayMode
@@ -212,9 +219,12 @@ export function toPublicEntry(entry: LogEntry, mode: TimeDisplayMode = 'auto'): 
     const value = exact(field)
     return value == null ? null : hourDisplay(value, style)
   }
+  const simType = getSelectedSimType(entry)
   return {
     id: entry.id,
     date: entry.date,
+    entryType: inferLogbookType(entry),
+    simDevice: simType || null,
     role: entry.role,
     aircraft: entry.aircraftMakeModel,
     tail: entry.registration,
@@ -231,6 +241,9 @@ export function toPublicEntry(entry: LogEntry, mode: TimeDisplayMode = 'auto'): 
       simulatedInstrument: exact('simulatedInstrument'),
       dualGiven: exact('dualGiven'),
       crossCountry: exact('crossCountry'),
+      ffs: exact('ffs'),
+      ftd: exact('ftd'),
+      atd: exact('atd'),
     },
     timeDisplay: {
       setting: mode,

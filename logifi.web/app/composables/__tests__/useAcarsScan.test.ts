@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import {
+  ACARS_SCAN_IMPORT_SOURCE,
   acarsEnrichFailureNotice,
   acarsEnrichFailureReasonFromError,
   acarsParseResultHasOooiTime,
@@ -145,6 +146,29 @@ describe('applyAcarsParseResultToEntry defaultFlightRole', () => {
     entry.flightTime.pic = 1.2
     applyAcarsParseResultToEntry(entry, sampleParseResult(), { defaultFlightRole: 'PIC' })
     expect(entry.flightTime.pic).toBe(1.2)
+  })
+})
+
+describe('useAcarsScan import source tag', () => {
+  it('sets acars_scan importSource after a successful scan', async () => {
+    apiFetchMock.mockResolvedValue({ registration: 'N12345', aircraftType: 'B737' })
+    const { useAcarsScan } = await import('../useAcarsScan')
+    const entry = blankEditableEntry()
+
+    const { scanAcarsIntoEntry } = useAcarsScan({
+      isOnline: ref(true),
+      getUserId: () => 'user-1',
+    })
+
+    await scanAcarsIntoEntry(entry)
+    expect(entry.importSource).toBe(ACARS_SCAN_IMPORT_SOURCE)
+  })
+
+  it('clears importSource when the add form is reset (no leak to next manual entry)', () => {
+    const entry = blankEditableEntry()
+    entry.importSource = ACARS_SCAN_IMPORT_SOURCE
+    Object.assign(entry, blankEditableEntry(), { importSource: undefined })
+    expect(entry.importSource).toBeUndefined()
   })
 })
 

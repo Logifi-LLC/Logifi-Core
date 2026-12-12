@@ -149,7 +149,7 @@ export interface LogEntry {
   importedSignatureDisplay?: import('./flightSignatureDisplay').FlightSignatureDisplay | null
   // Import tracking fields
   isImported?: boolean
-  importSource?: string // 'csv', 'json', 'paper', etc.
+  importSource?: string // 'csv', 'json', 'paper', 'acars_scan', etc.
   importBatchId?: string
   originalEntryDate?: string // Original creation date from source
   importMetadata?: Record<string, any> // Additional import info

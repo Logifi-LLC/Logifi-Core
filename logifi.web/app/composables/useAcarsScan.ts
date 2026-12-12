@@ -16,6 +16,9 @@ import {
 import { withTimeout } from '~/utils/promiseTimeout'
 
 const ACARS_ENRICH_TIMEOUT_MS = 6_000
+
+/** Quiet provenance tag for entries prefilled via iOS ACARS scan (not a file import). */
+export const ACARS_SCAN_IMPORT_SOURCE = 'acars_scan'
 import { useAuth } from '~/composables/useAuth'
 import { useSyncQueue } from '~/composables/useSyncQueue'
 
@@ -232,6 +235,9 @@ export function useAcarsScan(options: {
       const context = applyAcarsParseResultToEntry(entry, result, {
         defaultFlightRole: options.getDefaultFlightRole?.() ?? '',
       })
+      if (result.confidence !== 'none') {
+        entry.importSource = ACARS_SCAN_IMPORT_SOURCE
+      }
       if (!context) return
       lastEnrichContext = context
       const enriched = await enrichTailAndType(entry, context)

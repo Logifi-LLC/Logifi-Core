@@ -74,6 +74,11 @@ export interface AlignMappedFcvEntryOptions {
 const FUZZY_SCORE_THRESHOLD = 0.82
 const FUZZY_SCORE_MARGIN = 0.05
 
+/** Compacted keys for logbook combined-type families — avoid ERJ170 prefix mapping to ERJ-170 alone. */
+const FCV_COMBINED_FAMILY_BY_COMPACT: Record<string, string> = {
+  ERJ170175: 'ERJ-170/175',
+}
+
 const FCV_TYPE_TO_CANONICAL: Record<string, string> = {
   E75S: 'ERJ-175',
   E75L: 'ERJ-175',
@@ -108,7 +113,12 @@ export function normalizeFcvAircraftType(value: unknown): string {
   if (typeof value !== 'string') return 'Unknown'
   const raw = value.trim()
   if (!raw) return 'Unknown'
+  if (raw.includes('/')) {
+    return raw.toUpperCase().replace(/\s+/g, ' ')
+  }
   const compact = compactUpper(raw)
+  const combinedFamily = FCV_COMBINED_FAMILY_BY_COMPACT[compact]
+  if (combinedFamily) return combinedFamily
   const exact = FCV_TYPE_TO_CANONICAL[compact]
   if (exact) return exact
   if (compact.startsWith('ERJ175') || compact.startsWith('EMB175')) return 'ERJ-175'
