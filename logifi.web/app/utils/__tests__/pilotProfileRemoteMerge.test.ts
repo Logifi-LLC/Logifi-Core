@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   fillLocalPilotProfileFromRemoteWhereStillDefault,
+  mergePilotProfileFromRemoteIntoLocal,
+  mergePilotProfilePreferencesForUpsert,
+  reconcilePilotProfileWithRemote,
   type PilotProfileCloudFields,
 } from '../pilotProfileRemoteMerge'
 
@@ -64,5 +67,102 @@ describe('fillLocalPilotProfileFromRemoteWhereStillDefault', () => {
     )
     expect(changed).toBe(false)
     expect(local.cfiNumber).toBe('LOCAL_ONLY')
+  })
+})
+
+describe('mergePilotProfileFromRemoteIntoLocal', () => {
+  it('applies cloud role while keeping a local defaultFlightRole edit (user report 2026-12-12)', () => {
+    const local: PilotProfileCloudFields = {
+      ...defaults,
+      role: 'STUDENT',
+      defaultFlightRole: 'PIC',
+      homeBase: 'KAPA',
+    }
+    mergePilotProfileFromRemoteIntoLocal(
+      local,
+      {
+        role: 'DUAL',
+        cfiNumber: '1234567',
+        homeBase: 'KBJC',
+        enableMilitaryFields: false,
+        timeDisplay: 'decimal',
+      },
+      defaults
+    )
+    expect(local.role).toBe('DUAL')
+    expect(local.defaultFlightRole).toBe('PIC')
+    expect(local.cfiNumber).toBe('1234567')
+    expect(local.homeBase).toBe('KAPA')
+    expect(local.timeDisplay).toBe('decimal')
+  })
+})
+
+describe('reconcilePilotProfileWithRemote', () => {
+  it('dirty local STUDENT + PIC converges to DUAL locally and requests flush', () => {
+    const local: PilotProfileCloudFields = {
+      ...defaults,
+      role: 'STUDENT',
+      defaultFlightRole: 'PIC',
+    }
+    const remoteUpdatedAt = Date.parse('2026-12-12T00:43:00.000Z')
+    const result = reconcilePilotProfileWithRemote(
+      local,
+      { role: 'DUAL', cfiNumber: 'CFI-1', homeBase: 'KAPA' },
+      defaults,
+      {
+        dirty: true,
+        localUpdatedAt: remoteUpdatedAt + 60_000,
+        remoteUpdatedAt,
+      }
+    )
+    expect(result.shouldFlush).toBe(true)
+    expect(local.role).toBe('DUAL')
+    expect(local.defaultFlightRole).toBe('PIC')
+    expect(local.cfiNumber).toBe('CFI-1')
+    expect(local.homeBase).toBe('KAPA')
+  })
+
+  it('clean local with PIC edit and newer cloud row keeps PIC while pulling DUAL', () => {
+    const local: PilotProfileCloudFields = {
+      ...defaults,
+      role: 'STUDENT',
+      defaultFlightRole: 'PIC',
+    }
+    const result = reconcilePilotProfileWithRemote(
+      local,
+      { role: 'DUAL', cfiNumber: '99' },
+      defaults,
+      {
+        dirty: false,
+        localUpdatedAt: 0,
+        remoteUpdatedAt: Date.parse('2026-12-12T00:43:00.000Z'),
+      }
+    )
+    expect(result.shouldFlush).toBe(false)
+    expect(result.markClean).toBe(true)
+    expect(local.role).toBe('DUAL')
+    expect(local.defaultFlightRole).toBe('PIC')
+    expect(local.cfiNumber).toBe('99')
+  })
+})
+
+describe('mergePilotProfilePreferencesForUpsert', () => {
+  it('adds defaultFlightRole without dropping existing cloud preference keys', () => {
+    const remote = {
+      homeBase: 'KAPA',
+      timeDisplay: 'decimal',
+      enableMilitaryFields: true,
+    }
+    const merged = mergePilotProfilePreferencesForUpsert(remote, {
+      defaultFlightRole: 'PIC',
+      enableMilitaryFields: false,
+      timeDisplay: 'auto',
+    })
+    expect(merged).toEqual({
+      homeBase: 'KAPA',
+      enableMilitaryFields: false,
+      timeDisplay: 'auto',
+      defaultFlightRole: 'PIC',
+    })
   })
 })
