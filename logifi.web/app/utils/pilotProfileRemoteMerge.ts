@@ -27,8 +27,78 @@ export type PilotProfileCloudFields = {
   medicalExpiresOn: string
 }
 
+const CLOUD_FIELD_KEYS = Object.keys({
+  name: '',
+  callsign: '',
+  homeBase: '',
+  certificates: '',
+  flightGoals: '',
+  notes: '',
+  enableMilitaryFields: false,
+  defaultFlightRole: '',
+  timeDisplay: 'auto',
+  role: 'STUDENT',
+  cfiNumber: '',
+  cfiExpiration: '',
+  dateOfBirth: '',
+  placeOfBirth: '',
+  residentialAddress: '',
+  residentialCity: '',
+  residentialState: '',
+  residentialZip: '',
+  mailingAddress: '',
+  mailingCity: '',
+  mailingState: '',
+  mailingZip: '',
+  certificateNumber: '',
+  medicalClass: '',
+  medicalExpiresOn: '',
+}) as (keyof PilotProfileCloudFields)[]
+
 function isNonemptyString(value: string | null | undefined): boolean {
   return value != null && String(value).trim() !== ''
+}
+
+/** Non-default field values the user has intentionally set on this device. */
+export function pilotProfileLocalEdits<T extends PilotProfileCloudFields>(
+  local: T,
+  defaults: PilotProfileCloudFields
+): Partial<PilotProfileCloudFields> {
+  const edits: Partial<PilotProfileCloudFields> = {}
+  for (const key of CLOUD_FIELD_KEYS) {
+    if (local[key] !== defaults[key]) {
+      edits[key] = local[key] as never
+    }
+  }
+  return edits
+}
+
+export function applyPilotProfileLocalEdits<T extends PilotProfileCloudFields>(
+  local: T,
+  edits: Partial<PilotProfileCloudFields>,
+  defaults: PilotProfileCloudFields
+): void {
+  for (const key of CLOUD_FIELD_KEYS) {
+    const val = edits[key]
+    if (val !== undefined && val !== defaults[key]) {
+      ;(local as PilotProfileCloudFields)[key] = val as never
+    }
+  }
+}
+
+/**
+ * Apply cloud row onto local while keeping real local edits (non-default values).
+ * Fills remaining default-empty local fields from cloud.
+ */
+export function mergePilotProfileFromRemoteIntoLocal<T extends PilotProfileCloudFields>(
+  local: T,
+  remote: Partial<PilotProfileCloudFields>,
+  defaults: PilotProfileCloudFields
+): boolean {
+  const edits = pilotProfileLocalEdits(local, defaults)
+  Object.assign(local, defaults, remote)
+  applyPilotProfileLocalEdits(local, edits, defaults)
+  return fillLocalPilotProfileFromRemoteWhereStillDefault(local, remote, defaults)
 }
 
 /**
@@ -105,4 +175,46 @@ export function fillLocalPilotProfileFromRemoteWhereStillDefault<T extends Pilot
   }
 
   return changed
+}
+
+/** Merge JSON preferences for upsert: keep unknown cloud keys; overlay managed local fields. */
+export function mergePilotProfilePreferencesForUpsert(
+  remotePreferences: Record<string, unknown> | null | undefined,
+  localPreferences: Record<string, unknown>
+): Record<string, unknown> {
+  const base =
+    remotePreferences && typeof remotePreferences === 'object' && !Array.isArray(remotePreferences)
+      ? { ...remotePreferences }
+      : {}
+  return { ...base, ...localPreferences }
+}
+
+export type PilotProfileReconcileResult = {
+  /** Local fields changed during reconcile */
+  changed: boolean
+  /** Push local (merged) state to Supabase */
+  shouldFlush: boolean
+  /** Mark envelope clean after reconcile without flush */
+  markClean: boolean
+}
+
+/**
+ * Reconcile local pilot profile with cloud row.
+ * Used when local may be dirty or locally newer; remote newer with a clean envelope.
+ */
+export function reconcilePilotProfileWithRemote<T extends PilotProfileCloudFields>(
+  local: T,
+  remote: Partial<PilotProfileCloudFields>,
+  defaults: PilotProfileCloudFields,
+  opts: { dirty: boolean; localUpdatedAt: number; remoteUpdatedAt: number }
+): PilotProfileReconcileResult {
+  const localWinsOnClock = opts.localUpdatedAt > opts.remoteUpdatedAt && opts.localUpdatedAt > 0
+
+  if (opts.dirty || localWinsOnClock) {
+    const changed = fillLocalPilotProfileFromRemoteWhereStillDefault(local, remote, defaults)
+    return { changed, shouldFlush: true, markClean: false }
+  }
+
+  const changed = mergePilotProfileFromRemoteIntoLocal(local, remote, defaults)
+  return { changed, shouldFlush: false, markClean: true }
 }

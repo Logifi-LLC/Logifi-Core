@@ -7228,7 +7228,10 @@ import {
   parseLocalFirstEnvelope,
   serializeLocalFirstEnvelope,
 } from '../utils/localFirstProfileStorage'
-import { fillLocalPilotProfileFromRemoteWhereStillDefault } from '../utils/pilotProfileRemoteMerge'
+import {
+  mergePilotProfilePreferencesForUpsert,
+  reconcilePilotProfileWithRemote,
+} from '../utils/pilotProfileRemoteMerge'
 import { isTransientSyncError } from '../utils/syncTransientErrors'
 import { apiFetch } from '../utils/apiFetch'
 import { useSyncQueue } from '../composables/useSyncQueue'
@@ -11259,6 +11262,7 @@ const { theme, isDark, setTheme } = useTheme()
 const isDarkMode = isDark
 const pilotProfile = reactive<PilotProfilePrefs>({ ...pilotProfileDefaults })
 let pilotProfileStorageEnvelope: LocalFirstEnvelope<PilotProfilePrefs> | null = null
+let pilotProfileLastRemotePreferences: Record<string, unknown> | null = null
 let crewProfilesStorageEnvelope: LocalFirstEnvelope<Record<string, CrewProfile>> | null = null
 
 const activeConditionOptions = computed(() => {
@@ -13470,6 +13474,27 @@ function pilotProfileHasPendingLocalChanges(): boolean {
   return pilotProfileStorageEnvelope?.dirty === true
 }
 
+function pilotProfilePreferencesPayloadFromLocal(): Record<string, unknown> {
+  const preferences: Record<string, unknown> = {}
+  if (pilotProfile.callsign) preferences.callsign = pilotProfile.callsign
+  if (pilotProfile.homeBase) preferences.homeBase = pilotProfile.homeBase
+  if (pilotProfile.certificates) preferences.certificates = pilotProfile.certificates
+  if (pilotProfile.flightGoals) preferences.flightGoals = pilotProfile.flightGoals
+  if (pilotProfile.notes) preferences.notes = pilotProfile.notes
+  preferences.enableMilitaryFields = pilotProfile.enableMilitaryFields
+  if (pilotProfile.defaultFlightRole === 'PIC' || pilotProfile.defaultFlightRole === 'SIC') {
+    preferences.defaultFlightRole = pilotProfile.defaultFlightRole
+  } else {
+    preferences.defaultFlightRole = ''
+  }
+  preferences.timeDisplay = parseTimeDisplayMode(pilotProfile.timeDisplay)
+  const simCatalog = getSimDeviceCatalogSnapshot()
+  if (Object.keys(simCatalog).length > 0) {
+    preferences.simDeviceTypes = simCatalog
+  }
+  return preferences
+}
+
 async function buildPilotProfileSupabasePayload(
   userId: string
 ): Promise<Record<string, unknown>> {
@@ -13504,24 +13529,10 @@ async function buildPilotProfileSupabasePayload(
       zip: pilotProfile.mailingZip || '',
     }
   }
-  const preferences: Record<string, unknown> = {}
-  if (pilotProfile.callsign) preferences.callsign = pilotProfile.callsign
-  if (pilotProfile.homeBase) preferences.homeBase = pilotProfile.homeBase
-  if (pilotProfile.certificates) preferences.certificates = pilotProfile.certificates
-  if (pilotProfile.flightGoals) preferences.flightGoals = pilotProfile.flightGoals
-  if (pilotProfile.notes) preferences.notes = pilotProfile.notes
-  preferences.enableMilitaryFields = pilotProfile.enableMilitaryFields
-  if (pilotProfile.defaultFlightRole === 'PIC' || pilotProfile.defaultFlightRole === 'SIC') {
-    preferences.defaultFlightRole = pilotProfile.defaultFlightRole
-  } else {
-    preferences.defaultFlightRole = ''
-  }
-  preferences.timeDisplay = parseTimeDisplayMode(pilotProfile.timeDisplay)
-  const simCatalog = getSimDeviceCatalogSnapshot()
-  if (Object.keys(simCatalog).length > 0) {
-    preferences.simDeviceTypes = simCatalog
-  }
-  updateData.preferences = preferences
+  updateData.preferences = mergePilotProfilePreferencesForUpsert(
+    pilotProfileLastRemotePreferences,
+    pilotProfilePreferencesPayloadFromLocal()
+  )
   return { id: userId, ...updateData }
 }
 
@@ -13552,6 +13563,10 @@ async function flushPilotProfileToSupabase(): Promise<boolean> {
     } else if (error) {
       console.warn('[SavePilotProfile] Supabase error')
       return false
+    }
+    const mergedPrefs = updateData.preferences
+    if (mergedPrefs && typeof mergedPrefs === 'object' && !Array.isArray(mergedPrefs)) {
+      pilotProfileLastRemotePreferences = { ...(mergedPrefs as Record<string, unknown>) }
     }
     savePilotProfilePrefs(false)
     return true
@@ -13619,6 +13634,7 @@ async function loadPilotProfileFromSupabase(): Promise<void> {
     pilotProfileRemoteSynced.value = true
     return
   }
+  let remoteLoadSucceeded = false
   try {
     const query = (supabase
       .from('user_profiles') as any)
@@ -13633,7 +13649,7 @@ async function loadPilotProfileFromSupabase(): Promise<void> {
     let row = data
     if (error && /medical_class|medical_expires_on/.test(String(error.message || ''))) {
       const retry = await (supabase.from('user_profiles') as any)
-        .select('full_name, certificate_number, date_of_birth, place_of_birth, residential_address, mailing_address, preferences, role, cfi_number, cfi_expiration')
+        .select('full_name, certificate_number, date_of_birth, place_of_birth, residential_address, mailing_address, preferences, role, cfi_number, cfi_expiration, updated_at')
         .eq('id', user.value.id)
         .maybeSingle()
       if (retry.error) {
@@ -13645,37 +13661,39 @@ async function loadPilotProfileFromSupabase(): Promise<void> {
       console.warn('[LoadPilotProfile] Supabase error')
       return
     }
+    remoteLoadSucceeded = true
     if (!row) {
+      pilotProfileLastRemotePreferences = null
       if (pilotProfileHasPendingLocalChanges()) {
         await flushPilotProfileToSupabase()
       }
       return
     }
-    const remotePrefs = pilotProfilePrefsFromSupabaseRow(row as Record<string, unknown>)
+    const rowRecord = row as Record<string, unknown>
+    const remotePrefRaw = rowRecord.preferences
+    pilotProfileLastRemotePreferences =
+      remotePrefRaw && typeof remotePrefRaw === 'object' && !Array.isArray(remotePrefRaw)
+        ? { ...(remotePrefRaw as Record<string, unknown>) }
+        : null
+    const remotePrefs = pilotProfilePrefsFromSupabaseRow(rowRecord)
     const remoteUpdatedAt =
       typeof row.updated_at === 'string' ? new Date(row.updated_at).getTime() : 0
     const localUpdatedAt = pilotProfileStorageEnvelope?.localUpdatedAt
       ? new Date(pilotProfileStorageEnvelope.localUpdatedAt).getTime()
       : 0
-    if (pilotProfileHasPendingLocalChanges()) {
-      fillLocalPilotProfileFromRemoteWhereStillDefault(pilotProfile, remotePrefs, pilotProfileDefaults)
+    const reconcile = reconcilePilotProfileWithRemote(pilotProfile, remotePrefs, pilotProfileDefaults, {
+      dirty: pilotProfileHasPendingLocalChanges(),
+      localUpdatedAt,
+      remoteUpdatedAt,
+    })
+    if (reconcile.shouldFlush) {
       savePilotProfilePrefs(true)
       await flushPilotProfileToSupabase()
-      return
+    } else if (reconcile.markClean) {
+      savePilotProfilePrefs(false)
+    } else if (reconcile.changed) {
+      savePilotProfilePrefs(true)
     }
-    if (localUpdatedAt > remoteUpdatedAt && localUpdatedAt > 0) {
-      fillLocalPilotProfileFromRemoteWhereStillDefault(pilotProfile, remotePrefs, pilotProfileDefaults)
-      if (pilotProfileHasPendingLocalChanges()) {
-        savePilotProfilePrefs(true)
-        await flushPilotProfileToSupabase()
-      } else {
-        Object.assign(pilotProfile, pilotProfileDefaults, remotePrefs)
-        savePilotProfilePrefs(false)
-      }
-      return
-    }
-    Object.assign(pilotProfile, pilotProfileDefaults, remotePrefs)
-    savePilotProfilePrefs(false)
   } catch (err) {
     console.warn('[LoadPilotProfile] Error loading from Supabase:', err)
     if (pilotProfileHasPendingLocalChanges()) {
@@ -13683,6 +13701,9 @@ async function loadPilotProfileFromSupabase(): Promise<void> {
     }
   } finally {
     pilotProfileRemoteSynced.value = true
+    if (remoteLoadSucceeded && pilotProfileHasPendingLocalChanges()) {
+      savePilotProfileToSupabase()
+    }
   }
 }
 
@@ -19032,8 +19053,9 @@ watch(
 watch(
   pilotProfile,
   () => {
-    if (!pilotProfileLoaded.value || !pilotProfileRemoteSynced.value) return
+    if (!pilotProfileLoaded.value) return
     savePilotProfilePrefs()
+    if (!pilotProfileRemoteSynced.value) return
     savePilotProfileToSupabase()
   },
   { deep: true }
