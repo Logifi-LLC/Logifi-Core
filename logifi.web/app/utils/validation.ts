@@ -31,6 +31,16 @@ function getNumericValue(value: number | null | undefined): number {
   return value
 }
 
+/**
+ * Latest calendar day allowed for log entries: max(local today, UTC today), as local midnight.
+ * Pilots often log OOOI in Zulu (UTC); local-only "today" would reject valid UTC entry dates west of UTC.
+ */
+export function latestLocalOrUtcTodayMidnight(now: Date = new Date()): Date {
+  const local = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const utc = new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  return utc > local ? utc : local
+}
+
 /** `new Date('YYYY-MM-DD')` is UTC midnight, which is the previous local day west of UTC. */
 function parseDateAsLocalDay(value: string): Date {
   const ymd = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
@@ -193,9 +203,7 @@ export function validateDate(entry: LogEntry, _allEntries?: LogEntry[]): Validat
       return results
     }
 
-    const today = new Date()
-    // Set time to midnight for accurate date comparison
-    today.setHours(0, 0, 0, 0)
+    const today = latestLocalOrUtcTodayMidnight()
     entryDate.setHours(0, 0, 0, 0)
 
     // Check if date is in the future
@@ -843,30 +851,18 @@ export function validateDateFormat(date: string | null | undefined): ValidationR
     return results
   }
 
-  // Additional check: ensure the date is reasonable (not too far in the past or future)
-  // This is a warning/error check, not a format check
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  // Pre-1900 warning only; future dates are validated in validateDate (single source of truth).
   const minDate = new Date('1900-01-01')
   minDate.setHours(0, 0, 0, 0)
-  
+
   parsedDate.setHours(0, 0, 0, 0)
-  
+
   if (parsedDate < minDate) {
     results.push({
       type: 'warning',
       field: 'date',
       message: `Date "${trimmedDate}" is before 1900, which seems unusually early`,
       suggestion: 'Please verify this date is correct. Historical logbook entries may be valid.'
-    })
-  }
-  
-  if (parsedDate > today) {
-    results.push({
-      type: 'error',
-      field: 'date',
-      message: `Date "${trimmedDate}" is in the future`,
-      suggestion: 'Please enter a date that is today or in the past'
     })
   }
 
