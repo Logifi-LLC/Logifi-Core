@@ -10,7 +10,7 @@ Server URL, typed exactly:
 
 | Tool | Scope | Reads |
 | --- | --- | --- |
-| `get_entries` | `logbook:read` | Date, aircraft, tail, route, times, flight number, remarks, import source |
+| `get_entries` | `logbook:read` | Date, entry type (flight or simulator), sim device, aircraft, tail, route, times (including FFS/FTD/ATD), flight number, remarks, import source |
 | `get_totals` | `totals:read` | The same totals report the logbook uses |
 | `get_endorsements` | `endorsements:read` | Endorsements where this pilot is the student |
 | `get_profile` | `profile:read` | Name, certificates, medical date |
@@ -68,4 +68,4 @@ A model call for Alex Kim's fictional book:
 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_entries","arguments":{"from":"2026-03-01","to":"2026-03-31","role":"PIC","excludeFlightNumberPrefix":"9","limit":50}}}
 ```
 
-The text result is the same shape as `GET /entries`. It includes a stable entry id, date, aircraft, tail, route, times, flight number, remarks, and import source. It does not include an account id.
+The text result is the same shape as `GET /entries`. It includes a stable entry id, date, `entryType` (`flight` or `simulator`), `simDevice` when applicable, aircraft, tail, route, times, flight number, remarks, and import source. It does not include an account id. Summing `times.total` across all entries double-counts simulator sessions; filter to `entryType` `flight` for ad-hoc flight-time sums, or call `get_totals`.

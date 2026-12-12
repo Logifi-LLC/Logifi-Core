@@ -175,13 +175,33 @@ describe('partner read pages and totals', () => {
     expect(row).toMatchObject({
       id: PIC_ID,
       date: '2026-03-02',
+      entryType: 'flight',
+      simDevice: null,
       aircraft: 'Cessna 172S',
       tail: 'N123AB',
-      times: { total: 2, pic: 2 },
+      times: { total: 2, pic: 2, ffs: null, ftd: null, atd: null },
       importSource: null,
     })
     expect(row).not.toHaveProperty('userId')
     expect(row).not.toHaveProperty('amendsEntryId')
+  })
+
+  it('marks an FFS simulator session and keeps session length on times.total', () => {
+    const sim = entry({
+      id: '99999999-9999-4999-8999-999999999999',
+      date: '2026-03-10',
+      logbookType: 'simulator',
+      aircraftMakeModel: 'CAE 7000 FFS',
+      registration: 'SIM1',
+      flightTime: { ...createEmptyFlightTime(), total: 1.5, ffs: 1.5 },
+    })
+    const row = toPublicEntry(sim)
+    expect(row.entryType).toBe('simulator')
+    expect(row.simDevice).toBe('FFS')
+    expect(row.times.total).toBe(1.5)
+    expect(row.times.ffs).toBe(1.5)
+    expect(row.times.ftd).toBeNull()
+    expect(row.times.atd).toBeNull()
   })
 
   it('keeps exact hours and adds the clock string for an OOOI row', () => {
