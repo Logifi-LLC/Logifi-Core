@@ -14442,7 +14442,22 @@ function durationShown(
   field: string,
   value: number | null | undefined
 ): number | null | undefined {
-  if (!entry || !flightTimeFields.some((item) => item.key === field)) return value
+  if (!entry) return value
+  if (field === 'categoryClassTime') {
+    const storedTotal = entry.flightTime?.total
+    if (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      typeof storedTotal === 'number' &&
+      Number.isFinite(storedTotal) &&
+      Math.abs(value - storedTotal) < 1e-6
+    ) {
+      const block = effectiveHours(entry, 'total')
+      return block == null ? value : block
+    }
+    return value
+  }
+  if (!flightTimeFields.some((item) => item.key === field)) return value
   const next = effectiveHours(entry, field as FlightTimeKey)
   return next == null ? value : next
 }
@@ -14457,7 +14472,11 @@ function durationFormatFor(entry: { oooi?: { out?: string | null; off?: string |
 }
 
 function addDurationDisplay(field: string, value: number | null | undefined): string {
-  return durationFieldDisplay(addFormDurationDrafts[field], value, durationFormatFor(newEntry))
+  return durationFieldDisplay(
+    addFormDurationDrafts[field],
+    durationShown(newEntry, field, value),
+    durationFormatFor(newEntry)
+  )
 }
 
 function editDurationDisplay(field: string, value: number | null | undefined): string {
@@ -14607,7 +14626,14 @@ function onAddDurationBlur(
 ): void {
   addFormTouched[field] = true
   const input = e.target as HTMLInputElement
-  const { display, formatError } = onEntryDurationBlur(input.value, getValue, assign, durationFormatFor(newEntry))
+  const shown = durationShown(newEntry, field, getValue())
+  const { display, formatError } = onEntryDurationBlur(
+    input.value,
+    getValue,
+    assign,
+    durationFormatFor(newEntry),
+    shown
+  )
   delete addFormDurationDrafts[field]
   addFormTimeFormatErrors[field] = formatError
   input.value = display

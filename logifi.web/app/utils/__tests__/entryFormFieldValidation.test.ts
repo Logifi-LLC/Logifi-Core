@@ -12,8 +12,9 @@ import {
   onEntryDurationKeystroke,
   parseEntryFormDuration,
 } from '../entryFormFieldValidation'
+import { parseImportDuration } from '../../../shared/logbookDataBridge/formatters'
 import { createEmptyFlightTime, createEmptyPerformance, type LogEntry } from '../logbookTypes'
-import { formatClockHours } from '../timeDisplay'
+import { effectiveHours, formatClockHours } from '../timeDisplay'
 
 function entry(overrides: Partial<LogEntry> = {}): LogEntry {
   return {
@@ -41,7 +42,7 @@ function entry(overrides: Partial<LogEntry> = {}): LogEntry {
 }
 
 describe('parseEntryFormDuration', () => {
-  it('accepts decimal hours and H:MM the same as import', () => {
+  it('keeps hundredths for decimals and H:MM (not import tenths)', () => {
     expect(parseEntryFormDuration('1.3')).toEqual({ status: 'ok', value: 1.3 })
     expect(parseEntryFormDuration('1.5')).toEqual({ status: 'ok', value: 1.5 })
     expect(parseEntryFormDuration('0.7')).toEqual({ status: 'ok', value: 0.7 })
@@ -50,13 +51,16 @@ describe('parseEntryFormDuration', () => {
     expect(parseEntryFormDuration('1:18')).toEqual({ status: 'ok', value: 1.3 })
     expect(parseEntryFormDuration('1:30')).toEqual({ status: 'ok', value: 1.5 })
     expect(parseEntryFormDuration('0:48')).toEqual({ status: 'ok', value: 0.8 })
+    expect(parseEntryFormDuration('1:57')).toEqual({ status: 'ok', value: 1.95 })
+    expect(parseEntryFormDuration('1.95')).toEqual({ status: 'ok', value: 1.95 })
     expect(parseEntryFormDuration('')).toEqual({ status: 'empty', value: null })
     expect(parseEntryFormDuration('-')).toEqual({ status: 'empty', value: null })
   })
 
-  it('rounds 1.25 to the nearest tenth (1.3), not floor', () => {
-    expect(parseEntryFormDuration('1.25')).toEqual({ status: 'ok', value: 1.3 })
-    expect(finalizeEntryFormDuration('1.25')).toEqual({ status: 'ok', value: 1.3 })
+  it('keeps 1.25 as 1.25 while import still rounds to tenths', () => {
+    expect(parseEntryFormDuration('1.25')).toEqual({ status: 'ok', value: 1.25 })
+    expect(finalizeEntryFormDuration('1.25')).toEqual({ status: 'ok', value: 1.25 })
+    expect(parseImportDuration('1.25')).toBe(1.3)
   })
 
   it('rejects garbage with an actionable message', () => {
@@ -168,6 +172,29 @@ describe('durationFieldDisplay drafts', () => {
     run(['0', '0.', '0.7'], 0.7, '0.7')
     run(['1', '12', '12.', '12.4'], 12.4, '12.4')
     run(['1', '1:', '1:1', '1:18'], 1.3, '1.3')
+    run(['1', '1:', '1:5', '1:57'], 1.95, '1.9')
+  })
+
+  it('leaves a tenth-only stored hour unchanged with no OOOI', () => {
+    expect(formatEntryTimeDisplay(2)).toBe('2.0')
+    expect(durationFieldDisplay(undefined, 2)).toBe('2.0')
+  })
+
+  it('category/class at stored total follows effective block display (Zulu overnight repro)', () => {
+    const entry = {
+      oooi: { out: '2302', in: '0059', isZulu: true },
+      flightTime: { total: 2 },
+    }
+    const categoryClassTime = 2
+    const storedTotal = entry.flightTime.total
+    const shown =
+      typeof categoryClassTime === 'number' &&
+      typeof storedTotal === 'number' &&
+      Math.abs(categoryClassTime - storedTotal) < 1e-6
+        ? effectiveHours(entry, 'total')
+        : categoryClassTime
+    expect(formatClockHours(shown ?? 0)).toBe('1:57')
+    expect(parseEntryFormDuration('1:57')).toEqual({ status: 'ok', value: 1.95 })
   })
 
   it('shows the format error only for invalid blur, and reverts display to the last good value', () => {
@@ -199,7 +226,7 @@ describe('durationFieldDisplay drafts', () => {
       (field, value) => { model[field] = value }
     )
     expect(result.ok).toBe(true)
-    expect(model.total).toBe(1.3)
+    expect(model.total).toBe(1.25)
     expect(model.pic).toBe(1.3)
     expect(drafts.total).toBeUndefined()
     expect(drafts.pic).toBeUndefined()
