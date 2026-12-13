@@ -11,7 +11,10 @@ import {
   localDatetimeToZuluHhmm,
   oooiClockToUtc,
   oooiEventsToUtcInstants,
+  oooiBlockHoursFromMinutes,
+  oooiCategoryClassHoursFromMinutes,
   oooiPairDurationHours,
+  oooiPairDurationHoursExact,
   oooiSameZoneMinutesOnWholeHourSkew,
   oooiSequenceIsInOrder,
   toggleOooiClockView,
@@ -122,6 +125,17 @@ describe('oooiClock', () => {
         isZulu: true,
       })
     ).toBe(1.5)
+  })
+
+  it('tenth-hour import helper differs from exact entry-form block hours', () => {
+    expect(oooiPairDurationHours({ start: '2302', end: '0059', isZulu: true })).toBe(2)
+    expect(oooiPairDurationHoursExact({ start: '2302', end: '0059', isZulu: true })).toBe(1.95)
+    expect(oooiCategoryClassHoursFromMinutes(117)).toBe(1.95)
+
+    expect(oooiPairDurationHours({ start: '1402', end: '1654', isZulu: true })).toBe(2.9)
+    const exactBlock = oooiPairDurationHoursExact({ start: '1402', end: '1654', isZulu: true })
+    expect(exactBlock).toBe(oooiBlockHoursFromMinutes(172))
+    expect(exactBlock).toBe(2.8667)
   })
 
   it('zones mixed local OOOI so On is after Off on IND→ORD', () => {
