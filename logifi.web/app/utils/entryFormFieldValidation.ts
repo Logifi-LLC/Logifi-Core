@@ -28,6 +28,25 @@ function normalizeEntryNumericInput(value: string): string {
   return trimmed.replace(/,/g, '')
 }
 
+export function normalizeEntryFlightTimeForSave(
+  value: number | null | string | undefined
+): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? Math.round(value * 10_000) / 10_000 : null
+  }
+  if (value === null || value === undefined) return null
+  const parsed = parseEntryFormDurationExact(String(value).trim())
+  return parsed
+}
+
+export function normalizeCategoryClassTimeForSave(
+  value: number | null | string | undefined
+): number | null {
+  const normalized = normalizeEntryFlightTimeForSave(value)
+  if (normalized === null) return null
+  return Math.round(normalized * 100) / 100
+}
+
 /** Entry form: hundredths (numeric(5,2)), not import tenths. */
 function parseEntryFormDurationExact(raw: string): number | null {
   const trimmed = raw.trim()

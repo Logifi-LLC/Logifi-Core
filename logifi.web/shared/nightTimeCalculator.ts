@@ -34,6 +34,8 @@ export interface NightTimeParams {
   outTimezone?: string | null
   /** IANA zone for In when isZulu is false (arrival airport). */
   inTimezone?: string | null
+  /** Entry form uses four decimals; airline ingest and defaults use tenths. */
+  hourRounding?: NightHoursRounding
 }
 
 export interface NightTimeResult {
@@ -121,7 +123,10 @@ function overlapMs(start1: number, end1: number, start2: number, end2: number): 
   return Math.max(0, Math.min(end1, end2) - Math.max(start1, start2))
 }
 
-function roundHours(hours: number): number {
+export type NightHoursRounding = 'tenth' | 'entry'
+
+function roundHours(hours: number, rounding: NightHoursRounding = 'tenth'): number {
+  if (rounding === 'entry') return Math.round(hours * 10_000) / 10_000
   return Math.round(hours * 10) / 10
 }
 
@@ -262,6 +267,7 @@ function ensureInAfterOut(out: Date, inn: Date): Date {
 }
 
 export function calculateNightTimeFromInstants(params: {
+  hourRounding?: NightHoursRounding
   out: Date
   in: Date
   depLatitude: number
@@ -269,7 +275,8 @@ export function calculateNightTimeFromInstants(params: {
   destLatitude?: number
   destLongitude?: number
 }): NightTimeResult {
-  const { out, depLatitude, depLongitude, destLatitude, destLongitude } = params
+  const { out, depLatitude, depLongitude, destLatitude, destLongitude, hourRounding = 'tenth' } =
+    params
   const inn = params.in
   if (Number.isNaN(out.getTime()) || Number.isNaN(inn.getTime()) || inn.getTime() <= out.getTime()) {
     return {
@@ -325,8 +332,8 @@ export function calculateNightTimeFromInstants(params: {
   const nightHours = Math.min(totalHours, nightMs / MS_PER_HOUR)
 
   return {
-    nightHours: roundHours(nightHours),
-    totalHours: roundHours(totalHours),
+    nightHours: roundHours(nightHours, hourRounding),
+    totalHours: roundHours(totalHours, hourRounding),
     eveningTwilight: depTwilight.eveningEnd,
     morningTwilight: depTwilight.morningStart,
     success: true,
@@ -345,6 +352,7 @@ export function calculateNightTime(params: NightTimeParams): NightTimeResult {
     isZulu = true,
     outTimezone,
     inTimezone,
+    hourRounding = 'tenth',
   } = params
 
   if (!date || !outTime || !inTime) {
@@ -391,6 +399,7 @@ export function calculateNightTime(params: NightTimeParams): NightTimeResult {
     depLongitude,
     destLatitude,
     destLongitude,
+    hourRounding,
   })
 }
 

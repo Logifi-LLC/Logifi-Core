@@ -55,7 +55,7 @@ function simulateOooiWatcher(opts: {
     }
   }
   applyOooiDerivedFlightTimes(opts.flightTime, opts.role, opts.blockHours)
-  opts.flightTime.crossCountry = Math.round(opts.blockHours * 10) / 10
+  opts.flightTime.crossCountry = opts.blockHours
   return {
     applied: true,
     flightTime: opts.flightTime,

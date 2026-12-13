@@ -8,11 +8,14 @@ import {
   finalizeEntryFormDuration,
   formatEntryTimeDisplay,
   isIncompleteEntryDuration,
+  normalizeCategoryClassTimeForSave,
+  normalizeEntryFlightTimeForSave,
   onEntryDurationBlur,
   onEntryDurationKeystroke,
   parseEntryFormDuration,
 } from '../entryFormFieldValidation'
 import { parseImportDuration } from '../../../shared/logbookDataBridge/formatters'
+import { oooiPairDurationHoursExact } from '../../../shared/oooiClock'
 import { createEmptyFlightTime, createEmptyPerformance, type LogEntry } from '../logbookTypes'
 import { effectiveHours, formatClockHours } from '../timeDisplay'
 
@@ -180,20 +183,21 @@ describe('durationFieldDisplay drafts', () => {
     expect(durationFieldDisplay(undefined, 2)).toBe('2.0')
   })
 
-  it('category/class at stored total follows effective block display (Zulu overnight repro)', () => {
+  it('OOOI auto-fill block saves exact flight_time and category_class_time', () => {
+    const overnight = oooiPairDurationHoursExact({ start: '2302', end: '0059', isZulu: true })
+    expect(overnight).toBe(1.95)
+    expect(normalizeEntryFlightTimeForSave(overnight)).toBe(1.95)
+    expect(normalizeCategoryClassTimeForSave(overnight)).toBe(1.95)
+
+    const dayBlock = oooiPairDurationHoursExact({ start: '1402', end: '1654', isZulu: true })
+    expect(normalizeEntryFlightTimeForSave(dayBlock)).toBe(2.8667)
+    expect(formatClockHours(dayBlock ?? 0)).toBe('2:52')
+
     const entry = {
       oooi: { out: '2302', in: '0059', isZulu: true },
-      flightTime: { total: 2 },
+      flightTime: { total: overnight },
     }
-    const categoryClassTime = 2
-    const storedTotal = entry.flightTime.total
-    const shown =
-      typeof categoryClassTime === 'number' &&
-      typeof storedTotal === 'number' &&
-      Math.abs(categoryClassTime - storedTotal) < 1e-6
-        ? effectiveHours(entry, 'total')
-        : categoryClassTime
-    expect(formatClockHours(shown ?? 0)).toBe('1:57')
+    expect(formatClockHours(effectiveHours(entry, 'total') ?? 0)).toBe('1:57')
     expect(parseEntryFormDuration('1:57')).toEqual({ status: 'ok', value: 1.95 })
   })
 

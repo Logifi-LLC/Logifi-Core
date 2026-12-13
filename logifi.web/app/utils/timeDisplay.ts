@@ -153,10 +153,18 @@ function roundedHundredth(value: number): number {
   return Math.round(scaled) / 100
 }
 
+function roundedFourDecimals(value: number): number {
+  const scaled = value * 10_000
+  const nearest = Math.round(scaled)
+  if (Math.abs(scaled - nearest) < 1e-6) return nearest / 10_000
+  return Math.round(scaled) / 10_000
+}
+
 /** Tenth match, or the stored hundredth equals the duration rounded to hundredths. */
 function storedMatchesDuration(stored: number, exact: number): boolean {
   if (storedIsBlockTenth(stored, exact)) return true
-  return Math.abs(stored - roundedHundredth(exact)) < 1e-6
+  if (Math.abs(stored - roundedHundredth(exact)) < 1e-6) return true
+  return Math.abs(stored - roundedFourDecimals(exact)) < 1e-6
 }
 
 export function oooiBlockHours(entry: EffectiveHourEntry | null | undefined): number | null {

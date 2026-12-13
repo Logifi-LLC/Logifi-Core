@@ -7121,7 +7121,7 @@ import {
   formatOooiClockToHhMm,
   formatOooiOppositeClockTooltip,
   normalizeOooiClockOnBlur,
-  oooiPairDurationHours,
+  oooiPairDurationHoursExact,
   sanitizeOooiClockDigitsWhileTyping,
   toggleOooiClockView,
   type OooiEventKey,
@@ -7169,6 +7169,8 @@ import {
   durationFieldDisplay,
   fieldErrorMessage,
   formatEntryTimeDisplay,
+  normalizeCategoryClassTimeForSave,
+  normalizeEntryFlightTimeForSave,
   onEntryDurationBlur,
   onEntryDurationKeystroke,
 } from '../utils/entryFormFieldValidation'
@@ -10241,9 +10243,9 @@ async function saveInlineEdit(): Promise<boolean> {
     isComplex: qualification.is_complex,
     aircraftCategoryClass: normalizeCategoryClassLabel((inlineEditEntry.value.aircraftCategoryClass || '').trim()),
     route: (inlineEditEntry.value.route || '').trim().toUpperCase(),
-    categoryClassTime: normalizeNumber(inlineEditEntry.value.categoryClassTime),
+    categoryClassTime: normalizeCategoryClassTimeForSave(inlineEditEntry.value.categoryClassTime),
     flightTime: flightTimeFields.reduce<FlightTimeBreakdown>((acc, field) => {
-      const normalized = normalizeNumber(inlineEditEntry.value!.flightTime[field.key])
+      const normalized = normalizeEntryFlightTimeForSave(inlineEditEntry.value!.flightTime[field.key])
       acc[field.key] = normalized
       // Debug logging for night time
       if (field.key === 'night') {
@@ -14445,12 +14447,17 @@ function durationShown(
   if (!entry) return value
   if (field === 'categoryClassTime') {
     const storedTotal = entry.flightTime?.total
+    const hundredthTotal =
+      typeof storedTotal === 'number' && Number.isFinite(storedTotal)
+        ? Math.round(storedTotal * 100) / 100
+        : null
     if (
       typeof value === 'number' &&
       Number.isFinite(value) &&
       typeof storedTotal === 'number' &&
       Number.isFinite(storedTotal) &&
-      Math.abs(value - storedTotal) < 1e-6
+      (Math.abs(value - storedTotal) < 1e-6 ||
+        (hundredthTotal != null && Math.abs(value - hundredthTotal) < 1e-6))
     ) {
       const block = effectiveHours(entry, 'total')
       return block == null ? value : block
@@ -16474,7 +16481,7 @@ async function calculateDuration(
   endTimezone?: string | null,
   isZulu?: boolean
 ): Promise<number | null> {
-  return oooiPairDurationHours({
+  return oooiPairDurationHoursExact({
     start,
     end,
     date,
@@ -16607,8 +16614,8 @@ watch(() => [newEntry.departure, newEntry.destination, newEntry.route, newEntry.
   const distanceNm = getCrossCountryDistanceFromCache(newEntry)
   if (distanceNm !== null) {
     if (qualifiesForCrossCountryDistance(distanceNm) && !xcTimeManuallySet.value) {
-      const xcValue = Math.round(totalTimeForWatch * 10) / 10
-      setCrossCountryOnEntry(newEntry, xcValue)
+      const xcValue = normalizeEntryFlightTimeForSave(totalTimeForWatch)
+      if (xcValue != null) setCrossCountryOnEntry(newEntry, xcValue)
     } else if (!qualifiesForCrossCountryDistance(distanceNm)) {
       clearCrossCountryFromEntry(newEntry)
     }
@@ -16900,7 +16907,8 @@ function syncCrossCountryWithCommercialOooiTotal(entry: LogEntry, blockHours: nu
   if (!entry.departure?.trim() || !entry.destination?.trim()) return
   if (entry.departure === 'UNKNOWN' || entry.destination === 'UNKNOWN') return
 
-  const xcValue = Math.round(blockHours * 10) / 10
+  const xcValue = normalizeEntryFlightTimeForSave(blockHours)
+  if (xcValue === null) return
   const hasCcCondition = (entry.flightConditions || []).includes('crossCountry')
   const distanceNm = getCrossCountryDistanceFromCache(entry)
 
@@ -16997,6 +17005,7 @@ async function autoCalculateNightTime(
     isZulu,
     outTimezone,
     inTimezone,
+    hourRounding: 'entry',
   })
 
   if (result.success) return result.nightHours
@@ -17255,7 +17264,7 @@ async function submitEntry(): Promise<void> {
     date: newEntry.date,
     role: newEntry.role,
     aircraftCategoryClass: normalizeCategoryClassLabel((newEntry.aircraftCategoryClass || '').trim()),
-    categoryClassTime: normalizeNumber(newEntry.categoryClassTime),
+    categoryClassTime: normalizeCategoryClassTimeForSave(newEntry.categoryClassTime),
     aircraftMakeModel: newEntry.aircraftMakeModel.trim(),
     registration: newEntry.registration.trim(),
     flightNumber: newEntry.flightNumber?.trim() || null,
@@ -17274,7 +17283,7 @@ async function submitEntry(): Promise<void> {
     isComplex: qualification.is_complex,
     logbookType: activeLogbook.value,
     flightTime: flightTimeFields.reduce<FlightTimeBreakdown>((acc, field) => {
-      const normalized = normalizeNumber(newEntry.flightTime[field.key])
+      const normalized = normalizeEntryFlightTimeForSave(newEntry.flightTime[field.key])
       acc[field.key] = normalized
       // Debug logging for night time
       if (field.key === 'night') {
@@ -19738,8 +19747,8 @@ async function checkAndAutoLogCrossCountry(): Promise<void> {
         const totalValid = currentTotalTime > 0 && currentTotalTime <= 24
         const shouldSetXc = totalValid && !xcTimeManuallySet.value
         if (shouldSetXc) {
-          const xcValue = Math.round(currentTotalTime * 10) / 10
-          setCrossCountryOnEntry(newEntry, xcValue)
+          const xcValue = normalizeEntryFlightTimeForSave(currentTotalTime)
+          if (xcValue != null) setCrossCountryOnEntry(newEntry, xcValue)
         }
       }
     } else {

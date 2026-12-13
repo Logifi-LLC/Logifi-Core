@@ -243,6 +243,23 @@ export function oooiPairDurationHours(opts: OooiPairDurationOpts): number | null
   return hoursFromMinutes(minutes)
 }
 
+/** Entry-form block hours: exact minutes ÷ 60, kept to four decimals (JSONB flight_time). */
+export function oooiBlockHoursFromMinutes(minutes: number): number {
+  return Math.round((minutes / 60) * 10_000) / 10_000
+}
+
+/** Category/class column: numeric(5,2). */
+export function oooiCategoryClassHoursFromMinutes(minutes: number): number {
+  return Math.round((minutes / 60) * 100) / 100
+}
+
+/** Like oooiPairDurationHours but without import/legacy tenth rounding. */
+export function oooiPairDurationHoursExact(opts: OooiPairDurationOpts): number | null {
+  const minutes = oooiPairDurationMinutes(opts)
+  if (minutes === null) return null
+  return oooiBlockHoursFromMinutes(minutes)
+}
+
 /**
  * Plain clock minutes for a legacy local row whose Out and In were the same zone.
  * Local itself means each airport: Out/Off in the departure zone, On/In in the arrival zone.
