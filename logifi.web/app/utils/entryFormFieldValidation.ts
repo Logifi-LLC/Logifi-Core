@@ -1,4 +1,3 @@
-import { parseImportDuration } from '../../shared/logbookDataBridge/formatters'
 import { formatClockHours, formatDecimalDown } from './timeDisplay'
 import type { FlightTimeBreakdown, FlightTimeKey, LogEntry } from './logbookTypes'
 import {
@@ -21,6 +20,54 @@ export type DurationParseResult =
   | { status: 'invalid'; error: string }
 
 const INCOMPLETE_DURATION_RE = /^(?:\d+[:+]|\d+\.|\.)$/
+const ENTRY_CLOCK_DURATION_RE = /^(\d+)\s*([:+])\s*(\d{1,2})$/
+
+function normalizeEntryNumericInput(value: string): string {
+  const trimmed = value.trim()
+  if (/^\d+,\d+$/.test(trimmed)) return trimmed.replace(',', '.')
+  return trimmed.replace(/,/g, '')
+}
+
+export function normalizeEntryFlightTimeForSave(
+  value: number | null | string | undefined
+): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? Math.round(value * 10_000) / 10_000 : null
+  }
+  if (value === null || value === undefined) return null
+  const parsed = parseEntryFormDurationExact(String(value).trim())
+  return parsed
+}
+
+export function normalizeCategoryClassTimeForSave(
+  value: number | null | string | undefined
+): number | null {
+  const normalized = normalizeEntryFlightTimeForSave(value)
+  if (normalized === null) return null
+  return Math.round(normalized * 100) / 100
+}
+
+/** Entry form: hundredths (numeric(5,2)), not import tenths. */
+function parseEntryFormDurationExact(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+
+  const clock = trimmed.match(ENTRY_CLOCK_DURATION_RE)
+  if (clock) {
+    const hours = Number(clock[1])
+    const minutes = Number(clock[3])
+    if (minutes >= 60) return null
+    const value = hours + minutes / 60
+    if (!Number.isFinite(value) || value < 0) return null
+    return Math.round(value * 100) / 100
+  }
+
+  const numeric = normalizeEntryNumericInput(trimmed)
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(numeric)) return null
+  const value = parseFloat(numeric)
+  if (!Number.isFinite(value) || value < 0) return null
+  return Math.round(value * 100) / 100
+}
 
 const FLIGHT_TIME_FIELDS = new Set<string>([
   'total',
@@ -52,7 +99,7 @@ export function parseEntryFormDuration(raw: string): DurationParseResult {
   const trimmed = raw.trim()
   if (trimmed === '' || trimmed === '-') return { status: 'empty', value: null }
   if (isIncompleteEntryDuration(trimmed)) return { status: 'incomplete' }
-  const parsed = parseImportDuration(trimmed)
+  const parsed = parseEntryFormDurationExact(trimmed)
   if (parsed === null) return { status: 'invalid', error: ENTRY_TIME_FORMAT_ERROR }
   return { status: 'ok', value: parsed }
 }
@@ -113,7 +160,7 @@ export function onEntryDurationKeystroke(
 export function finalizeEntryFormDuration(raw: string): DurationParseResult {
   const trimmed = raw.trim()
   if (trimmed === '' || trimmed === '-') return { status: 'empty', value: null }
-  const parsed = parseImportDuration(trimmed)
+  const parsed = parseEntryFormDurationExact(trimmed)
   if (parsed === null) return { status: 'invalid', error: ENTRY_TIME_FORMAT_ERROR }
   return { status: 'ok', value: parsed }
 }
@@ -121,11 +168,13 @@ export function finalizeEntryFormDuration(raw: string): DurationParseResult {
 /** Blur: normalize/format the model. Invalid input keeps the last good value. */
 function keepsStoredHour(raw: string, current: number, parsed: number, shown?: number | null): boolean {
   const trimmed = raw.trim()
+  if (typeof shown === 'number' && Number.isFinite(shown) && trimmed === formatClockHours(shown)) {
+    return true
+  }
   if (
-    typeof shown === 'number' &&
-    Number.isFinite(shown) &&
-    trimmed === formatClockHours(shown) &&
-    formatClockHours(shown) !== formatClockHours(parsed)
+    trimmed === formatClockHours(current) &&
+    formatClockHours(parsed) === trimmed &&
+    parsed !== current
   ) {
     return true
   }

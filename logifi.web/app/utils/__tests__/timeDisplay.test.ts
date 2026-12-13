@@ -81,6 +81,16 @@ describe('time display', () => {
     expect(formatClockHours(effectiveHours(overnight, 'total') ?? 0)).toBe('2:52')
   })
 
+  it('uses the OOOI block when flight_time stores exact four-decimal hours', () => {
+    const block = 172 / 60
+    const row = {
+      oooi: { out: '1402', in: '1654', isZulu: true },
+      flightTime: { total: 2.8667, pic: 2.8667 },
+    }
+    expect(effectiveHours(row, 'total')).toBeCloseTo(block, 6)
+    expect(formatClockHours(effectiveHours(row, 'total') ?? 0)).toBe('2:52')
+  })
+
   it('keeps a hand-edited tenth and leaves a non-OOOI row unchanged', () => {
     const edited = {
       oooi: { out: '1402', off: '1410', on: '1650', in: '1654', isZulu: true },
