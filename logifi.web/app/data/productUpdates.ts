@@ -14,6 +14,20 @@ export type ProductUpdate = {
 
 export const PRODUCT_UPDATES: ProductUpdate[] = [
   {
+    id: '2026-12-acars-scan',
+    date: '2026-12-13',
+    title: 'ACARS Scan',
+    tagline: 'Snap the ACARS page, get the flight',
+    summary: 'On iPhone, scan the ACARS OOOI page and Logifi fills in your new entry.',
+    bullets: [
+      'Tap Scan ACARS on a new entry and take a photo of the MCDU. The text is read on your phone, even offline.',
+      'Logifi fills in the times and flight details it can read, then adds the tail and type when you are online.',
+      'Set Default flight role in Settings to prefill PIC or SIC time.',
+      'Typed and OOOI times now save exactly to the minute, so 1:57 stays 1:57.',
+      'Check every scanned entry before you save.',
+    ],
+  },
+  {
     id: '2026-12-connections',
     date: '2026-12-08',
     title: 'Connections and cleaner backups',
