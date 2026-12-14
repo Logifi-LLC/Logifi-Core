@@ -861,6 +861,20 @@ export type Database = {
           created_at?: string
         }
       }
+      welcome_emails: {
+        Row: {
+          user_id: string
+          sent_at: string
+        }
+        Insert: {
+          user_id: string
+          sent_at?: string
+        }
+        Update: {
+          user_id?: string
+          sent_at?: string
+        }
+      }
       guest_sign_sessions: {
         Row: {
           id: string
