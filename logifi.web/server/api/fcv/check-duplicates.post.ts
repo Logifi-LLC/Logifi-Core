@@ -1,6 +1,6 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { getUserIdFromEvent, getSupabaseClient } from '../../utils/supabase'
-import type { FcvMappedEntry } from '../../utils/fcvMap'
+import { importDedupDatesForMappedFlight, type FcvMappedEntry } from '../../utils/fcvMap'
 import {
   logEntryRowToExistingForDedup,
   partitionFcvPreviewDuplicates,
@@ -80,9 +80,7 @@ export default defineEventHandler(async (event) => {
     return emptyResponse()
   }
 
-  const dates = [
-    ...new Set(flights.map((f) => f.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))),
-  ]
+  const dates = [...new Set(flights.flatMap((f) => importDedupDatesForMappedFlight(f)))]
 
   const supabase = getSupabaseClient(event)
 

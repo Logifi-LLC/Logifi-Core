@@ -1,4 +1,4 @@
-import type { FcvMappedEntry } from './fcvMap'
+import { importDedupDatesForMappedFlight, type FcvMappedEntry } from './fcvMap'
 import { canonicalizeAirportCodeForMatchServer } from './airportCanonical'
 import {
   entriesDuplicateMatch,
@@ -153,9 +153,10 @@ function sameCanonicalRoute(
  */
 function scheduleLegMatch(
   preview: DuplicateEntryMatchShape,
-  existing: DuplicateEntryMatchShape
+  existing: DuplicateEntryMatchShape,
+  acceptablePreviewDates: readonly string[]
 ): boolean {
-  if (preview.date !== existing.date) return false
+  if (!acceptablePreviewDates.includes(existing.date)) return false
   if (!sameCanonicalRoute(preview, existing)) return false
   if (!hasFlightNumber(preview) && !hasFlightNumber(existing)) return false
   return flightNumbersCompatible(preview.flightNumber, existing.flightNumber)
@@ -166,13 +167,18 @@ export function findHeuristicMatchForFcvFlight(
   existing: ExistingLogEntryForDedup[]
 ): ExistingLogEntryForDedup | null {
   const previewShape = fcvMappedToMatchShape(f)
-  const scheduleHit = existing.find((ex) => scheduleLegMatch(previewShape, ex.shape))
+  const acceptablePreviewDates = importDedupDatesForMappedFlight(f)
+  const scheduleHit = existing.find((ex) =>
+    scheduleLegMatch(previewShape, ex.shape, acceptablePreviewDates)
+  )
   if (scheduleHit) return scheduleHit
 
   return (
     existing.find((ex) => {
       if (hasFlightNumber(previewShape) || hasFlightNumber(ex.shape)) return false
-      return entriesDuplicateMatch(previewShape, ex.shape, 'importLeg')
+      return acceptablePreviewDates.some((date) =>
+        entriesDuplicateMatch({ ...previewShape, date }, ex.shape, 'importLeg')
+      )
     }) ?? null
   )
 }

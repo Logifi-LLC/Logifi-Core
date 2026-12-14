@@ -703,7 +703,79 @@ describe('entry date', () => {
       is_deadhead: false,
       block_minutes: 73,
     })
+    expect(entry.oooi?.isZulu).toBe(true)
+    expect(entry.date).toBe('2026-11-05')
+  })
+
+  it('uses the UTC block-out calendar day when OOOI is stored Zulu', () => {
+    const entry = mapAirlineLegToFcvMappedEntry({
+      external_flight_id: 'FLICA_20260115_9901_BOS',
+      import_source: 'flica_aerodatabox',
+      flight_number: '9901',
+      trip_number: 'T0000',
+      role: 'PIC',
+      dep_airport: 'BOS',
+      arr_airport: 'LGA',
+      scheduled_out_local: '2026-01-15 19:50:00',
+      scheduled_in_local: '2026-01-15 21:30:00',
+      actual_out_local: '2026-01-15 19:55:00',
+      actual_in_local: '2026-01-15 21:30:00',
+      actual_off_local: '2026-01-15 20:05:00',
+      actual_on_local: '2026-01-15 21:20:00',
+      fcv_tail_number: 'N900ZZ',
+      fcv_aircraft_type: 'E75',
+      crew: [],
+      is_deadhead: false,
+      block_minutes: 95,
+    })
+    expect(entry.oooi?.isZulu).toBe(true)
+    expect(entry.oooi?.out).toBe('00:55')
+    expect(entry.date).toBe('2026-01-16')
+  })
+
+  it('keeps the OUT UTC date when IN is after 0000Z', () => {
+    const entry = mapAirlineLegToFcvMappedEntry({
+      external_flight_id: 'FLICA_20261104_9004_SEA',
+      import_source: 'flica_aerodatabox',
+      flight_number: '9004',
+      trip_number: 'T0000',
+      role: 'PIC',
+      dep_airport: 'SEA',
+      arr_airport: 'PDX',
+      actual_out_utc: '2026-11-04T23:52:00Z',
+      actual_in_utc: '2026-11-05T01:05:00Z',
+      fcv_tail_number: 'N900ZZ',
+      fcv_aircraft_type: 'E75',
+      crew: [],
+      is_deadhead: false,
+      block_minutes: 73,
+    })
+    expect(entry.oooi?.isZulu).toBe(true)
     expect(entry.date).toBe('2026-11-04')
+  })
+
+  it('keeps the local block-out date when timezone is unresolved', () => {
+    const entry = mapAirlineLegToFcvMappedEntry({
+      external_flight_id: 'FLICA_20260410_9005_ZZZ',
+      import_source: 'flica_aerodatabox',
+      flight_number: '9005',
+      trip_number: null,
+      role: 'PIC',
+      dep_airport: 'ZZZQ',
+      arr_airport: 'ZZZR',
+      scheduled_out_local: '2026-04-10 09:15:00',
+      scheduled_in_local: '2026-04-10 11:00:00',
+      actual_out_local: '2026-04-10 09:15:00',
+      actual_in_local: '2026-04-10 11:00:00',
+      fcv_tail_number: '',
+      fcv_aircraft_type: 'E75',
+      crew: [],
+      is_deadhead: false,
+      block_minutes: 105,
+    })
+    expect(entry.oooi?.isZulu).toBe(false)
+    expect(entry.oooi?.tzUnresolved).toBe(true)
+    expect(entry.date).toBe('2026-04-10')
   })
 })
 
