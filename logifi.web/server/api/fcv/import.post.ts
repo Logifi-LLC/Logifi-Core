@@ -2,7 +2,7 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isDeadheadMappedFlight, isRecognizedAirlineSeat } from '../../../shared/airlineOwnRole'
 import { getUserIdFromEvent, getSupabaseClient } from '../../utils/supabase'
-import type { FcvMappedEntry } from '../../utils/fcvMap'
+import { importDedupDatesForMappedFlight, type FcvMappedEntry } from '../../utils/fcvMap'
 import type { Database } from '../../../app/types/database'
 import {
   alignMappedFcvEntry,
@@ -397,7 +397,9 @@ export default defineEventHandler(async (event) => {
   let skipped = 0
 
   const importDates = [
-    ...new Set(flights.map((f) => f.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))),
+    ...new Set(
+      flights.flatMap((f) => importDedupDatesForMappedFlight(f))
+    ),
   ]
   let existingForDedup: ReturnType<typeof logEntryRowToExistingForDedup>[] = []
   if (importDates.length > 0) {

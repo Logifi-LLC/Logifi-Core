@@ -3,6 +3,8 @@ import {
   formatOooiTimesForStorage,
   localDatetimeToZuluHhmm,
   oooiPairDurationMinutes,
+  parseAirlineLocalDatetimeInZone,
+  parseAirlineUtcDatetime,
   utcDatetimeToZuluHhmm,
 } from '../../shared/oooiClock'
 import { getAirportIanaTimezoneServer } from './airportIana'
@@ -291,6 +293,106 @@ function pickDatetime(
     if (value) return value
   }
   return null
+}
+
+const PRIMARY_DEPARTURE_LOCAL_KEYS = [
+  'actual_out_local',
+  'actual_off_local',
+  'scheduled_out_local',
+] as const
+
+/** First 10 chars YYYY-MM-DD from airline local datetime string (no UTC shift). */
+export function localCalendarDateFromAirlineDatetime(
+  dt: string | null | undefined
+): string {
+  if (!dt || dt.length < 10) return ''
+  const ymd = dt.slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : ''
+}
+
+function blockOutUtcFromAirlineSource(
+  raw: Record<string, unknown>,
+  depAirport: string
+): DateTime | null {
+  const dep = depAirport.trim()
+  const zone = dep ? getAirportIanaTimezoneServer(dep) : null
+
+  const tiers: Array<{ local: readonly string[]; utc: readonly string[] }> = [
+    {
+      local: ['actual_out_local'],
+      utc: ['actual_out_utc', 'actual_out_zulu'],
+    },
+    {
+      local: ['actual_off_local'],
+      utc: ['actual_off_utc', 'actual_off_zulu'],
+    },
+    {
+      local: ['scheduled_out_local'],
+      utc: ['scheduled_out_utc', 'scheduled_out_zulu'],
+    },
+  ]
+
+  for (const tier of tiers) {
+    for (const key of tier.utc) {
+      const dt = pickDatetime(raw, [key])
+      if (dt) {
+        const parsed = parseAirlineUtcDatetime(dt)
+        if (parsed) return parsed
+      }
+    }
+    if (zone) {
+      for (const key of tier.local) {
+        const dt = pickDatetime(raw, [key])
+        if (dt) {
+          const parsed = parseAirlineLocalDatetimeInZone(dt, zone)
+          if (parsed) return parsed.toUTC()
+        }
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Logbook entry date: local block-out calendar day unless OOOI is stored Zulu,
+ * then the UTC calendar day of block-out (actual OUT, actual OFF, scheduled OUT).
+ */
+export function resolveAirlineLogbookEntryDate(
+  raw: Record<string, unknown>,
+  depAirport: string,
+  oooi: FcvMappedOooi | null
+): string {
+  const depLocal = pickDatetime(raw, PRIMARY_DEPARTURE_LOCAL_KEYS)
+  const localDate = localCalendarDateFromAirlineDatetime(depLocal)
+
+  if (oooi?.isZulu !== true) {
+    return localDate
+  }
+
+  const utcInstant = blockOutUtcFromAirlineSource(raw, depAirport)
+  if (!utcInstant) return localDate
+  return utcInstant.toUTC().toFormat('yyyy-MM-dd')
+}
+
+/** Dates to query when deduping imports (includes pre-fix local date for Zulu rows). */
+export function importDedupDatesForMappedFlight(f: FcvMappedEntry): string[] {
+  const dates = new Set<string>()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(f.date)) dates.add(f.date)
+
+  if (f.oooi?.isZulu === true) {
+    const meta = f.import_metadata as Record<string, unknown> | undefined
+    const raw =
+      (meta?.airline_leg_raw as Record<string, unknown> | undefined) ??
+      (meta?.fcv_raw as Record<string, unknown> | undefined)
+    if (raw) {
+      const local = localCalendarDateFromAirlineDatetime(
+        pickDatetime(raw, PRIMARY_DEPARTURE_LOCAL_KEYS)
+      )
+      if (local) dates.add(local)
+    }
+  }
+
+  return [...dates]
 }
 
 function localWallToZuluHhmm(dt: string, airport: string): string | null {
@@ -590,18 +692,11 @@ function extractOtherCrew(
 
 /** Logbook date is the block-out date; takeoff can fall after midnight on a late push. */
 function primaryDepartureLocal(f: FcvFlight): string | undefined {
-  const candidates = [f.actual_out_local, f.actual_off_local, f.scheduled_out_local]
-  for (const c of candidates) {
-    if (typeof c === 'string' && c.length >= 10) return c
-  }
-  return undefined
-}
-
-/** First 10 chars YYYY-MM-DD from FCV local datetime string (no UTC shift). */
-function localCalendarDateFromFcv(dt: string | undefined): string {
-  if (!dt || dt.length < 10) return ''
-  const ymd = dt.slice(0, 10)
-  return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : ''
+  const picked = pickDatetime(
+    { ...(f as Record<string, unknown>) },
+    PRIMARY_DEPARTURE_LOCAL_KEYS
+  )
+  return picked ?? undefined
 }
 
 /**
@@ -610,7 +705,6 @@ function localCalendarDateFromFcv(dt: string | undefined): string {
 export function mapFcvFlightToEntry(flight: FcvFlight): FcvMappedEntry {
   const fcvId = String(flight.fcv_flight_id ?? '').trim()
   const depLocal = primaryDepartureLocal(flight)
-  const date = localCalendarDateFromFcv(depLocal)
   const blockHours = resolveFcvBlockHours(flight)
 
   const registration = normalizeRegistrationDisplay(flight.fcv_tail_number)
@@ -633,6 +727,11 @@ export function mapFcvFlightToEntry(flight: FcvFlight): FcvMappedEntry {
   }
 
   const oooi = buildOooiFromFlight(flight)
+  const date = resolveAirlineLogbookEntryDate(
+    { ...(flight as Record<string, unknown>) },
+    dep,
+    oooi
+  )
   const tags = buildTags(flight)
   const ownRole = getOwnFcvRole(flight)
   const unmatched = ownRole == null

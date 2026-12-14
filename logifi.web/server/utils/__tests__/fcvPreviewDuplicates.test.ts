@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { mapAirlineLegToFcvMappedEntry } from '../airlineLeg'
 import type { FcvMappedEntry } from '../fcvMap'
+import { mapFcvFlightToEntry } from '../fcvMap'
 import {
   fcvMappedToMatchShape,
   findHeuristicMatchForFcvFlight,
@@ -295,6 +297,66 @@ describe('partitionFcvPreviewDuplicates', () => {
     ]
     const part = partitionFcvPreviewDuplicates(flights, existingShapes, new Set())
     expect(part.heuristicDuplicateIndices).toEqual([])
+  })
+})
+
+describe('Zulu entry date shift and exact-id dedup', () => {
+  it('treats a re-mapped Autofi leg as already imported by external flight id', () => {
+    const mapped = mapAirlineLegToFcvMappedEntry({
+      external_flight_id: 'FLICA_20260115_9901_BOS',
+      import_source: 'flica_aerodatabox',
+      flight_number: '9901',
+      trip_number: 'T0000',
+      role: 'PIC',
+      dep_airport: 'BOS',
+      arr_airport: 'LGA',
+      scheduled_out_local: '2026-01-15 19:50:00',
+      scheduled_in_local: '2026-01-15 21:30:00',
+      actual_out_local: '2026-01-15 19:55:00',
+      actual_in_local: '2026-01-15 21:30:00',
+      fcv_tail_number: 'N900ZZ',
+      fcv_aircraft_type: 'E75',
+      crew: [],
+      is_deadhead: false,
+      block_minutes: 95,
+    })
+    expect(mapped.date).toBe('2026-01-16')
+    const part = partitionFcvPreviewDuplicates(
+      [mapped],
+      [],
+      new Set(['FLICA_20260115_9901_BOS'])
+    )
+    expect(part.alreadyImportedIndices).toEqual([0])
+    expect(part.duplicateIndices).toEqual([0])
+  })
+
+  it('heuristic dedup still sees a row stored on the pre-fix local date', () => {
+    const mapped = mapFcvFlightToEntry({
+      fcv_flight_id: 'syn-fcv-bos-heuristic',
+      flight_number: '9902',
+      role: 'PIC',
+      actual_out_local: '2026-01-15 19:55:00',
+      actual_in_local: '2026-01-15 21:30:00',
+      dep_airport_icao: 'KBOS',
+      arr_airport_icao: 'KLGA',
+      block: '0135',
+      fcv_tail_number: 'N900ZZ',
+      fcv_aircraft_type: 'E75',
+    })
+    expect(mapped.date).toBe('2026-01-16')
+    const existing = [
+      existingRow({
+        id: 'log-old-local-date',
+        date: '2026-01-15',
+        registration: 'N900ZZ',
+        departure: 'KBOS',
+        destination: 'KLGA',
+        flight_number: '9902',
+        oooi: { out: '00:55', isZulu: true },
+      }),
+    ]
+    const part = partitionFcvPreviewDuplicates([mapped], existing, new Set())
+    expect(part.heuristicDuplicateIndices).toEqual([0])
   })
 })
 
