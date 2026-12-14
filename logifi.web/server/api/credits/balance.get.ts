@@ -2,6 +2,7 @@ import { defineEventHandler, createError } from 'h3'
 import { getSupabaseClient, getUserIdFromEvent } from '../../utils/supabase'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
 import { grantWelcomeCredits, reconcileCreditsBalanceFromLedger } from '../../utils/creditsBalance'
+import { eventWaitUntil } from '../../utils/eventWaitUntil'
 import { sendWelcomeEmail } from '../../utils/welcomeEmail'
 
 /**
@@ -31,16 +32,20 @@ export default defineEventHandler(async (event) => {
 
   if (welcomeGranted) {
     const auth = getSupabaseClient(event)
-    void auth.auth.getUser().then(({ data: { user } }) => {
-      const email = user?.email?.trim()
-      if (!email) {
-        console.error('[credits/balance] welcome email skipped: no auth email for', userId)
-        return
-      }
-      return sendWelcomeEmail(service, userId, email)
-    }).catch((err) => {
-      console.error('[credits/balance] welcome email task failed:', err)
-    })
+    const welcomeEmailTask = auth.auth
+      .getUser()
+      .then(({ data: { user } }) => {
+        const email = user?.email?.trim()
+        if (!email) {
+          console.error('[credits/balance] welcome email skipped: no auth email for', userId)
+          return
+        }
+        return sendWelcomeEmail(service, userId, email)
+      })
+      .catch((err) => {
+        console.error('[credits/balance] welcome email task failed:', err)
+      })
+    eventWaitUntil(event, welcomeEmailTask)
   }
 
   return { credits }
