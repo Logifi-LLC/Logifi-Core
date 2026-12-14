@@ -1,7 +1,9 @@
 import { defineEventHandler, createError } from 'h3'
-import { getUserIdFromEvent } from '../../utils/supabase'
+import { getSupabaseClient, getUserIdFromEvent } from '../../utils/supabase'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
 import { grantWelcomeCredits, reconcileCreditsBalanceFromLedger } from '../../utils/creditsBalance'
+import { eventWaitUntil } from '../../utils/eventWaitUntil'
+import { sendWelcomeEmail } from '../../utils/welcomeEmail'
 
 /**
  * Returns the authenticated user's Digifi page credit balance.
@@ -21,9 +23,30 @@ export default defineEventHandler(async (event) => {
   }
 
   let credits = await reconcileCreditsBalanceFromLedger(service, userId)
+  let welcomeGranted = false
   if (credits <= 0) {
     const welcome = await grantWelcomeCredits(service, userId)
     credits = welcome.credits
+    welcomeGranted = welcome.granted
   }
+
+  if (welcomeGranted) {
+    const auth = getSupabaseClient(event)
+    const welcomeEmailTask = auth.auth
+      .getUser()
+      .then(({ data: { user } }) => {
+        const email = user?.email?.trim()
+        if (!email) {
+          console.error('[credits/balance] welcome email skipped: no auth email for', userId)
+          return
+        }
+        return sendWelcomeEmail(service, userId, email)
+      })
+      .catch((err) => {
+        console.error('[credits/balance] welcome email task failed:', err)
+      })
+    eventWaitUntil(event, welcomeEmailTask)
+  }
+
   return { credits }
 })
