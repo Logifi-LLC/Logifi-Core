@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  importDedupDatesForMappedFlight,
   mapFcvFlightToEntry,
   parseFcvLocalDatetimeToHHMM,
   parseFcvBlockToHours,
@@ -416,7 +417,7 @@ describe('mapFcvFlightToEntry', () => {
 })
 
 describe('mapFcvFlightToEntry entry date', () => {
-  it('uses the block-out date when takeoff is after midnight', () => {
+  it('uses OUT block-out for entry date when OFF is after local midnight (Zulu → UTC day)', () => {
     const e = mapFcvFlightToEntry({
       fcv_flight_id: 'date-1',
       scheduled_out_local: '2026-11-04 23:40:00',
@@ -425,6 +426,82 @@ describe('mapFcvFlightToEntry entry date', () => {
       dep_airport: 'SEA',
       arr_airport: 'PDX',
     })
+    expect(e.oooi?.isZulu).toBe(true)
+    expect(e.date).toBe('2026-11-05')
+  })
+
+  it('uses the UTC block-out calendar day when OOOI is stored Zulu', () => {
+    const e = mapFcvFlightToEntry({
+      fcv_flight_id: 'syn-fcv-bos-zulu-date',
+      flight_number: '9901',
+      role: 'PIC',
+      actual_out_local: '2026-01-15 19:55:00',
+      actual_in_local: '2026-01-15 21:30:00',
+      dep_airport_icao: 'KBOS',
+      arr_airport_icao: 'KLGA',
+      block: '0135',
+      fcv_tail_number: 'N900ZZ',
+      fcv_aircraft_type: 'E75',
+    })
+    expect(e.oooi?.isZulu).toBe(true)
+    expect(e.oooi?.out).toBe('00:55')
+    expect(e.date).toBe('2026-01-16')
+  })
+
+  it('keeps the OUT UTC date when IN is after 0000Z', () => {
+    const e = mapFcvFlightToEntry({
+      fcv_flight_id: 'syn-fcv-utc-before-midnight',
+      actual_out_utc: '2026-11-04T23:52:00Z',
+      actual_in_utc: '2026-11-05T01:05:00Z',
+      dep_airport_icao: 'KSEA',
+      arr_airport_icao: 'KPDX',
+      block: '0113',
+    })
+    expect(e.oooi?.isZulu).toBe(true)
     expect(e.date).toBe('2026-11-04')
+  })
+
+  it('uses the previous UTC calendar day for a late-evening UTC block-out (east-Asia morning local)', () => {
+    const e = mapFcvFlightToEntry({
+      fcv_flight_id: 'syn-fcv-east-utc-blockout',
+      actual_out_utc: '2026-06-01T23:30:00Z',
+      actual_in_utc: '2026-06-02T01:00:00Z',
+      actual_out_local: '2026-06-02 08:30:00',
+      actual_in_local: '2026-06-02 10:00:00',
+      dep_airport_icao: 'RJTT',
+      arr_airport_icao: 'RJCC',
+      block: '0130',
+    })
+    expect(e.oooi?.isZulu).toBe(true)
+    expect(e.date).toBe('2026-06-01')
+  })
+
+  it('keeps the local block-out date when timezone is unresolved', () => {
+    const e = mapFcvFlightToEntry({
+      fcv_flight_id: 'syn-fcv-tz-unresolved',
+      actual_out_local: '2026-04-10 09:15:00',
+      scheduled_in_local: '2026-04-10 11:00:00',
+      dep_airport: 'ZZZQ',
+      arr_airport: 'ZZZR',
+      block: '0145',
+    })
+    expect(e.oooi?.isZulu).toBe(false)
+    expect(e.oooi?.tzUnresolved).toBe(true)
+    expect(e.date).toBe('2026-04-10')
+  })
+
+  it('dedup date query includes legacy local block-out day for Zulu rows', () => {
+    const e = mapFcvFlightToEntry({
+      fcv_flight_id: 'syn-fcv-bos-dedup-dates',
+      actual_out_local: '2026-01-15 19:55:00',
+      actual_in_local: '2026-01-15 21:30:00',
+      dep_airport_icao: 'KBOS',
+      arr_airport_icao: 'KLGA',
+      block: '0135',
+    })
+    expect(importDedupDatesForMappedFlight(e).sort()).toEqual([
+      '2026-01-15',
+      '2026-01-16',
+    ])
   })
 })

@@ -9,6 +9,8 @@ import {
 import type { FcvFlight, FcvMappedEntry } from './fcvMap'
 import {
   buildMappedOooiFromAirlineSource,
+  localCalendarDateFromAirlineDatetime,
+  resolveAirlineLogbookEntryDate,
   resolveFcvBlockHours,
 } from './fcvMap'
 import { applyAirlineNightToMappedEntry } from './airlineNight'
@@ -154,12 +156,6 @@ function primaryDepartureLocal(leg: AirlineLeg): string | null {
   return null
 }
 
-function localCalendarDateFromDatetime(dt: string | null | undefined): string {
-  if (!dt || dt.length < 10) return ''
-  const ymd = dt.slice(0, 10)
-  return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : ''
-}
-
 function legAsFcvFlightShape(leg: AirlineLeg): FcvFlight {
   return {
     fcv_flight_id: leg.external_flight_id,
@@ -196,7 +192,7 @@ export function fcvFlightToAirlineLeg(flight: FcvFlight): AirlineLeg {
     flight.actual_out_local ??
     flight.scheduled_out_local ??
     ''
-  const date = localCalendarDateFromDatetime(
+  const date = localCalendarDateFromAirlineDatetime(
     typeof depLocal === 'string' ? depLocal : null
   )
   const blockHours = resolveFcvBlockHours(flight)
@@ -265,7 +261,6 @@ export function fcvFlightToAirlineLeg(flight: FcvFlight): AirlineLeg {
 export function mapAirlineLegToFcvMappedEntry(leg: AirlineLeg): FcvMappedEntry {
   const fcvId = leg.external_flight_id.trim()
   const depLocal = primaryDepartureLocal(leg)
-  const date = localCalendarDateFromDatetime(depLocal)
 
   const fcvShape = legAsFcvFlightShape(leg)
   const fromFlicaBlock = blockMinutesToHours(leg.block_minutes)
@@ -284,18 +279,23 @@ export function mapAirlineLegToFcvMappedEntry(leg: AirlineLeg): FcvMappedEntry {
   const arr = toCatalogAirportCodeServer(leg.arr_airport)
   const fn = leg.flight_number.trim() || null
 
+  const oooi = buildMappedOooiFromAirlineSource(
+    { ...(leg as unknown as Record<string, unknown>) },
+    dep,
+    arr
+  )
+  const date = resolveAirlineLogbookEntryDate(
+    { ...(leg as unknown as Record<string, unknown>) },
+    dep,
+    oooi
+  )
+
   let originalEntryDate: string | null = null
   if (depLocal) {
     const asIso = depLocal.includes('T') ? depLocal : depLocal.replace(' ', 'T')
     const d = new Date(asIso)
     originalEntryDate = Number.isNaN(d.getTime()) ? null : d.toISOString()
   }
-
-  const oooi = buildMappedOooiFromAirlineSource(
-    { ...(leg as unknown as Record<string, unknown>) },
-    dep,
-    arr
-  )
   const tags = leg.is_deadhead ? ['Deadhead'] : []
   const ownRole = parseAirlineOwnSeat(leg.role)
   const unmatchedReason = unmatchedReasonForLeg(leg, ownRole)
