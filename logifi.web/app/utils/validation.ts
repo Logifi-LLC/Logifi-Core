@@ -965,9 +965,15 @@ export function validateAircraftRegistration(registration: string | null | undef
   return results
 }
 
+/** Hours stored as an exact minute count (OOOI / typed times) may have many decimal places. */
+function isWholeMinuteFlightTime(value: number): boolean {
+  const minutes = value * 60
+  return Math.abs(minutes - Math.round(minutes)) < FLOATING_POINT_TOLERANCE
+}
+
 /**
- * Validate numeric precision for flight times
- * Flight times should be to 0.1 hour precision (warn if more decimal places)
+ * Validate numeric precision for flight times.
+ * Warn when precision is finer than 0.1 hours and not an exact whole-minute value.
  */
 export function validateNumericPrecision(
   value: number | null | undefined, 
@@ -979,10 +985,11 @@ export function validateNumericPrecision(
     return results // Empty values are handled elsewhere
   }
 
-  // Check decimal places
   const decimalPlaces = (value.toString().split('.')[1] || '').length
+  const wholeMinutes = isWholeMinuteFlightTime(value)
 
-  if (decimalPlaces > 1) {
+  // 0.1 h uses at most one decimal place; exact minutes may show more digits in JS.
+  if (decimalPlaces > 1 && !wholeMinutes) {
     results.push({
       type: 'warning',
       field: field,

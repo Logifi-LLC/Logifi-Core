@@ -13,9 +13,11 @@ import {
   entryUsesAirport,
   computeCrossCountryDistanceNm,
   qualifiesForCrossCountryDistance,
-  MIN_CROSS_COUNTRY_DISTANCE_NM
+  MIN_CROSS_COUNTRY_DISTANCE_NM,
+  validateNumericPrecision
 } from '../validation'
 import type { LogEntry } from '../logbookTypes'
+import { oooiBlockHoursFromMinutes } from '../../../shared/oooiClock'
 
 describe('validation', () => {
   const createTestEntry = (overrides: Partial<LogEntry>): LogEntry => ({
@@ -801,6 +803,36 @@ describe('validation', () => {
       const warnings = results.filter(r => r.type === 'warning' && r.field === 'flightConditions')
       expect(warnings.length).toBe(1)
       expect(warnings[0]?.message).toContain('Night time is logged')
+    })
+  })
+
+  describe('validateNumericPrecision', () => {
+    it('does not warn for exact whole-minute hours (OOOI / typed storage)', () => {
+      expect(validateNumericPrecision(oooiBlockHoursFromMinutes(86), 'total')).toEqual([])
+      expect(validateNumericPrecision(1.433333333333, 'pic')).toEqual([])
+      expect(validateNumericPrecision(1.25, 'crossCountry')).toEqual([])
+    })
+
+    it('does not warn for 0.1 hour precision', () => {
+      expect(validateNumericPrecision(1.5, 'total')).toEqual([])
+      expect(validateNumericPrecision(1.9, 'pic')).toEqual([])
+    })
+
+    it('warns for sub-minute precision that is not a tenth-hour value', () => {
+      const results = validateNumericPrecision(1.37, 'total')
+      expect(results).toHaveLength(1)
+      expect(results[0]?.type).toBe('warning')
+      expect(results[0]?.message).toContain('decimal places')
+    })
+
+    it('errors on negative values', () => {
+      const results = validateNumericPrecision(-0.5, 'total')
+      expect(results.some(r => r.type === 'error' && r.message.includes('negative'))).toBe(true)
+    })
+
+    it('returns empty for nullish values', () => {
+      expect(validateNumericPrecision(null, 'total')).toEqual([])
+      expect(validateNumericPrecision(undefined, 'total')).toEqual([])
     })
   })
 
