@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildFlightMapData,
   defaultFlightMapFilters,
+  listFlightMapYears,
   routeStrokeWidth,
   type AirportCoordinateLookup,
 } from '../flightMapRoutes'
@@ -115,6 +116,45 @@ describe('buildFlightMapData', () => {
     const result = buildFlightMapData(entries, filters, lookup, '2026-06-01')
     expect(result.legsMapped).toBe(1)
     expect(result.routes[0]?.category).toBe('manual_acars')
+  })
+})
+
+describe('listFlightMapYears', () => {
+  it('lists distinct years from eligible entries newest first', () => {
+    const entries = [
+      entry({ id: 'a', date: '2024-06-01' }),
+      entry({ id: 'b', date: '2026-01-01' }),
+      entry({ id: 'c', date: '2025-12-31' }),
+      entry({ id: 'sim', logbookType: 'simulator', flightTime: { ...createEmptyFlightTime(), ffs: 1, total: 1 } }),
+    ]
+    expect(listFlightMapYears(entries)).toEqual([2026, 2025, 2024])
+  })
+})
+
+describe('airport stats', () => {
+  it('tracks in/out, total legs, and first/last flown', () => {
+    const entries = [
+      entry({ id: '1', date: '2024-01-10', departure: 'KAAA', destination: 'KBBB' }),
+      entry({ id: '2', date: '2026-03-01', departure: 'KBBB', destination: 'KAAA' }),
+    ]
+    const result = buildFlightMapData(entries, defaultFlightMapFilters(), lookup, '2026-06-01')
+    const aaa = result.airports.find((a) => a.code === 'KAAA')
+    expect(aaa?.legsIn).toBe(1)
+    expect(aaa?.legsOut).toBe(1)
+    expect(aaa?.totalLegs).toBe(2)
+    expect(aaa?.firstFlown).toBe('2024-01-10')
+    expect(aaa?.lastFlown).toBe('2026-03-01')
+  })
+
+  it('filters by calendar year', () => {
+    const filters = defaultFlightMapFilters()
+    filters.year = 2025
+    const entries = [
+      entry({ id: 'old', date: '2024-06-01' }),
+      entry({ id: 'mid', date: '2025-06-01' }),
+    ]
+    const result = buildFlightMapData(entries, filters, lookup, '2026-06-01')
+    expect(result.legsMapped).toBe(1)
   })
 })
 

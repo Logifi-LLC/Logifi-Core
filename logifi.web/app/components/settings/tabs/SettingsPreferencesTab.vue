@@ -136,6 +136,25 @@
         >
           <span class="min-w-0">
             <span class="block text-sm font-quicksand" :class="isDarkMode ? 'text-gray-200' : 'text-gray-700'">
+              Show flight map on dashboard
+            </span>
+            <span class="mt-0.5 block text-xs font-quicksand" :class="isDarkMode ? 'text-gray-400' : 'text-gray-500'">
+              Route preview card under totals
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            :checked="showFlightMapDashboard"
+            class="h-5 w-5 shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            :class="isDarkMode ? 'border-gray-600 bg-gray-800' : 'bg-white'"
+            @change="$emit('toggle-flight-map-dashboard')"
+          />
+        </label>
+        <label
+          class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3"
+        >
+          <span class="min-w-0">
+            <span class="block text-sm font-quicksand" :class="isDarkMode ? 'text-gray-200' : 'text-gray-700'">
               FAR 117 lookbacks
             </span>
             <span class="mt-0.5 block text-xs font-quicksand" :class="isDarkMode ? 'text-gray-400' : 'text-gray-500'">
@@ -218,6 +237,7 @@ defineProps<{
   selectedMetrics: string[]
   showCurrencyChips: boolean
   showAtpProgress: boolean
+  showFlightMapDashboard: boolean
   showFar117Lookbacks: boolean
   logbookLayoutPresets: readonly EntryCardPreset[]
   activeLogbookLayoutPresetId: EntryCardPresetId
@@ -234,6 +254,7 @@ defineEmits<{
   'toggle-metric': [key: string]
   'toggle-currency-chips': []
   'toggle-atp-progress': []
+  'toggle-flight-map-dashboard': []
   'toggle-far117-lookbacks': []
   'apply-logbook-layout-preset': [id: EntryCardPresetId]
   'toggle-logbook-layout-field': [key: LogbookColumnKey]

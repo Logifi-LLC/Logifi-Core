@@ -107,6 +107,7 @@
       :selected-metrics="selectedMetrics"
       :show-currency-chips="showCurrencyChips"
       :show-atp-progress="showAtpProgress"
+      :show-flight-map-dashboard="showFlightMapDashboard"
       :show-far117-lookbacks="showFar117Lookbacks"
       :logbook-layout-presets="logbookLayoutPresets"
       :active-logbook-layout-preset-id="activeLogbookLayoutPresetId"
@@ -120,6 +121,7 @@
       @toggle-metric="$emit('toggle-metric', $event)"
       @toggle-currency-chips="$emit('toggle-currency-chips')"
       @toggle-atp-progress="$emit('toggle-atp-progress')"
+      @toggle-flight-map-dashboard="$emit('toggle-flight-map-dashboard')"
       @toggle-far117-lookbacks="$emit('toggle-far117-lookbacks')"
       @apply-logbook-layout-preset="$emit('apply-logbook-layout-preset', $event)"
       @toggle-logbook-layout-field="$emit('toggle-logbook-layout-field', $event)"
@@ -239,6 +241,7 @@ const props = defineProps<{
   selectedMetrics: string[]
   showCurrencyChips: boolean
   showAtpProgress: boolean
+  showFlightMapDashboard: boolean
   showFar117Lookbacks: boolean
   isIos: boolean
   logbookLayoutPresets: readonly EntryCardPreset[]
@@ -287,6 +290,7 @@ defineEmits<{
   'toggle-metric': [key: string]
   'toggle-currency-chips': []
   'toggle-atp-progress': []
+  'toggle-flight-map-dashboard': []
   'toggle-far117-lookbacks': []
   'apply-logbook-layout-preset': [id: EntryCardPresetId]
   'toggle-logbook-layout-field': [key: LogbookColumnKey]

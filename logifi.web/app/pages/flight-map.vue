@@ -5,6 +5,7 @@ import FlightMapChart from '~/components/flight-map/FlightMapChart.vue'
 import { goBackInApp } from '~/utils/inAppBack'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
+import { useToast } from '~/composables/useToast'
 import { getAllEntriesFromIndexedDB } from '~/utils/indexedDB'
 import {
   ENTRY_SOURCE_LEGEND,
@@ -15,10 +16,13 @@ import {
 import {
   buildFlightMapData,
   defaultFlightMapFilters,
+  listFlightMapYears,
   skippedLegsTotal,
   type FlightMapAirportNode,
   type FlightMapDatePreset,
 } from '~/utils/flightMapRoutes'
+import { formatDisplayDate } from '~/utils/entryFieldDisplay'
+import { shareFlightMapPng } from '~/utils/flightMapShare'
 import { ensureAirportClientDbLoaded, lookupAirportLocal } from '../../shared/airportLookup'
 import type { LogEntry } from '~/utils/logbookTypes'
 definePageMeta({ layout: 'default' })
@@ -26,15 +30,19 @@ definePageMeta({ layout: 'default' })
 const router = useRouter()
 const { initAuth, user, isAuthenticated } = useAuth()
 const { isDark } = useTheme()
+const { showToast } = useToast()
 
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const entries = ref<LogEntry[]>([])
 const airportsReady = ref(false)
+const sharing = ref(false)
+const mapChartRef = ref<InstanceType<typeof FlightMapChart> | null>(null)
 
 const datePreset = ref<FlightMapDatePreset>('all')
 const customFrom = ref('')
 const customTo = ref('')
+const selectedYear = ref<number | null>(null)
 const aircraftMakeModel = ref<string>('')
 const visibleCategories = reactive(
   new Set<EntrySourceCategory>([
@@ -47,11 +55,14 @@ const visibleCategories = reactive(
 
 const selectedAirport = ref<FlightMapAirportNode | null>(null)
 
+const yearOptions = computed(() => listFlightMapYears(entries.value))
+
 const filters = computed(() => ({
   ...defaultFlightMapFilters(),
   datePreset: datePreset.value,
   customFrom: customFrom.value || null,
   customTo: customTo.value || null,
+  year: selectedYear.value,
   aircraftMakeModel: aircraftMakeModel.value || null,
   visibleCategories,
 }))
@@ -122,13 +133,43 @@ async function loadEntries() {
   }
 }
 
+async function shareMap(): Promise<void> {
+  if (sharing.value || mapData.value.legsMapped === 0) return
+  const svg = mapChartRef.value?.getSvgElement()
+  if (!svg) {
+    showToast('Map not ready', { type: 'error' })
+    return
+  }
+  sharing.value = true
+  try {
+    await shareFlightMapPng(
+      svg,
+      {
+        airports: mapData.value.airports.length,
+        routes: mapData.value.routes.length,
+        legs: mapData.value.legsMapped,
+      },
+      isDark.value
+    )
+    showToast('Shared flight map', { type: 'success' })
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') return
+    showToast('Share failed', { type: 'error' })
+  } finally {
+    sharing.value = false
+  }
+}
+
 onMounted(() => {
   void loadEntries()
 })
 
-watch([datePreset, customFrom, customTo, aircraftMakeModel, visibleCategories], () => {
-  selectedAirport.value = null
-})
+watch(
+  [datePreset, customFrom, customTo, selectedYear, aircraftMakeModel, visibleCategories],
+  () => {
+    selectedAirport.value = null
+  }
+)
 </script>
 
 <template>
@@ -148,7 +189,15 @@ watch([datePreset, customFrom, customTo, aircraftMakeModel, visibleCategories], 
           Back
         </button>
         <h1 class="min-w-0 flex-1 truncate text-center text-base font-semibold">Flight map</h1>
-        <div class="min-w-11" aria-hidden="true" />
+        <button
+          type="button"
+          class="inline-flex min-h-11 items-center rounded-lg border px-2 text-xs font-medium"
+          :class="btnIdle"
+          :disabled="loading || sharing || mapData.legsMapped === 0"
+          @click="shareMap"
+        >
+          {{ sharing ? '…' : 'Share' }}
+        </button>
       </div>
     </header>
 
@@ -180,6 +229,32 @@ watch([datePreset, customFrom, customTo, aircraftMakeModel, visibleCategories], 
           @click="datePreset = 'custom'"
         >
           Custom
+        </button>
+      </div>
+
+      <div
+        v-if="yearOptions.length > 0"
+        class="mb-3 flex flex-wrap gap-1"
+        role="group"
+        aria-label="Year"
+      >
+        <button
+          type="button"
+          class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
+          :class="selectedYear === null ? btnActive : btnIdle"
+          @click="selectedYear = null"
+        >
+          All years
+        </button>
+        <button
+          v-for="year in yearOptions"
+          :key="year"
+          type="button"
+          class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
+          :class="selectedYear === year ? btnActive : btnIdle"
+          @click="selectedYear = year"
+        >
+          {{ year }}
         </button>
       </div>
 
@@ -265,21 +340,31 @@ watch([datePreset, customFrom, customTo, aircraftMakeModel, visibleCategories], 
       >
         <ClientOnly>
           <FlightMapChart
+            ref="mapChartRef"
             :routes="mapData.routes"
             :airports="mapData.airports"
             :is-dark-mode="isDark"
             @select-airport="selectedAirport = $event"
           />
         </ClientOnly>
-        <p
+        <div
           v-if="selectedAirport"
-          class="mt-2 text-xs"
-          :class="muted"
+          class="mt-3 rounded-lg border px-3 py-3 text-xs"
+          :class="[panelBorder, isDark ? 'bg-gray-900' : 'bg-gray-50']"
         >
-          {{ selectedAirport.code }}
-          <span v-if="selectedAirport.name">· {{ selectedAirport.name }}</span>
-          · {{ selectedAirport.legsIn }} in · {{ selectedAirport.legsOut }} out
-        </p>
+          <p class="text-sm font-semibold" :class="isDark ? 'text-gray-100' : 'text-gray-900'">
+            {{ selectedAirport.code }}
+            <span v-if="selectedAirport.name" class="font-normal">· {{ selectedAirport.name }}</span>
+          </p>
+          <p class="mt-2" :class="muted">
+            {{ selectedAirport.legsIn }} in · {{ selectedAirport.legsOut }} out ·
+            {{ selectedAirport.totalLegs }} total legs
+          </p>
+          <p v-if="selectedAirport.firstFlown" class="mt-1" :class="muted">
+            First flown {{ formatDisplayDate(selectedAirport.firstFlown) }} · Last flown
+            {{ formatDisplayDate(selectedAirport.lastFlown ?? selectedAirport.firstFlown) }}
+          </p>
+        </div>
       </div>
     </main>
   </div>

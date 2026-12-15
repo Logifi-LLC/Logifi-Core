@@ -15,6 +15,8 @@ export interface FlightMapFilters {
   datePreset: FlightMapDatePreset
   customFrom: string | null
   customTo: string | null
+  /** Calendar year filter; null means all years. */
+  year: number | null
   aircraftMakeModel: string | null
   visibleCategories: ReadonlySet<EntrySourceCategory>
 }
@@ -42,6 +44,9 @@ export interface FlightMapAirportNode {
   longitude: number
   legsIn: number
   legsOut: number
+  totalLegs: number
+  firstFlown: string | null
+  lastFlown: string | null
 }
 
 export interface FlightMapBuildResult {
@@ -62,6 +67,7 @@ export function defaultFlightMapFilters(): FlightMapFilters {
     datePreset: 'all',
     customFrom: null,
     customTo: null,
+    year: null,
     aircraftMakeModel: null,
     visibleCategories: new Set<EntrySourceCategory>([
       'logbook_builder',
@@ -79,6 +85,10 @@ function entryInDateWindow(
 ): boolean {
   const ymd = normalizeCalendarYmd(entry.date)
   if (!ymd) return false
+  if (filters.year != null) {
+    const entryYear = Number(ymd.slice(0, 4))
+    if (entryYear !== filters.year) return false
+  }
   if (filters.datePreset === 'all') return true
   if (filters.datePreset === 'last12') {
     const end = todayYmd
@@ -183,6 +193,30 @@ function emptyCategoryCounts(): Record<EntrySourceCategory, number> {
   }
 }
 
+function isEligibleFlightMapEntry(
+  entry: LogEntry,
+  superseded: ReadonlySet<string>
+): boolean {
+  if (entry.isVoid === true) return false
+  if (superseded.has(entry.id)) return false
+  if (inferLogbookType(entry) === 'simulator') return false
+  return true
+}
+
+/** Calendar years with at least one eligible flight entry (newest first). */
+export function listFlightMapYears(entries: LogEntry[]): number[] {
+  const superseded = buildSupersededIdSet(entries)
+  const years = new Set<number>()
+  for (const entry of entries) {
+    if (!isEligibleFlightMapEntry(entry, superseded)) continue
+    const ymd = normalizeCalendarYmd(entry.date)
+    if (!ymd) continue
+    const year = Number(ymd.slice(0, 4))
+    if (Number.isFinite(year)) years.add(year)
+  }
+  return Array.from(years).sort((a, b) => b - a)
+}
+
 /** Pure aggregation for flight map (synthetic entries in tests). */
 export function buildFlightMapData(
   entries: LogEntry[],
@@ -195,7 +229,16 @@ export function buildFlightMapData(
   const aircraftSet = new Set<string>()
 
   const pairs = new Map<string, PairAccumulator>()
-  const airportLegs = new Map<string, { legsIn: number; legsOut: number; info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'> }>()
+  const airportLegs = new Map<
+    string,
+    {
+      legsIn: number
+      legsOut: number
+      firstFlown: string | null
+      lastFlown: string | null
+      info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'>
+    }
+  >()
 
   let legsMapped = 0
 
@@ -208,18 +251,34 @@ export function buildFlightMapData(
     if (makeModel) aircraftSet.add(makeModel)
   }
 
+  const touchAirportDates = (
+    row: { firstFlown: string | null; lastFlown: string | null },
+    ymd: string
+  ) => {
+    if (!row.firstFlown || ymd < row.firstFlown) row.firstFlown = ymd
+    if (!row.lastFlown || ymd > row.lastFlown) row.lastFlown = ymd
+  }
+
   const bumpAirport = (
     code: string,
     info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'>,
     deltaIn: number,
-    deltaOut: number
+    deltaOut: number,
+    ymd: string
   ) => {
     const existing = airportLegs.get(code)
     if (existing) {
       existing.legsIn += deltaIn
       existing.legsOut += deltaOut
+      touchAirportDates(existing, ymd)
     } else {
-      airportLegs.set(code, { legsIn: deltaIn, legsOut: deltaOut, info })
+      airportLegs.set(code, {
+        legsIn: deltaIn,
+        legsOut: deltaOut,
+        firstFlown: ymd,
+        lastFlown: ymd,
+        info,
+      })
     }
   }
 
@@ -298,8 +357,8 @@ export function buildFlightMapData(
     if (!prev || ymd > prev) acc.categoryLatestDate[category] = ymd
 
     legsMapped += 1
-    bumpAirport(dep, depInfo, 0, 1)
-    bumpAirport(dest, destInfo, 1, 0)
+    bumpAirport(dep, depInfo, 0, 1, ymd)
+    bumpAirport(dest, destInfo, 1, 0, ymd)
   }
 
   const routes: FlightMapRoute[] = []
@@ -323,6 +382,9 @@ export function buildFlightMapData(
       longitude: row.info.longitude!,
       legsIn: row.legsIn,
       legsOut: row.legsOut,
+      totalLegs: row.legsIn + row.legsOut,
+      firstFlown: row.firstFlown,
+      lastFlown: row.lastFlown,
     })
   )
 

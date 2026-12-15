@@ -1186,6 +1186,11 @@
                 :entries="entriesForTotals"
                 :is-dark-mode="isDarkMode"
               />
+              <FlightMapDashboardPreview
+                v-if="shouldShowFlightMapDashboard(showFlightMapDashboard) && hasAnyEntriesForActiveLogbook && totalsViewMode === 'flight'"
+                :entries="logEntries"
+                :is-dark-mode="isDarkMode"
+              />
 <Transition
                 enter-active-class="transition ease-out duration-300"
                 enter-from-class="opacity-0 -translate-y-2"
@@ -4534,6 +4539,7 @@
       :selected-metrics="selectedTotalsMetrics"
       :show-currency-chips="showCurrencyChips === true"
       :show-atp-progress="showAtpProgress === true"
+      :show-flight-map-dashboard="showFlightMapDashboard === true"
       :show-far117-lookbacks="showFar117Lookbacks === true"
       :is-online="isOnline"
       :is-syncing="isSyncing"
@@ -4565,6 +4571,7 @@
       @toggle-metric="toggleTotalsMetric"
       @toggle-currency-chips="toggleShowCurrencyChips"
       @toggle-atp-progress="toggleAtpProgress"
+      @toggle-flight-map-dashboard="toggleFlightMapDashboard"
       @toggle-far117-lookbacks="toggleFar117Lookbacks"
       :logbook-layout-presets="logbookLayoutPresets"
       :active-logbook-layout-preset-id="activePresetId"
@@ -7051,6 +7058,7 @@ import {
   isLogbookHydratedForUi,
   shouldShowCurrencyChips,
   shouldShowAtpProgress,
+  shouldShowFlightMapDashboard,
 } from '../utils/dashboardHydration'
 import {
   fullBackupSavedToast,
@@ -7296,6 +7304,7 @@ import {
 import { useCurrency } from '../composables/useCurrency'
 import { useFar117LookbackPreference } from '../composables/useFar117LookbackPreference'
 import { useAtpProgressPreference } from '../composables/useAtpProgressPreference'
+import { useFlightMapDashboardPreference } from '../composables/useFlightMapDashboardPreference'
 import {
   clearFar117LookbackFlightEntries,
   setFar117LookbackFlightEntries,
@@ -7335,6 +7344,9 @@ import {
 
 const AuditTrail = defineAsyncComponent(() => import('../components/AuditTrail.vue'))
 const CurrencyDashboard = defineAsyncComponent(() => import('../components/CurrencyDashboard.vue'))
+const FlightMapDashboardPreview = defineAsyncComponent(
+  () => import('../components/flight-map/FlightMapDashboardPreview.vue')
+)
 const DashboardSettingsModal = defineAsyncComponent(
   () => import('../components/settings/DashboardSettingsModal.vue')
 )
@@ -7883,6 +7895,7 @@ async function onUserSessionReady(userId: string): Promise<void> {
       loadSelectedTotalsMetrics()
       loadShowCurrencyChips()
       loadAtpProgressPreference()
+      loadFlightMapDashboardPreference()
       loadFar117LookbackPreference()
       loadEntryFormPreference()
       loadColumnConfig()
@@ -8766,6 +8779,12 @@ const {
   loadAtpProgressPreference,
   toggleAtpProgress,
 } = useAtpProgressPreference()
+
+const {
+  showFlightMapDashboard,
+  loadFlightMapDashboardPreference,
+  toggleFlightMapDashboard,
+} = useFlightMapDashboardPreference()
 
 watch(
   logEntries,

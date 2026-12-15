@@ -14,11 +14,16 @@ import {
   type FlightMapRoute,
 } from '~/utils/flightMapRoutes'
 
-const props = defineProps<{
-  routes: FlightMapRoute[]
-  airports: FlightMapAirportNode[]
-  isDarkMode: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    routes: FlightMapRoute[]
+    airports: FlightMapAirportNode[]
+    isDarkMode: boolean
+    interactive?: boolean
+    compact?: boolean
+  }>(),
+  { interactive: true, compact: false }
+)
 
 const emit = defineEmits<{
   selectAirport: [FlightMapAirportNode | null]
@@ -49,6 +54,10 @@ function measure() {
   if (!el) return
   const rect = el.getBoundingClientRect()
   if (rect.width > 0) width.value = Math.floor(rect.width)
+  if (props.compact) {
+    height.value = 160
+    return
+  }
   height.value = Math.max(240, Math.min(520, Math.round(width.value * 0.62)))
 }
 
@@ -182,7 +191,11 @@ watch(() => props.isDarkMode, () => {
   /* stroke colors react via computed bindings */
 })
 
-defineExpose({ pointerAirport })
+function getSvgElement(): SVGSVGElement | null {
+  return rootEl.value?.querySelector('svg') ?? null
+}
+
+defineExpose({ pointerAirport, getSvgElement })
 </script>
 
 <template>
@@ -190,11 +203,12 @@ defineExpose({ pointerAirport })
     <svg
       :width="width"
       :height="height"
-      class="mx-auto block touch-none select-none"
+      class="mx-auto block select-none"
+      :class="interactive ? 'touch-none' : 'pointer-events-none'"
       role="img"
       aria-label="Flight map"
-      @wheel="onWheel"
-      @pointerdown="onPointerDown"
+      @wheel="interactive ? onWheel : undefined"
+      @pointerdown="interactive ? onPointerDown : undefined"
     >
       <rect :width="width" :height="height" :fill="isDarkMode ? '#030712' : '#f9fafb'" />
       <g :transform="transform">
@@ -220,13 +234,13 @@ defineExpose({ pointerAirport })
           :key="airport.code"
           :cx="projectPoint(airport.longitude, airport.latitude)?.[0] ?? 0"
           :cy="projectPoint(airport.longitude, airport.latitude)?.[1] ?? 0"
-          r="6"
-          class="cursor-pointer"
+          :r="compact ? 4 : 6"
+          :class="interactive ? 'cursor-pointer' : ''"
           :fill="isDarkMode ? '#f9fafb' : '#111827'"
           :stroke="selectedCode === airport.code ? (isDarkMode ? '#60a5fa' : '#2563eb') : 'transparent'"
           stroke-width="2"
-          @click.stop="selectAirport(airport)"
-          @mouseenter="selectAirport(airport)"
+          @click.stop="interactive && selectAirport(airport)"
+          @mouseenter="interactive && selectAirport(airport)"
         />
       </g>
     </svg>
