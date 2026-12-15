@@ -63,7 +63,7 @@ describe('public marketing pages', () => {
       `${CANONICAL_ORIGIN}/faa-currency-tracking`,
       `${CANONICAL_ORIGIN}/republic-flica-schedule-import`,
     ])
-    for (const appPath of ['/dashboard', '/logbook-builder', '/logbook-check', '/login', '/reset-password', '/auth/callback', '/auth/confirm', '/digifi-eye', '/digifi-scan', '/totals-report']) {
+    for (const appPath of ['/dashboard', '/logbook-builder', '/logbook-check', '/login', '/reset-password', '/auth/callback', '/auth/confirm', '/digifi-eye', '/digifi-scan', '/totals-report', '/flight-map']) {
       expect(canonicalHrefForPath(appPath)).toBeNull()
     }
   })

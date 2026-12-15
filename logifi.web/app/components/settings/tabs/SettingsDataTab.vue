@@ -222,6 +222,14 @@
         @click="$emit('close')"
       />
       <SettingsListRow
+        label="Flight map"
+        subtitle="Routes and airports from your logbook"
+        icon="ri:earth-line"
+        :is-dark-mode="isDarkMode"
+        to="/flight-map"
+        @click="$emit('close')"
+      />
+      <SettingsListRow
         label="Logbook check"
         subtitle="Finds entries worth a second look"
         icon="ri:search-eye-line"
