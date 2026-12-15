@@ -47,8 +47,36 @@ export function normalizeCategoryClassTimeForSave(
   return Math.round(normalized * 100) / 100
 }
 
-/** Entry form: hundredths (numeric(5,2)), not import tenths. */
-function parseEntryFormDurationExact(raw: string): number | null {
+export type EntryDurationFieldKind = 'flight' | 'category'
+
+export function entryDurationFieldKind(field: string): EntryDurationFieldKind {
+  return field === 'categoryClassTime' ? 'category' : 'flight'
+}
+
+/**
+ * category_class_time (hundredths) must not overwrite flight_time.total when it
+ * only differs by exact-minute precision (e.g. 1.93 vs 1.9333).
+ */
+export function categoryClassTimeWouldTruncateFlightTotal(
+  categoryClassTime: number,
+  flightTotal: number | null | undefined
+): boolean {
+  if (flightTotal === null || flightTotal === undefined || !Number.isFinite(flightTotal)) {
+    return false
+  }
+  return normalizeCategoryClassTimeForSave(flightTotal) === categoryClassTime
+}
+
+function roundParsedEntryHours(value: number, kind: EntryDurationFieldKind): number {
+  if (kind === 'category') return Math.round(value * 100) / 100
+  return Math.round(value * 10_000) / 10_000
+}
+
+/** Entry form durations: flight JSONB to four decimals; category_class numeric(5,2) to hundredths. */
+function parseEntryFormDurationExact(
+  raw: string,
+  kind: EntryDurationFieldKind = 'flight'
+): number | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
 
@@ -59,14 +87,14 @@ function parseEntryFormDurationExact(raw: string): number | null {
     if (minutes >= 60) return null
     const value = hours + minutes / 60
     if (!Number.isFinite(value) || value < 0) return null
-    return Math.round(value * 100) / 100
+    return roundParsedEntryHours(value, kind)
   }
 
   const numeric = normalizeEntryNumericInput(trimmed)
   if (!/^(\d+(\.\d*)?|\.\d+)$/.test(numeric)) return null
   const value = parseFloat(numeric)
   if (!Number.isFinite(value) || value < 0) return null
-  return Math.round(value * 100) / 100
+  return roundParsedEntryHours(value, kind)
 }
 
 const FLIGHT_TIME_FIELDS = new Set<string>([
@@ -95,11 +123,14 @@ export function isIncompleteEntryDuration(raw: string): boolean {
  * Parse a duration typed in the logbook entry form.
  * Reuses import parsing (decimal hours or H:MM) — does not invent a new format.
  */
-export function parseEntryFormDuration(raw: string): DurationParseResult {
+export function parseEntryFormDuration(
+  raw: string,
+  kind: EntryDurationFieldKind = 'flight'
+): DurationParseResult {
   const trimmed = raw.trim()
   if (trimmed === '' || trimmed === '-') return { status: 'empty', value: null }
   if (isIncompleteEntryDuration(trimmed)) return { status: 'incomplete' }
-  const parsed = parseEntryFormDurationExact(trimmed)
+  const parsed = parseEntryFormDurationExact(trimmed, kind)
   if (parsed === null) return { status: 'invalid', error: ENTRY_TIME_FORMAT_ERROR }
   return { status: 'ok', value: parsed }
 }
@@ -143,9 +174,10 @@ export function durationFieldDisplay(
 /** Keystroke: keep the raw draft, update the model when the text is a complete duration. */
 export function onEntryDurationKeystroke(
   raw: string,
-  assign: (value: number | null) => void
+  assign: (value: number | null) => void,
+  kind: EntryDurationFieldKind = 'flight'
 ): { draft: string; formatError: string | null } {
-  const result = parseEntryFormDuration(raw)
+  const result = parseEntryFormDuration(raw, kind)
   if (result.status === 'incomplete') return { draft: raw, formatError: null }
   if (result.status === 'empty') {
     assign(null)
@@ -157,10 +189,13 @@ export function onEntryDurationKeystroke(
 }
 
 /** Blur path: empty, a parsed duration, or the format error. */
-export function finalizeEntryFormDuration(raw: string): DurationParseResult {
+export function finalizeEntryFormDuration(
+  raw: string,
+  kind: EntryDurationFieldKind = 'flight'
+): DurationParseResult {
   const trimmed = raw.trim()
   if (trimmed === '' || trimmed === '-') return { status: 'empty', value: null }
-  const parsed = parseEntryFormDurationExact(trimmed)
+  const parsed = parseEntryFormDurationExact(trimmed, kind)
   if (parsed === null) return { status: 'invalid', error: ENTRY_TIME_FORMAT_ERROR }
   return { status: 'ok', value: parsed }
 }
@@ -188,9 +223,10 @@ export function onEntryDurationBlur(
   getValue: () => number | null | undefined,
   assign: (value: number | null) => void,
   format: (value: number | null | undefined) => string = formatEntryTimeDisplay,
-  shown?: number | null
+  shown?: number | null,
+  kind: EntryDurationFieldKind = 'flight'
 ): { display: string; formatError: string | null } {
-  const finalized = finalizeEntryFormDuration(raw)
+  const finalized = finalizeEntryFormDuration(raw, kind)
   if (finalized.status === 'ok') {
     const current = getValue()
     if (typeof current === 'number' && Number.isFinite(current) && keepsStoredHour(raw, current, finalized.value, shown)) {
@@ -228,7 +264,8 @@ export function commitDurationDrafts(
       () => getValue(field),
       (value) => assign(field, value),
       formatEntryTimeDisplay,
-      shownFor?.(field)
+      shownFor?.(field),
+      entryDurationFieldKind(field)
     )
     delete drafts[field]
     if (result.formatError) errors[field] = result.formatError

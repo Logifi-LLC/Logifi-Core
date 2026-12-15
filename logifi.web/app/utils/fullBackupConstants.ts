@@ -4,7 +4,7 @@
  * Web-only releases between iOS builds append a 4th segment (.1, .2, …).
  * Reset to the new app version when an iOS update ships; bump the 4th segment on each web-only release to main.
  */
-export const LOGIFI_WEB_VERSION = '1.1.0'
+export const LOGIFI_WEB_VERSION = '1.1.1'
 
 export const FULL_BACKUP_FORMAT_VERSION = 1 as const
 
