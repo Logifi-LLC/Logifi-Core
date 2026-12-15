@@ -284,6 +284,18 @@
         <nav class="flex items-center gap-2 relative z-10">
           <EndorsementsNavButton :is-dark-mode="isDarkMode" />
           <NuxtLink
+            to="/flight-map"
+            class="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 transition-colors"
+            :class="
+              isDarkMode
+                ? 'text-gray-300 hover:bg-gray-800 hover:text-white'
+                : 'text-gray-700 hover:bg-gray-200 hover:text-gray-900'
+            "
+            aria-label="Flight map"
+          >
+            <Icon name="ri:earth-line" :size="22" />
+          </NuxtLink>
+          <NuxtLink
             to="/feedback?from=dashboard"
             class="hidden sm:inline-block text-xs sm:text-sm font-medium font-quicksand transition-colors mr-2"
             :class="[
@@ -972,20 +984,6 @@
                       <Icon name="ri:download-cloud-2-line" size="16" class="shrink-0" />
                       Autofi
                     </button>
-                    <NuxtLink
-                      v-if="!showLogbookEmptyState"
-                      to="/flight-map"
-                      :class="[
-                        'inline-flex min-h-[44px] items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-quicksand font-medium transition-colors border',
-                        isDarkMode
-                          ? 'border-gray-600 bg-gray-800/80 text-gray-200 hover:bg-gray-700'
-                          : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100',
-                      ]"
-                      aria-label="Open flight map"
-                    >
-                      <Icon name="ri:earth-line" size="16" class="shrink-0" />
-                      Flight map
-                    </NuxtLink>
                   </div>
                   <p
                     v-if="showOfflineNeverSyncedEmptyState"
