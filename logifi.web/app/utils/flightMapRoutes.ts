@@ -1,13 +1,13 @@
-import { toCatalogAirportCode } from '../../shared/airportCodeCanonical'
-import type { AirportInfo } from '../../shared/airportLookup'
 import {
   getEntrySourceCategory,
   type EntrySourceCategory,
 } from './entrySourceCategory'
+import { normalizeFlightMapAirportToken, resolveFlightMapAirport } from './flightMapAirportLookup'
 import { inferLogbookType } from './importSimulator'
 import { buildSupersededIdSet } from './logEntryAmendments'
 import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import type { LogEntry } from './logbookTypes'
+import type { AirportInfo } from '../../shared/airportLookup'
 
 export type FlightMapDatePreset = 'all' | 'last12' | 'custom'
 
@@ -15,16 +15,19 @@ export interface FlightMapFilters {
   datePreset: FlightMapDatePreset
   customFrom: string | null
   customTo: string | null
-  /** Calendar year filter; null means all years. */
   year: number | null
   aircraftMakeModel: string | null
   visibleCategories: ReadonlySet<EntrySourceCategory>
 }
 
 export interface FlightMapLegSkipReason {
-  unknownAirport: number
-  sameAirport: number
-  other: number
+  missingEndpoints: number
+  unresolvedLegs: number
+}
+
+export interface FlightMapUnresolvedCode {
+  code: string
+  legHits: number
 }
 
 export interface FlightMapRoute {
@@ -33,7 +36,6 @@ export interface FlightMapRoute {
   pairKey: string
   legCount: number
   category: EntrySourceCategory
-  /** Great-circle path as [lon, lat][] for geoPath LineString. */
   arcCoords: [number, number][]
 }
 
@@ -44,6 +46,7 @@ export interface FlightMapAirportNode {
   longitude: number
   legsIn: number
   legsOut: number
+  localLegs: number
   totalLegs: number
   firstFlown: string | null
   lastFlown: string | null
@@ -52,15 +55,16 @@ export interface FlightMapAirportNode {
 export interface FlightMapBuildResult {
   routes: FlightMapRoute[]
   airports: FlightMapAirportNode[]
-  legsMapped: number
+  routeLegsMapped: number
+  localLegs: number
   skipped: FlightMapLegSkipReason
+  unresolvedCodes: FlightMapUnresolvedCode[]
   aircraftOptions: string[]
 }
 
-export type AirportCoordinateLookup = (code: string) => Pick<
-  AirportInfo,
-  'code' | 'name' | 'latitude' | 'longitude'
-> | null
+export type FlightMapAirportResolver = (
+  raw: string
+) => { catalogCode: string; info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'> } | null
 
 export function defaultFlightMapFilters(): FlightMapFilters {
   return {
@@ -130,7 +134,6 @@ function buildGreatCircleArc(
       [lon2, lat2],
     ]
   }
-  const cosΔλ = Math.cos(Δλ)
 
   const coords: [number, number][] = []
   for (let i = 0; i <= segments; i++) {
@@ -203,7 +206,6 @@ function isEligibleFlightMapEntry(
   return true
 }
 
-/** Calendar years with at least one eligible flight entry (newest first). */
 export function listFlightMapYears(entries: LogEntry[]): number[] {
   const superseded = buildSupersededIdSet(entries)
   const years = new Set<number>()
@@ -217,38 +219,35 @@ export function listFlightMapYears(entries: LogEntry[]): number[] {
   return Array.from(years).sort((a, b) => b - a)
 }
 
-/** Pure aggregation for flight map (synthetic entries in tests). */
 export function buildFlightMapData(
   entries: LogEntry[],
   filters: FlightMapFilters,
-  lookup: AirportCoordinateLookup,
+  resolve: FlightMapAirportResolver = resolveFlightMapAirport,
   todayYmd: string = normalizeCalendarYmd(new Date().toISOString().slice(0, 10)) ?? '2099-12-31'
 ): FlightMapBuildResult {
   const superseded = buildSupersededIdSet(entries)
-  const skipped: FlightMapLegSkipReason = { unknownAirport: 0, sameAirport: 0, other: 0 }
+  const skipped: FlightMapLegSkipReason = { missingEndpoints: 0, unresolvedLegs: 0 }
+  const unresolvedHits = new Map<string, number>()
   const aircraftSet = new Set<string>()
-
   const pairs = new Map<string, PairAccumulator>()
   const airportLegs = new Map<
     string,
     {
       legsIn: number
       legsOut: number
+      localLegs: number
       firstFlown: string | null
       lastFlown: string | null
       info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'>
     }
   >()
 
-  let legsMapped = 0
+  let routeLegsMapped = 0
+  let localLegs = 0
 
-  for (const entry of entries) {
-    if (entry.isVoid === true) continue
-    if (superseded.has(entry.id)) continue
-    if (inferLogbookType(entry) === 'simulator') continue
-    if (!entryInDateWindow(entry, filters, todayYmd)) continue
-    const makeModel = (entry.aircraftMakeModel ?? '').trim()
-    if (makeModel) aircraftSet.add(makeModel)
+  const noteUnresolved = (raw: string) => {
+    const token = normalizeFlightMapAirportToken(raw) || raw.trim().toUpperCase()
+    unresolvedHits.set(token, (unresolvedHits.get(token) ?? 0) + 1)
   }
 
   const touchAirportDates = (
@@ -259,68 +258,41 @@ export function buildFlightMapData(
     if (!row.lastFlown || ymd > row.lastFlown) row.lastFlown = ymd
   }
 
-  const bumpAirport = (
+  const ensureAirport = (
     code: string,
-    info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'>,
-    deltaIn: number,
-    deltaOut: number,
-    ymd: string
+    info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'>
   ) => {
-    const existing = airportLegs.get(code)
-    if (existing) {
-      existing.legsIn += deltaIn
-      existing.legsOut += deltaOut
-      touchAirportDates(existing, ymd)
-    } else {
+    if (!airportLegs.has(code)) {
       airportLegs.set(code, {
-        legsIn: deltaIn,
-        legsOut: deltaOut,
-        firstFlown: ymd,
-        lastFlown: ymd,
+        legsIn: 0,
+        legsOut: 0,
+        localLegs: 0,
+        firstFlown: null,
+        lastFlown: null,
         info,
       })
     }
+    return airportLegs.get(code)!
   }
 
   for (const entry of entries) {
-    if (entry.isVoid === true) continue
-    if (superseded.has(entry.id)) continue
-    if (inferLogbookType(entry) === 'simulator') continue
+    if (!isEligibleFlightMapEntry(entry, superseded)) continue
+    if (!entryInDateWindow(entry, filters, todayYmd)) continue
+    const makeModel = (entry.aircraftMakeModel ?? '').trim()
+    if (makeModel) aircraftSet.add(makeModel)
+  }
+
+  for (const entry of entries) {
+    if (!isEligibleFlightMapEntry(entry, superseded)) continue
     if (!entryInDateWindow(entry, filters, todayYmd)) continue
 
     const makeModel = (entry.aircraftMakeModel ?? '').trim()
-    if (makeModel) aircraftSet.add(makeModel)
-    if (filters.aircraftMakeModel && makeModel !== filters.aircraftMakeModel) {
-      continue
-    }
+    if (filters.aircraftMakeModel && makeModel !== filters.aircraftMakeModel) continue
 
     const depRaw = (entry.departure ?? '').trim()
     const destRaw = (entry.destination ?? '').trim()
     if (!depRaw || !destRaw) {
-      skipped.other += 1
-      continue
-    }
-
-    const dep = toCatalogAirportCode(depRaw.toUpperCase())
-    const dest = toCatalogAirportCode(destRaw.toUpperCase())
-    if (!dep || !dest) {
-      skipped.other += 1
-      continue
-    }
-    if (dep === dest) {
-      skipped.sameAirport += 1
-      continue
-    }
-
-    const depInfo = lookup(dep)
-    const destInfo = lookup(dest)
-    if (
-      !depInfo?.latitude ||
-      depInfo.longitude == null ||
-      !destInfo?.latitude ||
-      destInfo.longitude == null
-    ) {
-      skipped.unknownAirport += 1
+      skipped.missingEndpoints += 1
       continue
     }
 
@@ -328,19 +300,41 @@ export function buildFlightMapData(
     if (!filters.visibleCategories.has(category)) continue
 
     const ymd = normalizeCalendarYmd(entry.date) ?? ''
+    const depResolved = resolve(depRaw)
+    const destResolved = resolve(destRaw)
+
+    if (depResolved && destResolved && depResolved.catalogCode === destResolved.catalogCode) {
+      localLegs += 1
+      const row = ensureAirport(depResolved.catalogCode, depResolved.info)
+      row.localLegs += 1
+      touchAirportDates(row, ymd)
+      continue
+    }
+
+    if (!depResolved || !destResolved) {
+      skipped.unresolvedLegs += 1
+      if (!depResolved) noteUnresolved(depRaw)
+      if (!destResolved) noteUnresolved(destRaw)
+      continue
+    }
+
+    const dep = depResolved.catalogCode
+    const dest = destResolved.catalogCode
+    const depInfo = depResolved.info
+    const destInfo = destResolved.info
+
     const pairKey = undirectedPairKey(dep, dest)
     const orderedFrom = dep < dest ? dep : dest
-    const orderedTo = dep < dest ? dest : dep
-    const lon1 = dep < dest ? depInfo.longitude : destInfo.longitude
-    const lat1 = dep < dest ? depInfo.latitude : destInfo.latitude
-    const lon2 = dep < dest ? destInfo.longitude : depInfo.longitude
-    const lat2 = dep < dest ? destInfo.latitude : depInfo.latitude
+    const lon1 = dep < dest ? depInfo.longitude! : destInfo.longitude!
+    const lat1 = dep < dest ? depInfo.latitude! : destInfo.latitude!
+    const lon2 = dep < dest ? destInfo.longitude! : depInfo.longitude!
+    const lat2 = dep < dest ? destInfo.latitude! : depInfo.latitude!
 
     let acc = pairs.get(pairKey)
     if (!acc) {
       acc = {
         fromCode: orderedFrom,
-        toCode: orderedTo,
+        toCode: dep < dest ? dest : dep,
         legCount: 0,
         categoryCounts: emptyCategoryCounts(),
         categoryLatestDate: {},
@@ -356,20 +350,23 @@ export function buildFlightMapData(
     const prev = acc.categoryLatestDate[category]
     if (!prev || ymd > prev) acc.categoryLatestDate[category] = ymd
 
-    legsMapped += 1
-    bumpAirport(dep, depInfo, 0, 1, ymd)
-    bumpAirport(dest, destInfo, 1, 0, ymd)
+    routeLegsMapped += 1
+    const depRow = ensureAirport(dep, depInfo)
+    depRow.legsOut += 1
+    touchAirportDates(depRow, ymd)
+    const destRow = ensureAirport(dest, destInfo)
+    destRow.legsIn += 1
+    touchAirportDates(destRow, ymd)
   }
 
   const routes: FlightMapRoute[] = []
   for (const acc of pairs.values()) {
-    const category = pickRouteCategory(acc)
     routes.push({
       fromCode: acc.fromCode,
       toCode: acc.toCode,
       pairKey: undirectedPairKey(acc.fromCode, acc.toCode),
       legCount: acc.legCount,
-      category,
+      category: pickRouteCategory(acc),
       arcCoords: buildGreatCircleArc(acc.lon1, acc.lat1, acc.lon2, acc.lat2),
     })
   }
@@ -382,26 +379,45 @@ export function buildFlightMapData(
       longitude: row.info.longitude!,
       legsIn: row.legsIn,
       legsOut: row.legsOut,
-      totalLegs: row.legsIn + row.legsOut,
+      localLegs: row.localLegs,
+      totalLegs: row.legsIn + row.legsOut + row.localLegs,
       firstFlown: row.firstFlown,
       lastFlown: row.lastFlown,
     })
   )
 
+  const unresolvedCodes = Array.from(unresolvedHits.entries())
+    .map(([code, legHits]) => ({ code, legHits }))
+    .sort((a, b) => b.legHits - a.legHits || a.code.localeCompare(b.code))
+
   return {
     routes,
     airports,
-    legsMapped,
+    routeLegsMapped,
+    localLegs,
     skipped,
+    unresolvedCodes,
     aircraftOptions: Array.from(aircraftSet).sort((a, b) => a.localeCompare(b)),
   }
 }
 
 export function routeStrokeWidth(legCount: number): number {
-  const w = 1 + Math.sqrt(legCount)
-  return Math.min(4, Math.max(1, w))
+  const w = 1 + 0.25 * Math.sqrt(legCount)
+  return Math.min(2.5, Math.max(1, w))
+}
+
+export function airportDotRadius(node: FlightMapAirportNode): number {
+  const base = 3
+  const localBump = node.localLegs > 0 ? 1.5 : 0
+  const traffic = Math.min(2, Math.sqrt(node.totalLegs) * 0.35)
+  return base + localBump + traffic
+}
+
+/** @deprecated use routeLegsMapped + localLegs */
+export function legsMappedTotal(result: Pick<FlightMapBuildResult, 'routeLegsMapped' | 'localLegs'>): number {
+  return result.routeLegsMapped + result.localLegs
 }
 
 export function skippedLegsTotal(skipped: FlightMapLegSkipReason): number {
-  return skipped.unknownAirport + skipped.sameAirport + skipped.other
+  return skipped.missingEndpoints + skipped.unresolvedLegs
 }

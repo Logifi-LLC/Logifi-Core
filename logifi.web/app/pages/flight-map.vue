@@ -6,6 +6,7 @@ import { goBackInApp } from '~/utils/inAppBack'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { useToast } from '~/composables/useToast'
+import { ensureAirportClientDbLoaded } from '../../shared/airportLookup'
 import { getAllEntriesFromIndexedDB } from '~/utils/indexedDB'
 import {
   ENTRY_SOURCE_LEGEND,
@@ -16,15 +17,20 @@ import {
 import {
   buildFlightMapData,
   defaultFlightMapFilters,
+  legsMappedTotal,
   listFlightMapYears,
   skippedLegsTotal,
   type FlightMapAirportNode,
   type FlightMapDatePreset,
 } from '~/utils/flightMapRoutes'
+import {
+  createFlightMapAirportLookup,
+  ensureFlightMapAirportSourcesLoaded,
+} from '~/utils/flightMapAirportLookup'
 import { formatDisplayDate } from '~/utils/entryFieldDisplay'
 import { shareFlightMapPng } from '~/utils/flightMapShare'
-import { ensureAirportClientDbLoaded, lookupAirportLocal } from '../../shared/airportLookup'
 import type { LogEntry } from '~/utils/logbookTypes'
+
 definePageMeta({ layout: 'default' })
 
 const router = useRouter()
@@ -38,6 +44,8 @@ const entries = ref<LogEntry[]>([])
 const airportsReady = ref(false)
 const sharing = ref(false)
 const mapChartRef = ref<InstanceType<typeof FlightMapChart> | null>(null)
+const filtersOpen = ref(false)
+const unresolvedOpen = ref(false)
 
 const datePreset = ref<FlightMapDatePreset>('all')
 const customFrom = ref('')
@@ -54,6 +62,7 @@ const visibleCategories = reactive(
 )
 
 const selectedAirport = ref<FlightMapAirportNode | null>(null)
+const resolveAirport = createFlightMapAirportLookup()
 
 const yearOptions = computed(() => listFlightMapYears(entries.value))
 
@@ -69,19 +78,38 @@ const filters = computed(() => ({
 
 const mapData = computed(() => {
   if (!airportsReady.value) {
-    return buildFlightMapData([], filters.value, () => null)
+    return buildFlightMapData([], filters.value, resolveAirport)
   }
-  return buildFlightMapData(entries.value, filters.value, (code) => lookupAirportLocal(code))
+  return buildFlightMapData(entries.value, filters.value, resolveAirport)
 })
 
 const summaryLine = computed(() => {
-  const { airports, routes, legsMapped, skipped } = mapData.value
+  const {
+    airports,
+    routes,
+    routeLegsMapped,
+    localLegs,
+    skipped,
+    unresolvedCodes,
+  } = mapData.value
+  const parts = [
+    `${airports.length} airports`,
+    `${routes.length} routes`,
+    `${routeLegsMapped} route legs`,
+  ]
+  if (localLegs > 0) parts.push(`${localLegs} local flights`)
   const skippedTotal = skippedLegsTotal(skipped)
-  const skippedPart =
-    skippedTotal > 0
-      ? ` · ${skippedTotal} legs skipped (unknown airport or same airport)`
-      : ''
-  return `${airports.length} airports · ${routes.length} routes · ${legsMapped} legs mapped${skippedPart}`
+  if (skippedTotal > 0) {
+    const unresolvedPart =
+      skipped.unresolvedLegs > 0
+        ? `${skipped.unresolvedLegs} unresolved`
+        : `${skipped.missingEndpoints} missing endpoints`
+    parts.push(unresolvedPart)
+  }
+  if (unresolvedCodes.length > 0 && skipped.unresolvedLegs > 0) {
+    return `${parts.join(' · ')}`
+  }
+  return parts.join(' · ')
 })
 
 const pageBg = computed(() =>
@@ -120,6 +148,7 @@ async function loadEntries() {
       return
     }
     await ensureAirportClientDbLoaded()
+    await ensureFlightMapAirportSourcesLoaded()
     airportsReady.value = true
     entries.value = await getAllEntriesFromIndexedDB(userId)
     entriesLoaded = true
@@ -134,7 +163,8 @@ async function loadEntries() {
 }
 
 async function shareMap(): Promise<void> {
-  if (sharing.value || mapData.value.legsMapped === 0) return
+  const totalLegs = legsMappedTotal(mapData.value)
+  if (sharing.value || totalLegs === 0) return
   const svg = mapChartRef.value?.getSvgElement()
   if (!svg) {
     showToast('Map not ready', { type: 'error' })
@@ -147,7 +177,7 @@ async function shareMap(): Promise<void> {
       {
         airports: mapData.value.airports.length,
         routes: mapData.value.routes.length,
-        legs: mapData.value.legsMapped,
+        legs: totalLegs,
       },
       isDark.value
     )
@@ -173,9 +203,9 @@ watch(
 </script>
 
 <template>
-  <div class="min-h-[100dvh] font-quicksand" :class="pageBg">
+  <div class="flex min-h-[100dvh] flex-col font-quicksand" :class="pageBg">
     <header
-      class="sticky top-0 z-50 border-b pt-[env(safe-area-inset-top)] backdrop-blur-sm"
+      class="sticky top-0 z-50 shrink-0 border-b pt-[env(safe-area-inset-top)] backdrop-blur-sm"
       :class="[headerBorder, isDark ? 'bg-gray-950/95' : 'bg-gray-50/95']"
     >
       <div class="mx-auto flex max-w-6xl items-center gap-1 px-3 py-1 sm:px-4">
@@ -193,151 +223,59 @@ watch(
           type="button"
           class="inline-flex min-h-11 items-center rounded-lg border px-2 text-xs font-medium"
           :class="btnIdle"
-          :disabled="loading || sharing || mapData.legsMapped === 0"
+          :disabled="loading || sharing || legsMappedTotal(mapData) === 0"
           @click="shareMap"
         >
           {{ sharing ? '…' : 'Share' }}
         </button>
       </div>
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 sm:px-4">
+        <button
+          type="button"
+          class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
+          :class="btnIdle"
+          @click="filtersOpen = true"
+        >
+          Filters
+        </button>
+        <button
+          v-if="mapData.skipped.unresolvedLegs > 0"
+          type="button"
+          class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
+          :class="isDark ? 'border-amber-700/50 text-amber-300' : 'border-amber-300 text-amber-800'"
+          @click="unresolvedOpen = !unresolvedOpen"
+        >
+          {{ mapData.skipped.unresolvedLegs }} unresolved
+        </button>
+        <p class="min-w-0 flex-1 text-xs" :class="muted">
+          {{ summaryLine }}
+        </p>
+      </div>
     </header>
 
-    <main class="mx-auto max-w-6xl px-3 py-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-4">
-      <div class="mb-3 flex flex-wrap gap-1" role="tablist" aria-label="Date range">
-        <button
-          type="button"
-          role="tab"
-          class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
-          :class="datePreset === 'all' ? btnActive : btnIdle"
-          @click="datePreset = 'all'"
-        >
-          All
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
-          :class="datePreset === 'last12' ? btnActive : btnIdle"
-          @click="datePreset = 'last12'"
-        >
-          Last 12 months
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
-          :class="datePreset === 'custom' ? btnActive : btnIdle"
-          @click="datePreset = 'custom'"
-        >
-          Custom
-        </button>
-      </div>
-
-      <div
-        v-if="yearOptions.length > 0"
-        class="mb-3 flex flex-wrap gap-1"
-        role="group"
-        aria-label="Year"
-      >
-        <button
-          type="button"
-          class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
-          :class="selectedYear === null ? btnActive : btnIdle"
-          @click="selectedYear = null"
-        >
-          All years
-        </button>
-        <button
-          v-for="year in yearOptions"
-          :key="year"
-          type="button"
-          class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
-          :class="selectedYear === year ? btnActive : btnIdle"
-          @click="selectedYear = year"
-        >
-          {{ year }}
-        </button>
-      </div>
-
-      <div
-        v-if="datePreset === 'custom'"
-        class="mb-3 flex flex-wrap items-center gap-2 text-xs"
-      >
-        <label class="flex min-h-11 items-center gap-1">
-          <span :class="muted">From</span>
-          <input
-            v-model="customFrom"
-            type="date"
-            class="min-h-11 rounded-lg border px-2"
-            :class="isDark ? 'border-gray-700 bg-gray-900' : 'border-gray-300 bg-white'"
-          />
-        </label>
-        <label class="flex min-h-11 items-center gap-1">
-          <span :class="muted">To</span>
-          <input
-            v-model="customTo"
-            type="date"
-            class="min-h-11 rounded-lg border px-2"
-            :class="isDark ? 'border-gray-700 bg-gray-900' : 'border-gray-300 bg-white'"
-          />
-        </label>
-      </div>
-
-      <div
-        v-if="mapData.aircraftOptions.length > 0"
-        class="mb-3 flex flex-wrap items-center gap-2"
-      >
-        <label class="flex min-h-11 w-full max-w-md items-center gap-2 text-xs sm:w-auto">
-          <span :class="muted">Aircraft</span>
-          <select
-            v-model="aircraftMakeModel"
-            class="min-h-11 min-w-0 flex-1 rounded-lg border px-2 text-xs"
-            :class="isDark ? 'border-gray-700 bg-gray-900' : 'border-gray-300 bg-white'"
-          >
-            <option value="">All types</option>
-            <option v-for="opt in mapData.aircraftOptions" :key="opt" :value="opt">
-              {{ opt }}
-            </option>
-          </select>
-        </label>
-      </div>
-
-      <fieldset class="mb-3 flex flex-wrap gap-1 border-0 p-0">
-        <legend class="sr-only">Route colors</legend>
-        <button
-          v-for="item in ENTRY_SOURCE_LEGEND"
-          :key="item.id"
-          type="button"
-          class="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium"
-          :class="visibleCategories.has(item.id) ? btnIdle : [btnIdle, 'opacity-40']"
-          @click="toggleCategory(item.id)"
-        >
-          <span
-            class="inline-block h-3 w-3 shrink-0 rounded-full"
-            :style="{
-              backgroundColor: getRouteStrokeColorForCategory(item.id, isDark),
-            }"
-          />
-          <span :class="getTotalTimeColorClassForCategory(item.id, isDark)">{{ item.label }}</span>
-        </button>
-      </fieldset>
-
-      <p class="mb-3 text-xs" :class="muted">
-        {{ summaryLine }}
-      </p>
-
-      <p v-if="loading" class="text-sm" :class="muted">Loading…</p>
-      <p v-else-if="loadError" class="text-sm text-red-600 dark:text-red-400">{{ loadError }}</p>
-      <p v-else-if="!isAuthenticated" class="text-sm" :class="muted">
+    <main class="mx-auto flex w-full max-w-6xl flex-1 flex-col px-1 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:px-2">
+      <p v-if="loading" class="px-2 py-3 text-sm" :class="muted">Loading…</p>
+      <p v-else-if="loadError" class="px-2 py-3 text-sm text-red-600 dark:text-red-400">{{ loadError }}</p>
+      <p v-else-if="!isAuthenticated" class="px-2 py-3 text-sm" :class="muted">
         Sign in from the logbook to see your flight map.
       </p>
-      <p v-else-if="mapData.legsMapped === 0" class="text-sm" :class="muted">
+      <p v-else-if="legsMappedTotal(mapData) === 0" class="px-2 py-3 text-sm" :class="muted">
         No flights with known airports yet.
       </p>
+      <h2 v-else-if="unresolvedOpen" class="sr-only">Unresolved airport codes</h2>
       <div
-        v-else
-        class="rounded-lg border p-2"
+        v-if="unresolvedOpen && mapData.unresolvedCodes.length > 0"
+        class="mx-1 mb-2 max-h-32 overflow-y-auto rounded-lg border px-3 py-2 text-xs"
         :class="panelBorder"
       >
+        <p class="mb-1 font-semibold">Unresolved codes</p>
+        <ul class="space-y-0.5">
+          <li v-for="row in mapData.unresolvedCodes.slice(0, 40)" :key="row.code">
+            {{ row.code }} · {{ row.legHits }}
+          </li>
+        </ul>
+      </div>
+      <div v-if="!loading && legsMappedTotal(mapData) > 0" class="min-h-0 flex-1">
         <ClientOnly>
           <FlightMapChart
             ref="mapChartRef"
@@ -349,7 +287,7 @@ watch(
         </ClientOnly>
         <div
           v-if="selectedAirport"
-          class="mt-3 rounded-lg border px-3 py-3 text-xs"
+          class="mx-1 mt-2 rounded-lg border px-3 py-3 text-xs"
           :class="[panelBorder, isDark ? 'bg-gray-900' : 'bg-gray-50']"
         >
           <p class="text-sm font-semibold" :class="isDark ? 'text-gray-100' : 'text-gray-900'">
@@ -358,7 +296,7 @@ watch(
           </p>
           <p class="mt-2" :class="muted">
             {{ selectedAirport.legsIn }} in · {{ selectedAirport.legsOut }} out ·
-            {{ selectedAirport.totalLegs }} total legs
+            {{ selectedAirport.localLegs }} local · {{ selectedAirport.totalLegs }} total legs
           </p>
           <p v-if="selectedAirport.firstFlown" class="mt-1" :class="muted">
             First flown {{ formatDisplayDate(selectedAirport.firstFlown) }} · Last flown
@@ -367,5 +305,119 @@ watch(
         </div>
       </div>
     </main>
+
+    <Teleport to="body">
+      <div
+        v-if="filtersOpen"
+        class="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 sm:items-center"
+        @click.self="filtersOpen = false"
+      >
+        <div
+          class="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border p-4 font-quicksand sm:rounded-2xl"
+          :class="isDark ? 'border-gray-700 bg-gray-900 text-gray-100' : 'border-gray-200 bg-white text-gray-900'"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Flight map filters"
+        >
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <h2 class="text-base font-semibold">Filters</h2>
+            <button
+              type="button"
+              class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg"
+              :class="isDark ? 'hover:bg-gray-800' : 'hover:bg-gray-100'"
+              aria-label="Close filters"
+              @click="filtersOpen = false"
+            >
+              <Icon name="ri:close-line" size="20" />
+            </button>
+          </div>
+
+          <p class="mb-1 text-xs font-medium" :class="muted">Date range</p>
+          <div class="mb-3 flex flex-wrap gap-1">
+            <button
+              v-for="preset in [
+                { id: 'all', label: 'All time' },
+                { id: 'last12', label: 'Last 12 months' },
+                { id: 'custom', label: 'Custom' },
+              ]"
+              :key="preset.id"
+              type="button"
+              class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
+              :class="datePreset === preset.id ? btnActive : btnIdle"
+              @click="datePreset = preset.id as FlightMapDatePreset"
+            >
+              {{ preset.label }}
+            </button>
+          </div>
+          <div v-if="datePreset === 'custom'" class="mb-3 flex flex-wrap gap-2 text-xs">
+            <input
+              v-model="customFrom"
+              type="date"
+              class="min-h-11 rounded-lg border px-2"
+              :class="isDark ? 'border-gray-700 bg-gray-800' : 'border-gray-300'"
+            />
+            <input
+              v-model="customTo"
+              type="date"
+              class="min-h-11 rounded-lg border px-2"
+              :class="isDark ? 'border-gray-700 bg-gray-800' : 'border-gray-300'"
+            />
+          </div>
+
+          <p v-if="yearOptions.length > 0" class="mb-1 text-xs font-medium" :class="muted">Year</p>
+          <div v-if="yearOptions.length > 0" class="mb-3 flex flex-wrap gap-1">
+            <button
+              type="button"
+              class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
+              :class="selectedYear === null ? btnActive : btnIdle"
+              @click="selectedYear = null"
+            >
+              All years
+            </button>
+            <button
+              v-for="year in yearOptions"
+              :key="year"
+              type="button"
+              class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
+              :class="selectedYear === year ? btnActive : btnIdle"
+              @click="selectedYear = year"
+            >
+              {{ year }}
+            </button>
+          </div>
+
+          <p v-if="mapData.aircraftOptions.length > 0" class="mb-1 text-xs font-medium" :class="muted">
+            Aircraft
+          </p>
+          <select
+            v-if="mapData.aircraftOptions.length > 0"
+            v-model="aircraftMakeModel"
+            class="mb-3 min-h-11 w-full rounded-lg border px-2 text-xs"
+            :class="isDark ? 'border-gray-700 bg-gray-800' : 'border-gray-300 bg-white'"
+          >
+            <option value="">All types</option>
+            <option v-for="opt in mapData.aircraftOptions" :key="opt" :value="opt">{{ opt }}</option>
+          </select>
+
+          <p class="mb-1 text-xs font-medium" :class="muted">Route colors</p>
+          <div class="flex flex-wrap gap-1">
+            <button
+              v-for="item in ENTRY_SOURCE_LEGEND"
+              :key="item.id"
+              type="button"
+              class="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium"
+              :class="visibleCategories.has(item.id) ? btnIdle : [btnIdle, 'opacity-40']"
+              @click="toggleCategory(item.id)"
+            >
+              <span
+                class="inline-block h-3 w-3 shrink-0 rounded-full"
+                :style="{ backgroundColor: getRouteStrokeColorForCategory(item.id, isDark) }"
+              />
+              <span :class="getTotalTimeColorClassForCategory(item.id, isDark)">{{ item.label }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

@@ -3,8 +3,13 @@ import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import {
   buildFlightMapData,
   defaultFlightMapFilters,
+  legsMappedTotal,
 } from '~/utils/flightMapRoutes'
-import { ensureAirportClientDbLoaded, lookupAirportLocal } from '../../../shared/airportLookup'
+import { ensureAirportClientDbLoaded } from '../../../shared/airportLookup'
+import {
+  createFlightMapAirportLookup,
+  ensureFlightMapAirportSourcesLoaded,
+} from '~/utils/flightMapAirportLookup'
 import type { LogEntry } from '~/utils/logbookTypes'
 
 const FlightMapChart = defineAsyncComponent(() => import('./FlightMapChart.vue'))
@@ -16,17 +21,17 @@ const props = defineProps<{
 
 const airportsReady = ref(false)
 
+const resolveAirport = createFlightMapAirportLookup()
+
 const mapData = computed(() => {
   if (!airportsReady.value) {
-    return buildFlightMapData([], defaultFlightMapFilters(), () => null)
+    return buildFlightMapData([], defaultFlightMapFilters(), resolveAirport)
   }
-  return buildFlightMapData(props.entries, defaultFlightMapFilters(), (code) =>
-    lookupAirportLocal(code)
-  )
+  return buildFlightMapData(props.entries, defaultFlightMapFilters(), resolveAirport)
 })
 
 onMounted(() => {
-  void ensureAirportClientDbLoaded()
+  void Promise.all([ensureAirportClientDbLoaded(), ensureFlightMapAirportSourcesLoaded()])
     .then(() => {
       airportsReady.value = true
     })
@@ -38,7 +43,7 @@ onMounted(() => {
 
 <template>
   <NuxtLink
-    v-if="mapData.legsMapped > 0"
+    v-if="legsMappedTotal(mapData) > 0"
     to="/flight-map"
     class="mb-6 block overflow-hidden rounded-2xl border text-left transition-colors"
     :class="
