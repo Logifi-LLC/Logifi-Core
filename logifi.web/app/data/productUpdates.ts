@@ -14,6 +14,17 @@ export type ProductUpdate = {
 
 export const PRODUCT_UPDATES: ProductUpdate[] = [
   {
+    id: '2026-12-exact-minute-times',
+    date: '2026-12-15',
+    title: 'Exact minute times',
+    tagline: '1:56 stays 1:56',
+    summary: 'ACARS scans and typed times save to the minute without a rounding warning.',
+    bullets: [
+      'Fixed a warning that asked you to round scanned ACARS times to a tenth. 1:26 stays 1:26.',
+      'Quick edits on the logbook now save total time to the exact minute too.',
+    ],
+  },
+  {
     id: '2026-12-acars-scan',
     date: '2026-12-13',
     title: 'ACARS Scan',
