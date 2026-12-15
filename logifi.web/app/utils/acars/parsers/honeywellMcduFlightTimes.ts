@@ -1,5 +1,9 @@
 import { DateTime } from 'luxon'
-import { formatOooiClockForStorage, formatOooiTimesForStorage } from '../../../../shared/oooiClock'
+import {
+  formatOooiClockForStorage,
+  formatOooiTimesForStorage,
+  oooiBlockHoursFromMinutes,
+} from '../../../../shared/oooiClock'
 import type { AcarsOcrLine, AcarsParsedFields, AcarsScreenParser } from '../acarsParserTypes'
 
 const OOOI_KEYS = ['out', 'off', 'on', 'in'] as const
@@ -32,12 +36,12 @@ function parseDurationToHours(raw: string | undefined): number | null {
   if (hhmm) {
     const h = parseInt(hhmm[1], 10)
     const m = parseInt(hhmm[2], 10)
-    if (h >= 0 && m >= 0 && m < 60) return Math.round(((h * 60 + m) / 60) * 10) / 10
+    if (h >= 0 && m >= 0 && m < 60) return oooiBlockHoursFromMinutes(h * 60 + m)
   }
   const digits = cleaned.replace(/\D/g, '')
   if (digits && /^\d+$/.test(digits)) {
     const minutes = parseInt(digits, 10)
-    if (minutes > 0 && minutes <= 24 * 60) return Math.round((minutes / 60) * 10) / 10
+    if (minutes > 0 && minutes <= 24 * 60) return oooiBlockHoursFromMinutes(minutes)
   }
   return null
 }

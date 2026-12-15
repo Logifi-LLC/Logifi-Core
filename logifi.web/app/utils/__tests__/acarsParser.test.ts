@@ -1,6 +1,10 @@
 import { DateTime } from 'luxon'
 import { describe, expect, it } from 'vitest'
+import { oooiBlockHoursFromMinutes } from '../../../shared/oooiClock'
 import { parseAcarsLines, resolveAcarsDayOfMonth } from '../acarsParser'
+
+const BLOCK_170_MIN_HOURS = oooiBlockHoursFromMinutes(170)
+const BLOCK_80_MIN_HOURS = oooiBlockHoursFromMinutes(80)
 
 function linesFromText(text: string) {
   return text.split('\n').map((line) => ({ text: line, confidence: 0.9 }))
@@ -27,7 +31,7 @@ FLIGHT 02:27
     expect(result.fields.oooi.off).toBe('12:45')
     expect(result.fields.oooi.on).toBe('15:02')
     expect(result.fields.oooi.in).toBe('15:15')
-    expect(result.fields.blockTimeHours).toBe(2.8)
+    expect(result.fields.blockTimeHours).toBe(BLOCK_170_MIN_HOURS)
     expect(result.confidence).toBe('high')
   })
 
@@ -42,7 +46,7 @@ BLOCK 02:50
       referenceUtc: new Date('2026-08-10T12:00:00Z'),
     })
     expect(result.fields.oooi.in).toBeNull()
-    expect(result.fields.blockTimeHours).toBe(2.8)
+    expect(result.fields.blockTimeHours).toBe(BLOCK_170_MIN_HOURS)
     expect(result.readFields).not.toContain('oooi.in')
   })
 
@@ -68,7 +72,7 @@ BLOCK 01:20
     const result = parseAcarsLines(linesFromText(text), {
       referenceUtc: new Date('2026-03-15T20:00:00Z'),
     })
-    expect(result.fields.blockTimeHours).toBe(1.3)
+    expect(result.fields.blockTimeHours).toBe(BLOCK_80_MIN_HOURS)
   })
 
   it('resolves month rollover for /31 scanned on the 1st', () => {

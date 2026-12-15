@@ -8,7 +8,9 @@ import {
   applyAcarsParseResultToEntry,
 } from '../useAcarsScan'
 import type { AcarsParseResult } from '~/utils/acarsParser'
+import { normalizeCategoryClassTimeForSave } from '~/utils/entryFormFieldValidation'
 import { createEmptyFlightTime } from '~/utils/logbookTypes'
+import { oooiBlockHoursFromMinutes } from '../../../shared/oooiClock'
 
 const apiFetchMock = vi.hoisted(() => vi.fn())
 const getAccessTokenMock = vi.hoisted(() => vi.fn(() => 'test-access-token'))
@@ -116,6 +118,16 @@ describe('acarsParseResultHasOooiTime', () => {
         })
       )
     ).toBe(true)
+  })
+})
+
+describe('applyAcarsParseResultToEntry block time', () => {
+  it('writes exact-minute hours to total and category class', () => {
+    const entry = blankEditableEntry()
+    const blockHours = oooiBlockHoursFromMinutes(170)
+    applyAcarsParseResultToEntry(entry, sampleParseResult({ blockTimeHours: blockHours }))
+    expect(entry.flightTime.total).toBe(blockHours)
+    expect(entry.categoryClassTime).toBe(normalizeCategoryClassTimeForSave(blockHours))
   })
 })
 
