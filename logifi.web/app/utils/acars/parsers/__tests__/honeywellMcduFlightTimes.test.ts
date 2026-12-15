@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { oooiBlockHoursFromMinutes } from '../../../../../shared/oooiClock'
 import { honeywellMcduFlightTimesParser } from '../honeywellMcduFlightTimes'
+
+const BLOCK_170_MIN_HOURS = oooiBlockHoursFromMinutes(170)
 
 const REF = new Date('2026-08-10T12:00:00Z')
 
@@ -40,7 +43,7 @@ describe('honeywellMcduFlightTimes spatial Vision grid', () => {
     expect(result.fields.oooi.off).toBe('16:54')
     expect(result.fields.oooi.in).toBe('19:28')
     expect(result.fields.oooi.on).toBe('19:21')
-    expect(result.fields.blockTimeHours).toBe(2.8)
+    expect(result.fields.blockTimeHours).toBe(BLOCK_170_MIN_HOURS)
     expect(result.confidence).toBe('high')
   })
 
@@ -62,7 +65,7 @@ describe('honeywellMcduFlightTimes spatial Vision grid', () => {
       { text: '170/ 10.2', box: { x: 0.06, y: 0.24, width: 0.38, height: h } },
       { text: '02:27/ 9.2', box: { x: 0.52, y: 0.24, width: 0.38, height: h } },
     ])
-    expect(result.fields.blockTimeHours).toBe(2.8)
+    expect(result.fields.blockTimeHours).toBe(BLOCK_170_MIN_HOURS)
     expect(result.fields.flightNumber).toBe('TST1234')
   })
 
@@ -85,7 +88,7 @@ describe('honeywellMcduFlightTimes spatial Vision grid', () => {
     expect(base.fields.oooi.on).toBe('19:21')
     expect(base.fields.flightNumber).toBe('TST1234')
     expect(base.fields.departure).toBe('KAAA')
-    expect(base.fields.blockTimeHours).toBe(2.8)
+    expect(base.fields.blockTimeHours).toBe(BLOCK_170_MIN_HOURS)
   })
 
   it('parses merged FLT/DEP value row with only single spaces between cells', () => {
@@ -115,7 +118,7 @@ FLIGHT 02:27
     expect(result.fields.flightNumber).toBe('TST1234')
     expect(result.fields.oooi.out).toBe('16:38')
     expect(result.fields.oooi.in).toBe('19:28')
-    expect(result.fields.blockTimeHours).toBe(2.8)
+    expect(result.fields.blockTimeHours).toBe(BLOCK_170_MIN_HOURS)
   })
 
   it('parses label row then value row without boxes', () => {
@@ -135,6 +138,6 @@ FLIGHT 02:27
     expect(result.fields.oooi.off).toBe('16:54')
     expect(result.fields.oooi.in).toBe('19:28')
     expect(result.fields.oooi.on).toBe('19:21')
-    expect(result.fields.blockTimeHours).toBe(2.8)
+    expect(result.fields.blockTimeHours).toBe(BLOCK_170_MIN_HOURS)
   })
 })

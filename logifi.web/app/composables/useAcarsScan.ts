@@ -13,6 +13,10 @@ import {
   getEntryFromIndexedDB,
   updateEntryInIndexedDB,
 } from '~/utils/indexedDB'
+import {
+  normalizeCategoryClassTimeForSave,
+  normalizeEntryFlightTimeForSave,
+} from '~/utils/entryFormFieldValidation'
 import { withTimeout } from '~/utils/promiseTimeout'
 
 const ACARS_ENRICH_TIMEOUT_MS = 6_000
@@ -121,10 +125,12 @@ export function applyAcarsParseResultToEntry(
   if (fields.oooi.on) entry.oooi.on = fields.oooi.on
   if (fields.oooi.in) entry.oooi.in = fields.oooi.in
   const blockHours =
-    fields.blockTimeHours != null ? fields.blockTimeHours : entry.flightTime.total
+    fields.blockTimeHours != null
+      ? normalizeEntryFlightTimeForSave(fields.blockTimeHours)
+      : entry.flightTime.total
   if (fields.blockTimeHours != null) {
-    entry.flightTime.total = fields.blockTimeHours
-    entry.categoryClassTime = fields.blockTimeHours
+    entry.flightTime.total = blockHours
+    entry.categoryClassTime = normalizeCategoryClassTimeForSave(fields.blockTimeHours)
   }
   const defaultFlightRole = opts?.defaultFlightRole ?? ''
   if (defaultFlightRole === 'PIC' && blockHours != null && isFlightTimeSeatUnset(entry.flightTime.pic)) {
