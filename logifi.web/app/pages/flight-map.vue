@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import FlightMapChart from '~/components/flight-map/FlightMapChart.vue'
+
+const FlightMapGlobe = defineAsyncComponent(
+  () => import('~/components/flight-map/FlightMapGlobe.vue')
+)
 import { goBackInApp } from '~/utils/inAppBack'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
@@ -43,7 +46,10 @@ const loadError = ref<string | null>(null)
 const entries = ref<LogEntry[]>([])
 const airportsReady = ref(false)
 const sharing = ref(false)
-const mapChartRef = ref<InstanceType<typeof FlightMapChart> | null>(null)
+const mapChartRef = ref<{
+  getShareCanvas?: () => HTMLCanvasElement | null
+  getSvgElement?: () => SVGSVGElement | null
+} | null>(null)
 const filtersOpen = ref(false)
 const unresolvedOpen = ref(false)
 
@@ -165,15 +171,17 @@ async function loadEntries() {
 async function shareMap(): Promise<void> {
   const totalLegs = legsMappedTotal(mapData.value)
   if (sharing.value || totalLegs === 0) return
-  const svg = mapChartRef.value?.getSvgElement()
-  if (!svg) {
+  const canvas = mapChartRef.value?.getShareCanvas?.() ?? null
+  const svg = mapChartRef.value?.getSvgElement?.() ?? null
+  const capture = canvas ?? svg
+  if (!capture) {
     showToast('Map not ready', { type: 'error' })
     return
   }
   sharing.value = true
   try {
     await shareFlightMapPng(
-      svg,
+      capture,
       {
         airports: mapData.value.airports.length,
         routes: mapData.value.routes.length,
@@ -275,16 +283,21 @@ watch(
           </li>
         </ul>
       </div>
-      <div v-if="!loading && legsMappedTotal(mapData) > 0" class="min-h-0 flex-1">
-        <ClientOnly>
-          <FlightMapChart
-            ref="mapChartRef"
-            :routes="mapData.routes"
-            :airports="mapData.airports"
-            :is-dark-mode="isDark"
-            @select-airport="selectedAirport = $event"
-          />
-        </ClientOnly>
+      <div
+        v-if="!loading && legsMappedTotal(mapData) > 0"
+        class="flex min-h-0 flex-1 flex-col min-h-[calc(100dvh-8.5rem)]"
+      >
+        <div class="min-h-0 min-h-[280px] flex-1">
+          <ClientOnly>
+            <FlightMapGlobe
+              ref="mapChartRef"
+              :routes="mapData.routes"
+              :airports="mapData.airports"
+              :is-dark-mode="isDark"
+              @select-airport="selectedAirport = $event"
+            />
+          </ClientOnly>
+        </div>
         <div
           v-if="selectedAirport"
           class="mx-1 mt-2 rounded-lg border px-3 py-3 text-xs"
