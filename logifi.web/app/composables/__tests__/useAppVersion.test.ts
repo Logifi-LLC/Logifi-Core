@@ -36,23 +36,23 @@ describe('useAppVersion', () => {
 
   it('initializes to fallback label before mount hooks run', () => {
     const { versionLabel } = useAppVersion()
-    expect(versionLabel.value).toBe('Logifi 1.1.0')
+    expect(versionLabel.value).toBe('Logifi 1.1.1')
   })
 
   it('resolves web label from LOGIFI_WEB_VERSION on mount', async () => {
     const label = mountHarness()
     await flushPromises()
-    expect(label.value).toBe('Logifi 1.1.0')
+    expect(label.value).toBe('Logifi 1.1.1')
   })
 
   it('uses native App.getInfo version only on Capacitor', async () => {
     isNative.mockReturnValue(true)
-    getInfo.mockResolvedValue({ version: '1.1.0', build: '8' })
+    getInfo.mockResolvedValue({ version: '1.1.1', build: '8' })
 
     const label = mountHarness()
     await flushPromises()
     expect(getInfo).toHaveBeenCalled()
-    expect(label.value).toBe('Logifi 1.1.0')
+    expect(label.value).toBe('Logifi 1.1.1')
   })
 
   it('keeps web fallback when native getInfo throws', async () => {
@@ -61,6 +61,6 @@ describe('useAppVersion', () => {
 
     const label = mountHarness()
     await flushPromises()
-    expect(label.value).toBe('Logifi 1.1.0')
+    expect(label.value).toBe('Logifi 1.1.1')
   })
 })

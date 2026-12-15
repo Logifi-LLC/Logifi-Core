@@ -8,6 +8,7 @@ import {
   finalizeEntryFormDuration,
   formatEntryTimeDisplay,
   isIncompleteEntryDuration,
+  categoryClassTimeWouldTruncateFlightTotal,
   normalizeCategoryClassTimeForSave,
   normalizeEntryFlightTimeForSave,
   onEntryDurationBlur,
@@ -44,8 +45,21 @@ function entry(overrides: Partial<LogEntry> = {}): LogEntry {
   }
 }
 
+describe('categoryClassTimeWouldTruncateFlightTotal', () => {
+  it('detects when hundredth category time matches a four-decimal flight total', () => {
+    expect(categoryClassTimeWouldTruncateFlightTotal(1.93, 1.9333)).toBe(true)
+    expect(categoryClassTimeWouldTruncateFlightTotal(1.95, 1.95)).toBe(true)
+    expect(categoryClassTimeWouldTruncateFlightTotal(2, 1.9333)).toBe(false)
+  })
+})
+
 describe('parseEntryFormDuration', () => {
-  it('keeps hundredths for decimals and H:MM (not import tenths)', () => {
+  it('keeps flight H:MM to four decimals; category class stays hundredths', () => {
+    expect(parseEntryFormDuration('1:56')).toEqual({ status: 'ok', value: 1.9333 })
+    expect(parseEntryFormDuration('1:56', 'category')).toEqual({ status: 'ok', value: 1.93 })
+  })
+
+  it('keeps hundredths for decimals and H:MM on flight fields (not import tenths)', () => {
     expect(parseEntryFormDuration('1.3')).toEqual({ status: 'ok', value: 1.3 })
     expect(parseEntryFormDuration('1.5')).toEqual({ status: 'ok', value: 1.5 })
     expect(parseEntryFormDuration('0.7')).toEqual({ status: 'ok', value: 0.7 })

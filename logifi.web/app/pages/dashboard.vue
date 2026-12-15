@@ -7165,8 +7165,10 @@ import { useAccountCredentials } from '../composables/useAccountCredentials'
 import { useDataIntegrity } from '../composables/useDataIntegrity'
 import { useValidation } from '../composables/useValidation'
 import {
+  categoryClassTimeWouldTruncateFlightTotal,
   commitDurationDrafts,
   durationFieldDisplay,
+  entryDurationFieldKind,
   fieldErrorMessage,
   formatEntryTimeDisplay,
   normalizeCategoryClassTimeForSave,
@@ -14612,7 +14614,8 @@ function onEditFieldBlur(field: string): void {
 function onAddDurationInput(field: string, e: Event, assign: (value: number | null) => void): void {
   if (field === 'night') addFormTouched.night = true
   const input = e.target as HTMLInputElement
-  const { draft, formatError } = onEntryDurationKeystroke(input.value, assign)
+  const kind = entryDurationFieldKind(field)
+  const { draft, formatError } = onEntryDurationKeystroke(input.value, assign, kind)
   addFormDurationDrafts[field] = draft
   addFormTimeFormatErrors[field] = formatError
 }
@@ -14620,7 +14623,8 @@ function onAddDurationInput(field: string, e: Event, assign: (value: number | nu
 function onEditDurationInput(field: string, e: Event, assign: (value: number | null) => void): void {
   if (field === 'night') editFormTouched.night = true
   const input = e.target as HTMLInputElement
-  const { draft, formatError } = onEntryDurationKeystroke(input.value, assign)
+  const kind = entryDurationFieldKind(field)
+  const { draft, formatError } = onEntryDurationKeystroke(input.value, assign, kind)
   editFormDurationDrafts[field] = draft
   editFormTimeFormatErrors[field] = formatError
 }
@@ -14634,12 +14638,14 @@ function onAddDurationBlur(
   addFormTouched[field] = true
   const input = e.target as HTMLInputElement
   const shown = durationShown(newEntry, field, getValue())
+  const kind = entryDurationFieldKind(field)
   const { display, formatError } = onEntryDurationBlur(
     input.value,
     getValue,
     assign,
     durationFormatFor(newEntry),
-    shown
+    shown,
+    kind
   )
   delete addFormDurationDrafts[field]
   addFormTimeFormatErrors[field] = formatError
@@ -14655,12 +14661,14 @@ function onEditDurationBlur(
   editFormTouched[field] = true
   const input = e.target as HTMLInputElement
   const shown = durationShown(inlineEditEntry.value, field, getValue())
+  const kind = entryDurationFieldKind(field)
   const { display, formatError } = onEntryDurationBlur(
     input.value,
     getValue,
     assign,
     durationFormatFor(inlineEditEntry.value),
-    shown
+    shown,
+    kind
   )
   delete editFormDurationDrafts[field]
   editFormTimeFormatErrors[field] = formatError
@@ -17198,6 +17206,7 @@ watch(
   (newVal) => {
     if (isLoggingSimTime(newEntry)) return
     if (newVal !== null && newVal !== undefined && newVal !== newEntry.flightTime.total) {
+      if (categoryClassTimeWouldTruncateFlightTotal(newVal, newEntry.flightTime.total)) return
       newEntry.flightTime.total = newVal
     }
   }
@@ -17219,6 +17228,11 @@ watch(
   (newVal) => {
     if (!inlineEditEntry.value || isLoggingSimTime(inlineEditEntry.value)) return
     if (newVal !== null && newVal !== undefined && newVal !== inlineEditEntry.value.flightTime.total) {
+      if (
+        categoryClassTimeWouldTruncateFlightTotal(newVal, inlineEditEntry.value.flightTime.total)
+      ) {
+        return
+      }
       inlineEditEntry.value.flightTime.total = newVal
     }
   }
