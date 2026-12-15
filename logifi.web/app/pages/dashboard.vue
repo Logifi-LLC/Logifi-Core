@@ -972,6 +972,20 @@
                       <Icon name="ri:download-cloud-2-line" size="16" class="shrink-0" />
                       Autofi
                     </button>
+                    <NuxtLink
+                      v-if="!showLogbookEmptyState"
+                      to="/flight-map"
+                      :class="[
+                        'inline-flex min-h-[44px] items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-quicksand font-medium transition-colors border',
+                        isDarkMode
+                          ? 'border-gray-600 bg-gray-800/80 text-gray-200 hover:bg-gray-700'
+                          : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100',
+                      ]"
+                      aria-label="Open flight map"
+                    >
+                      <Icon name="ri:earth-line" size="16" class="shrink-0" />
+                      Flight map
+                    </NuxtLink>
                   </div>
                   <p
                     v-if="showOfflineNeverSyncedEmptyState"
