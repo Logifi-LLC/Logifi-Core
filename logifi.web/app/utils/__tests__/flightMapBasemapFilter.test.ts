@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   applyFlightMapBasemapDeclutter,
   applyFlightMapBasemapDeclutterToMap,
+  FLIGHT_MAP_AERODROME_LABEL_MINZOOM,
+  FLIGHT_MAP_AEROWAY_MINZOOM,
   FLIGHT_MAP_LAND_FILL,
   hiddenFlightMapBasemapLayerIds,
   type FlightMapFilterLayer,
@@ -16,7 +18,9 @@ const LIBERTY_SAMPLE: FlightMapFilterLayer[] = [
   { id: 'waterway_river', type: 'line', 'source-layer': 'waterway' },
   { id: 'waterway_other', type: 'line', 'source-layer': 'waterway' },
   { id: 'water', type: 'fill', 'source-layer': 'water' },
+  { id: 'aeroway_fill', type: 'fill', 'source-layer': 'aeroway' },
   { id: 'aeroway_runway', type: 'line', 'source-layer': 'aeroway' },
+  { id: 'aeroway_taxiway', type: 'line', 'source-layer': 'aeroway' },
   { id: 'road_motorway', type: 'line', 'source-layer': 'transportation' },
   { id: 'tunnel_motorway', type: 'line', 'source-layer': 'transportation' },
   { id: 'bridge_motorway', type: 'line', 'source-layer': 'transportation' },
@@ -53,10 +57,12 @@ describe('hiddenFlightMapBasemapLayerIds', () => {
     expect(hidden.has('poi_r20')).toBe(true)
     expect(hidden.has('label_village')).toBe(true)
     expect(hidden.has('label_other')).toBe(true)
-    expect(hidden.has('aeroway_runway')).toBe(true)
-    expect(hidden.has('airport')).toBe(true)
     expect(hidden.has('waterway_other')).toBe(true)
 
+    expect(hidden.has('aeroway_fill')).toBe(false)
+    expect(hidden.has('aeroway_runway')).toBe(false)
+    expect(hidden.has('aeroway_taxiway')).toBe(false)
+    expect(hidden.has('airport')).toBe(false)
     expect(hidden.has('background')).toBe(false)
     expect(hidden.has('natural_earth')).toBe(false)
     expect(hidden.has('water')).toBe(false)
@@ -97,12 +103,25 @@ describe('applyFlightMapBasemapDeclutter', () => {
       'line-opacity': 0.45,
     })
     expect(layers.find((layer) => layer.id === 'water')?.layout?.visibility).not.toBe('none')
+    const runway = layers.find((layer) => layer.id === 'aeroway_runway')
+    expect(runway?.layout?.visibility).not.toBe('none')
+    expect(runway?.minzoom).toBe(FLIGHT_MAP_AEROWAY_MINZOOM)
+    expect(runway?.paint).toMatchObject({ 'line-opacity': 0.55 })
+    const apron = layers.find((layer) => layer.id === 'aeroway_fill')
+    expect(apron?.layout?.visibility).not.toBe('none')
+    expect(apron?.minzoom).toBe(FLIGHT_MAP_AEROWAY_MINZOOM)
+    expect(apron?.paint).toMatchObject({ 'fill-opacity': 0.4 })
+    const airport = layers.find((layer) => layer.id === 'airport')
+    expect(airport?.layout?.visibility).not.toBe('none')
+    expect(airport?.minzoom).toBe(FLIGHT_MAP_AERODROME_LABEL_MINZOOM)
+    expect(airport?.paint).toMatchObject({ 'text-opacity': 0.7, 'icon-opacity': 0.7 })
   })
 
   it('hides via setLayoutProperty on a live map stub', () => {
     const layers = structuredClone(LIBERTY_SAMPLE)
     const layoutCalls: { id: string; name: string; value: unknown }[] = []
     const paintCalls: { id: string; name: string; value: unknown }[] = []
+    const zoomCalls: { id: string; minzoom: number; maxzoom: number }[] = []
     applyFlightMapBasemapDeclutterToMap({
       getStyle: () => ({ layers }),
       setLayoutProperty: (id, name, value) => {
@@ -111,7 +130,9 @@ describe('applyFlightMapBasemapDeclutter', () => {
       setPaintProperty: (id, name, value) => {
         paintCalls.push({ id, name, value })
       },
-      setLayerZoomRange: () => {},
+      setLayerZoomRange: (id, minzoom, maxzoom) => {
+        zoomCalls.push({ id, minzoom, maxzoom })
+      },
     })
     expect(
       layoutCalls.some(
@@ -139,6 +160,42 @@ describe('applyFlightMapBasemapDeclutter', () => {
           call.id === 'background' &&
           call.name === 'background-color' &&
           call.value === FLIGHT_MAP_LAND_FILL
+      )
+    ).toBe(true)
+    expect(
+      layoutCalls.some(
+        (call) => call.id === 'aeroway_runway' && call.name === 'visibility' && call.value === 'none'
+      )
+    ).toBe(false)
+    expect(
+      layoutCalls.some(
+        (call) => call.id === 'airport' && call.name === 'visibility' && call.value === 'none'
+      )
+    ).toBe(false)
+    expect(
+      zoomCalls.some(
+        (call) =>
+          call.id === 'aeroway_runway' &&
+          call.minzoom === FLIGHT_MAP_AEROWAY_MINZOOM &&
+          call.maxzoom === 24
+      )
+    ).toBe(true)
+    expect(
+      zoomCalls.some(
+        (call) =>
+          call.id === 'airport' &&
+          call.minzoom === FLIGHT_MAP_AERODROME_LABEL_MINZOOM &&
+          call.maxzoom === 24
+      )
+    ).toBe(true)
+    expect(
+      paintCalls.some(
+        (call) => call.id === 'aeroway_runway' && call.name === 'line-opacity' && call.value === 0.55
+      )
+    ).toBe(true)
+    expect(
+      paintCalls.some(
+        (call) => call.id === 'airport' && call.name === 'text-opacity' && call.value === 0.7
       )
     ).toBe(true)
   })

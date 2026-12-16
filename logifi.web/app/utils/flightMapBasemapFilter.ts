@@ -24,8 +24,6 @@ const HIDDEN_SOURCE_LAYERS = new Set([
   'transportation_name',
   'building',
   'poi',
-  'aeroway',
-  'aerodrome_label',
 ])
 
 const HIDDEN_LAYER_IDS = new Set([
@@ -33,7 +31,6 @@ const HIDDEN_LAYER_IDS = new Set([
   'label_other',
   'waterway_tunnel',
   'waterway_other',
-  'airport',
 ])
 
 const HIDDEN_ID_PREFIXES = [
@@ -50,6 +47,43 @@ const HIDDEN_ID_PREFIXES = [
 
 const CITY_LABEL_IDS = new Set(['label_city', 'label_city_capital'])
 const TOWN_LABEL_IDS = new Set(['label_town'])
+
+/** Runway/taxiway/apron geometry — Liberty minzoom is 11. */
+export const FLIGHT_MAP_AEROWAY_MINZOOM = 11
+/** Airport / aerodrome labels and icons — Liberty minzoom is 10. */
+export const FLIGHT_MAP_AERODROME_LABEL_MINZOOM = 10
+
+export function flightMapBasemapLayerIsAirportOverlay(layer: FlightMapFilterLayer): boolean {
+  if (layer.id.startsWith('logifi-')) return false
+  const sourceLayer = layer['source-layer']
+  return (
+    sourceLayer === 'aeroway' ||
+    sourceLayer === 'aerodrome_label' ||
+    layer.id === 'airport' ||
+    layer.id.startsWith('aeroway_')
+  )
+}
+
+function airportOverlayMinzoom(layer: FlightMapFilterLayer): number {
+  const sourceLayer = layer['source-layer']
+  const isLabel =
+    sourceLayer === 'aerodrome_label' || layer.id === 'airport' || layer.type === 'symbol'
+  return isLabel ? FLIGHT_MAP_AERODROME_LABEL_MINZOOM : FLIGHT_MAP_AEROWAY_MINZOOM
+}
+
+function muteAirportOverlay(layer: FlightMapFilterLayer): void {
+  layer.minzoom = Math.max(layer.minzoom ?? 0, airportOverlayMinzoom(layer))
+  const paint = ensureRecord(layer.paint)
+  if (layer.type === 'fill') {
+    paint['fill-opacity'] = 0.4
+  } else if (layer.type === 'line') {
+    paint['line-opacity'] = 0.55
+  } else if (layer.type === 'symbol') {
+    paint['text-opacity'] = 0.7
+    paint['icon-opacity'] = 0.7
+  }
+  layer.paint = paint
+}
 
 export function flightMapBasemapLayerShouldHide(layer: FlightMapFilterLayer): boolean {
   const id = layer.id
@@ -118,6 +152,10 @@ export function applyFlightMapBasemapDeclutter(style: { layers?: FlightMapFilter
       layer.layout = layout
       continue
     }
+    if (flightMapBasemapLayerIsAirportOverlay(layer)) {
+      muteAirportOverlay(layer)
+      continue
+    }
     muteKeptLabelOrRiver(layer)
   }
 }
@@ -165,6 +203,16 @@ export function applyFlightMapBasemapDeclutterToMap(map: FlightMapDeclutterMap):
         map.setLayoutProperty(layer.id, 'text-size', 10)
       } else if (layer.id === 'waterway_river') {
         map.setPaintProperty(layer.id, 'line-opacity', 0.45)
+      } else if (flightMapBasemapLayerIsAirportOverlay(layer)) {
+        map.setLayerZoomRange(layer.id, airportOverlayMinzoom(layer), 24)
+        if (layer.type === 'fill') {
+          map.setPaintProperty(layer.id, 'fill-opacity', 0.4)
+        } else if (layer.type === 'line') {
+          map.setPaintProperty(layer.id, 'line-opacity', 0.55)
+        } else if (layer.type === 'symbol') {
+          map.setPaintProperty(layer.id, 'text-opacity', 0.7)
+          map.setPaintProperty(layer.id, 'icon-opacity', 0.7)
+        }
       }
     } catch {
       /* ignore */

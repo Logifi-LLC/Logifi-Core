@@ -237,13 +237,15 @@ function openEntry(entryId: string) {
 
 const voidColor = computed(() => flightMapGlobeVoidColor(isDark.value))
 const muted = computed(() => (isDark.value ? 'text-gray-400' : 'text-gray-600'))
+/** Header stats/skip over the translucent bar — not gray-on-gray in light. */
+const headerMeta = computed(() => (isDark.value ? 'text-gray-300' : 'text-gray-800'))
 const panelBorder = computed(() => (isDark.value ? 'border-gray-800' : 'border-gray-200'))
 const panelSurface = computed(() => (isDark.value ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-900'))
-/** Dashboard scrolled header: reuse those classes exactly. */
+/** Flight-map only: more opaque than the dashboard scrolled header so text holds over void/globe. */
 const flightMapHeaderChrome = computed(() =>
   isDark.value
-    ? 'border-b backdrop-blur-lg border-white/10 bg-gray-950/20'
-    : 'border-b backdrop-blur-lg border-gray-200/60 bg-gray-50/20'
+    ? 'border-b backdrop-blur-lg border-white/10 bg-gray-950/70'
+    : 'border-b backdrop-blur-lg border-gray-200/60 bg-gray-50'
 )
 const headerEl = ref<HTMLElement | null>(null)
 const headerHeightPx = ref(156)
@@ -440,30 +442,38 @@ watch(
         @open-settings="goToDashboard"
       />
       <div class="flex h-8 items-center gap-2 px-6 sm:px-8">
-        <p v-if="!loading" class="min-w-0 flex-1 truncate text-xs" :class="muted">
+        <p v-if="!loading" class="min-w-0 flex-1 truncate text-xs" :class="headerMeta">
           {{ summaryLine }}
           <button
             v-if="skipNote"
             type="button"
             class="text-xs hover:underline"
-            :class="muted"
+            :class="headerMeta"
             @click="openSkipSheet"
           >
             · {{ skipNote }}
           </button>
         </p>
-        <select
-          class="h-8 max-w-[7.5rem] shrink-0 bg-transparent text-xs"
-          :class="isDark ? 'text-gray-200' : 'text-gray-700'"
-          :value="rangeSelectValue"
-          aria-label="Date range"
-          @change="onRangeSelect(($event.target as HTMLSelectElement).value)"
-        >
-          <option value="last12">12 mo</option>
-          <option value="ytd">YTD</option>
-          <option value="all">All</option>
-          <option v-for="year in yearOptions" :key="year" :value="`year:${year}`">{{ year }}</option>
-        </select>
+        <div class="relative shrink-0">
+          <select
+            class="flight-map-range-select h-8 max-w-[7.5rem] cursor-pointer appearance-none border-0 bg-transparent py-0 pl-1 pr-5 text-xs outline-none ring-0 focus:border-0 focus:outline-none focus:ring-0"
+            :class="isDark ? 'text-gray-200' : 'text-gray-900'"
+            :style="{ colorScheme: isDark ? 'dark' : 'light' }"
+            :value="rangeSelectValue"
+            aria-label="Date range"
+            @change="onRangeSelect(($event.target as HTMLSelectElement).value)"
+          >
+            <option value="last12">12 mo</option>
+            <option value="ytd">YTD</option>
+            <option value="all">All</option>
+            <option v-for="year in yearOptions" :key="year" :value="`year:${year}`">{{ year }}</option>
+          </select>
+          <span
+            class="pointer-events-none absolute right-0.5 top-1/2 -translate-y-1/2 text-[10px] leading-none"
+            :class="isDark ? 'text-gray-300' : 'text-gray-700'"
+            aria-hidden="true"
+          >▾</span>
+        </div>
       </div>
       <div
         v-if="visibleLegend.length > 0"
@@ -667,5 +677,15 @@ watch(
 .flight-map-canvas-host {
   flex: 1 1 0;
   min-height: 360px;
+}
+.flight-map-range-select {
+  -webkit-appearance: none;
+  appearance: none;
+  box-shadow: none;
+}
+.flight-map-range-select:focus,
+.flight-map-range-select:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 </style>

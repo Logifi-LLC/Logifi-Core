@@ -3,7 +3,8 @@ import {
   emptyGlobeStyle,
   FLIGHT_MAP_BASEMAP_DIM_LAYER,
   FLIGHT_MAP_BASEMAP_DIM_OPACITY,
-  FLIGHT_MAP_GLOBE_SKY,
+  FLIGHT_MAP_GLOBE_SKY_DARK,
+  FLIGHT_MAP_GLOBE_SKY_LIGHT,
   FLIGHT_MAP_GLOBE_VOID_DARK,
   FLIGHT_MAP_GLOBE_VOID_LIGHT,
   globeTransformStyle,
@@ -61,7 +62,7 @@ describe('globeTransformStyle', () => {
         },
       ],
     })
-    expect(light.sky).toEqual(FLIGHT_MAP_GLOBE_SKY)
+    expect(light.sky).toEqual(FLIGHT_MAP_GLOBE_SKY_LIGHT)
     expect(light.layers?.[0]).toMatchObject({
       type: 'background',
       paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
@@ -72,7 +73,7 @@ describe('globeTransformStyle', () => {
       sources: {},
       layers: [],
     })
-    expect(dark.sky).toEqual(FLIGHT_MAP_GLOBE_SKY)
+    expect(dark.sky).toEqual(FLIGHT_MAP_GLOBE_SKY_DARK)
     expect(dark.layers?.[0]).toMatchObject({
       id: 'background',
       type: 'background',
@@ -87,7 +88,8 @@ describe('globeTransformStyle', () => {
     expect(emptyGlobeStyle(true).layers?.[0]).toMatchObject({
       paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
     })
-    expect(emptyGlobeStyle(false).sky).toEqual(FLIGHT_MAP_GLOBE_SKY)
+    expect(emptyGlobeStyle(false).sky).toEqual(FLIGHT_MAP_GLOBE_SKY_LIGHT)
+    expect(emptyGlobeStyle(true).sky).toEqual(FLIGHT_MAP_GLOBE_SKY_DARK)
     expect(emptyGlobeStyle(true).layers?.some((layer) => layer.id === FLIGHT_MAP_BASEMAP_DIM_LAYER)).toBe(
       false
     )

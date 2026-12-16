@@ -115,9 +115,27 @@ export function flightMapGlobeVoidColor(isDarkMode: boolean): string {
   return isDarkMode ? FLIGHT_MAP_GLOBE_VOID_DARK : FLIGHT_MAP_GLOBE_VOID_LIGHT
 }
 
-/** Thin limb glow. Space stays the solid void color — no stars, no gradient fill. */
-export const FLIGHT_MAP_GLOBE_SKY: SkySpecification = {
+/** Kill MapLibre’s default sky dome so it cannot paint a white cap over the void. */
+const FLIGHT_MAP_SKY_DOME_OFF = {
+  'sky-color': 'transparent',
+  'horizon-color': 'transparent',
+  'fog-color': 'transparent',
+} as const satisfies Partial<SkySpecification>
+
+/** Thin limb glow (dark). Space stays the solid void color — no stars, no gradient fill. */
+export const FLIGHT_MAP_GLOBE_SKY_DARK: SkySpecification = {
+  ...FLIGHT_MAP_SKY_DOME_OFF,
   'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.28, 3.5, 0.16, 6, 0],
+}
+/** Light mode: no polar sun blob. Dark keeps a thin limb. */
+export const FLIGHT_MAP_GLOBE_SKY_LIGHT: SkySpecification = {
+  ...FLIGHT_MAP_SKY_DOME_OFF,
+  'atmosphere-blend': 0,
+}
+export const FLIGHT_MAP_GLOBE_SKY = FLIGHT_MAP_GLOBE_SKY_DARK
+
+export function flightMapGlobeSky(isDarkMode: boolean): SkySpecification {
+  return isDarkMode ? FLIGHT_MAP_GLOBE_SKY_DARK : FLIGHT_MAP_GLOBE_SKY_LIGHT
 }
 
 function remapMissingFonts(style: StyleSpecification): void {
@@ -133,7 +151,7 @@ function remapMissingFonts(style: StyleSpecification): void {
 
 export function applyGlobeVoidAndSky(style: StyleSpecification, isDarkMode: boolean): void {
   style.projection = { type: 'globe' }
-  style.sky = { ...FLIGHT_MAP_GLOBE_SKY }
+  style.sky = { ...flightMapGlobeSky(isDarkMode) }
   const layers = style.layers ?? []
   const background = layers.find((layer) => layer.type === 'background')
   if (background && background.type === 'background') {
@@ -155,7 +173,7 @@ export function applyGlobeVoidAndSky(style: StyleSpecification, isDarkMode: bool
 export function applyGlobeAtmosphere(map: Map, isDarkMode: boolean): void {
   const voidColor = flightMapGlobeVoidColor(isDarkMode)
   try {
-    map.setSky({ ...FLIGHT_MAP_GLOBE_SKY })
+    map.setSky({ ...flightMapGlobeSky(isDarkMode) })
   } catch {
     /* ignore */
   }
