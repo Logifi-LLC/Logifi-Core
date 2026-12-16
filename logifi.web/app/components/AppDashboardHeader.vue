@@ -70,19 +70,19 @@ defineEmits<{
       :is-dark-mode="isDarkMode"
       :clock-text-class="isDarkMode ? 'text-gray-400' : 'text-gray-600'"
     />
-    <nav class="flex items-center gap-2 relative z-10">
+    <nav class="flex items-center gap-2 relative z-10" data-testid="header-trailing-nav">
       <EndorsementsNavButton :is-dark-mode="isDarkMode" />
       <NuxtLink
         to="/flight-map"
-        class="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 transition-colors"
+        class="relative h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-full transition-colors"
         :class="
           activeNav === 'flight-map'
             ? isDarkMode
               ? 'bg-gray-800 text-white'
-              : 'bg-gray-200 text-gray-900'
+              : 'bg-gray-100 text-gray-900'
             : isDarkMode
-              ? 'text-gray-300 hover:bg-gray-800 hover:text-white'
-              : 'text-gray-700 hover:bg-gray-200 hover:text-gray-900'
+              ? 'text-gray-300 hover:text-white'
+              : 'text-gray-700 hover:text-gray-900'
         "
         aria-label="Flight map"
         :aria-current="activeNav === 'flight-map' ? 'page' : undefined"
@@ -91,7 +91,7 @@ defineEmits<{
       </NuxtLink>
       <NuxtLink
         :to="`/feedback?from=${feedbackFrom}`"
-        class="hidden sm:inline-block text-xs sm:text-sm font-medium font-quicksand transition-colors mr-2"
+        class="hidden sm:inline-flex h-11 items-center text-xs sm:text-sm font-medium font-quicksand transition-colors"
         :class="[
           isDarkMode ? 'text-gray-300 hover:text-blue-400' : 'text-gray-600 hover:text-blue-600',
         ]"
@@ -102,7 +102,7 @@ defineEmits<{
       <button
         v-if="pendingSignatureCount > 0"
         type="button"
-        class="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-3 text-sm font-semibold font-quicksand"
+        class="relative inline-flex h-11 min-w-11 items-center justify-center rounded-lg px-3 text-sm font-semibold font-quicksand"
         :class="isDarkMode ? 'bg-amber-900/40 text-amber-100' : 'bg-amber-100 text-amber-900'"
         aria-label="Pending signatures"
         @click="$emit('openPendingSignatures')"
@@ -116,19 +116,14 @@ defineEmits<{
       </button>
       <button
         type="button"
-        :class="[
-          'h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center text-sm sm:text-base font-bold transition-all duration-200 shadow-sm border overflow-hidden',
-          isDarkMode
-            ? 'bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/40'
-            : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100',
-        ]"
+        class="h-11 w-11 shrink-0 rounded-full flex items-center justify-center overflow-hidden text-sm sm:text-base font-bold bg-blue-600 text-white transition-colors hover:bg-blue-700"
         aria-label="Profile & Settings"
         @click="$emit('openSettings')"
       >
         <template v-if="pilotInitials">
           {{ pilotInitials }}
         </template>
-        <Icon v-else name="ri:send-plane-line" :size="20" />
+        <Icon v-else name="ri:send-plane-line" :size="22" />
       </button>
     </nav>
   </div>

@@ -22,11 +22,11 @@ onMounted(() => {
 <template>
   <NuxtLink
     to="/endorsements?from=dashboard"
-    class="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 transition-colors"
+    class="relative h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-full transition-colors"
     :class="
       isDarkMode
-        ? 'text-gray-300 hover:bg-gray-800 hover:text-white'
-        : 'text-gray-700 hover:bg-gray-200 hover:text-gray-900'
+        ? 'text-gray-300 hover:text-white'
+        : 'text-gray-700 hover:text-gray-900'
     "
     aria-label="Endorsements"
   >

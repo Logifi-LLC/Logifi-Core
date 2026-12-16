@@ -1,6 +1,6 @@
 <template>
   <div
-    class="absolute inset-x-0 flex justify-center pointer-events-none min-w-0 px-16 sm:px-24"
+    class="absolute inset-x-0 inset-y-0 flex items-center justify-center pointer-events-none min-w-0 px-16 sm:px-24"
     data-testid="header-utc-clock-bar"
   >
     <div
