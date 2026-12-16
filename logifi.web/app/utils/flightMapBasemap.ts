@@ -2,6 +2,7 @@ import type { Map, SkySpecification, StyleSpecification } from 'maplibre-gl'
 import { MARKETING_DARK_BG } from '../../shared/publicSeo'
 import {
   applyFlightMapBasemapDeclutter,
+  FLIGHT_MAP_LAND_FILL,
   type FlightMapFilterLayer,
 } from './flightMapBasemapFilter'
 
@@ -133,17 +134,16 @@ function remapMissingFonts(style: StyleSpecification): void {
 export function applyGlobeVoidAndSky(style: StyleSpecification, isDarkMode: boolean): void {
   style.projection = { type: 'globe' }
   style.sky = { ...FLIGHT_MAP_GLOBE_SKY }
-  const voidColor = flightMapGlobeVoidColor(isDarkMode)
   const layers = style.layers ?? []
   const background = layers.find((layer) => layer.type === 'background')
   if (background && background.type === 'background') {
-    background.paint = { ...background.paint, 'background-color': voidColor }
+    background.paint = { ...background.paint, 'background-color': FLIGHT_MAP_LAND_FILL }
   } else {
     style.layers = [
       {
         id: 'background',
         type: 'background',
-        paint: { 'background-color': voidColor },
+        paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
       },
       ...layers,
     ]
@@ -162,7 +162,7 @@ export function applyGlobeAtmosphere(map: Map, isDarkMode: boolean): void {
   try {
     const background = map.getStyle()?.layers?.find((layer) => layer.type === 'background')
     if (background) {
-      map.setPaintProperty(background.id, 'background-color', voidColor)
+      map.setPaintProperty(background.id, 'background-color', FLIGHT_MAP_LAND_FILL)
     }
   } catch {
     /* ignore */

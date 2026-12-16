@@ -11,6 +11,7 @@ import {
   OPENFREEMAP_LIBERTY_STYLE,
   openFreeMapStyleForTheme,
 } from '../flightMapBasemap'
+import { FLIGHT_MAP_LAND_FILL } from '../flightMapBasemapFilter'
 import type { StyleSpecification } from 'maplibre-gl'
 import { MARKETING_DARK_BG } from '../../../shared/publicSeo'
 
@@ -63,7 +64,7 @@ describe('globeTransformStyle', () => {
     expect(light.sky).toEqual(FLIGHT_MAP_GLOBE_SKY)
     expect(light.layers?.[0]).toMatchObject({
       type: 'background',
-      paint: { 'background-color': FLIGHT_MAP_GLOBE_VOID_LIGHT },
+      paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
     })
 
     const dark = globeTransformStyleForTheme(true)(undefined, {
@@ -75,16 +76,16 @@ describe('globeTransformStyle', () => {
     expect(dark.layers?.[0]).toMatchObject({
       id: 'background',
       type: 'background',
-      paint: { 'background-color': FLIGHT_MAP_GLOBE_VOID_DARK },
+      paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
     })
   })
 
-  it('emptyGlobeStyle uses the same void tokens', () => {
+  it('emptyGlobeStyle uses the land fill on the globe and the same sky tokens', () => {
     expect(emptyGlobeStyle(false).layers?.[0]).toMatchObject({
-      paint: { 'background-color': FLIGHT_MAP_GLOBE_VOID_LIGHT },
+      paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
     })
     expect(emptyGlobeStyle(true).layers?.[0]).toMatchObject({
-      paint: { 'background-color': FLIGHT_MAP_GLOBE_VOID_DARK },
+      paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
     })
     expect(emptyGlobeStyle(false).sky).toEqual(FLIGHT_MAP_GLOBE_SKY)
     expect(emptyGlobeStyle(true).layers?.some((layer) => layer.id === FLIGHT_MAP_BASEMAP_DIM_LAYER)).toBe(
@@ -120,7 +121,7 @@ describe('globeTransformStyle', () => {
     })
     expect(dark.layers?.[0]).toMatchObject({
       type: 'background',
-      paint: { 'background-color': FLIGHT_MAP_GLOBE_VOID_DARK },
+      paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
     })
     const light = globeTransformStyleForTheme(false)(undefined, structuredClone(libertyLike))
     expect(light.layers?.some((layer) => layer.id === FLIGHT_MAP_BASEMAP_DIM_LAYER)).toBe(false)

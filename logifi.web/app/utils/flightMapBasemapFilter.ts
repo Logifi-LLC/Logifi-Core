@@ -9,10 +9,17 @@ export type FlightMapFilterLayer = {
   paint?: Record<string, unknown>
 }
 
-/** Liberty has no base land fill — keep landcover (wood/grass/ice/sand) as land. */
+/**
+ * Uniform land fill matching sampled Liberty terrain at fit zoom (light midwest).
+ * Dark mode dims this the same way as the rest of the basemap. Globe void stays on
+ * the canvas/container, not this layer.
+ */
+export const FLIGHT_MAP_LAND_FILL = '#5d6358'
+
 const HIDDEN_SOURCE_LAYERS = new Set([
   'park',
   'landuse',
+  'landcover',
   'transportation',
   'transportation_name',
   'building',
@@ -37,6 +44,7 @@ const HIDDEN_ID_PREFIXES = [
   'poi_',
   'park',
   'landuse_',
+  'landcover_',
   'building',
 ] as const
 
@@ -90,8 +98,19 @@ function muteKeptLabelOrRiver(layer: FlightMapFilterLayer): void {
   }
 }
 
-/** Hide road/landuse clutter on a fetched OpenFreeMap style; mute city/town labels. */
+function applyUniformLandFill(style: { layers?: FlightMapFilterLayer[] }): void {
+  for (const layer of style.layers ?? []) {
+    if (layer.type === 'background' || layer.id === 'background') {
+      const paint = ensureRecord(layer.paint)
+      paint['background-color'] = FLIGHT_MAP_LAND_FILL
+      layer.paint = paint
+    }
+  }
+}
+
+/** Hide road/landcover clutter; paint one land color on the background layer. */
 export function applyFlightMapBasemapDeclutter(style: { layers?: FlightMapFilterLayer[] }): void {
+  applyUniformLandFill(style)
   for (const layer of style.layers ?? []) {
     if (flightMapBasemapLayerShouldHide(layer)) {
       const layout = ensureRecord(layer.layout)
@@ -120,6 +139,13 @@ export function applyFlightMapBasemapDeclutterToMap(map: FlightMapDeclutterMap):
     return
   }
   for (const layer of layers) {
+    if (layer.type === 'background' || layer.id === 'background') {
+      try {
+        map.setPaintProperty(layer.id, 'background-color', FLIGHT_MAP_LAND_FILL)
+      } catch {
+        /* ignore */
+      }
+    }
     if (flightMapBasemapLayerShouldHide(layer)) {
       try {
         map.setLayoutProperty(layer.id, 'visibility', 'none')

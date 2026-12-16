@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   applyFlightMapBasemapDeclutter,
   applyFlightMapBasemapDeclutterToMap,
+  FLIGHT_MAP_LAND_FILL,
   hiddenFlightMapBasemapLayerIds,
   type FlightMapFilterLayer,
 } from '../flightMapBasemapFilter'
@@ -37,7 +38,7 @@ const LIBERTY_SAMPLE: FlightMapFilterLayer[] = [
 ]
 
 describe('hiddenFlightMapBasemapLayerIds', () => {
-  it('hides roads, shields, landuse, POIs, and minor places; keeps land/water/borders/cities', () => {
+  it('hides roads, shields, landuse, landcover, POIs, and minor places; keeps water/borders/cities', () => {
     const hidden = new Set(hiddenFlightMapBasemapLayerIds(LIBERTY_SAMPLE))
     expect(hidden.has('road_motorway')).toBe(true)
     expect(hidden.has('tunnel_motorway')).toBe(true)
@@ -47,6 +48,7 @@ describe('hiddenFlightMapBasemapLayerIds', () => {
     expect(hidden.has('highway-name-major')).toBe(true)
     expect(hidden.has('park')).toBe(true)
     expect(hidden.has('landuse_residential')).toBe(true)
+    expect(hidden.has('landcover_wood')).toBe(true)
     expect(hidden.has('building')).toBe(true)
     expect(hidden.has('poi_r20')).toBe(true)
     expect(hidden.has('label_village')).toBe(true)
@@ -57,7 +59,6 @@ describe('hiddenFlightMapBasemapLayerIds', () => {
 
     expect(hidden.has('background')).toBe(false)
     expect(hidden.has('natural_earth')).toBe(false)
-    expect(hidden.has('landcover_wood')).toBe(false)
     expect(hidden.has('water')).toBe(false)
     expect(hidden.has('waterway_river')).toBe(false)
     expect(hidden.has('boundary_2')).toBe(false)
@@ -77,6 +78,12 @@ describe('applyFlightMapBasemapDeclutter', () => {
     expect(layers.find((layer) => layer.id === 'road_motorway')?.layout).toMatchObject({
       visibility: 'none',
     })
+    expect(layers.find((layer) => layer.id === 'landcover_wood')?.layout).toMatchObject({
+      visibility: 'none',
+    })
+    expect(layers.find((layer) => layer.id === 'background')?.paint).toMatchObject({
+      'background-color': FLIGHT_MAP_LAND_FILL,
+    })
     const city = layers.find((layer) => layer.id === 'label_city')
     expect(city?.minzoom).toBe(5)
     expect(city?.maxzoom).toBe(8)
@@ -95,17 +102,25 @@ describe('applyFlightMapBasemapDeclutter', () => {
   it('hides via setLayoutProperty on a live map stub', () => {
     const layers = structuredClone(LIBERTY_SAMPLE)
     const layoutCalls: { id: string; name: string; value: unknown }[] = []
+    const paintCalls: { id: string; name: string; value: unknown }[] = []
     applyFlightMapBasemapDeclutterToMap({
       getStyle: () => ({ layers }),
       setLayoutProperty: (id, name, value) => {
         layoutCalls.push({ id, name, value })
       },
-      setPaintProperty: () => {},
+      setPaintProperty: (id, name, value) => {
+        paintCalls.push({ id, name, value })
+      },
       setLayerZoomRange: () => {},
     })
     expect(
       layoutCalls.some(
         (call) => call.id === 'road_motorway' && call.name === 'visibility' && call.value === 'none'
+      )
+    ).toBe(true)
+    expect(
+      layoutCalls.some(
+        (call) => call.id === 'landcover_wood' && call.name === 'visibility' && call.value === 'none'
       )
     ).toBe(true)
     expect(
@@ -116,6 +131,14 @@ describe('applyFlightMapBasemapDeclutter', () => {
     expect(
       layoutCalls.some(
         (call) => call.id === 'label_city' && call.name === 'text-size' && call.value === 11
+      )
+    ).toBe(true)
+    expect(
+      paintCalls.some(
+        (call) =>
+          call.id === 'background' &&
+          call.name === 'background-color' &&
+          call.value === FLIGHT_MAP_LAND_FILL
       )
     ).toBe(true)
   })
