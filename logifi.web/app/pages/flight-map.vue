@@ -270,32 +270,44 @@ watch(
     </header>
 
     <main
-      class="mx-auto flex w-full max-w-6xl min-h-0 flex-1 flex-col px-1 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:px-2"
+      class="relative flex min-h-0 w-full flex-1 flex-col pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
     >
-      <p v-if="loading" class="px-2 py-3 text-sm" :class="muted">Loading…</p>
-      <p v-else-if="loadError" class="px-2 py-3 text-sm text-red-600 dark:text-red-400">{{ loadError }}</p>
-      <p v-else-if="!isAuthenticated" class="px-2 py-3 text-sm" :class="muted">
+      <p v-if="loading" class="mx-auto w-full max-w-6xl px-3 py-3 text-sm sm:px-4" :class="muted">
+        Loading…
+      </p>
+      <p
+        v-else-if="loadError"
+        class="mx-auto w-full max-w-6xl px-3 py-3 text-sm text-red-600 sm:px-4 dark:text-red-400"
+      >
+        {{ loadError }}
+      </p>
+      <p v-else-if="!isAuthenticated" class="mx-auto w-full max-w-6xl px-3 py-3 text-sm sm:px-4" :class="muted">
         Sign in from the logbook to see your flight map.
       </p>
-      <p v-else-if="legsMappedTotal(mapData) === 0" class="px-2 py-3 text-sm" :class="muted">
+      <p
+        v-else-if="legsMappedTotal(mapData) === 0"
+        class="mx-auto w-full max-w-6xl px-3 py-3 text-sm sm:px-4"
+        :class="muted"
+      >
         No flights with known airports yet.
       </p>
       <h2 v-else-if="unresolvedOpen" class="sr-only">Unresolved airport codes</h2>
       <div
         v-if="unresolvedOpen && mapData.unresolvedCodes.length > 0"
-        class="mx-1 mb-2 max-h-32 overflow-y-auto rounded-lg border px-3 py-2 text-xs"
-        :class="panelBorder"
+        class="mx-auto mb-2 w-full max-w-6xl px-3 sm:px-4"
       >
-        <p class="mb-1 font-semibold">Unresolved codes</p>
-        <ul class="space-y-0.5">
-          <li v-for="row in mapData.unresolvedCodes.slice(0, 40)" :key="row.code">
-            {{ row.code }} · {{ row.legHits }}
-          </li>
-        </ul>
+        <div class="max-h-32 overflow-y-auto rounded-lg border px-3 py-2 text-xs" :class="panelBorder">
+          <p class="mb-1 font-semibold">Unresolved codes</p>
+          <ul class="space-y-0.5">
+            <li v-for="row in mapData.unresolvedCodes.slice(0, 40)" :key="row.code">
+              {{ row.code }} · {{ row.legHits }}
+            </li>
+          </ul>
+        </div>
       </div>
       <div
         v-if="!loading && legsMappedTotal(mapData) > 0"
-        class="flex min-h-0 flex-1 flex-col"
+        class="relative flex min-h-0 w-full flex-1 flex-col pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]"
       >
         <div class="flight-map-canvas-host relative min-h-0 w-full flex-1 shrink-0">
           <ClientOnly>
@@ -315,21 +327,27 @@ watch(
           </ClientOnly>
           <div
             v-if="selectedAirport"
-            class="absolute bottom-2 left-2 right-2 z-20 rounded-lg border px-3 py-3 text-xs shadow-sm"
-            :class="[panelBorder, isDark ? 'bg-gray-900/95' : 'bg-white/95']"
+            class="pointer-events-none absolute inset-x-0 bottom-0 z-20"
           >
-            <p class="text-sm font-semibold" :class="isDark ? 'text-gray-100' : 'text-gray-900'">
-              {{ selectedAirport.code }}
-              <span v-if="selectedAirport.name" class="font-normal">· {{ selectedAirport.name }}</span>
-            </p>
-            <p class="mt-2" :class="muted">
-              {{ selectedAirport.legsIn }} in · {{ selectedAirport.legsOut }} out ·
-              {{ selectedAirport.localLegs }} local · {{ selectedAirport.totalLegs }} total legs
-            </p>
-            <p v-if="selectedAirport.firstFlown" class="mt-1" :class="muted">
-              First flown {{ formatDisplayDate(selectedAirport.firstFlown) }} · Last flown
-              {{ formatDisplayDate(selectedAirport.lastFlown ?? selectedAirport.firstFlown) }}
-            </p>
+            <div class="pointer-events-auto mx-auto max-w-6xl px-3 pb-2 sm:px-4">
+              <div
+                class="rounded-lg border px-3 py-3 text-xs shadow-sm"
+                :class="[panelBorder, isDark ? 'bg-gray-900/95' : 'bg-white/95']"
+              >
+                <p class="text-sm font-semibold" :class="isDark ? 'text-gray-100' : 'text-gray-900'">
+                  {{ selectedAirport.code }}
+                  <span v-if="selectedAirport.name" class="font-normal">· {{ selectedAirport.name }}</span>
+                </p>
+                <p class="mt-2" :class="muted">
+                  {{ selectedAirport.legsIn }} in · {{ selectedAirport.legsOut }} out ·
+                  {{ selectedAirport.localLegs }} local · {{ selectedAirport.totalLegs }} total legs
+                </p>
+                <p v-if="selectedAirport.firstFlown" class="mt-1" :class="muted">
+                  First flown {{ formatDisplayDate(selectedAirport.firstFlown) }} · Last flown
+                  {{ formatDisplayDate(selectedAirport.lastFlown ?? selectedAirport.firstFlown) }}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </div>

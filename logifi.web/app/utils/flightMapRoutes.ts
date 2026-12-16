@@ -119,6 +119,35 @@ function undirectedPairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`
 }
 
+/** Split log_entries.route on whitespace, commas, dashes, slashes, and '>'. */
+export function tokenizeFlightMapRoute(route: string | null | undefined): string[] {
+  if (!route) return []
+  return route
+    .toUpperCase()
+    .split(/[\s,/>\-]+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+}
+
+/** IFR filler that must not become a stop even if a catalog IATA collides (DCT → a Caribbean field). */
+export function isFlightMapRouteJunkToken(token: string): boolean {
+  const t = token.trim().toUpperCase()
+  if (t.length < 3) return true
+  if (t === 'DCT' || t === 'DIRECT') return true
+  if (/^[VJQT]\d/.test(t)) return true
+  return false
+}
+
+function collapseConsecutiveByKey<T>(items: T[], keyOf: (item: T) => string): T[] {
+  const out: T[] = []
+  for (const item of items) {
+    const key = keyOf(item)
+    if (out.length > 0 && keyOf(out[out.length - 1]!) === key) continue
+    out.push(item)
+  }
+  return out
+}
+
 /** Short-path great-circle samples. Longitude Δ is not used as the interpolation angle — that
  *  took trans-Pacific pairs the long way through the South Atlantic. */
 export function buildGreatCircleArc(
@@ -332,14 +361,6 @@ export function buildFlightMapData(
     const depResolved = resolve(depRaw)
     const destResolved = resolve(destRaw)
 
-    if (depResolved && destResolved && depResolved.catalogCode === destResolved.catalogCode) {
-      localLegs += 1
-      const row = ensureAirport(depResolved.catalogCode, depResolved.info)
-      row.localLegs += 1
-      touchAirportDates(row, ymd)
-      continue
-    }
-
     if (!depResolved || !destResolved) {
       skipped.unresolvedLegs += 1
       if (!depResolved) noteUnresolved(depRaw)
@@ -347,45 +368,81 @@ export function buildFlightMapData(
       continue
     }
 
-    const dep = depResolved.catalogCode
-    const dest = destResolved.catalogCode
-    const depInfo = depResolved.info
-    const destInfo = destResolved.info
-
-    const pairKey = undirectedPairKey(dep, dest)
-    const orderedFrom = dep < dest ? dep : dest
-    const lon1 = dep < dest ? depInfo.longitude! : destInfo.longitude!
-    const lat1 = dep < dest ? depInfo.latitude! : destInfo.latitude!
-    const lon2 = dep < dest ? destInfo.longitude! : depInfo.longitude!
-    const lat2 = dep < dest ? destInfo.latitude! : depInfo.latitude!
-
-    let acc = pairs.get(pairKey)
-    if (!acc) {
-      acc = {
-        fromCode: orderedFrom,
-        toCode: dep < dest ? dest : dep,
-        legCount: 0,
-        categoryCounts: emptyCategoryCounts(),
-        categoryLatestDate: {},
-        lon1,
-        lat1,
-        lon2,
-        lat2,
-      }
-      pairs.set(pairKey, acc)
+    type ResolvedStop = {
+      catalogCode: string
+      info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'>
     }
-    acc.legCount += 1
-    acc.categoryCounts[category] += 1
-    const prev = acc.categoryLatestDate[category]
-    if (!prev || ymd > prev) acc.categoryLatestDate[category] = ymd
 
-    routeLegsMapped += 1
-    const depRow = ensureAirport(dep, depInfo)
-    depRow.legsOut += 1
-    touchAirportDates(depRow, ymd)
-    const destRow = ensureAirport(dest, destInfo)
-    destRow.legsIn += 1
-    touchAirportDates(destRow, ymd)
+    const rawStops = collapseConsecutiveByKey(
+      [depRaw, ...tokenizeFlightMapRoute(entry.route), destRaw].map((token) =>
+        token.trim().toUpperCase()
+      ),
+      (token) => token
+    )
+    const resolvedStops: ResolvedStop[] = []
+    for (const token of rawStops) {
+      if (isFlightMapRouteJunkToken(token)) continue
+      const hit = resolve(token)
+      if (!hit) continue
+      if (
+        resolvedStops.length > 0 &&
+        resolvedStops[resolvedStops.length - 1]!.catalogCode === hit.catalogCode
+      ) {
+        continue
+      }
+      resolvedStops.push(hit)
+    }
+
+    if (resolvedStops.length < 2) {
+      localLegs += 1
+      const row = ensureAirport(depResolved.catalogCode, depResolved.info)
+      row.localLegs += 1
+      touchAirportDates(row, ymd)
+      continue
+    }
+
+    const addSegment = (from: ResolvedStop, to: ResolvedStop) => {
+      const dep = from.catalogCode
+      const dest = to.catalogCode
+      const pairKey = undirectedPairKey(dep, dest)
+      const orderedFrom = dep < dest ? dep : dest
+      const lon1 = dep < dest ? from.info.longitude! : to.info.longitude!
+      const lat1 = dep < dest ? from.info.latitude! : to.info.latitude!
+      const lon2 = dep < dest ? to.info.longitude! : from.info.longitude!
+      const lat2 = dep < dest ? to.info.latitude! : from.info.latitude!
+
+      let acc = pairs.get(pairKey)
+      if (!acc) {
+        acc = {
+          fromCode: orderedFrom,
+          toCode: dep < dest ? dest : dep,
+          legCount: 0,
+          categoryCounts: emptyCategoryCounts(),
+          categoryLatestDate: {},
+          lon1,
+          lat1,
+          lon2,
+          lat2,
+        }
+        pairs.set(pairKey, acc)
+      }
+      acc.legCount += 1
+      acc.categoryCounts[category] += 1
+      const prev = acc.categoryLatestDate[category]
+      if (!prev || ymd > prev) acc.categoryLatestDate[category] = ymd
+
+      routeLegsMapped += 1
+      const depRow = ensureAirport(dep, from.info)
+      depRow.legsOut += 1
+      touchAirportDates(depRow, ymd)
+      const destRow = ensureAirport(dest, to.info)
+      destRow.legsIn += 1
+      touchAirportDates(destRow, ymd)
+    }
+
+    for (let i = 0; i < resolvedStops.length - 1; i++) {
+      addSegment(resolvedStops[i]!, resolvedStops[i + 1]!)
+    }
   }
 
   const routes: FlightMapRoute[] = []

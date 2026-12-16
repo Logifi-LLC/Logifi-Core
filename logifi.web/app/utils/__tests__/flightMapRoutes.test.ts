@@ -28,6 +28,10 @@ const COORDS: Record<string, { latitude: number; longitude: number; name: string
   KBBB: { latitude: 41, longitude: -101, name: 'BBB Test' },
   KCCC: { latitude: 42, longitude: -102, name: 'CCC Test' },
   KLGA: { latitude: 40.77, longitude: -73.87, name: 'LaGuardia' },
+  KLAF: { latitude: 40.41, longitude: -86.94, name: 'Lafayette Test' },
+  KFWA: { latitude: 41.0, longitude: -85.2, name: 'Fort Wayne Test' },
+  KSBN: { latitude: 41.7, longitude: -86.32, name: 'South Bend Test' },
+  DCT: { latitude: 25.04, longitude: -77.47, name: 'Must not map as an airport' },
 }
 
 const lookup: FlightMapAirportResolver = (raw) => {
@@ -214,6 +218,106 @@ describe('getEntrySourceCategory', () => {
     expect(getEntrySourceCategory(entry({ importSource: 'flica_aerodatabox', isImported: true }))).toBe(
       'autofi_partner'
     )
+  })
+})
+
+describe('route field segments', () => {
+  it('draws a KLAF KFWA KSBN KLAF round robin as three route legs, not a local', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'rr',
+          departure: 'KLAF',
+          destination: 'KLAF',
+          route: 'KLAF KFWA KSBN KLAF',
+        }),
+      ],
+      defaultFlightMapFilters(),
+      lookup,
+      '2026-06-01'
+    )
+    expect(result.localLegs).toBe(0)
+    expect(result.routeLegsMapped).toBe(3)
+    expect(result.routes).toHaveLength(3)
+    const keys = result.routes.map((r) => r.pairKey).sort()
+    expect(keys).toEqual(['KFWA|KLAF', 'KFWA|KSBN', 'KLAF|KSBN'])
+    expect(result.airports).toHaveLength(3)
+    const laf = result.airports.find((a) => a.code === 'KLAF')
+    expect(laf?.localLegs).toBe(0)
+    expect(laf?.legsOut).toBe(1)
+    expect(laf?.legsIn).toBe(1)
+  })
+
+  it('keeps an empty route with the same from/to as a local flight', () => {
+    const result = buildFlightMapData(
+      [entry({ id: 'loc', departure: 'KLAF', destination: 'KLAF', route: '' })],
+      defaultFlightMapFilters(),
+      lookup,
+      '2026-06-01'
+    )
+    expect(result.localLegs).toBe(1)
+    expect(result.routeLegsMapped).toBe(0)
+    expect(result.routes).toHaveLength(0)
+  })
+
+  it('skips junk tokens like DCT and V7 without counting them unresolved', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'ifr',
+          departure: 'KAAA',
+          destination: 'KBBB',
+          route: 'DCT V7 KFWA',
+        }),
+      ],
+      defaultFlightMapFilters(),
+      lookup,
+      '2026-06-01'
+    )
+    expect(result.routeLegsMapped).toBe(2)
+    expect(result.skipped.unresolvedLegs).toBe(0)
+    expect(result.unresolvedCodes).toHaveLength(0)
+    expect(result.airports.some((a) => a.code === 'DCT')).toBe(false)
+    const keys = result.routes.map((r) => r.pairKey).sort()
+    expect(keys).toEqual(['KAAA|KFWA', 'KBBB|KFWA'])
+  })
+
+  it('collapses from/to when they are repeated in the route string', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'rep',
+          departure: 'KLAF',
+          destination: 'KLAF',
+          route: 'KLAF KFWA KSBN',
+        }),
+      ],
+      defaultFlightMapFilters(),
+      lookup,
+      '2026-06-01'
+    )
+    expect(result.routeLegsMapped).toBe(3)
+    expect(result.localLegs).toBe(0)
+    expect(result.routes).toHaveLength(3)
+  })
+
+  it('resolves a 3-letter ident in the route through the K-prefix fallback', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'iata',
+          departure: 'KAAA',
+          destination: 'KBBB',
+          route: 'fwa',
+        }),
+      ],
+      defaultFlightMapFilters(),
+      lookup,
+      '2026-06-01'
+    )
+    expect(result.routeLegsMapped).toBe(2)
+    const keys = result.routes.map((r) => r.pairKey).sort()
+    expect(keys).toEqual(['KAAA|KFWA', 'KBBB|KFWA'])
   })
 })
 
