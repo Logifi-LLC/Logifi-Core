@@ -9,7 +9,9 @@ import {
 } from '~/utils/entrySourceCategory'
 import {
   airportDotRadius,
+  flightMapFitCoordinates,
   routeStrokeWidth,
+  splitLineAtDateline,
   type FlightMapAirportNode,
   type FlightMapRoute,
 } from '~/utils/flightMapRoutes'
@@ -53,8 +55,8 @@ let countryMesh: Geometry | null = null
 let stateMesh: Geometry | null = null
 
 const labeledAirports = computed(() => {
-  const limit = props.compact ? 6 : 12
-  return [...props.airports].sort((a, b) => b.totalLegs - a.totalLegs).slice(0, limit)
+  if (!selectedCode.value) return []
+  return props.airports.filter((airport) => airport.code === selectedCode.value)
 })
 
 function measureHostHeight(el: HTMLElement): number {
@@ -93,7 +95,12 @@ function projectPoint(lon: number, lat: number): [number, number] | null {
 
 function routeSvgPath(route: FlightMapRoute): string {
   if (!basePath) return ''
-  return basePath({ type: 'LineString', coordinates: route.arcCoords }) ?? ''
+  return (
+    basePath({
+      type: 'MultiLineString',
+      coordinates: splitLineAtDateline(route.arcCoords),
+    }) ?? ''
+  )
 }
 
 function strokeFor(category: EntrySourceCategory): string {
@@ -109,39 +116,25 @@ function redrawBasemapLayers() {
 
 function fitProjection() {
   if (!baseProjection || !basePath) return
-  const points: [number, number][] = props.airports.map((a) => [a.longitude, a.latitude])
+  const points = flightMapFitCoordinates(props.airports)
+  const pad = props.compact ? 12 : 24
   if (points.length === 0) {
     baseProjection.fitExtent(
       [
-        [12, 12],
-        [width.value - 12, height.value - 12],
+        [pad, pad],
+        [width.value - pad, height.value - pad],
       ],
       { type: 'Sphere' } as never
     )
   } else {
-    const bounds: [[number, number], [number, number]] =
-      points.length === 1
-        ? [
-            [points[0]![0] - 2, points[0]![1] - 2],
-            [points[0]![0] + 2, points[0]![1] + 2],
-          ]
-        : [
-            [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1]))],
-            [Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))],
-          ]
-    const padLeft = 28
-    const padTop = 24
-    const padRight = 64
-    const padBottom = 28
     baseProjection.fitExtent(
       [
-        [padLeft, padTop],
-        [width.value - padRight, height.value - padBottom],
+        [pad, pad],
+        [width.value - pad, height.value - pad],
       ],
       {
-        type: 'Feature',
-        geometry: { type: 'LineString', coordinates: [bounds[0], bounds[1]] },
-        properties: {},
+        type: 'MultiPoint',
+        coordinates: points,
       }
     )
   }
@@ -202,7 +195,19 @@ onUnmounted(() => {
   resizeObserver?.disconnect()
 })
 
-watch([() => props.airports, width, height], () => fitProjection(), { deep: true })
+watch(
+  [() => props.airports, () => props.routes, width, height],
+  () => {
+    if (selectedCode.value && !props.airports.some((a) => a.code === selectedCode.value)) {
+      selectedCode.value = null
+    }
+    if (highlightedRouteKey.value && !props.routes.some((r) => r.pairKey === highlightedRouteKey.value)) {
+      highlightedRouteKey.value = null
+    }
+    fitProjection()
+  },
+  { deep: true }
+)
 
 defineExpose({ getSvgElement })
 </script>

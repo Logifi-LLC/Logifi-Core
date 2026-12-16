@@ -54,7 +54,7 @@ export function emptyGlobeStyle(isDarkMode: boolean): StyleSpecification {
 
 const STYLE_FETCH_MS = 8_000
 
-/** Fetch OpenFreeMap JSON (so MapLibre does not hang on a blocked style URL). Falls back to a local globe. */
+/** Fetch OpenFreeMap JSON (so MapLibre does not hang on a blocked style URL). Caller falls back to d3 when usedOpenFreeMap is false. */
 export async function loadFlightMapBasemapStyle(
   isDarkMode: boolean,
   options: { forceLocal?: boolean } = {}

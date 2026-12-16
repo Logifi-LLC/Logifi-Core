@@ -7,9 +7,13 @@ import {
 } from '../flightMapAirportLookup'
 import {
   buildFlightMapData,
+  buildGreatCircleArc,
   defaultFlightMapFilters,
+  flightMapFitCamera,
+  flightMapFitCoordinates,
   listFlightMapYears,
   routeStrokeWidth,
+  splitLineAtDateline,
   type FlightMapAirportResolver,
 } from '../flightMapRoutes'
 import { getEntrySourceCategory } from '../entrySourceCategory'
@@ -214,8 +218,59 @@ describe('getEntrySourceCategory', () => {
 })
 
 describe('routeStrokeWidth', () => {
-  it('clamps between 1 and 2.5', () => {
-    expect(routeStrokeWidth(100)).toBeLessThanOrEqual(2.5)
-    expect(routeStrokeWidth(1)).toBeGreaterThanOrEqual(1)
+  it('scales with legs and clamps so a heavy pair does not swamp the rest', () => {
+    expect(routeStrokeWidth(1)).toBe(1.5)
+    expect(routeStrokeWidth(16)).toBeGreaterThan(routeStrokeWidth(1))
+    expect(routeStrokeWidth(16)).toBeLessThan(routeStrokeWidth(64))
+    expect(routeStrokeWidth(400)).toBe(6)
+  })
+})
+
+describe('flightMapFitCoordinates', () => {
+  it('uses airport endpoints so dateline arcs do not warp the frame', () => {
+    expect(flightMapFitCoordinates([{ longitude: -70, latitude: 40 }])).toEqual([[-70, 40]])
+  })
+})
+
+describe('flightMapFitCamera', () => {
+  it('centers a US-heavy network with Pacific airports on the Americas, not Africa', () => {
+    const cam = flightMapFitCamera([
+      { longitude: -74, latitude: 41 },
+      { longitude: -88, latitude: 42 },
+      { longitude: -118, latitude: 34 },
+      { longitude: -87, latitude: 42 },
+      { longitude: -80, latitude: 26 },
+      { longitude: -157, latitude: 21 },
+      { longitude: 140, latitude: 36 },
+      { longitude: 0, latitude: 51 },
+    ])
+    expect(cam.center[0]).toBeLessThan(-50)
+    expect(cam.center[0]).toBeGreaterThan(-140)
+    expect(cam.center[1]).toBeGreaterThan(20)
+    expect(cam.center[1]).toBeLessThan(55)
+    expect(cam.zoom).toBeGreaterThanOrEqual(1.8)
+  })
+})
+
+describe('buildGreatCircleArc', () => {
+  it('takes the short Pacific path instead of the South Atlantic', () => {
+    const arc = buildGreatCircleArc(-118, 34, 140, 36)
+    const southAtlantic = arc.some(([lon, lat]) => lon > -40 && lon < 20 && lat < 0)
+    expect(southAtlantic).toBe(false)
+    expect(arc.every(([, lat]) => lat > 20)).toBe(true)
+  })
+})
+
+describe('splitLineAtDateline', () => {
+  it('breaks a jump across 180 so renderers do not draw the long way', () => {
+    const parts = splitLineAtDateline([
+      [-170, 30],
+      [-175, 31],
+      [175, 32],
+      [170, 33],
+    ])
+    expect(parts).toHaveLength(2)
+    expect(parts[0]?.at(-1)?.[0]).toBe(-175)
+    expect(parts[1]?.[0]?.[0]).toBe(175)
   })
 })

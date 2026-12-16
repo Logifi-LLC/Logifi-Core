@@ -15,8 +15,13 @@ import {
   FLIGHT_MAP_ROUTES_SOURCE,
   removeLogifiOverlay,
 } from '~/utils/flightMapMaplibreLayers'
-import type { FlightMapAirportNode, FlightMapRoute } from '~/utils/flightMapRoutes'
 import {
+  flightMapFitCoordinates,
+  type FlightMapAirportNode,
+  type FlightMapRoute,
+} from '~/utils/flightMapRoutes'
+import {
+  cameraForFitPoints,
   ensureMapLibreWorker,
   frameGlobeToAirports,
   showDefaultGlobe,
@@ -29,7 +34,7 @@ const props = defineProps<{
   isDarkMode: boolean
   /** Skip MapLibre and show d3 fallback (offline / harness). */
   forceOfflineBasemap?: boolean
-  /** Skip OpenFreeMap fetch; use the local globe style (blocked-tile harness). */
+  /** Treat OpenFreeMap as blocked and show the d3 flat map. */
   forceLocalBasemap?: boolean
 }>()
 
@@ -62,7 +67,11 @@ const routeByKey = computed(() => {
 })
 
 const preferOfflineBasemap = computed(
-  () => props.forceOfflineBasemap === true || tilesUnavailable.value || offlineAtMount
+  () =>
+    props.forceOfflineBasemap === true ||
+    props.forceLocalBasemap === true ||
+    tilesUnavailable.value ||
+    offlineAtMount
 )
 
 let overlayListenersBound = false
@@ -130,7 +139,7 @@ function installOverlays(map: Map): boolean {
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: {
       'line-color': ['get', 'color'],
-      'line-width': ['max', ['get', 'width'], 2.5],
+      'line-width': ['get', 'width'],
       'line-opacity': ['get', 'opacity'],
     },
   })
@@ -145,7 +154,7 @@ function installOverlays(map: Map): boolean {
     type: 'circle',
     source: FLIGHT_MAP_AIRPORTS_SOURCE,
     paint: {
-      'circle-radius': ['max', ['get', 'radius'], 5],
+      'circle-radius': ['max', ['get', 'radius'], 4],
       'circle-color': props.isDarkMode ? '#f3f4f6' : '#111827',
       'circle-stroke-width': ['case', ['==', ['to-number', ['get', 'selected']], 1], 2, 1],
       'circle-stroke-color': props.isDarkMode ? '#94a3b8' : '#6b7280',
@@ -176,9 +185,17 @@ function installOverlays(map: Map): boolean {
   return true
 }
 
+function fitPoints() {
+  return flightMapFitCoordinates(props.airports).map(([longitude, latitude]) => ({
+    longitude,
+    latitude,
+  }))
+}
+
 function frameMap(map: Map) {
-  if (props.airports.length > 0) {
-    frameGlobeToAirports(map, props.airports, 56, 3.4)
+  const points = fitPoints()
+  if (points.length > 0) {
+    frameGlobeToAirports(map, points, 64, 3.4)
   } else {
     showDefaultGlobe(map)
   }
@@ -219,11 +236,7 @@ function resetView() {
   selectedCode.value = null
   emit('selectAirport', null)
   emit('selectRoute', null)
-  if (props.airports.length > 0) {
-    frameGlobeToAirports(map, props.airports, 64, 3.4)
-  } else {
-    showDefaultGlobe(map)
-  }
+  frameMap(map)
   pushOverlayData(map)
 }
 
@@ -303,18 +316,23 @@ async function initMap() {
     return
   }
 
-  const { style } = await loadFlightMapBasemapStyle(props.isDarkMode, {
+  const loaded = await loadFlightMapBasemapStyle(props.isDarkMode, {
     forceLocal: props.forceLocalBasemap === true,
   })
+  if (!loaded.usedOpenFreeMap) {
+    tilesUnavailable.value = true
+    return
+  }
 
+  const camera = cameraForFitPoints(fitPoints())
   let map: Map
   try {
     map = new maplibregl.Map({
       container: mapContainer.value,
-      style,
+      style: loaded.style,
       transformStyle: globeTransformStyle,
-      center: [-98, 38],
-      zoom: 1.75,
+      center: camera.center,
+      zoom: camera.zoom,
       attributionControl: { compact: true },
       canvasContextAttributes: { preserveDrawingBuffer: true },
       fadeDuration: 0,
@@ -413,8 +431,8 @@ watch(
     if (!map || preferOfflineBasemap.value) return
     overlaysInstalled = false
     void loadFlightMapBasemapStyle(isDark, { forceLocal: props.forceLocalBasemap === true }).then(
-      ({ style }) => {
-        if (mapInstance.value !== map) return
+      ({ style, usedOpenFreeMap }) => {
+        if (mapInstance.value !== map || !usedOpenFreeMap) return
         map.once('style.load', () => {
           onStyleReady(map, { frame: true })
         })
@@ -454,11 +472,13 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
       <div
         ref="mapContainer"
         class="absolute inset-0 h-full w-full touch-none"
+        :class="mapReady ? '' : 'opacity-0'"
         style="touch-action: none"
         role="img"
         aria-label="Flight map"
       />
       <button
+        v-show="mapReady"
         type="button"
         class="absolute left-2 z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-xs font-medium shadow-sm"
         :class="[

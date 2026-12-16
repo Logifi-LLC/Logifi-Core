@@ -1,8 +1,9 @@
-import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
+import type { Feature, FeatureCollection, MultiLineString, Point } from 'geojson'
 import { getRouteStrokeColorForCategory } from './entrySourceCategory'
 import {
-  routeStrokeWidth,
   airportDotRadius,
+  routeStrokeWidth,
+  splitLineAtDateline,
   type FlightMapAirportNode,
   type FlightMapRoute,
 } from './flightMapRoutes'
@@ -26,8 +27,8 @@ export function buildFlightMapRoutesGeoJson(
   isDarkMode: boolean,
   highlightedPairKey: string | null,
   dimNonHighlighted: boolean
-): FeatureCollection<LineString, FlightMapRouteFeatureProps> {
-  const features: Feature<LineString, FlightMapRouteFeatureProps>[] = routes.map((route) => {
+): FeatureCollection<MultiLineString, FlightMapRouteFeatureProps> {
+  const features: Feature<MultiLineString, FlightMapRouteFeatureProps>[] = routes.map((route) => {
     const dimmed =
       dimNonHighlighted && highlightedPairKey != null && highlightedPairKey !== route.pairKey
     return {
@@ -37,12 +38,12 @@ export function buildFlightMapRoutesGeoJson(
         pairKey: route.pairKey,
         legCount: route.legCount,
         color: getRouteStrokeColorForCategory(route.category, isDarkMode),
-        width: Math.max(3, routeStrokeWidth(route.legCount) * 1.25),
+        width: routeStrokeWidth(route.legCount),
         opacity: dimmed ? 0.35 : 0.85,
       },
       geometry: {
-        type: 'LineString',
-        coordinates: route.arcCoords,
+        type: 'MultiLineString',
+        coordinates: splitLineAtDateline(route.arcCoords),
       },
     }
   })
@@ -53,12 +54,6 @@ export function buildFlightMapAirportsGeoJson(
   airports: FlightMapAirportNode[],
   selectedCode: string | null
 ): FeatureCollection<Point, FlightMapAirportFeatureProps & { selected: number; labeled: number }> {
-  const labeledCodes = new Set(
-    [...airports]
-      .sort((a, b) => b.totalLegs - a.totalLegs)
-      .slice(0, 12)
-      .map((airport) => airport.code)
-  )
   const features: Feature<Point, FlightMapAirportFeatureProps & { selected: number; labeled: number }>[] =
     airports.map((airport) => ({
       type: 'Feature',
@@ -68,7 +63,7 @@ export function buildFlightMapAirportsGeoJson(
         totalLegs: airport.totalLegs,
         radius: airportDotRadius(airport),
         selected: selectedCode === airport.code ? 1 : 0,
-        labeled: labeledCodes.has(airport.code) ? 1 : 0,
+        labeled: selectedCode === airport.code ? 1 : 0,
       },
       geometry: {
         type: 'Point',

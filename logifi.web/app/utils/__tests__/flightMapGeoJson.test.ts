@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildFlightMapAirportsGeoJson, buildFlightMapRoutesGeoJson } from '../flightMapGeoJson'
-import type { FlightMapRoute } from '../flightMapRoutes'
+import { routeStrokeWidth, type FlightMapRoute } from '../flightMapRoutes'
 
 describe('buildFlightMapRoutesGeoJson', () => {
   it('includes great-circle coordinates and category color', () => {
@@ -19,7 +19,9 @@ describe('buildFlightMapRoutesGeoJson', () => {
     ]
     const fc = buildFlightMapRoutesGeoJson(routes, false, null, false)
     expect(fc.features).toHaveLength(1)
-    const coords = fc.features[0]?.geometry.coordinates ?? []
+    const parts = fc.features[0]?.geometry.coordinates ?? []
+    expect(fc.features[0]?.geometry.type).toBe('MultiLineString')
+    const coords = parts.flat()
     expect(coords.length).toBeGreaterThanOrEqual(2)
     const first = coords[0]!
     const last = coords[coords.length - 1]!
@@ -27,7 +29,7 @@ describe('buildFlightMapRoutesGeoJson', () => {
     expect(first[1]).toBeCloseTo(40.77, 1)
     expect(last[0]).toBeCloseTo(-71.0, 0)
     expect(last[1]).toBeCloseTo(42.36, 0)
-    expect(fc.features[0]?.properties?.width).toBeGreaterThan(0)
+    expect(fc.features[0]?.properties?.width).toBe(routeStrokeWidth(4))
     expect(fc.features[0]?.properties?.opacity).toBe(0.85)
   })
 
@@ -83,7 +85,7 @@ describe('buildFlightMapAirportsGeoJson', () => {
     )
     expect(fc.features[0]?.geometry.coordinates).toEqual([-71.01, 42.36])
     expect(fc.features[0]?.properties?.selected).toBe(0)
-    expect(fc.features[0]?.properties?.labeled).toBe(1)
+    expect(fc.features[0]?.properties?.labeled).toBe(0)
   })
 
   it('marks the selected airport with a numeric flag MapLibre can read', () => {
@@ -105,5 +107,6 @@ describe('buildFlightMapAirportsGeoJson', () => {
       'KBOS'
     )
     expect(fc.features[0]?.properties?.selected).toBe(1)
+    expect(fc.features[0]?.properties?.labeled).toBe(1)
   })
 })

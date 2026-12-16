@@ -1,4 +1,5 @@
 import type { Map } from 'maplibre-gl'
+import { flightMapFitCamera } from '~/utils/flightMapRoutes'
 import maplibreWorkerUrl from '~/utils/maplibreWorkerUrl'
 
 let workerReady: Promise<void> | null = null
@@ -20,6 +21,13 @@ export type MapLibreModule = typeof import('maplibre-gl')
 export interface FitAirportsOptions {
   padding?: number
   maxZoom?: number
+}
+
+export function cameraForFitPoints(
+  points: { longitude: number; latitude: number }[],
+  maxZoom = 3.4
+): { center: [number, number]; zoom: number } {
+  return flightMapFitCamera(points, maxZoom)
 }
 
 export function fitMapToAirports(
@@ -68,18 +76,20 @@ export function applyGlobeProjection(map: Map): void {
   map.setProjection({ type: 'globe' })
 }
 
-/** Fit airports on a globe projection (re-apply projection after fitBounds). */
+/** Fit airports on a globe projection. jumpTo only — fitBounds of dateline-spanning
+ *  airports includes the South Atlantic and hides the network. */
 export function frameGlobeToAirports(
   map: Map,
   airports: { longitude: number; latitude: number }[],
-  padding = 56,
-  maxZoom = 4.5
+  _padding = 56,
+  maxZoom = 3.4
 ): void {
   applyGlobeProjection(map)
   if (airports.length === 0) {
     showDefaultGlobe(map)
     return
   }
-  fitMapToAirports(map, airports, { padding, maxZoom })
+  const camera = cameraForFitPoints(airports, maxZoom)
+  map.jumpTo({ center: camera.center, zoom: camera.zoom, bearing: 0, pitch: 0 })
   applyGlobeProjection(map)
 }

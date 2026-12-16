@@ -119,7 +119,9 @@ function undirectedPairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`
 }
 
-function buildGreatCircleArc(
+/** Short-path great-circle samples. Longitude Δ is not used as the interpolation angle — that
+ *  took trans-Pacific pairs the long way through the South Atlantic. */
+export function buildGreatCircleArc(
   lon1: number,
   lat1: number,
   lon2: number,
@@ -130,30 +132,46 @@ function buildGreatCircleArc(
   const φ1 = (lat1 * Math.PI) / 180
   const λ2 = (lon2 * Math.PI) / 180
   const φ2 = (lat2 * Math.PI) / 180
-  const Δλ = λ2 - λ1
-  const sinΔλ = Math.sin(Δλ)
-  if (Math.abs(sinΔλ) < 1e-10) {
+  const cosc = Math.sin(φ1) * Math.sin(φ2) + Math.cos(φ1) * Math.cos(φ2) * Math.cos(λ2 - λ1)
+  const c = Math.acos(Math.min(1, Math.max(-1, cosc)))
+  if (c < 1e-8 || Math.sin(c) < 1e-8) {
     return [
       [lon1, lat1],
       [lon2, lat2],
     ]
   }
 
+  const sinc = Math.sin(c)
   const coords: [number, number][] = []
   for (let i = 0; i <= segments; i++) {
     const f = i / segments
-    const A = Math.sin((1 - f) * Δλ) / sinΔλ
-    const B = Math.sin(f * Δλ) / sinΔλ
-    const x =
-      A * Math.cos(φ1) * Math.cos(λ1) + B * Math.cos(φ2) * Math.cos(λ2)
-    const y =
-      A * Math.cos(φ1) * Math.sin(λ1) + B * Math.cos(φ2) * Math.sin(λ2)
+    const A = Math.sin((1 - f) * c) / sinc
+    const B = Math.sin(f * c) / sinc
+    const x = A * Math.cos(φ1) * Math.cos(λ1) + B * Math.cos(φ2) * Math.cos(λ2)
+    const y = A * Math.cos(φ1) * Math.sin(λ1) + B * Math.cos(φ2) * Math.sin(λ2)
     const z = A * Math.sin(φ1) + B * Math.sin(φ2)
-    const φ = Math.atan2(z, Math.sqrt(x * x + y * y))
-    const λ = Math.atan2(y, x)
-    coords.push([(λ * 180) / Math.PI, (φ * 180) / Math.PI])
+    coords.push([(Math.atan2(y, x) * 180) / Math.PI, (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI])
   }
   return coords
+}
+
+/** Split a line that jumps the antimeridian so MapLibre/d3 do not draw across the wrong ocean. */
+export function splitLineAtDateline(coords: [number, number][]): [number, number][][] {
+  if (coords.length < 2) return coords.length ? [coords] : []
+  const parts: [number, number][][] = []
+  let current: [number, number][] = [coords[0]!]
+  for (let i = 1; i < coords.length; i++) {
+    const prev = current[current.length - 1]!
+    const pt = coords[i]!
+    if (Math.abs(pt[0] - prev[0]) > 180) {
+      parts.push(current)
+      current = [pt]
+    } else {
+      current.push(pt)
+    }
+  }
+  parts.push(current)
+  return parts.filter((part) => part.length >= 2)
 }
 
 interface PairAccumulator {
@@ -412,9 +430,75 @@ export function buildFlightMapData(
   }
 }
 
+/** Screen-pixel stroke for a route. Sqrt scale so a heavy city-pair does not swamp the rest. */
+export const ROUTE_STROKE_WIDTH_MIN = 1.5
+export const ROUTE_STROKE_WIDTH_MAX = 6
+
 export function routeStrokeWidth(legCount: number): number {
-  const w = 1 + 0.25 * Math.sqrt(legCount)
-  return Math.min(2.5, Math.max(1, w))
+  const t = Math.sqrt(Math.max(1, legCount))
+  const w = ROUTE_STROKE_WIDTH_MIN + 0.55 * (t - 1)
+  return Math.min(ROUTE_STROKE_WIDTH_MAX, Math.max(ROUTE_STROKE_WIDTH_MIN, w))
+}
+
+/** Airport endpoints used to frame globe and d3 to the pilot's routes (not arc samples, which can warp dateline pairs). */
+export function flightMapFitCoordinates(
+  airports: { longitude: number; latitude: number }[]
+): [number, number][] {
+  return airports.map((a) => [a.longitude, a.latitude])
+}
+
+/** Spherical centroid + angular span so Hawaii/Japan do not fitBounds through Africa. */
+export function flightMapFitCamera(
+  points: { longitude: number; latitude: number }[],
+  maxZoom = 3.4
+): { center: [number, number]; zoom: number } {
+  if (points.length === 0) return { center: [-98, 38], zoom: 1.75 }
+  if (points.length === 1) {
+    const only = points[0]!
+    return { center: [only.longitude, only.latitude], zoom: Math.min(maxZoom, 4) }
+  }
+
+  let x = 0
+  let y = 0
+  let z = 0
+  for (const point of points) {
+    const lat = (point.latitude * Math.PI) / 180
+    const lon = (point.longitude * Math.PI) / 180
+    const clat = Math.cos(lat)
+    x += clat * Math.cos(lon)
+    y += clat * Math.sin(lon)
+    z += Math.sin(lat)
+  }
+  const n = points.length
+  x /= n
+  y /= n
+  z /= n
+  const centerLon = (Math.atan2(y, x) * 180) / Math.PI
+  const centerLat = (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI
+
+  const cLat = (centerLat * Math.PI) / 180
+  const cLon = (centerLon * Math.PI) / 180
+  let maxAng = 0
+  for (const point of points) {
+    const lat = (point.latitude * Math.PI) / 180
+    const lon = (point.longitude * Math.PI) / 180
+    const d =
+      2 *
+      Math.asin(
+        Math.min(
+          1,
+          Math.sqrt(
+            Math.sin((lat - cLat) / 2) ** 2 +
+              Math.cos(cLat) * Math.cos(lat) * Math.sin((lon - cLon) / 2) ** 2
+          )
+        )
+      )
+    maxAng = Math.max(maxAng, (d * 180) / Math.PI)
+  }
+  const span = Math.max(maxAng * 1.7, 8)
+  // Floor keeps the sphere filling the canvas; MapLibre globe at ~0.7 is a small ball in gray.
+  const zoom = Math.min(maxZoom, Math.max(1.8, Math.log2(360 / span) + 0.85))
+  return { center: [centerLon, centerLat], zoom }
 }
 
 export function airportDotRadius(node: FlightMapAirportNode): number {
