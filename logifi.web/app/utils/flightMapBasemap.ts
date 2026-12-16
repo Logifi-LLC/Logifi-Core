@@ -3,10 +3,102 @@ import { MARKETING_DARK_BG } from '../../shared/publicSeo'
 
 /** OpenFreeMap vector styles (no API key). Attribution handled by MapLibre. */
 export const OPENFREEMAP_LIBERTY_STYLE = 'https://tiles.openfreemap.org/styles/liberty'
+/** Unused for the globe: dark mode keeps Liberty and dims it (~82%). */
 export const OPENFREEMAP_DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark'
 
-export function openFreeMapStyleForTheme(isDarkMode: boolean): string {
-  return isDarkMode ? OPENFREEMAP_DARK_STYLE : OPENFREEMAP_LIBERTY_STYLE
+export function openFreeMapStyleForTheme(_isDarkMode = false): string {
+  return OPENFREEMAP_LIBERTY_STYLE
+}
+
+/** Black overlay on terrain only (not void/atmosphere, not route overlays). 0.18 → ~82% brightness. */
+export const FLIGHT_MAP_BASEMAP_DIM_OPACITY = 0.18
+export const FLIGHT_MAP_BASEMAP_DIM_SOURCE = 'logifi-basemap-dim'
+export const FLIGHT_MAP_BASEMAP_DIM_LAYER = 'logifi-basemap-dim'
+
+const WORLD_DIM_GEOJSON = {
+  type: 'FeatureCollection' as const,
+  features: [
+    {
+      type: 'Feature' as const,
+      properties: {},
+      geometry: {
+        type: 'Polygon' as const,
+        coordinates: [
+          [
+            [-180, -90],
+            [0, -90],
+            [0, 90],
+            [-180, 90],
+            [-180, -90],
+          ],
+        ],
+      },
+    },
+    {
+      type: 'Feature' as const,
+      properties: {},
+      geometry: {
+        type: 'Polygon' as const,
+        coordinates: [
+          [
+            [0, -90],
+            [180, -90],
+            [180, 90],
+            [0, 90],
+            [0, -90],
+          ],
+        ],
+      },
+    },
+  ],
+}
+
+function styleHasTerrainLayers(style: StyleSpecification): boolean {
+  return (style.layers ?? []).some(
+    (layer) =>
+      layer.id !== FLIGHT_MAP_BASEMAP_DIM_LAYER &&
+      (layer.type === 'fill' ||
+        layer.type === 'line' ||
+        layer.type === 'raster' ||
+        layer.type === 'fill-extrusion' ||
+        layer.type === 'hillshade')
+  )
+}
+
+function stripBasemapDim(style: StyleSpecification): void {
+  if (style.layers) {
+    style.layers = style.layers.filter((layer) => layer.id !== FLIGHT_MAP_BASEMAP_DIM_LAYER)
+  }
+  if (style.sources && FLIGHT_MAP_BASEMAP_DIM_SOURCE in style.sources) {
+    const next = { ...style.sources }
+    delete next[FLIGHT_MAP_BASEMAP_DIM_SOURCE]
+    style.sources = next
+  }
+}
+
+/** Dim Liberty in dark mode without a CSS filter (arcs/labels stay full contrast). */
+export function applyBasemapDim(style: StyleSpecification, isDarkMode: boolean): void {
+  stripBasemapDim(style)
+  if (!isDarkMode || !styleHasTerrainLayers(style)) return
+  style.sources = {
+    ...style.sources,
+    [FLIGHT_MAP_BASEMAP_DIM_SOURCE]: {
+      type: 'geojson',
+      data: WORLD_DIM_GEOJSON,
+    },
+  }
+  style.layers = [
+    ...(style.layers ?? []),
+    {
+      id: FLIGHT_MAP_BASEMAP_DIM_LAYER,
+      type: 'fill',
+      source: FLIGHT_MAP_BASEMAP_DIM_SOURCE,
+      paint: {
+        'fill-color': '#000000',
+        'fill-opacity': FLIGHT_MAP_BASEMAP_DIM_OPACITY,
+      },
+    },
+  ]
 }
 
 /** Marketing navy (`MARKETING_DARK_BG`) — light-mode globe void. */
@@ -52,6 +144,7 @@ export function applyGlobeVoidAndSky(style: StyleSpecification, isDarkMode: bool
       ...layers,
     ]
   }
+  applyBasemapDim(style, isDarkMode)
 }
 
 /** Re-apply sky + void after setStyle / style.load so OpenFreeMap cannot restore a gray field. */

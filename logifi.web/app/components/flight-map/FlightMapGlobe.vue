@@ -182,9 +182,9 @@ function installOverlays(map: Map): boolean {
     source: FLIGHT_MAP_AIRPORTS_SOURCE,
     paint: {
       'circle-radius': ['max', ['get', 'radius'], 4],
-      'circle-color': props.isDarkMode ? '#f3f4f6' : '#111827',
+      'circle-color': '#111827',
       'circle-stroke-width': ['case', ['==', ['to-number', ['get', 'selected']], 1], 2, 1],
-      'circle-stroke-color': props.isDarkMode ? '#94a3b8' : '#6b7280',
+      'circle-stroke-color': '#6b7280',
     },
   })
   map.addLayer({
@@ -202,8 +202,8 @@ function installOverlays(map: Map): boolean {
       'text-optional': true,
     },
     paint: {
-      'text-color': props.isDarkMode ? '#f3f4f6' : '#111827',
-      'text-halo-color': props.isDarkMode ? '#030712' : '#ffffff',
+      'text-color': '#111827',
+      'text-halo-color': '#ffffff',
       'text-halo-width': 2,
     },
   })

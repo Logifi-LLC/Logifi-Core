@@ -7,6 +7,7 @@ import {
   getRouteStrokeColorForCategory,
   type EntrySourceCategory,
 } from '~/utils/entrySourceCategory'
+import { FLIGHT_MAP_BASEMAP_DIM_OPACITY } from '~/utils/flightMapBasemap'
 import { FLIGHT_MAP_ROUTE_HIT_WIDTH_PX } from '~/utils/flightMapMaplibreLayers'
 import {
   airportDotRadius,
@@ -242,20 +243,20 @@ defineExpose({ getSvgElement })
       <rect
         :width="width"
         :height="height"
-        :fill="isDarkMode ? '#030712' : '#f3f4f6'"
+        fill="#f3f4f6"
         @click.stop="interactive && clearSelection()"
       />
       <path
         v-if="landPath"
         :d="landPath"
-        :fill="isDarkMode ? '#111827' : '#e5e7eb'"
+        fill="#e5e7eb"
         stroke="none"
       />
       <path
         v-if="countryBorderPath"
         :d="countryBorderPath"
         fill="none"
-        :stroke="isDarkMode ? '#374151' : '#9ca3af'"
+        stroke="#9ca3af"
         stroke-width="0.6"
         vector-effect="non-scaling-stroke"
       />
@@ -263,10 +264,18 @@ defineExpose({ getSvgElement })
         v-if="stateBorderPath"
         :d="stateBorderPath"
         fill="none"
-        :stroke="isDarkMode ? '#4b5563' : '#9ca3af'"
+        stroke="#9ca3af"
         stroke-width="0.45"
         vector-effect="non-scaling-stroke"
         opacity="0.85"
+      />
+      <rect
+        v-if="isDarkMode"
+        :width="width"
+        :height="height"
+        fill="#000000"
+        :opacity="FLIGHT_MAP_BASEMAP_DIM_OPACITY"
+        class="pointer-events-none"
       />
       <path
         v-for="route in routes"
@@ -300,7 +309,7 @@ defineExpose({ getSvgElement })
         :r="airportDotRadius(airport)"
         vector-effect="non-scaling-stroke"
         :class="interactive ? 'cursor-pointer' : ''"
-        :fill="isDarkMode ? '#f3f4f6' : '#111827'"
+        fill="#111827"
         :stroke="selectedCode === airport.code ? (isDarkMode ? '#60a5fa' : '#2563eb') : 'transparent'"
         stroke-width="1.5"
         @click.stop="interactive && selectAirport(airport)"
@@ -311,7 +320,7 @@ defineExpose({ getSvgElement })
         :x="(projectPoint(airport.longitude, airport.latitude)?.[0] ?? 0) + 6"
         :y="(projectPoint(airport.longitude, airport.latitude)?.[1] ?? 0) + 3"
         class="pointer-events-none font-quicksand text-[10px] font-medium"
-        :fill="isDarkMode ? '#d1d5db' : '#374151'"
+        fill="#374151"
       >
         {{ airport.code }}
       </text>
