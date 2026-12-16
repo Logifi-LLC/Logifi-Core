@@ -112,8 +112,15 @@ describe('AppDashboardHeader', () => {
     const wrapper = mountHeader()
     const slot = wrapper.get('[data-testid="header-utc-clock-slot"]')
     expect(slot.classes()).toEqual(
-      expect.arrayContaining(['hidden', 'min-[400px]:flex', 'min-w-0', 'flex-1', 'overflow-hidden'])
+      expect.arrayContaining([
+        'hidden',
+        'min-[400px]:block',
+        'absolute',
+        'left-1/2',
+        '-translate-x-1/2',
+      ])
     )
+    expect(slot.classes()).not.toContain('flex-1')
     expect(wrapper.get('[data-testid="header-trailing-nav"]').classes()).toContain('shrink-0')
     expect(wrapper.get('[data-testid="clock"]').text()).toBe('11:14 UTC')
   })

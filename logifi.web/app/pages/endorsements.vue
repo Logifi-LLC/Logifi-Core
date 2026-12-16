@@ -195,22 +195,29 @@ onUnmounted(() => {
         @open-pending-signatures="goToDashboard"
         @open-settings="goToDashboard"
       />
-      <div class="flex items-center gap-1 px-6 sm:px-8">
+      <div class="relative flex items-center px-6 sm:px-8">
         <button
           type="button"
-          class="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold"
+          class="relative z-10 inline-flex min-h-11 min-w-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold"
           :class="isDark ? 'text-gray-200 hover:bg-gray-800' : 'text-gray-800 hover:bg-gray-200'"
           @click="goBack"
         >
           <Icon name="ri:arrow-left-line" size="18" />
           Back
         </button>
-        <h1 class="min-w-0 flex-1 truncate text-center text-base font-semibold">Endorsements</h1>
-        <div class="w-11 shrink-0" aria-hidden="true" />
+        <h1
+          data-testid="endorsements-title"
+          class="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-base font-semibold"
+        >
+          Endorsements
+        </h1>
       </div>
     </header>
 
-    <main class="mx-auto max-w-3xl px-3 py-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-4">
+    <main
+      data-testid="endorsements-content"
+      class="mx-auto w-full max-w-3xl px-4 py-3 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+    >
       <p v-if="loading" class="text-sm" :class="muted">Loading…</p>
       <p v-else-if="!isAuthenticated" class="text-sm" :class="muted">
         Sign in from the logbook to manage endorsements.

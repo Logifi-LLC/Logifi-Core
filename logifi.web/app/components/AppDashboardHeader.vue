@@ -70,7 +70,7 @@ function iconCircleClass(selected: boolean): string {
       </NuxtLink>
     </div>
     <div
-      class="hidden min-[400px]:flex min-w-0 flex-1 items-center justify-center overflow-hidden"
+      class="pointer-events-none absolute left-1/2 top-1/2 hidden min-[400px]:block max-w-full -translate-x-1/2 -translate-y-1/2"
       data-testid="header-utc-clock-slot"
     >
       <HeaderUtcClockBar
