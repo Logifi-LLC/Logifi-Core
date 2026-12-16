@@ -43,11 +43,13 @@ const props = defineProps<{
   forceOfflineBasemap?: boolean
   /** Treat OpenFreeMap as blocked and show the d3 flat map. */
   forceLocalBasemap?: boolean
+  shareDisabled?: boolean
 }>()
 
 const emit = defineEmits<{
   selectAirport: [FlightMapAirportNode | null]
   selectRoute: [FlightMapRoute | null]
+  share: []
 }>()
 
 const offlineAtMount =
@@ -84,6 +86,7 @@ const preferOfflineBasemap = computed(
 let overlayListenersBound = false
 let resizeObserver: ResizeObserver | undefined
 let overlaysInstalled = false
+let shareCtrlBtn: HTMLButtonElement | null = null
 
 
 function routesGeoJson() {
@@ -384,24 +387,41 @@ async function initMap() {
       onAdd() {
         const container = document.createElement('div')
         container.className = 'maplibregl-ctrl maplibregl-ctrl-group'
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'flight-map-reset-ctrl'
-        button.setAttribute('aria-label', 'Reset globe')
-        button.title = 'Reset'
-        button.textContent = 'Reset'
-        button.addEventListener('click', (event) => {
+        const reset = document.createElement('button')
+        reset.type = 'button'
+        reset.className = 'flight-map-reset-ctrl'
+        reset.setAttribute('aria-label', 'Reset globe')
+        reset.title = 'Reset'
+        reset.textContent = 'Reset'
+        reset.addEventListener('click', (event) => {
           event.preventDefault()
           event.stopPropagation()
           resetView()
         })
-        container.appendChild(button)
+        const share = document.createElement('button')
+        share.type = 'button'
+        share.className = 'flight-map-share-ctrl'
+        share.setAttribute('aria-label', 'Share')
+        share.title = 'Share'
+        share.disabled = props.shareDisabled === true
+        share.innerHTML =
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>'
+        share.addEventListener('click', (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          if (share.disabled) return
+          emit('share')
+        })
+        container.appendChild(reset)
+        container.appendChild(share)
         resetCtrlRoot = container
+        shareCtrlBtn = share
         return container
       },
       onRemove() {
         resetCtrlRoot?.remove()
         resetCtrlRoot = null
+        shareCtrlBtn = null
       },
     },
     'top-right'
@@ -492,6 +512,13 @@ watch(
 )
 
 watch(
+  () => props.shareDisabled,
+  (disabled) => {
+    if (shareCtrlBtn) shareCtrlBtn.disabled = disabled === true
+  }
+)
+
+watch(
   () => props.isDarkMode,
   (isDark) => {
     const map = mapInstance.value
@@ -537,6 +564,16 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
         @select-airport="emit('selectAirport', $event)"
         @select-route="emit('selectRoute', $event)"
       />
+      <button
+        type="button"
+        class="absolute right-2 top-2 z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border"
+        :class="isDarkMode ? 'border-gray-500 bg-gray-900 text-gray-100' : 'border-gray-200 bg-white text-gray-800'"
+        :disabled="shareDisabled"
+        aria-label="Share"
+        @click="emit('share')"
+      >
+        <Icon name="ri:share-forward-line" size="18" />
+      </button>
     </div>
     <template v-else>
       <div
@@ -575,6 +612,14 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
   font-family: inherit;
   font-weight: 600;
   line-height: 1;
+}
+:deep(.flight-map-share-ctrl) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:deep(.flight-map-share-ctrl:disabled) {
+  opacity: 0.4;
 }
 :deep(.maplibregl-ctrl-attrib) {
   font-size: 10px;

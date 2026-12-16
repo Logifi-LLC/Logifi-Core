@@ -10,7 +10,6 @@ const APP_BACK_FILES = [
   'app/components/ios/IosAppPageShell.vue',
   'app/pages/endorsements.vue',
   'app/pages/totals-report.vue',
-  'app/pages/flight-map.vue',
   'app/pages/logbook-check.vue',
   'app/pages/privacy.vue',
   'app/pages/terms.vue',

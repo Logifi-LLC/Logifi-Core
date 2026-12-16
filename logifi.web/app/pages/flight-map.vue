@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import AppDashboardHeader from '~/components/AppDashboardHeader.vue'
 import FlightMapGlobe from '~/components/flight-map/FlightMapGlobe.vue'
-import { goBackInApp } from '~/utils/inAppBack'
 import { dashboardReturnToQuery } from '~/utils/dashboardReturnTo'
+import { getDisplayedPilotInitials } from '~/utils/dashboardHydration'
 import { useAuth } from '~/composables/useAuth'
+import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { useTheme } from '~/composables/useTheme'
 import { useToast } from '~/composables/useToast'
+import {
+  ACCOUNT_SCOPED_STORAGE_KEYS,
+  DEVICE_GLOBAL_STORAGE_KEYS,
+  getScopedItem,
+} from '~/utils/userScopedStorage'
 import { ensureAirportClientDbLoaded } from '../../shared/airportLookup'
 import { getAllEntriesFromIndexedDB } from '~/utils/indexedDB'
 import {
@@ -43,14 +50,9 @@ import type { LogEntry } from '~/utils/logbookTypes'
 
 definePageMeta({ layout: 'default' })
 
-const RANGE_PRESETS: { id: 'last12' | 'ytd' | 'all'; label: string }[] = [
-  { id: 'last12', label: '12 mo' },
-  { id: 'ytd', label: 'YTD' },
-  { id: 'all', label: 'All' },
-]
-
 const router = useRouter()
 const { initAuth, user, isAuthenticated } = useAuth()
+const { isIos } = useCapacitorPlatform()
 const { isDark } = useTheme()
 const { showToast } = useToast()
 
@@ -63,7 +65,48 @@ const mapChartRef = ref<{
   getShareCanvas?: () => HTMLCanvasElement | null
   getSvgElement?: () => SVGSVGElement | null
 } | null>(null)
-const unresolvedOpen = ref(false)
+const skipSheetOpen = ref(false)
+const pilotInitials = ref('')
+type ClockFormat = '12' | '24'
+type ClockZone = 'UTC' | 'Local'
+const clockFormat = ref<ClockFormat>('24')
+const clockZone = ref<ClockZone>('UTC')
+const now = ref(new Date())
+let clockTimer: number | null = null
+
+const displayClock = computed(() => {
+  const options: Intl.DateTimeFormatOptions = {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: clockFormat.value === '12',
+    timeZone: clockZone.value === 'UTC' ? 'UTC' : undefined,
+  }
+  const time = now.value.toLocaleTimeString(undefined, options)
+  return clockZone.value === 'UTC' ? `${time} UTC` : time
+})
+
+function loadClockPrefs() {
+  if (typeof window === 'undefined') return
+  const savedFmt = window.localStorage.getItem(DEVICE_GLOBAL_STORAGE_KEYS.CLOCK_FORMAT)
+  const savedZone = window.localStorage.getItem(DEVICE_GLOBAL_STORAGE_KEYS.CLOCK_ZONE)
+  if (savedFmt === '12' || savedFmt === '24') clockFormat.value = savedFmt
+  if (savedZone === 'UTC' || savedZone === 'Local') clockZone.value = savedZone
+}
+
+function loadPilotInitials() {
+  const userId = user.value?.id
+  if (!userId) {
+    pilotInitials.value = ''
+    return
+  }
+  try {
+    const raw = getScopedItem(ACCOUNT_SCOPED_STORAGE_KEYS.PILOT_PROFILE, userId)
+    const name = raw ? String((JSON.parse(raw) as { name?: unknown }).name ?? '') : ''
+    pilotInitials.value = getDisplayedPilotInitials(name, true)
+  } catch {
+    pilotInitials.value = ''
+  }
+}
 
 const datePreset = ref<FlightMapDatePreset>('last12')
 const selectedYear = ref<number | null>(null)
@@ -164,6 +207,7 @@ function selectAirport(airport: FlightMapAirportNode | null) {
   selectedAirport.value = airport
   if (airport) {
     selectedRoute.value = null
+    skipSheetOpen.value = false
     flightSearch.value = ''
   }
 }
@@ -172,6 +216,7 @@ function selectRoute(route: FlightMapRoute | null) {
   selectedRoute.value = route
   if (route) {
     selectedAirport.value = null
+    skipSheetOpen.value = false
     flightSearch.value = ''
   }
 }
@@ -179,6 +224,7 @@ function selectRoute(route: FlightMapRoute | null) {
 function closePanel() {
   selectedAirport.value = null
   selectedRoute.value = null
+  skipSheetOpen.value = false
   flightSearch.value = ''
 }
 
@@ -191,17 +237,20 @@ function openEntry(entryId: string) {
 
 const voidColor = computed(() => flightMapGlobeVoidColor(isDark.value))
 const muted = computed(() => (isDark.value ? 'text-gray-400' : 'text-gray-300'))
-const btnIdle = computed(() =>
-  isDark.value
-    ? 'border-gray-600 bg-gray-900 text-gray-200 hover:bg-gray-800'
-    : 'border-white/20 bg-transparent text-gray-100 hover:bg-white/10'
-)
-const btnActive = 'border-blue-500 bg-blue-600 text-white'
 const panelBorder = computed(() => (isDark.value ? 'border-gray-800' : 'border-gray-200'))
 const panelSurface = computed(() => (isDark.value ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-900'))
+const headerChromeDark = true
 
-function goBack() {
-  goBackInApp(router, '/dashboard')
+const rangeSelectValue = computed(() => {
+  if (selectedYear.value != null) return `year:${selectedYear.value}`
+  if (datePreset.value === 'ytd' || datePreset.value === 'all' || datePreset.value === 'last12') {
+    return datePreset.value
+  }
+  return 'last12'
+})
+
+function goToDashboard() {
+  void router.push('/dashboard')
 }
 
 function currentRangeChoice(): FlightMapRangeChoice {
@@ -232,6 +281,20 @@ function setYear(raw: string) {
   selectedYear.value = year
   datePreset.value = 'all'
   persistRange()
+}
+
+function onRangeSelect(raw: string) {
+  if (raw === 'last12' || raw === 'ytd' || raw === 'all') {
+    setPreset(raw)
+    return
+  }
+  if (raw.startsWith('year:')) setYear(raw.slice(5))
+}
+
+function openSkipSheet() {
+  selectedAirport.value = null
+  selectedRoute.value = null
+  skipSheetOpen.value = true
 }
 
 function toggleCategory(id: EntrySourceCategory) {
@@ -296,10 +359,18 @@ async function shareMap(): Promise<void> {
 }
 
 onMounted(() => {
+  loadClockPrefs()
+  clockTimer = window.setInterval(() => {
+    now.value = new Date()
+  }, 1000)
   const saved = rangeChoiceToFilters(loadFlightMapRangeChoice())
   datePreset.value = saved.datePreset
   selectedYear.value = saved.year
-  void loadEntries()
+  void loadEntries().then(() => loadPilotInitials())
+})
+
+onUnmounted(() => {
+  if (clockTimer != null) window.clearInterval(clockTimer)
 })
 
 watch([datePreset, selectedYear, visibleCategoryKey], () => {
@@ -338,67 +409,52 @@ watch(
       class="sticky top-0 z-50 shrink-0 pt-[env(safe-area-inset-top)]"
       :style="{ backgroundColor: voidColor }"
     >
-      <div class="flex items-center gap-1 px-3 py-1 sm:px-4">
-        <button
-          type="button"
-          class="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-gray-100 hover:bg-white/10"
-          @click="goBack"
-        >
-          <Icon name="ri:arrow-left-line" size="18" />
-          Back
-        </button>
-        <h1 class="min-w-0 flex-1 truncate text-center text-base font-semibold text-gray-100">
-          Flight map
-        </h1>
-        <button
-          type="button"
-          class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-100 hover:bg-white/10"
-          :disabled="loading || sharing || legsMappedTotal(mapData) === 0"
-          aria-label="Share"
-          @click="shareMap"
-        >
-          <Icon name="ri:share-forward-line" size="20" />
-        </button>
-      </div>
-      <div
-        class="flex flex-wrap items-center gap-1 px-3 pb-1 sm:px-4"
-        role="tablist"
-        aria-label="Date range"
-      >
-        <button
-          v-for="preset in RANGE_PRESETS"
-          :key="preset.id"
-          type="button"
-          role="tab"
-          class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
-          :class="selectedYear === null && datePreset === preset.id ? btnActive : btnIdle"
-          :aria-selected="selectedYear === null && datePreset === preset.id"
-          @click="setPreset(preset.id)"
-        >
-          {{ preset.label }}
-        </button>
+      <AppDashboardHeader
+        :is-dark-mode="headerChromeDark"
+        :is-ios="isIos"
+        :display-clock="displayClock"
+        :pilot-initials="pilotInitials"
+        active-nav="flight-map"
+        feedback-from="flight-map"
+        @open-catalog="goToDashboard"
+        @open-pending-signatures="goToDashboard"
+        @open-settings="goToDashboard"
+      />
+      <div class="flex h-8 items-center gap-2 px-6 sm:px-8">
+        <p v-if="!loading" class="min-w-0 flex-1 truncate text-xs" :class="muted">
+          {{ summaryLine }}
+          <button
+            v-if="skipNote"
+            type="button"
+            class="text-xs hover:underline"
+            :class="muted"
+            @click="openSkipSheet"
+          >
+            · {{ skipNote }}
+          </button>
+        </p>
         <select
-          v-if="yearOptions.length > 0"
-          class="inline-flex min-h-11 rounded-lg border px-2 text-xs font-medium"
-          :class="selectedYear != null ? btnActive : btnIdle"
-          :value="selectedYear ?? ''"
-          aria-label="Year"
-          @change="setYear(($event.target as HTMLSelectElement).value)"
+          class="h-8 max-w-[7.5rem] shrink-0 bg-transparent text-xs text-gray-200"
+          :value="rangeSelectValue"
+          aria-label="Date range"
+          @change="onRangeSelect(($event.target as HTMLSelectElement).value)"
         >
-          <option value="">Year</option>
-          <option v-for="year in yearOptions" :key="year" :value="year">{{ year }}</option>
+          <option value="last12">12 mo</option>
+          <option value="ytd">YTD</option>
+          <option value="all">All</option>
+          <option v-for="year in yearOptions" :key="year" :value="`year:${year}`">{{ year }}</option>
         </select>
       </div>
       <div
         v-if="visibleLegend.length > 0"
-        class="flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 pb-1 sm:px-4"
+        class="flex overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 sm:px-6"
       >
         <button
           v-for="item in visibleLegend"
           :key="item.id"
           type="button"
-          class="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border px-3 text-xs font-medium"
-          :class="[btnIdle, visibleCategories.has(item.id) ? '' : 'opacity-40']"
+          class="inline-flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-xs"
+          :class="visibleCategories.has(item.id) ? 'text-gray-100' : 'text-gray-500 line-through'"
           :aria-pressed="visibleCategories.has(item.id)"
           @click="toggleCategory(item.id)"
         >
@@ -408,48 +464,6 @@ watch(
           />
           {{ item.label }}
         </button>
-      </div>
-      <div class="flex items-center gap-2 px-3 pb-2 sm:px-4">
-        <p v-if="!loading" class="min-w-0 flex-1 text-xs" :class="muted">
-          {{ summaryLine }}
-        </p>
-        <button
-          v-if="skipNote"
-          type="button"
-          class="inline-flex min-h-11 shrink-0 items-center text-xs"
-          :class="muted"
-          @click="unresolvedOpen = !unresolvedOpen"
-        >
-          {{ skipNote }}
-        </button>
-      </div>
-      <div
-        v-if="unresolvedOpen && (mapData.unresolvedCodes.length > 0 || mapData.implausibleStops.length > 0)"
-        class="px-3 pb-2 sm:px-4"
-      >
-        <div class="max-h-28 overflow-y-auto rounded-lg border px-3 py-2 text-xs" :class="[panelBorder, panelSurface]">
-          <template v-if="mapData.unresolvedCodes.length > 0">
-            <p class="mb-1 font-semibold">Unresolved</p>
-            <ul class="space-y-0.5">
-              <li v-for="row in mapData.unresolvedCodes.slice(0, 40)" :key="row.code">
-                {{ row.code }} · {{ row.legHits }}
-              </li>
-            </ul>
-          </template>
-          <template v-if="mapData.implausibleStops.length > 0">
-            <p class="mb-1 font-semibold" :class="mapData.unresolvedCodes.length > 0 ? 'mt-2' : ''">
-              Implausible
-            </p>
-            <ul class="space-y-0.5">
-              <li
-                v-for="(row, idx) in mapData.implausibleStops.slice(0, 40)"
-                :key="`${row.token}-${row.date}-${idx}`"
-              >
-                {{ row.token }} · {{ row.date }}
-              </li>
-            </ul>
-          </template>
-        </div>
       </div>
     </header>
 
@@ -488,8 +502,10 @@ watch(
                 :routes="mapData.routes"
                 :airports="mapData.airports"
                 :is-dark-mode="isDark"
+                :share-disabled="loading || sharing || legsMappedTotal(mapData) === 0"
                 @select-airport="selectAirport"
                 @select-route="selectRoute"
+                @share="shareMap"
               />
             </div>
             <template #fallback>
@@ -497,7 +513,7 @@ watch(
             </template>
           </ClientOnly>
           <div
-            v-if="selectedAirport || selectedRoute"
+            v-if="selectedAirport || selectedRoute || skipSheetOpen"
             class="pointer-events-none absolute inset-x-0 bottom-0 z-20"
           >
             <div
@@ -508,11 +524,19 @@ watch(
                 :class="[panelBorder, panelSurface]"
                 role="dialog"
                 aria-modal="true"
-                :aria-label="selectedRoute ? 'Route flights' : 'Airport flights'"
+                :aria-label="
+                  skipSheetOpen ? 'Skipped stops' : selectedRoute ? 'Route flights' : 'Airport flights'
+                "
               >
                 <div class="mb-2 flex items-start justify-between gap-2">
                   <div class="min-w-0">
-                    <template v-if="selectedRoute">
+                    <template v-if="skipSheetOpen">
+                      <p class="text-sm font-semibold">Skipped</p>
+                      <p class="mt-1 text-xs" :class="isDark ? 'text-gray-400' : 'text-gray-500'">
+                        {{ skipNote }}
+                      </p>
+                    </template>
+                    <template v-else-if="selectedRoute">
                       <p class="text-sm font-semibold">
                         {{ selectedRoute.fromCode }} to {{ selectedRoute.toCode }}
                       </p>
@@ -542,15 +566,30 @@ watch(
                     <Icon name="ri:close-line" size="20" />
                   </button>
                 </div>
+                <ul
+                  v-if="skipSheetOpen"
+                  class="mt-1 space-y-1 text-xs"
+                  :class="isDark ? 'text-gray-300' : 'text-gray-700'"
+                >
+                  <li
+                    v-for="(row, idx) in mapData.implausibleStops.slice(0, 40)"
+                    :key="`${row.token}-${row.date}-${idx}`"
+                  >
+                    {{ row.token }} · {{ row.date }}
+                  </li>
+                  <li v-for="row in mapData.unresolvedCodes.slice(0, 40)" :key="row.code">
+                    {{ row.code }} · {{ row.legHits }}
+                  </li>
+                </ul>
                 <input
-                  v-if="panelFlights.length > 8"
+                  v-if="!skipSheetOpen && panelFlights.length > 8"
                   v-model="flightSearch"
                   type="search"
                   placeholder="Search flights"
                   class="mt-1 min-h-11 w-full rounded-lg border px-3 text-sm"
                   :class="isDark ? 'border-gray-700 bg-gray-800 text-gray-100' : 'border-gray-300 bg-white text-gray-900'"
                 />
-                <ul v-if="shownFlights.length > 0" class="mt-1 divide-y" :class="isDark ? 'divide-gray-800' : 'divide-gray-200'">
+                <ul v-if="!skipSheetOpen && shownFlights.length > 0" class="mt-1 divide-y" :class="isDark ? 'divide-gray-800' : 'divide-gray-200'">
                   <li v-for="row in shownFlights" :key="row.id">
                     <button
                       type="button"
