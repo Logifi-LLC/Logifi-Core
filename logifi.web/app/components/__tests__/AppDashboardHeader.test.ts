@@ -6,7 +6,7 @@ import AppDashboardHeader from '../AppDashboardHeader.vue'
 vi.mock('~/components/header/HeaderUtcClockBar.vue', () => ({
   default: defineComponent({
     name: 'HeaderUtcClockBar',
-    props: ['displayClock', 'isDarkMode', 'clockTextClass'],
+    props: ['displayClock', 'isDarkMode', 'clockTextClass', 'compactClock'],
     setup(props) {
       return () => h('div', { 'data-testid': 'clock' }, String(props.displayClock))
     },
@@ -94,5 +94,15 @@ describe('AppDashboardHeader', () => {
     const wrapper = mountHeader({ isDarkMode: false, activeNav: 'flight-map' })
     expect(wrapper.get('[aria-label="Flight map"]').classes()).toContain('bg-gray-200')
     expect(wrapper.get('[aria-label="Endorsements"]').classes()).toContain('bg-gray-100')
+  })
+
+  it('gives the clock its own slot and hides it under 400px so 44px icons cannot cover it', () => {
+    const wrapper = mountHeader()
+    const slot = wrapper.get('[data-testid="header-utc-clock-slot"]')
+    expect(slot.classes()).toEqual(
+      expect.arrayContaining(['hidden', 'min-[400px]:flex', 'min-w-0', 'flex-1', 'overflow-hidden'])
+    )
+    expect(wrapper.get('[data-testid="header-trailing-nav"]').classes()).toContain('shrink-0')
+    expect(wrapper.get('[data-testid="clock"]').text()).toBe('11:14 UTC')
   })
 })

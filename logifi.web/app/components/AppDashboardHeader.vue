@@ -69,12 +69,18 @@ function iconCircleClass(selected: boolean): string {
         />
       </NuxtLink>
     </div>
-    <HeaderUtcClockBar
-      :display-clock="displayClock"
-      :is-dark-mode="isDarkMode"
-      :clock-text-class="isDarkMode ? 'text-gray-400' : 'text-gray-600'"
-    />
-    <nav class="flex items-center gap-2 relative z-10" data-testid="header-trailing-nav">
+    <div
+      class="hidden min-[400px]:flex min-w-0 flex-1 items-center justify-center overflow-hidden"
+      data-testid="header-utc-clock-slot"
+    >
+      <HeaderUtcClockBar
+        :display-clock="displayClock"
+        :is-dark-mode="isDarkMode"
+        compact-clock
+        :clock-text-class="isDarkMode ? 'text-gray-400' : 'text-gray-600'"
+      />
+    </div>
+    <nav class="flex shrink-0 items-center gap-2 relative z-10" data-testid="header-trailing-nav">
       <EndorsementsNavButton :is-dark-mode="isDarkMode" :selected="false" />
       <NuxtLink
         to="/flight-map"

@@ -87,6 +87,42 @@ let overlayListenersBound = false
 let resizeObserver: ResizeObserver | undefined
 let overlaysInstalled = false
 let shareCtrlBtn: HTMLButtonElement | null = null
+let attribCollapseTimers: number[] = []
+let attribAutoCollapse = true
+
+function collapseAttributionControl(map: Map) {
+  if (!attribAutoCollapse) return
+  const el = map.getContainer().querySelector('.maplibregl-ctrl-attrib')
+  if (!(el instanceof HTMLElement)) return
+  el.classList.add('maplibregl-compact')
+  el.classList.remove('maplibregl-compact-show')
+  el.removeAttribute('open')
+}
+
+function scheduleAttributionCollapse(map: Map) {
+  attribAutoCollapse = true
+  const collapse = () => collapseAttributionControl(map)
+  collapse()
+  attribCollapseTimers.push(
+    window.setTimeout(collapse, 0),
+    window.setTimeout(collapse, 400),
+    window.setTimeout(collapse, 2500)
+  )
+  map.once('idle', () => {
+    collapse()
+    map.getContainer().setAttribute('data-map-idle', 'true')
+  })
+  map
+    .getContainer()
+    .querySelector('.maplibregl-ctrl-attrib-button')
+    ?.addEventListener(
+      'click',
+      () => {
+        attribAutoCollapse = false
+      },
+      { once: true }
+    )
+}
 
 
 function routesGeoJson() {
@@ -381,6 +417,7 @@ async function initMap() {
   }
 
   map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left')
+  scheduleAttributionCollapse(map)
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
   let resetCtrlRoot: HTMLElement | null = null
   map.addControl(
@@ -433,12 +470,6 @@ async function initMap() {
   const tryCompleteInitialStyle = () => completeInitialStyle(map)
   map.once('style.load', tryCompleteInitialStyle)
   map.once('load', tryCompleteInitialStyle)
-  map.once('idle', () => {
-    map
-      .getContainer()
-      .querySelector('.maplibregl-ctrl-attrib')
-      ?.classList.remove('maplibregl-compact-show')
-  })
   queueMicrotask(tryCompleteInitialStyle)
 
   map.on('error', (ev) => {
@@ -462,10 +493,14 @@ async function initMap() {
 }
 
 function destroyMap() {
+  for (const id of attribCollapseTimers) window.clearTimeout(id)
+  attribCollapseTimers = []
+  attribAutoCollapse = true
   resizeObserver?.disconnect()
   resizeObserver = undefined
   if (mapContainer.value) {
     delete (mapContainer.value as HTMLElement & { __logifiMap?: Map }).__logifiMap
+    mapContainer.value.removeAttribute('data-map-idle')
   }
   mapInstance.value?.remove()
   mapInstance.value = null
@@ -669,13 +704,20 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
 :deep(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)) {
   width: 44px;
   height: 44px;
+  max-width: 44px;
   overflow: hidden;
+}
+:deep(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-inner) {
+  display: none;
 }
 :deep(.maplibregl-ctrl-attrib.maplibregl-compact-show) {
   width: auto;
   max-width: min(280px, calc(100vw - 24px));
   min-height: 44px;
   padding: 8px 8px 8px 48px;
+}
+:deep(.maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner) {
+  display: block;
 }
 :deep(.maplibregl-ctrl-attrib-button) {
   display: block;
