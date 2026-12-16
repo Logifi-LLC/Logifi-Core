@@ -96,6 +96,18 @@ describe('AppDashboardHeader', () => {
     expect(wrapper.get('[aria-label="Endorsements"]').classes()).toContain('bg-gray-100')
   })
 
+  it('marks the endorsements icon current and one gray step brighter', () => {
+    const dark = mountHeader({ isDarkMode: true, activeNav: 'endorsements' })
+    expect(dark.get('[aria-label="Endorsements"]').attributes('aria-current')).toBe('page')
+    expect(dark.get('[aria-label="Endorsements"]').classes()).toContain('bg-gray-700')
+    expect(dark.get('[aria-label="Flight map"]').attributes('aria-current')).toBeUndefined()
+    expect(dark.get('[aria-label="Flight map"]').classes()).toContain('bg-gray-800')
+
+    const light = mountHeader({ isDarkMode: false, activeNav: 'endorsements' })
+    expect(light.get('[aria-label="Endorsements"]').classes()).toContain('bg-gray-200')
+    expect(light.get('[aria-label="Flight map"]').classes()).toContain('bg-gray-100')
+  })
+
   it('gives the clock its own slot and hides it under 400px so 44px icons cannot cover it', () => {
     const wrapper = mountHeader()
     const slot = wrapper.get('[data-testid="header-utc-clock-slot"]')

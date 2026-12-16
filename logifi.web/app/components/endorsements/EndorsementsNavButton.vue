@@ -37,6 +37,7 @@ onMounted(() => {
           : 'bg-gray-100 text-gray-700'
     "
     aria-label="Endorsements"
+    :aria-current="selected ? 'page' : undefined"
   >
     <Icon name="ri:file-list-3-line" :size="22" />
     <span

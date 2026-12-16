@@ -10,7 +10,7 @@ const props = withDefaults(
     activeCatalogFilterCount?: number
     pendingSignatureCount?: number
     pilotInitials?: string
-    activeNav?: 'dashboard' | 'flight-map' | null
+    activeNav?: 'dashboard' | 'flight-map' | 'endorsements' | null
     feedbackFrom?: string
   }>(),
   {
@@ -81,7 +81,10 @@ function iconCircleClass(selected: boolean): string {
       />
     </div>
     <nav class="flex shrink-0 items-center gap-2 relative z-10" data-testid="header-trailing-nav">
-      <EndorsementsNavButton :is-dark-mode="isDarkMode" :selected="false" />
+      <EndorsementsNavButton
+        :is-dark-mode="isDarkMode"
+        :selected="activeNav === 'endorsements'"
+      />
       <NuxtLink
         to="/flight-map"
         class="relative h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-full transition-colors"
