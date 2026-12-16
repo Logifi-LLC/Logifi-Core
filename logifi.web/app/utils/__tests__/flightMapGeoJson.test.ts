@@ -82,5 +82,28 @@ describe('buildFlightMapAirportsGeoJson', () => {
       null
     )
     expect(fc.features[0]?.geometry.coordinates).toEqual([-71.01, 42.36])
+    expect(fc.features[0]?.properties?.selected).toBe(0)
+    expect(fc.features[0]?.properties?.labeled).toBe(1)
+  })
+
+  it('marks the selected airport with a numeric flag MapLibre can read', () => {
+    const fc = buildFlightMapAirportsGeoJson(
+      [
+        {
+          code: 'KBOS',
+          name: 'Boston',
+          latitude: 42.36,
+          longitude: -71.01,
+          legsIn: 1,
+          legsOut: 2,
+          localLegs: 0,
+          totalLegs: 3,
+          firstFlown: null,
+          lastFlown: null,
+        },
+      ],
+      'KBOS'
+    )
+    expect(fc.features[0]?.properties?.selected).toBe(1)
   })
 })

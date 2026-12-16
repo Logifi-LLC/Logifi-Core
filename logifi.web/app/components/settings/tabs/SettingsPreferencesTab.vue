@@ -132,7 +132,7 @@
           />
         </label>
         <label
-          class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3"
+          class="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-3"
         >
           <span class="min-w-0">
             <span class="block text-sm font-quicksand" :class="isDarkMode ? 'text-gray-200' : 'text-gray-700'">

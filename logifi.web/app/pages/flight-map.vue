@@ -66,6 +66,7 @@ const visibleCategories = reactive(
 
 const selectedAirport = ref<FlightMapAirportNode | null>(null)
 const resolveAirport = createFlightMapAirportLookup()
+const visibleCategoryKey = computed(() => [...visibleCategories].sort().join(','))
 
 const yearOptions = computed(() => listFlightMapYears(entries.value))
 
@@ -200,9 +201,19 @@ onMounted(() => {
 })
 
 watch(
-  [datePreset, customFrom, customTo, selectedYear, aircraftMakeModel, visibleCategories],
+  [datePreset, customFrom, customTo, selectedYear, aircraftMakeModel, visibleCategoryKey],
   () => {
     selectedAirport.value = null
+  }
+)
+
+watch(
+  () => mapData.value.airports.map((a) => a.code).join('|'),
+  (codes) => {
+    const selected = selectedAirport.value
+    if (selected && !codes.split('|').includes(selected.code)) {
+      selectedAirport.value = null
+    }
   }
 )
 </script>
@@ -226,7 +237,7 @@ watch(
         <h1 class="min-w-0 flex-1 truncate text-center text-base font-semibold">Flight map</h1>
         <button
           type="button"
-          class="inline-flex min-h-11 items-center rounded-lg border px-2 text-xs font-medium"
+          class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-2 text-xs font-medium"
           :class="btnIdle"
           :disabled="loading || sharing || legsMappedTotal(mapData) === 0"
           @click="shareMap"
@@ -302,24 +313,24 @@ watch(
               <div class="min-h-[360px] w-full" :class="muted">Loading map…</div>
             </template>
           </ClientOnly>
-        </div>
-        <div
-          v-if="selectedAirport"
-          class="mx-1 mt-2 rounded-lg border px-3 py-3 text-xs"
-          :class="[panelBorder, isDark ? 'bg-gray-900' : 'bg-gray-50']"
-        >
-          <p class="text-sm font-semibold" :class="isDark ? 'text-gray-100' : 'text-gray-900'">
-            {{ selectedAirport.code }}
-            <span v-if="selectedAirport.name" class="font-normal">· {{ selectedAirport.name }}</span>
-          </p>
-          <p class="mt-2" :class="muted">
-            {{ selectedAirport.legsIn }} in · {{ selectedAirport.legsOut }} out ·
-            {{ selectedAirport.localLegs }} local · {{ selectedAirport.totalLegs }} total legs
-          </p>
-          <p v-if="selectedAirport.firstFlown" class="mt-1" :class="muted">
-            First flown {{ formatDisplayDate(selectedAirport.firstFlown) }} · Last flown
-            {{ formatDisplayDate(selectedAirport.lastFlown ?? selectedAirport.firstFlown) }}
-          </p>
+          <div
+            v-if="selectedAirport"
+            class="absolute bottom-2 left-2 right-2 z-20 rounded-lg border px-3 py-3 text-xs shadow-sm"
+            :class="[panelBorder, isDark ? 'bg-gray-900/95' : 'bg-white/95']"
+          >
+            <p class="text-sm font-semibold" :class="isDark ? 'text-gray-100' : 'text-gray-900'">
+              {{ selectedAirport.code }}
+              <span v-if="selectedAirport.name" class="font-normal">· {{ selectedAirport.name }}</span>
+            </p>
+            <p class="mt-2" :class="muted">
+              {{ selectedAirport.legsIn }} in · {{ selectedAirport.legsOut }} out ·
+              {{ selectedAirport.localLegs }} local · {{ selectedAirport.totalLegs }} total legs
+            </p>
+            <p v-if="selectedAirport.firstFlown" class="mt-1" :class="muted">
+              First flown {{ formatDisplayDate(selectedAirport.firstFlown) }} · Last flown
+              {{ formatDisplayDate(selectedAirport.lastFlown ?? selectedAirport.firstFlown) }}
+            </p>
+          </div>
         </div>
       </div>
     </main>

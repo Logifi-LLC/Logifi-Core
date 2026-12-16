@@ -52,8 +52,14 @@ export function buildFlightMapRoutesGeoJson(
 export function buildFlightMapAirportsGeoJson(
   airports: FlightMapAirportNode[],
   selectedCode: string | null
-): FeatureCollection<Point, FlightMapAirportFeatureProps & { selected: boolean }> {
-  const features: Feature<Point, FlightMapAirportFeatureProps & { selected: boolean }>[] =
+): FeatureCollection<Point, FlightMapAirportFeatureProps & { selected: number; labeled: number }> {
+  const labeledCodes = new Set(
+    [...airports]
+      .sort((a, b) => b.totalLegs - a.totalLegs)
+      .slice(0, 12)
+      .map((airport) => airport.code)
+  )
+  const features: Feature<Point, FlightMapAirportFeatureProps & { selected: number; labeled: number }>[] =
     airports.map((airport) => ({
       type: 'Feature',
       id: airport.code,
@@ -61,7 +67,8 @@ export function buildFlightMapAirportsGeoJson(
         code: airport.code,
         totalLegs: airport.totalLegs,
         radius: airportDotRadius(airport),
-        selected: selectedCode === airport.code,
+        selected: selectedCode === airport.code ? 1 : 0,
+        labeled: labeledCodes.has(airport.code) ? 1 : 0,
       },
       geometry: {
         type: 'Point',

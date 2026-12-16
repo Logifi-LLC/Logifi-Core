@@ -129,10 +129,10 @@ function fitProjection() {
             [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1]))],
             [Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))],
           ]
-    const padLeft = 20
-    const padTop = 20
-    const padRight = 52
-    const padBottom = 20
+    const padLeft = 28
+    const padTop = 24
+    const padRight = 64
+    const padBottom = 28
     baseProjection.fitExtent(
       [
         [padLeft, padTop],
@@ -151,6 +151,13 @@ function fitProjection() {
 function selectAirport(airport: FlightMapAirportNode) {
   selectedCode.value = airport.code
   emit('selectAirport', airport)
+}
+
+function clearSelection() {
+  selectedCode.value = null
+  highlightedRouteKey.value = null
+  emit('selectAirport', null)
+  emit('selectRoute', null)
 }
 
 function getSvgElement(): SVGSVGElement | null {
@@ -208,6 +215,8 @@ defineExpose({ getSvgElement })
   >
     <svg
       ref="svgRef"
+      :width="width"
+      :height="height"
       :viewBox="`0 0 ${width} ${height}`"
       preserveAspectRatio="xMidYMid meet"
       class="block h-full w-full max-w-none select-none"
@@ -215,7 +224,12 @@ defineExpose({ getSvgElement })
       role="img"
       aria-label="Flight map"
     >
-      <rect :width="width" :height="height" :fill="isDarkMode ? '#030712' : '#f3f4f6'" />
+      <rect
+        :width="width"
+        :height="height"
+        :fill="isDarkMode ? '#030712' : '#f3f4f6'"
+        @click.stop="interactive && clearSelection()"
+      />
       <path
         v-if="landPath"
         :d="landPath"
@@ -266,7 +280,6 @@ defineExpose({ getSvgElement })
         :stroke="selectedCode === airport.code ? (isDarkMode ? '#60a5fa' : '#2563eb') : 'transparent'"
         stroke-width="1.5"
         @click.stop="interactive && selectAirport(airport)"
-        @mouseenter="interactive && selectAirport(airport)"
       />
       <text
         v-for="airport in labeledAirports"

@@ -8,12 +8,24 @@ export function openFreeMapStyleForTheme(isDarkMode: boolean): string {
   return isDarkMode ? OPENFREEMAP_DARK_STYLE : OPENFREEMAP_LIBERTY_STYLE
 }
 
+function remapMissingFonts(style: StyleSpecification): void {
+  for (const layer of style.layers ?? []) {
+    const layout = layer.layout as { 'text-font'?: unknown } | undefined
+    const fonts = layout?.['text-font']
+    if (!Array.isArray(fonts) || !fonts.every((name) => typeof name === 'string')) continue
+    layout['text-font'] = fonts.map((name) =>
+      String(name).includes('Bold') ? 'Noto Sans Bold' : 'Noto Sans Regular'
+    )
+  }
+}
+
 /** Keep globe projection when OpenFreeMap style loads or is swapped (MapLibre v5). */
 export function globeTransformStyle(
   _previous: StyleSpecification | undefined,
   next: StyleSpecification
 ): StyleSpecification {
   next.projection = { type: 'globe' }
+  remapMissingFonts(next)
   return next
 }
 
@@ -23,6 +35,7 @@ export function emptyGlobeStyle(isDarkMode: boolean): StyleSpecification {
     version: 8,
     name: 'logifi-globe-local',
     projection: { type: 'globe' },
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {},
     layers: [
       {

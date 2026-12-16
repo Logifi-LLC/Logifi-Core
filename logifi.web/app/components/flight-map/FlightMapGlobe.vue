@@ -42,6 +42,7 @@ const offlineAtMount =
   typeof navigator !== 'undefined' && navigator.onLine === false
 
 const mapContainer = ref<HTMLElement | null>(null)
+const chartRef = ref<{ getSvgElement?: () => SVGSVGElement | null } | null>(null)
 const mapInstance = shallowRef<Map | null>(null)
 const mapReady = ref(false)
 const tilesUnavailable = ref(false)
@@ -105,42 +106,18 @@ function bindOverlayInteraction(map: Map) {
   map.on('mouseleave', FLIGHT_MAP_AIRPORTS_LAYER, () => {
     map.getCanvas().style.cursor = ''
   })
-
-  map.on('click', FLIGHT_MAP_ROUTES_LAYER, (e: MapLayerMouseEvent) => {
-    const key = e.features?.[0]?.properties?.pairKey
-    if (typeof key !== 'string') return
-    highlightedRouteKey.value = highlightedRouteKey.value === key ? null : key
-    emit('selectRoute', routeByKey.value.get(key) ?? null)
-    pushOverlayData(map)
-  })
-
-  map.on('click', FLIGHT_MAP_AIRPORTS_LAYER, (e: MapLayerMouseEvent) => {
-    const code = e.features?.[0]?.properties?.code
-    if (typeof code !== 'string') return
-    selectedCode.value = code
-    const airport = airportByCode.value.get(code)
-    if (airport) emit('selectAirport', airport)
-    pushOverlayData(map)
-  })
 }
 
-function installOverlays(map: Map) {
+function installOverlays(map: Map): boolean {
   try {
-    if (!map.getStyle()) return
+    if (!map.getStyle()) return false
   } catch {
-    return
+    return false
   }
   removeLogifiOverlay(map)
 
   const routes = routesGeoJson()
   const airports = airportsGeoJson()
-  console.info('[flight-map] overlays', {
-    routes: routes.features.length,
-    airports: airports.features.length,
-    sampleRoute: routes.features[0]?.geometry.coordinates?.slice(0, 2),
-    sampleAirport: airports.features[0]?.geometry.coordinates,
-  })
-
   map.addSource(FLIGHT_MAP_ROUTES_SOURCE, {
     type: 'geojson',
     data: routes,
@@ -170,7 +147,7 @@ function installOverlays(map: Map) {
     paint: {
       'circle-radius': ['max', ['get', 'radius'], 5],
       'circle-color': props.isDarkMode ? '#f3f4f6' : '#111827',
-      'circle-stroke-width': ['case', ['get', 'selected'], 2, 1],
+      'circle-stroke-width': ['case', ['==', ['to-number', ['get', 'selected']], 1], 2, 1],
       'circle-stroke-color': props.isDarkMode ? '#94a3b8' : '#6b7280',
     },
   })
@@ -178,11 +155,13 @@ function installOverlays(map: Map) {
     id: FLIGHT_MAP_AIRPORTS_LABEL_LAYER,
     type: 'symbol',
     source: FLIGHT_MAP_AIRPORTS_SOURCE,
+    filter: ['==', ['to-number', ['get', 'labeled']], 1],
     layout: {
       'text-field': ['get', 'code'],
       'text-size': 12,
-      'text-offset': [0.9, 0],
-      'text-anchor': 'left',
+      'text-variable-anchor': ['left', 'right', 'top', 'bottom'],
+      'text-radial-offset': 0.9,
+      'text-padding': 4,
       'text-font': ['Noto Sans Regular'],
       'text-optional': true,
     },
@@ -194,6 +173,7 @@ function installOverlays(map: Map) {
   })
 
   bindOverlayInteraction(map)
+  return true
 }
 
 function frameMap(map: Map) {
@@ -210,39 +190,37 @@ function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
   } catch {
     return
   }
+  const hasOverlays =
+    !!map.getLayer(FLIGHT_MAP_ROUTES_LAYER) && !!map.getLayer(FLIGHT_MAP_AIRPORTS_LAYER)
+  if (!hasOverlays) overlaysInstalled = false
   if (!overlaysInstalled) {
     try {
-      installOverlays(map)
-      overlaysInstalled = true
+      overlaysInstalled = installOverlays(map)
     } catch {
       return
     }
+    if (!overlaysInstalled) return
   } else {
     pushOverlayData(map)
   }
   const shouldFrame = options.frame ?? !mapReady.value
   if (shouldFrame) {
     frameMap(map)
-  } else {
-    pushOverlayData(map)
   }
   map.setProjection({ type: 'globe' })
   mapReady.value = true
   scheduleMapResize(map)
-  console.info('[flight-map] style ready', {
-    projection: map.getProjection()?.type,
-    routeLayer: !!map.getLayer(FLIGHT_MAP_ROUTES_LAYER),
-    airportLayer: !!map.getLayer(FLIGHT_MAP_AIRPORTS_LAYER),
-    framed: shouldFrame,
-  })
 }
 
 function resetView() {
   const map = mapInstance.value
   if (!map) return
   highlightedRouteKey.value = null
+  selectedCode.value = null
+  emit('selectAirport', null)
+  emit('selectRoute', null)
   if (props.airports.length > 0) {
-    frameGlobeToAirports(map, props.airports, 56, 3.4)
+    frameGlobeToAirports(map, props.airports, 64, 3.4)
   } else {
     showDefaultGlobe(map)
   }
@@ -252,14 +230,42 @@ function resetView() {
 function onMapClick(e: MapLayerMouseEvent) {
   const map = mapInstance.value
   if (!map) return
-  const hits = map.queryRenderedFeatures(e.point, {
-    layers: [FLIGHT_MAP_ROUTES_LAYER, FLIGHT_MAP_AIRPORTS_LAYER],
-  })
-  if (hits.length === 0) {
-    highlightedRouteKey.value = null
-    emit('selectRoute', null)
-    pushOverlayData(map)
+  const airportIds = [FLIGHT_MAP_AIRPORTS_LAYER, FLIGHT_MAP_AIRPORTS_LABEL_LAYER].filter((id) =>
+    map.getLayer(id)
+  )
+  const airportLayer =
+    airportIds.length > 0 ? map.queryRenderedFeatures(e.point, { layers: airportIds }) : []
+  if (airportLayer.length > 0) {
+    const code = airportLayer[0]?.properties?.code
+    if (typeof code === 'string') {
+      selectedCode.value = code
+      highlightedRouteKey.value = null
+      const airport = airportByCode.value.get(code)
+      if (airport) emit('selectAirport', airport)
+      emit('selectRoute', null)
+      pushOverlayData(map)
+    }
+    return
   }
+  const routeLayer = map.getLayer(FLIGHT_MAP_ROUTES_LAYER)
+    ? map.queryRenderedFeatures(e.point, { layers: [FLIGHT_MAP_ROUTES_LAYER] })
+    : []
+  if (routeLayer.length > 0) {
+    const key = routeLayer[0]?.properties?.pairKey
+    if (typeof key === 'string') {
+      highlightedRouteKey.value = highlightedRouteKey.value === key ? null : key
+      selectedCode.value = null
+      emit('selectRoute', routeByKey.value.get(key) ?? null)
+      emit('selectAirport', null)
+      pushOverlayData(map)
+    }
+    return
+  }
+  highlightedRouteKey.value = null
+  selectedCode.value = null
+  emit('selectRoute', null)
+  emit('selectAirport', null)
+  pushOverlayData(map)
 }
 
 function scheduleMapResize(map: Map) {
@@ -278,7 +284,6 @@ function scheduleMapResize(map: Map) {
 }
 
 function completeInitialStyle(map: Map) {
-  if (mapReady.value) return
   try {
     if (!map.getStyle()) return
   } catch {
@@ -311,7 +316,7 @@ async function initMap() {
       center: [-98, 38],
       zoom: 1.75,
       attributionControl: { compact: true },
-      preserveDrawingBuffer: true,
+      canvasContextAttributes: { preserveDrawingBuffer: true },
       fadeDuration: 0,
     })
   } catch {
@@ -359,10 +364,16 @@ function destroyMap() {
 
 function getShareCanvas(): HTMLCanvasElement | null {
   try {
-    return mapInstance.value?.getCanvas() ?? null
+    const canvas = mapInstance.value?.getCanvas() ?? null
+    if (!canvas || canvas.width < 8 || canvas.height < 8) return null
+    return canvas
   } catch {
     return null
   }
+}
+
+function getSvgElement(): SVGSVGElement | null {
+  return chartRef.value?.getSvgElement?.() ?? null
 }
 
 onMounted(() => {
@@ -379,11 +390,18 @@ onUnmounted(() => {
 })
 
 watch(
-  () => [props.routes, props.airports, props.isDarkMode] as const,
+  () => [props.routes, props.airports] as const,
   () => {
+    if (selectedCode.value && !props.airports.some((a) => a.code === selectedCode.value)) {
+      selectedCode.value = null
+    }
+    if (highlightedRouteKey.value && !props.routes.some((r) => r.pairKey === highlightedRouteKey.value)) {
+      highlightedRouteKey.value = null
+    }
     const map = mapInstance.value
     if (!map || !mapReady.value) return
     pushOverlayData(map)
+    frameMap(map)
   },
   { deep: true }
 )
@@ -394,12 +412,11 @@ watch(
     const map = mapInstance.value
     if (!map || preferOfflineBasemap.value) return
     overlaysInstalled = false
-    overlayListenersBound = false
-    mapReady.value = false
     void loadFlightMapBasemapStyle(isDark, { forceLocal: props.forceLocalBasemap === true }).then(
       ({ style }) => {
+        if (mapInstance.value !== map) return
         map.once('style.load', () => {
-          onStyleReady(map, { frame: false })
+          onStyleReady(map, { frame: true })
         })
         map.setStyle(style, { transformStyle: globeTransformStyle })
       }
@@ -407,7 +424,7 @@ watch(
   }
 )
 
-defineExpose({ getShareCanvas, resetView })
+defineExpose({ getShareCanvas, getSvgElement, resetView })
 </script>
 
 <template>
@@ -423,6 +440,7 @@ defineExpose({ getShareCanvas, resetView })
         Map tiles need a connection
       </p>
       <FlightMapChart
+        ref="chartRef"
         class="h-full min-h-[360px] flex-1"
         :routes="routes"
         :airports="airports"
@@ -442,12 +460,13 @@ defineExpose({ getShareCanvas, resetView })
       />
       <button
         type="button"
-        class="absolute bottom-3 right-2 z-10 inline-flex min-h-11 items-center justify-center rounded-lg border px-3 text-xs font-medium shadow-sm"
-        :class="
+        class="absolute left-2 z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-xs font-medium shadow-sm"
+        :class="[
+          selectedCode ? 'bottom-32' : 'bottom-3',
           isDarkMode
             ? 'border-gray-600 bg-gray-900/90 text-gray-100'
-            : 'border-gray-300 bg-white/95 text-gray-800'
-        "
+            : 'border-gray-300 bg-white/95 text-gray-800',
+        ]"
         @click="resetView"
       >
         Reset globe
