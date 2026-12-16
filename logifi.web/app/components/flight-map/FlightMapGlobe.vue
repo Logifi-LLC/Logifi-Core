@@ -2,7 +2,12 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Map, MapLayerMouseEvent } from 'maplibre-gl'
-import { globeTransformStyle, loadFlightMapBasemapStyle } from '~/utils/flightMapBasemap'
+import {
+  applyGlobeAtmosphere,
+  flightMapGlobeVoidColor,
+  globeTransformStyleForTheme,
+  loadFlightMapBasemapStyle,
+} from '~/utils/flightMapBasemap'
 import {
   buildFlightMapAirportsGeoJson,
   buildFlightMapRoutesGeoJson,
@@ -177,7 +182,7 @@ function installOverlays(map: Map): boolean {
     paint: {
       'text-color': props.isDarkMode ? '#f3f4f6' : '#111827',
       'text-halo-color': props.isDarkMode ? '#030712' : '#ffffff',
-      'text-halo-width': 1.5,
+      'text-halo-width': 2,
     },
   })
 
@@ -207,6 +212,7 @@ function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
   } catch {
     return
   }
+  applyGlobeAtmosphere(map, props.isDarkMode)
   const hasOverlays =
     !!map.getLayer(FLIGHT_MAP_ROUTES_LAYER) && !!map.getLayer(FLIGHT_MAP_AIRPORTS_LAYER)
   if (!hasOverlays) overlaysInstalled = false
@@ -225,6 +231,7 @@ function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
     frameMap(map)
   }
   map.setProjection({ type: 'globe' })
+  applyGlobeAtmosphere(map, props.isDarkMode)
   mapReady.value = true
   scheduleMapResize(map)
 }
@@ -330,7 +337,7 @@ async function initMap() {
     map = new maplibregl.Map({
       container: mapContainer.value,
       style: loaded.style,
-      transformStyle: globeTransformStyle,
+      transformStyle: globeTransformStyleForTheme(props.isDarkMode),
       center: camera.center,
       zoom: camera.zoom,
       attributionControl: { compact: true },
@@ -436,7 +443,7 @@ watch(
         map.once('style.load', () => {
           onStyleReady(map, { frame: true })
         })
-        map.setStyle(style, { transformStyle: globeTransformStyle })
+        map.setStyle(style, { transformStyle: globeTransformStyleForTheme(isDark) })
       }
     )
   }
@@ -446,7 +453,10 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
 </script>
 
 <template>
-  <div class="absolute inset-0 min-h-0 w-full">
+  <div
+    class="absolute inset-0 min-h-0 w-full"
+    :style="preferOfflineBasemap ? undefined : { backgroundColor: flightMapGlobeVoidColor(isDarkMode) }"
+  >
     <div
       v-if="preferOfflineBasemap"
       class="absolute inset-0 flex min-h-0 w-full flex-col"
@@ -472,20 +482,20 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
       <div
         ref="mapContainer"
         class="absolute inset-0 h-full w-full touch-none"
-        :class="mapReady ? '' : 'opacity-0'"
-        style="touch-action: none"
+        :class="[mapReady ? '' : 'opacity-0', isDarkMode ? 'flight-map-globe-dark' : 'flight-map-globe-light']"
+        :style="{ backgroundColor: flightMapGlobeVoidColor(isDarkMode), touchAction: 'none' }"
         role="img"
         aria-label="Flight map"
       />
       <button
         v-show="mapReady"
         type="button"
-        class="absolute left-2 z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-xs font-medium shadow-sm"
+        class="absolute left-2 z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-xs font-medium shadow-md"
         :class="[
           selectedCode ? 'bottom-32' : 'bottom-3',
           isDarkMode
-            ? 'border-gray-600 bg-gray-900/90 text-gray-100'
-            : 'border-gray-300 bg-white/95 text-gray-800',
+            ? 'border-gray-500 bg-gray-900 text-gray-100'
+            : 'border-gray-200 bg-white text-gray-800',
         ]"
         @click="resetView"
       >
@@ -514,5 +524,28 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
 :deep(.maplibregl-ctrl-attrib) {
   font-size: 10px;
   max-width: 72%;
+}
+.flight-map-globe-light :deep(.maplibregl-ctrl-attrib),
+.flight-map-globe-light :deep(.maplibregl-ctrl-group) {
+  background-color: #ffffff;
+  color: #111827;
+}
+.flight-map-globe-light :deep(.maplibregl-ctrl-attrib a) {
+  color: #111827;
+}
+.flight-map-globe-dark :deep(.maplibregl-ctrl-attrib),
+.flight-map-globe-dark :deep(.maplibregl-ctrl-group) {
+  background-color: #111827;
+  color: #e5e7eb;
+  border-color: #4b5563;
+}
+.flight-map-globe-dark :deep(.maplibregl-ctrl-attrib a) {
+  color: #e5e7eb;
+}
+.flight-map-globe-dark :deep(.maplibregl-ctrl-group button + button) {
+  border-top-color: #4b5563;
+}
+.flight-map-globe-dark :deep(.maplibregl-ctrl-icon) {
+  filter: invert(1);
 }
 </style>

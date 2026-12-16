@@ -1,4 +1,5 @@
-import type { StyleSpecification } from 'maplibre-gl'
+import type { Map, SkySpecification, StyleSpecification } from 'maplibre-gl'
+import { MARKETING_DARK_BG } from '../../shared/publicSeo'
 
 /** OpenFreeMap vector styles (no API key). Attribution handled by MapLibre. */
 export const OPENFREEMAP_LIBERTY_STYLE = 'https://tiles.openfreemap.org/styles/liberty'
@@ -6,6 +7,20 @@ export const OPENFREEMAP_DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark
 
 export function openFreeMapStyleForTheme(isDarkMode: boolean): string {
   return isDarkMode ? OPENFREEMAP_DARK_STYLE : OPENFREEMAP_LIBERTY_STYLE
+}
+
+/** Marketing navy (`MARKETING_DARK_BG`) — light-mode globe void. */
+export const FLIGHT_MAP_GLOBE_VOID_LIGHT = MARKETING_DARK_BG
+/** App dark surface (`gray-950` / Capacitor splash). */
+export const FLIGHT_MAP_GLOBE_VOID_DARK = '#030712'
+
+export function flightMapGlobeVoidColor(isDarkMode: boolean): string {
+  return isDarkMode ? FLIGHT_MAP_GLOBE_VOID_DARK : FLIGHT_MAP_GLOBE_VOID_LIGHT
+}
+
+/** Thin limb glow. Space stays the solid void color — no stars, no gradient fill. */
+export const FLIGHT_MAP_GLOBE_SKY: SkySpecification = {
+  'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.28, 3.5, 0.16, 6, 0],
 }
 
 function remapMissingFonts(style: StyleSpecification): void {
@@ -19,37 +34,77 @@ function remapMissingFonts(style: StyleSpecification): void {
   }
 }
 
+export function applyGlobeVoidAndSky(style: StyleSpecification, isDarkMode: boolean): void {
+  style.projection = { type: 'globe' }
+  style.sky = { ...FLIGHT_MAP_GLOBE_SKY }
+  const voidColor = flightMapGlobeVoidColor(isDarkMode)
+  const layers = style.layers ?? []
+  const background = layers.find((layer) => layer.type === 'background')
+  if (background && background.type === 'background') {
+    background.paint = { ...background.paint, 'background-color': voidColor }
+  } else {
+    style.layers = [
+      {
+        id: 'background',
+        type: 'background',
+        paint: { 'background-color': voidColor },
+      },
+      ...layers,
+    ]
+  }
+}
+
+/** Re-apply sky + void after setStyle / style.load so OpenFreeMap cannot restore a gray field. */
+export function applyGlobeAtmosphere(map: Map, isDarkMode: boolean): void {
+  const voidColor = flightMapGlobeVoidColor(isDarkMode)
+  try {
+    map.setSky({ ...FLIGHT_MAP_GLOBE_SKY })
+  } catch {
+    /* ignore */
+  }
+  try {
+    const background = map.getStyle()?.layers?.find((layer) => layer.type === 'background')
+    if (background) {
+      map.setPaintProperty(background.id, 'background-color', voidColor)
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    map.getCanvas().style.backgroundColor = voidColor
+    map.getContainer().style.backgroundColor = voidColor
+  } catch {
+    /* ignore */
+  }
+}
+
+export function globeTransformStyleForTheme(isDarkMode: boolean) {
+  return (_previous: StyleSpecification | undefined, next: StyleSpecification): StyleSpecification => {
+    remapMissingFonts(next)
+    applyGlobeVoidAndSky(next, isDarkMode)
+    return next
+  }
+}
+
 /** Keep globe projection when OpenFreeMap style loads or is swapped (MapLibre v5). */
 export function globeTransformStyle(
   _previous: StyleSpecification | undefined,
   next: StyleSpecification
 ): StyleSpecification {
-  next.projection = { type: 'globe' }
-  remapMissingFonts(next)
-  return next
+  return globeTransformStyleForTheme(false)(_previous, next)
 }
 
 /** Same-origin globe with no remote tiles — used when OpenFreeMap is blocked or offline-unfriendly. */
 export function emptyGlobeStyle(isDarkMode: boolean): StyleSpecification {
-  return {
+  const style: StyleSpecification = {
     version: 8,
     name: 'logifi-globe-local',
-    projection: { type: 'globe' },
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {},
-    layers: [
-      {
-        id: 'background',
-        type: 'background',
-        paint: {
-          'background-color': isDarkMode ? '#0b1220' : '#9ec3e6',
-        },
-      },
-    ],
-    sky: {
-      'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 0.35, 8, 0],
-    },
+    layers: [],
   }
+  applyGlobeVoidAndSky(style, isDarkMode)
+  return style
 }
 
 const STYLE_FETCH_MS = 8_000
@@ -70,7 +125,7 @@ export async function loadFlightMapBasemapStyle(
     window.clearTimeout(timer)
     if (!res.ok) return { style: emptyGlobeStyle(isDarkMode), usedOpenFreeMap: false }
     const json = (await res.json()) as StyleSpecification
-    json.projection = { type: 'globe' }
+    applyGlobeVoidAndSky(json, isDarkMode)
     return { style: json, usedOpenFreeMap: true }
   } catch {
     return { style: emptyGlobeStyle(isDarkMode), usedOpenFreeMap: false }
