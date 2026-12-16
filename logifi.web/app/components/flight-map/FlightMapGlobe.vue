@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Map, MapLayerMouseEvent } from 'maplibre-gl'
 import { openFreeMapStyleForTheme } from '~/utils/flightMapBasemap'
 import {
@@ -207,6 +208,7 @@ function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
     pushOverlayData(map)
   }
   mapReady.value = true
+  scheduleMapResize(map)
 }
 
 function resetView() {
@@ -234,10 +236,24 @@ function onMapClick(e: MapLayerMouseEvent) {
   }
 }
 
+function scheduleMapResize(map: Map) {
+  const run = () => {
+    try {
+      map.resize()
+    } catch {
+      /* ignore */
+    }
+  }
+  run()
+  void nextTick(() => {
+    run()
+    requestAnimationFrame(run)
+  })
+}
+
 async function initMap() {
   if (!mapContainer.value || preferOfflineBasemap.value) return
   const maplibregl = await ensureMapLibreWorker()
-  await import('maplibre-gl/dist/maplibre-gl.css')
 
   let styleLoaded = false
   styleLoadTimer = window.setTimeout(() => {
@@ -261,27 +277,31 @@ async function initMap() {
   mapInstance.value = map
 
   const completeInitialStyle = () => {
-    if (styleLoaded || !map.isStyleLoaded()) return
+    if (styleLoaded) return
+    if (!map.isStyleLoaded()) return
     styleLoaded = true
     onStyleReady(map, { frame: true })
+    scheduleMapResize(map)
   }
 
-  map.once('style.load', completeInitialStyle)
-  map.once('load', completeInitialStyle)
-  if (map.isStyleLoaded()) queueMicrotask(completeInitialStyle)
+  map.on('style.load', () => {
+    completeInitialStyle()
+  })
 
   map.on('error', (ev) => {
     if (styleLoaded) return
     const withSource = ev as { sourceId?: string; tile?: unknown }
     if (withSource.sourceId || withSource.tile) return
     const msg = String(ev.error?.message ?? '')
-    if (!/style|sprite|glyph/i.test(msg)) return
+    if (!/style|sprite|glyph|webgl/i.test(msg)) return
     styleLoaded = true
     tilesUnavailable.value = true
     destroyMap()
   })
 
   map.on('click', onMapClick)
+
+  scheduleMapResize(map)
 
   resizeObserver = new ResizeObserver(() => {
     map.resize()
@@ -308,7 +328,11 @@ function getShareCanvas(): HTMLCanvasElement | null {
 }
 
 onMounted(() => {
-  void initMap()
+  void nextTick(() => {
+    requestAnimationFrame(() => {
+      void initMap()
+    })
+  })
 })
 
 onUnmounted(() => {

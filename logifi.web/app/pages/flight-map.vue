@@ -1,10 +1,7 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-
-const FlightMapGlobe = defineAsyncComponent(
-  () => import('~/components/flight-map/FlightMapGlobe.vue')
-)
+import FlightMapGlobe from '~/components/flight-map/FlightMapGlobe.vue'
 import { goBackInApp } from '~/utils/inAppBack'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
@@ -445,9 +442,7 @@ watch(
 
 <style scoped>
 .flight-map-canvas-host {
-  min-height: 360px;
-  height: calc(
-    100dvh - 8.75rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
-  );
+  flex: 1 1 auto;
+  min-height: min(360px, 100%);
 }
 </style>
