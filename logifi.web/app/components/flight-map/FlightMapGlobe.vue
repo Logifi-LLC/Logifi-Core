@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Map, MapLayerMouseEvent } from 'maplibre-gl'
-import { globeTransformStyle, openFreeMapStyleForTheme } from '~/utils/flightMapBasemap'
+import { globeTransformStyle, loadFlightMapBasemapStyle } from '~/utils/flightMapBasemap'
 import {
   buildFlightMapAirportsGeoJson,
   buildFlightMapRoutesGeoJson,
@@ -27,8 +27,10 @@ const props = defineProps<{
   routes: FlightMapRoute[]
   airports: FlightMapAirportNode[]
   isDarkMode: boolean
-  /** Dev harness: skip MapLibre and show d3 fallback. */
+  /** Skip MapLibre and show d3 fallback (offline / harness). */
   forceOfflineBasemap?: boolean
+  /** Skip OpenFreeMap fetch; use the local globe style (blocked-tile harness). */
+  forceLocalBasemap?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -63,9 +65,8 @@ const preferOfflineBasemap = computed(
 )
 
 let overlayListenersBound = false
-let styleLoadTimer: ReturnType<typeof setTimeout> | undefined
-let styleLoadAttempts = 0
 let resizeObserver: ResizeObserver | undefined
+let overlaysInstalled = false
 
 
 function routesGeoJson() {
@@ -124,18 +125,21 @@ function bindOverlayInteraction(map: Map) {
 }
 
 function installOverlays(map: Map) {
+  try {
+    if (!map.getStyle()) return
+  } catch {
+    return
+  }
   removeLogifiOverlay(map)
 
   const routes = routesGeoJson()
   const airports = airportsGeoJson()
-  if (import.meta.dev) {
-    console.info('[FlightMapGlobe] installOverlays', {
-      routes: routes.features.length,
-      airports: airports.features.length,
-      sampleRoute: routes.features[0]?.geometry.coordinates?.slice(0, 2),
-      sampleAirport: airports.features[0]?.geometry.coordinates,
-    })
-  }
+  console.info('[flight-map] overlays', {
+    routes: routes.features.length,
+    airports: airports.features.length,
+    sampleRoute: routes.features[0]?.geometry.coordinates?.slice(0, 2),
+    sampleAirport: airports.features[0]?.geometry.coordinates,
+  })
 
   map.addSource(FLIGHT_MAP_ROUTES_SOURCE, {
     type: 'geojson',
@@ -201,10 +205,21 @@ function frameMap(map: Map) {
 }
 
 function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
-  window.clearTimeout(styleLoadTimer)
-  if (mapReady.value) overlayListenersBound = false
-  map.setProjection({ type: 'globe' })
-  installOverlays(map)
+  try {
+    map.setProjection({ type: 'globe' })
+  } catch {
+    return
+  }
+  if (!overlaysInstalled) {
+    try {
+      installOverlays(map)
+      overlaysInstalled = true
+    } catch {
+      return
+    }
+  } else {
+    pushOverlayData(map)
+  }
   const shouldFrame = options.frame ?? !mapReady.value
   if (shouldFrame) {
     frameMap(map)
@@ -214,14 +229,12 @@ function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
   map.setProjection({ type: 'globe' })
   mapReady.value = true
   scheduleMapResize(map)
-  if (import.meta.dev) {
-    console.info('[FlightMapGlobe] style ready', {
-      projection: map.getProjection().type,
-      routeLayer: !!map.getLayer(FLIGHT_MAP_ROUTES_LAYER),
-      airportLayer: !!map.getLayer(FLIGHT_MAP_AIRPORTS_LAYER),
-      framed: shouldFrame,
-    })
-  }
+  console.info('[flight-map] style ready', {
+    projection: map.getProjection()?.type,
+    routeLayer: !!map.getLayer(FLIGHT_MAP_ROUTES_LAYER),
+    airportLayer: !!map.getLayer(FLIGHT_MAP_AIRPORTS_LAYER),
+    framed: shouldFrame,
+  })
 }
 
 function resetView() {
@@ -264,81 +277,64 @@ function scheduleMapResize(map: Map) {
   })
 }
 
-function scheduleStyleLoadWatch(map: Map, onGiveUp: () => void, attempt: number) {
-  window.clearTimeout(styleLoadTimer)
-  const delayMs = attempt === 0 ? 25_000 : 20_000
-  styleLoadTimer = window.setTimeout(() => {
-    if (mapReady.value) return
-    const online = typeof navigator !== 'undefined' && navigator.onLine
-    if (online && attempt < 2) {
-      styleLoadAttempts = attempt + 1
-      try {
-        map.setStyle(openFreeMapStyleForTheme(props.isDarkMode), {
-          transformStyle: globeTransformStyle,
-        })
-        map.once('style.load', () => {
-          queueMicrotask(() => completeInitialStyle(map))
-        })
-      } catch {
-        onGiveUp()
-        return
-      }
-      scheduleStyleLoadWatch(map, onGiveUp, attempt + 1)
-      return
-    }
-    onGiveUp()
-  }, delayMs)
-}
-
 function completeInitialStyle(map: Map) {
   if (mapReady.value) return
-  if (!map.isStyleLoaded() && !map.loaded()) return
+  try {
+    if (!map.getStyle()) return
+  } catch {
+    return
+  }
   onStyleReady(map, { frame: true })
   scheduleMapResize(map)
 }
 
 async function initMap() {
   if (!mapContainer.value || preferOfflineBasemap.value) return
-  const maplibregl = await ensureMapLibreWorker()
+  let maplibregl: Awaited<ReturnType<typeof ensureMapLibreWorker>>
+  try {
+    maplibregl = await ensureMapLibreWorker()
+  } catch {
+    tilesUnavailable.value = true
+    return
+  }
 
-  styleLoadAttempts = 0
-
-  const map = new maplibregl.Map({
-    container: mapContainer.value,
-    style: openFreeMapStyleForTheme(props.isDarkMode),
-    transformStyle: globeTransformStyle,
-    center: [-98, 38],
-    zoom: 1.75,
-    attributionControl: { compact: true },
-    preserveDrawingBuffer: true,
-    fadeDuration: 0,
+  const { style } = await loadFlightMapBasemapStyle(props.isDarkMode, {
+    forceLocal: props.forceLocalBasemap === true,
   })
+
+  let map: Map
+  try {
+    map = new maplibregl.Map({
+      container: mapContainer.value,
+      style,
+      transformStyle: globeTransformStyle,
+      center: [-98, 38],
+      zoom: 1.75,
+      attributionControl: { compact: true },
+      preserveDrawingBuffer: true,
+      fadeDuration: 0,
+    })
+  } catch {
+    tilesUnavailable.value = true
+    return
+  }
 
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
   mapInstance.value = map
 
-  const giveUpToOfflineBasemap = () => {
-    if (mapReady.value) return
-    tilesUnavailable.value = true
-    destroyMap()
-  }
-
-  scheduleStyleLoadWatch(map, giveUpToOfflineBasemap, 0)
-
   const tryCompleteInitialStyle = () => completeInitialStyle(map)
-
-  map.once('load', tryCompleteInitialStyle)
   map.once('style.load', tryCompleteInitialStyle)
-  map.once('idle', tryCompleteInitialStyle)
+  map.once('load', tryCompleteInitialStyle)
   queueMicrotask(tryCompleteInitialStyle)
 
   map.on('error', (ev) => {
-    if (mapReady.value) return
     const withSource = ev as { sourceId?: string; tile?: unknown }
     if (withSource.sourceId || withSource.tile) return
     const msg = String(ev.error?.message ?? '')
-    if (!/style|sprite|glyph/i.test(msg) || /tile/i.test(msg)) return
-    giveUpToOfflineBasemap()
+    if (/webgl|failed to initialize/i.test(msg) && !mapReady.value) {
+      tilesUnavailable.value = true
+      destroyMap()
+    }
   })
 
   map.on('click', onMapClick)
@@ -352,13 +348,13 @@ async function initMap() {
 }
 
 function destroyMap() {
-  window.clearTimeout(styleLoadTimer)
   resizeObserver?.disconnect()
   resizeObserver = undefined
   mapInstance.value?.remove()
   mapInstance.value = null
   mapReady.value = false
   overlayListenersBound = false
+  overlaysInstalled = false
 }
 
 function getShareCanvas(): HTMLCanvasElement | null {
@@ -397,10 +393,17 @@ watch(
   (isDark) => {
     const map = mapInstance.value
     if (!map || preferOfflineBasemap.value) return
-    map.once('style.load', () => {
-      onStyleReady(map, { frame: false })
-    })
-    map.setStyle(openFreeMapStyleForTheme(isDark), { transformStyle: globeTransformStyle })
+    overlaysInstalled = false
+    overlayListenersBound = false
+    mapReady.value = false
+    void loadFlightMapBasemapStyle(isDark, { forceLocal: props.forceLocalBasemap === true }).then(
+      ({ style }) => {
+        map.once('style.load', () => {
+          onStyleReady(map, { frame: false })
+        })
+        map.setStyle(style, { transformStyle: globeTransformStyle })
+      }
+    )
   }
 )
 

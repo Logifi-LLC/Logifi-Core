@@ -7,7 +7,6 @@ import {
   normalizeFlightMapAirportToken,
   resolveFlightMapAirport,
 } from './flightMapAirportLookup'
-import { toCatalogAirportCode } from '../../shared/airportCodeCanonical'
 import { inferLogbookType } from './importSimulator'
 import { buildSupersededIdSet } from './logEntryAmendments'
 import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
@@ -315,9 +314,7 @@ export function buildFlightMapData(
     const depResolved = resolve(depRaw)
     const destResolved = resolve(destRaw)
 
-    const depCanon = toCatalogAirportCode(depRaw)
-    const destCanon = toCatalogAirportCode(destRaw)
-    if (depResolved && destResolved && depCanon === destCanon) {
+    if (depResolved && destResolved && depResolved.catalogCode === destResolved.catalogCode) {
       localLegs += 1
       const row = ensureAirport(depResolved.catalogCode, depResolved.info)
       row.localLegs += 1

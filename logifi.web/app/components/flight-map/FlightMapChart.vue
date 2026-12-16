@@ -75,13 +75,13 @@ function measure() {
     height.value = 160
     return
   }
-  const measuredH = measureHostHeight(el)
-  if (measuredH > 200) {
-    height.value = Math.max(320, Math.min(720, measuredH))
+  const measuredH = Math.max(rect.height, measureHostHeight(el))
+  if (measuredH > 80) {
+    height.value = Math.max(360, Math.floor(measuredH))
     return
   }
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800
-  height.value = Math.max(360, Math.min(720, Math.round(vh - 140)))
+  height.value = Math.max(360, Math.round(vh - 140))
 }
 
 function projectPoint(lon: number, lat: number): [number, number] | null {
@@ -195,18 +195,22 @@ onUnmounted(() => {
   resizeObserver?.disconnect()
 })
 
-watch([() => props.airports, width], () => fitProjection(), { deep: true })
+watch([() => props.airports, width, height], () => fitProjection(), { deep: true })
 
 defineExpose({ getSvgElement })
 </script>
 
 <template>
-  <div ref="rootEl" class="relative h-full min-h-0 w-full flex-1">
+  <div
+    ref="rootEl"
+    class="min-h-0 w-full"
+    :class="compact ? 'relative min-h-[160px]' : 'absolute inset-0 h-full'"
+  >
     <svg
       ref="svgRef"
-      :width="width"
-      :height="height"
-      class="block h-full min-h-0 w-full max-w-full select-none"
+      :viewBox="`0 0 ${width} ${height}`"
+      preserveAspectRatio="xMidYMid meet"
+      class="block h-full w-full max-w-none select-none"
       :class="interactive ? 'touch-none' : 'pointer-events-none'"
       role="img"
       aria-label="Flight map"

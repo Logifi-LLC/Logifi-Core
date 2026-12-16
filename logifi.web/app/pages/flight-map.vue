@@ -442,7 +442,7 @@ watch(
 
 <style scoped>
 .flight-map-canvas-host {
-  flex: 1 1 auto;
-  min-height: min(360px, 100%);
+  flex: 1 1 0;
+  min-height: 360px;
 }
 </style>

@@ -12,7 +12,7 @@ export function normalizeFlightMapAirportToken(raw: string): string {
   return normalizeAirportCodeInput(raw)
 }
 
-const AIRPORT_TOKEN_RE = /^K?[A-Z0-9]{3}$/
+const AIRPORT_TOKEN_RE = /^[A-Z0-9]{3,4}$/
 
 /**
  * Pull a single airport code from dep/dest fields that may contain glued routes (KLGA-KMEM, LGA MEM).
@@ -51,7 +51,7 @@ function canonicalResolvedCatalogCode(
 
 function lookupOneCode(catalogCode: string): Pick<
   AirportInfo,
-  'code' | 'name' | 'latitude' | 'longitude'
+  'code' | 'icao' | 'name' | 'latitude' | 'longitude'
 > | null {
   const fromClient = lookupAirportLocal(catalogCode)
   if (fromClient?.latitude != null && fromClient.longitude != null) {

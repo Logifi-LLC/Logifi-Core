@@ -16,3 +16,50 @@ export function globeTransformStyle(
   next.projection = { type: 'globe' }
   return next
 }
+
+/** Same-origin globe with no remote tiles — used when OpenFreeMap is blocked or offline-unfriendly. */
+export function emptyGlobeStyle(isDarkMode: boolean): StyleSpecification {
+  return {
+    version: 8,
+    name: 'logifi-globe-local',
+    projection: { type: 'globe' },
+    sources: {},
+    layers: [
+      {
+        id: 'background',
+        type: 'background',
+        paint: {
+          'background-color': isDarkMode ? '#0b1220' : '#9ec3e6',
+        },
+      },
+    ],
+    sky: {
+      'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 0.35, 8, 0],
+    },
+  }
+}
+
+const STYLE_FETCH_MS = 8_000
+
+/** Fetch OpenFreeMap JSON (so MapLibre does not hang on a blocked style URL). Falls back to a local globe. */
+export async function loadFlightMapBasemapStyle(
+  isDarkMode: boolean,
+  options: { forceLocal?: boolean } = {}
+): Promise<{ style: StyleSpecification; usedOpenFreeMap: boolean }> {
+  if (options.forceLocal) {
+    return { style: emptyGlobeStyle(isDarkMode), usedOpenFreeMap: false }
+  }
+  const url = openFreeMapStyleForTheme(isDarkMode)
+  try {
+    const ctrl = new AbortController()
+    const timer = window.setTimeout(() => ctrl.abort(), STYLE_FETCH_MS)
+    const res = await fetch(url, { signal: ctrl.signal })
+    window.clearTimeout(timer)
+    if (!res.ok) return { style: emptyGlobeStyle(isDarkMode), usedOpenFreeMap: false }
+    const json = (await res.json()) as StyleSpecification
+    json.projection = { type: 'globe' }
+    return { style: json, usedOpenFreeMap: true }
+  } catch {
+    return { style: emptyGlobeStyle(isDarkMode), usedOpenFreeMap: false }
+  }
+}

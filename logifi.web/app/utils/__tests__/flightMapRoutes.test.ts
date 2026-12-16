@@ -76,6 +76,7 @@ describe('extractFlightMapEndpoint', () => {
     expect(extractFlightMapEndpoint('KLGA-KMEM', 'destination')).toBe('KMEM')
     expect(extractFlightMapEndpoint('LGA-MEM', 'departure')).toBe('LGA')
     expect(extractFlightMapEndpoint('LGA MEM', 'destination')).toBe('MEM')
+    expect(extractFlightMapEndpoint('EGLL-LFPG', 'destination')).toBe('LFPG')
   })
 })
 
@@ -93,6 +94,39 @@ describe('real catalog local legs', () => {
     const result = buildFlightMapData(entries, defaultFlightMapFilters(), resolve, '2026-06-01')
     expect(result.localLegs).toBe(1)
     expect(result.routeLegsMapped).toBe(4)
+  })
+
+  it('keeps mixed IATA/ICAO airline city pairs as route legs, not locals', () => {
+    __setAirportClientDbForTests(loadAirportClientDbFixture())
+    const resolve = createFlightMapAirportLookup()
+    const pairs: Array<[string, string]> = [
+      ['LGA', 'BOS'],
+      ['lga', 'KBOS'],
+      ['KLGA', 'MEM'],
+      ['EWR', 'KSFO'],
+      ['ORD', 'DFW'],
+      ['KATL', 'MIA'],
+      ['DCA', 'KBOS'],
+      ['PIT', 'KLGA'],
+      ['CLT', 'LGA'],
+      ['DTW', 'KDCA'],
+      ['JFK', 'LAX'],
+      ['IAD', 'ORD'],
+      ['BNA', 'KLGA'],
+      ['RDU', 'BOS'],
+      ['MCO', 'KEWR'],
+    ]
+    const entries = [
+      ...pairs.map(([departure, destination], i) =>
+        entry({ id: `p-${i}`, departure, destination, date: '2026-03-01' })
+      ),
+      entry({ id: 'local-lga', departure: 'KLGA', destination: 'lga', date: '2026-03-02' }),
+      entry({ id: 'local-ord', departure: 'ORD', destination: 'KORD', date: '2026-03-03' }),
+    ]
+    const result = buildFlightMapData(entries, defaultFlightMapFilters(), resolve, '2026-06-01')
+    expect(result.localLegs).toBe(2)
+    expect(result.routeLegsMapped).toBe(pairs.length)
+    expect(result.skipped.unresolvedLegs).toBe(0)
   })
 })
 
