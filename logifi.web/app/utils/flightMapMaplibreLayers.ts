@@ -1,0 +1,35 @@
+import type { Map } from 'maplibre-gl'
+
+export const FLIGHT_MAP_ROUTES_SOURCE = 'logifi-routes'
+export const FLIGHT_MAP_AIRPORTS_SOURCE = 'logifi-airports'
+export const FLIGHT_MAP_ROUTES_LAYER = 'logifi-routes-line'
+export const FLIGHT_MAP_AIRPORTS_LAYER = 'logifi-airports-circle'
+export const FLIGHT_MAP_AIRPORTS_LABEL_LAYER = 'logifi-airports-label'
+
+const LOGIFI_LAYER_IDS = [
+  FLIGHT_MAP_AIRPORTS_LABEL_LAYER,
+  FLIGHT_MAP_AIRPORTS_LAYER,
+  FLIGHT_MAP_ROUTES_LAYER,
+] as const
+
+const LOGIFI_SOURCE_IDS = [FLIGHT_MAP_ROUTES_SOURCE, FLIGHT_MAP_AIRPORTS_SOURCE] as const
+
+/** Insert custom layers above land but under map label clutter when possible. */
+export function firstSymbolLayerId(map: Map): string | undefined {
+  const layers = map.getStyle()?.layers ?? []
+  for (const layer of layers) {
+    if (layer.type === 'symbol' && layer.layout && 'text-field' in layer.layout) {
+      return layer.id
+    }
+  }
+  return undefined
+}
+
+export function removeLogifiOverlay(map: Map): void {
+  for (const id of LOGIFI_LAYER_IDS) {
+    if (map.getLayer(id)) map.removeLayer(id)
+  }
+  for (const id of LOGIFI_SOURCE_IDS) {
+    if (map.getSource(id)) map.removeSource(id)
+  }
+}

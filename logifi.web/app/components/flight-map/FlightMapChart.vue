@@ -100,10 +100,14 @@ function fitProjection() {
             [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1]))],
             [Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))],
           ]
+    const padLeft = 20
+    const padTop = 20
+    const padRight = 52
+    const padBottom = 20
     baseProjection.fitExtent(
       [
-        [16, 16],
-        [width.value - 16, height.value - 16],
+        [padLeft, padTop],
+        [width.value - padRight, height.value - padBottom],
       ],
       {
         type: 'Feature',

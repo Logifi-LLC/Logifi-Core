@@ -37,8 +37,8 @@ export function buildFlightMapRoutesGeoJson(
         pairKey: route.pairKey,
         legCount: route.legCount,
         color: getRouteStrokeColorForCategory(route.category, isDarkMode),
-        width: routeStrokeWidth(route.legCount),
-        opacity: dimmed ? 0.25 : 0.6,
+        width: Math.max(3, routeStrokeWidth(route.legCount) * 1.25),
+        opacity: dimmed ? 0.35 : 0.85,
       },
       geometry: {
         type: 'LineString',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildFlightMapRoutesGeoJson } from '../flightMapGeoJson'
+import { buildFlightMapAirportsGeoJson, buildFlightMapRoutesGeoJson } from '../flightMapGeoJson'
 import type { FlightMapRoute } from '../flightMapRoutes'
 
 describe('buildFlightMapRoutesGeoJson', () => {
@@ -19,9 +19,16 @@ describe('buildFlightMapRoutesGeoJson', () => {
     ]
     const fc = buildFlightMapRoutesGeoJson(routes, false, null, false)
     expect(fc.features).toHaveLength(1)
-    expect(fc.features[0]?.geometry.coordinates).toHaveLength(2)
+    const coords = fc.features[0]?.geometry.coordinates ?? []
+    expect(coords.length).toBeGreaterThanOrEqual(2)
+    const first = coords[0]!
+    const last = coords[coords.length - 1]!
+    expect(first[0]).toBeCloseTo(-73.87, 1)
+    expect(first[1]).toBeCloseTo(40.77, 1)
+    expect(last[0]).toBeCloseTo(-71.0, 0)
+    expect(last[1]).toBeCloseTo(42.36, 0)
     expect(fc.features[0]?.properties?.width).toBeGreaterThan(0)
-    expect(fc.features[0]?.properties?.opacity).toBe(0.6)
+    expect(fc.features[0]?.properties?.opacity).toBe(0.85)
   })
 
   it('dims non-selected routes when highlighted', () => {
@@ -51,6 +58,29 @@ describe('buildFlightMapRoutesGeoJson', () => {
     ]
     const fc = buildFlightMapRoutesGeoJson(routes, true, 'A|B', true)
     const dimmed = fc.features.find((f) => f.properties?.pairKey === 'C|D')
-    expect(dimmed?.properties?.opacity).toBe(0.25)
+    expect(dimmed?.properties?.opacity).toBe(0.35)
+  })
+})
+
+describe('buildFlightMapAirportsGeoJson', () => {
+  it('uses GeoJSON [lng, lat] order for points', () => {
+    const fc = buildFlightMapAirportsGeoJson(
+      [
+        {
+          code: 'KBOS',
+          name: 'Boston',
+          latitude: 42.36,
+          longitude: -71.01,
+          legsIn: 1,
+          legsOut: 2,
+          localLegs: 0,
+          totalLegs: 3,
+          firstFlown: null,
+          lastFlown: null,
+        },
+      ],
+      null
+    )
+    expect(fc.features[0]?.geometry.coordinates).toEqual([-71.01, 42.36])
   })
 })

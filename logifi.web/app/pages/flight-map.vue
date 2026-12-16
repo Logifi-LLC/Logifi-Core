@@ -261,7 +261,9 @@ watch(
       </div>
     </header>
 
-    <main class="mx-auto flex w-full max-w-6xl flex-1 flex-col px-1 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:px-2">
+    <main
+      class="mx-auto flex w-full max-w-6xl min-h-0 flex-1 flex-col px-1 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:px-2"
+    >
       <p v-if="loading" class="px-2 py-3 text-sm" :class="muted">Loading…</p>
       <p v-else-if="loadError" class="px-2 py-3 text-sm text-red-600 dark:text-red-400">{{ loadError }}</p>
       <p v-else-if="!isAuthenticated" class="px-2 py-3 text-sm" :class="muted">
@@ -285,17 +287,23 @@ watch(
       </div>
       <div
         v-if="!loading && legsMappedTotal(mapData) > 0"
-        class="flex min-h-0 flex-1 flex-col min-h-[calc(100dvh-8.5rem)]"
+        class="flex min-h-0 flex-1 flex-col"
       >
-        <div class="min-h-0 min-h-[280px] flex-1">
+        <div class="flight-map-canvas-host relative min-h-0 w-full flex-1 shrink-0">
           <ClientOnly>
-            <FlightMapGlobe
-              ref="mapChartRef"
-              :routes="mapData.routes"
-              :airports="mapData.airports"
-              :is-dark-mode="isDark"
-              @select-airport="selectedAirport = $event"
-            />
+            <div class="h-full w-full">
+              <FlightMapGlobe
+                ref="mapChartRef"
+                class="h-full w-full"
+                :routes="mapData.routes"
+                :airports="mapData.airports"
+                :is-dark-mode="isDark"
+                @select-airport="selectedAirport = $event"
+              />
+            </div>
+            <template #fallback>
+              <div class="min-h-[360px] w-full" :class="muted">Loading map…</div>
+            </template>
           </ClientOnly>
         </div>
         <div
@@ -434,3 +442,12 @@ watch(
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+.flight-map-canvas-host {
+  min-height: 360px;
+  height: calc(
+    100dvh - 8.75rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+}
+</style>

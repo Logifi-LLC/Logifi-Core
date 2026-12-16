@@ -1,15 +1,14 @@
 import type { Map } from 'maplibre-gl'
+import maplibreWorkerUrl from '~/utils/maplibreWorkerUrl'
 
 let workerReady: Promise<void> | null = null
 
-/** Configure the MapLibre worker once per app load (Vite-friendly). */
+/** Configure the MapLibre worker once per app load (Vite-bundled, same-origin). */
 export async function ensureMapLibreWorker(): Promise<typeof import('maplibre-gl')> {
   const maplibregl = await import('maplibre-gl')
   if (!workerReady) {
     workerReady = Promise.resolve().then(() => {
-      maplibregl.setWorkerUrl(
-        new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString()
-      )
+      maplibregl.setWorkerUrl(maplibreWorkerUrl)
     })
   }
   await workerReady
@@ -18,18 +17,26 @@ export async function ensureMapLibreWorker(): Promise<typeof import('maplibre-gl
 
 export type MapLibreModule = typeof import('maplibre-gl')
 
+export interface FitAirportsOptions {
+  padding?: number
+  maxZoom?: number
+}
+
 export function fitMapToAirports(
   map: Map,
   airports: { longitude: number; latitude: number }[],
-  padding = 48
+  options: FitAirportsOptions | number = 48
 ): void {
+  const padding = typeof options === 'number' ? options : (options.padding ?? 48)
+  const maxZoom = typeof options === 'number' ? 5 : (options.maxZoom ?? 5)
+
   if (airports.length === 0) {
-    map.jumpTo({ center: [-98, 38], zoom: 1.8 })
+    showDefaultGlobe(map)
     return
   }
   if (airports.length === 1) {
     const a = airports[0]!
-    map.jumpTo({ center: [a.longitude, a.latitude], zoom: 5 })
+    map.jumpTo({ center: [a.longitude, a.latitude], zoom: Math.min(maxZoom, 5) })
     return
   }
   let minLon = Infinity
@@ -47,12 +54,32 @@ export function fitMapToAirports(
       [minLon, minLat],
       [maxLon, maxLat],
     ],
-    { padding, duration: 0, maxZoom: 6 }
+    { padding, duration: 0, maxZoom }
   )
 }
 
-/** Default interactive globe framing before airport bounds are known. */
+/** Default interactive globe framing (curvature visible). */
 export function showDefaultGlobe(map: Map): void {
+  applyGlobeProjection(map)
+  map.jumpTo({ center: [-98, 38], zoom: 1.75, bearing: 0, pitch: 0 })
+}
+
+export function applyGlobeProjection(map: Map): void {
   map.setProjection({ type: 'globe' })
-  map.jumpTo({ center: [-98, 38], zoom: 1.35, bearing: 0, pitch: 0 })
+}
+
+/** Globe-first framing, then fit airports without zooming in past maxZoom. */
+export function frameGlobeToAirports(
+  map: Map,
+  airports: { longitude: number; latitude: number }[],
+  padding = 56,
+  maxZoom = 3.4
+): void {
+  applyGlobeProjection(map)
+  showDefaultGlobe(map)
+  if (airports.length === 0) return
+  map.once('idle', () => {
+    fitMapToAirports(map, airports, { padding, maxZoom })
+    applyGlobeProjection(map)
+  })
 }
