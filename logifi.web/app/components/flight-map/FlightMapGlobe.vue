@@ -378,6 +378,34 @@ async function initMap() {
   }
 
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+  let resetCtrlRoot: HTMLElement | null = null
+  map.addControl(
+    {
+      onAdd() {
+        const container = document.createElement('div')
+        container.className = 'maplibregl-ctrl maplibregl-ctrl-group'
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'flight-map-reset-ctrl'
+        button.setAttribute('aria-label', 'Reset globe')
+        button.title = 'Reset'
+        button.textContent = 'Reset'
+        button.addEventListener('click', (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          resetView()
+        })
+        container.appendChild(button)
+        resetCtrlRoot = container
+        return container
+      },
+      onRemove() {
+        resetCtrlRoot?.remove()
+        resetCtrlRoot = null
+      },
+    },
+    'top-right'
+  )
   mapInstance.value = map
   ;(mapContainer.value as HTMLElement & { __logifiMap?: Map }).__logifiMap = map
 
@@ -519,20 +547,6 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
         role="img"
         aria-label="Flight map"
       />
-      <button
-        v-show="mapReady"
-        type="button"
-        class="absolute left-2 z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-xs font-medium shadow-md"
-        :class="[
-          selectedCode || highlightedRouteKey ? 'bottom-32' : 'bottom-3',
-          isDarkMode
-            ? 'border-gray-500 bg-gray-900 text-gray-100'
-            : 'border-gray-200 bg-white text-gray-800',
-        ]"
-        @click="resetView"
-      >
-        Reset globe
-      </button>
     </template>
   </div>
 </template>
@@ -552,6 +566,15 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
 :deep(.maplibregl-ctrl-group button) {
   width: 44px;
   height: 44px;
+}
+:deep(.flight-map-reset-ctrl) {
+  width: auto;
+  min-width: 44px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-family: inherit;
+  font-weight: 600;
+  line-height: 1;
 }
 :deep(.maplibregl-ctrl-attrib) {
   font-size: 10px;

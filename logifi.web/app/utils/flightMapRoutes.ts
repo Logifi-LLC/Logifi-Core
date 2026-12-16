@@ -14,7 +14,7 @@ import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import type { LogEntry } from './logbookTypes'
 import type { AirportInfo } from '../../shared/airportLookup'
 
-export type FlightMapDatePreset = 'all' | 'last12' | 'custom'
+export type FlightMapDatePreset = 'all' | 'last12' | 'ytd' | 'custom'
 
 export interface FlightMapFilters {
   datePreset: FlightMapDatePreset
@@ -115,8 +115,7 @@ function entryInDateWindow(
   const ymd = normalizeCalendarYmd(entry.date)
   if (!ymd) return false
   if (filters.year != null) {
-    const entryYear = Number(ymd.slice(0, 4))
-    if (entryYear !== filters.year) return false
+    return Number(ymd.slice(0, 4)) === filters.year
   }
   if (filters.datePreset === 'all') return true
   if (filters.datePreset === 'last12') {
@@ -129,11 +128,40 @@ function entryInDateWindow(
     const start = `${startDate.getFullYear()}-${mm}-${dd}`
     return ymd >= start && ymd <= end
   }
+  if (filters.datePreset === 'ytd') {
+    const year = todayYmd.slice(0, 4)
+    return ymd >= `${year}-01-01` && ymd <= todayYmd
+  }
   const from = filters.customFrom ? normalizeCalendarYmd(filters.customFrom) : null
   const to = filters.customTo ? normalizeCalendarYmd(filters.customTo) : null
   if (from && ymd < from) return false
   if (to && ymd > to) return false
   return true
+}
+
+export function flightMapSourceCounts(
+  entries: LogEntry[],
+  filters: Pick<FlightMapFilters, 'datePreset' | 'customFrom' | 'customTo' | 'year'>,
+  todayYmd: string
+): Record<EntrySourceCategory, number> {
+  const counts: Record<EntrySourceCategory, number> = {
+    logbook_builder: 0,
+    imported: 0,
+    autofi_partner: 0,
+    manual_acars: 0,
+  }
+  const rangeFilters: FlightMapFilters = {
+    ...defaultFlightMapFilters(),
+    datePreset: filters.datePreset,
+    customFrom: filters.customFrom,
+    customTo: filters.customTo,
+    year: filters.year,
+  }
+  for (const entry of entries) {
+    if (!entryInDateWindow(entry, rangeFilters, todayYmd)) continue
+    counts[getEntrySourceCategory(entry)] += 1
+  }
+  return counts
 }
 
 function undirectedPairKey(a: string, b: string): string {

@@ -37,6 +37,7 @@ export const DEVICE_GLOBAL_STORAGE_KEYS = {
   AIRCRAFT_CACHE: 'logifi://aircraft-cache-v2',
   AIRPORT_CACHE: 'logifi://airport-cache',
   UPDATES_DISMISSED: 'logifi-updates-dismissed-id',
+  FLIGHT_MAP_RANGE: 'logifi-flight-map-range',
 } as const
 
 export function scopedKey(baseKey: string, userId: string): string {

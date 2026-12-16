@@ -17,6 +17,7 @@ import {
   defaultFlightMapFilters,
   flightMapFitCamera,
   flightMapFitCoordinates,
+  flightMapSourceCounts,
   listFlightMapYears,
   routeStrokeWidth,
   splitLineAtDateline,
@@ -583,5 +584,86 @@ describe('implausible route stops (real catalog)', () => {
     expect(result.routes[0]?.flights.map((f) => f.id)).toEqual(['newer', 'older'])
     const bos = result.airports.find((a) => a.code === 'KBOS')
     expect(bos?.flights.map((f) => f.id)).toEqual(['newer', 'older'])
+  })
+})
+
+describe('flight map date range', () => {
+  it('keeps a rolling last-12 window and drops older legs', () => {
+    const result = buildFlightMapData(
+      [
+        entry({ id: 'in', date: '2025-07-01', departure: 'KAAA', destination: 'KBBB' }),
+        entry({ id: 'out', date: '2025-05-01', departure: 'KAAA', destination: 'KCCC' }),
+      ],
+      { ...defaultFlightMapFilters(), datePreset: 'last12' },
+      lookup,
+      '2026-06-01'
+    )
+    expect(result.routeLegsMapped).toBe(1)
+    expect(result.routes[0]?.flights.map((f) => f.id)).toEqual(['in'])
+  })
+
+  it('keeps YTD from Jan 1 of the as-of year', () => {
+    const result = buildFlightMapData(
+      [
+        entry({ id: 'in', date: '2026-01-01', departure: 'KAAA', destination: 'KBBB' }),
+        entry({ id: 'out', date: '2025-12-31', departure: 'KAAA', destination: 'KCCC' }),
+      ],
+      { ...defaultFlightMapFilters(), datePreset: 'ytd' },
+      lookup,
+      '2026-06-01'
+    )
+    expect(result.routeLegsMapped).toBe(1)
+    expect(result.routes[0]?.flights.map((f) => f.id)).toEqual(['in'])
+  })
+
+  it('uses a selected year instead of last-12', () => {
+    const result = buildFlightMapData(
+      [
+        entry({ id: 'y24', date: '2024-08-01', departure: 'KAAA', destination: 'KBBB' }),
+        entry({ id: 'y26', date: '2026-03-01', departure: 'KAAA', destination: 'KCCC' }),
+      ],
+      { ...defaultFlightMapFilters(), datePreset: 'last12', year: 2024 },
+      lookup,
+      '2026-06-01'
+    )
+    expect(result.routeLegsMapped).toBe(1)
+    expect(result.routes[0]?.flights.map((f) => f.id)).toEqual(['y24'])
+  })
+
+  it('counts sources in range even when a category is hidden on the map', () => {
+    const entries = [
+      entry({
+        id: 'manual',
+        date: '2026-03-01',
+        departure: 'KAAA',
+        destination: 'KBBB',
+        isImported: false,
+      }),
+      entry({
+        id: 'builder',
+        date: '2026-03-02',
+        departure: 'KAAA',
+        destination: 'KBBB',
+        isImported: true,
+        importSource: 'logbook_builder',
+      }),
+      entry({
+        id: 'old-import',
+        date: '2024-03-02',
+        departure: 'KAAA',
+        destination: 'KBBB',
+        isImported: true,
+        importSource: 'foreflight',
+      }),
+    ]
+    const counts = flightMapSourceCounts(
+      entries,
+      { datePreset: 'last12', customFrom: null, customTo: null, year: null },
+      '2026-06-01'
+    )
+    expect(counts.manual_acars).toBe(1)
+    expect(counts.logbook_builder).toBe(1)
+    expect(counts.imported).toBe(0)
+    expect(counts.autofi_partner).toBe(0)
   })
 })
