@@ -68,18 +68,18 @@ export function applyGlobeProjection(map: Map): void {
   map.setProjection({ type: 'globe' })
 }
 
-/** Globe-first framing, then fit airports without zooming in past maxZoom. */
+/** Fit airports on a globe projection (re-apply projection after fitBounds). */
 export function frameGlobeToAirports(
   map: Map,
   airports: { longitude: number; latitude: number }[],
   padding = 56,
-  maxZoom = 3.4
+  maxZoom = 4.5
 ): void {
   applyGlobeProjection(map)
-  showDefaultGlobe(map)
-  if (airports.length === 0) return
-  map.once('idle', () => {
-    fitMapToAirports(map, airports, { padding, maxZoom })
-    applyGlobeProjection(map)
-  })
+  if (airports.length === 0) {
+    showDefaultGlobe(map)
+    return
+  }
+  fitMapToAirports(map, airports, { padding, maxZoom })
+  applyGlobeProjection(map)
 }

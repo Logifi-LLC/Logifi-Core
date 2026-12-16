@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { geoNaturalEarth1, geoPath, type GeoProjection } from 'd3-geo'
+import { feature, mesh } from 'topojson-client'
+import type { FeatureCollection, Geometry } from 'geojson'
 import {
   getRouteStrokeColorForCategory,
   type EntrySourceCategory,
@@ -11,6 +13,10 @@ import {
   type FlightMapAirportNode,
   type FlightMapRoute,
 } from '~/utils/flightMapRoutes'
+
+const WORLD_COUNTRIES_URL = '/data/world-countries-50m.json'
+const WORLD_LAND_URL = '/data/world-land-50m.json'
+const US_STATES_URL = '/data/us-states-10m.json'
 
 const props = withDefaults(
   defineProps<{
@@ -35,14 +41,30 @@ const height = ref(280)
 const highlightedRouteKey = ref<string | null>(null)
 const selectedCode = ref<string | null>(null)
 
+const landPath = ref('')
+const countryBorderPath = ref('')
+const stateBorderPath = ref('')
+
 let baseProjection: GeoProjection | null = null
 let basePath: ReturnType<typeof geoPath> | null = null
 let resizeObserver: ResizeObserver | null = null
+let landFeatures: FeatureCollection<Geometry> | null = null
+let countryMesh: Geometry | null = null
+let stateMesh: Geometry | null = null
 
 const labeledAirports = computed(() => {
   const limit = props.compact ? 6 : 12
   return [...props.airports].sort((a, b) => b.totalLegs - a.totalLegs).slice(0, limit)
 })
+
+function measureHostHeight(el: HTMLElement): number {
+  const host =
+    (el.closest('.flight-map-canvas-host') as HTMLElement | null) ??
+    (el.parentElement?.closest('[class*="flex-1"]') as HTMLElement | null) ??
+    el.parentElement
+  const rect = (host ?? el).getBoundingClientRect()
+  return Math.floor(rect.height)
+}
 
 function measure() {
   const el = rootEl.value
@@ -53,13 +75,13 @@ function measure() {
     height.value = 160
     return
   }
-  const measuredH = rect.height
+  const measuredH = measureHostHeight(el)
   if (measuredH > 200) {
-    height.value = Math.max(280, Math.min(720, Math.floor(measuredH)))
+    height.value = Math.max(320, Math.min(720, measuredH))
     return
   }
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800
-  height.value = Math.max(320, Math.min(720, Math.round(vh - 140)))
+  height.value = Math.max(360, Math.min(720, Math.round(vh - 140)))
 }
 
 function projectPoint(lon: number, lat: number): [number, number] | null {
@@ -76,6 +98,13 @@ function routeSvgPath(route: FlightMapRoute): string {
 
 function strokeFor(category: EntrySourceCategory): string {
   return getRouteStrokeColorForCategory(category, props.isDarkMode)
+}
+
+function redrawBasemapLayers() {
+  if (!basePath) return
+  if (landFeatures) landPath.value = basePath(landFeatures) ?? ''
+  if (countryMesh) countryBorderPath.value = basePath(countryMesh) ?? ''
+  if (stateMesh) stateBorderPath.value = basePath(stateMesh) ?? ''
 }
 
 function fitProjection() {
@@ -116,6 +145,7 @@ function fitProjection() {
       }
     )
   }
+  redrawBasemapLayers()
 }
 
 function selectAirport(airport: FlightMapAirportNode) {
@@ -128,15 +158,37 @@ function getSvgElement(): SVGSVGElement | null {
 }
 
 onMounted(() => {
-  baseProjection = geoNaturalEarth1()
-  basePath = geoPath(baseProjection)
   measure()
-  fitProjection()
   resizeObserver = new ResizeObserver(() => {
     measure()
     fitProjection()
   })
   if (rootEl.value) resizeObserver.observe(rootEl.value)
+
+  void (async () => {
+    const [countriesRes, landRes, statesRes] = await Promise.all([
+      fetch(WORLD_COUNTRIES_URL),
+      fetch(WORLD_LAND_URL),
+      fetch(US_STATES_URL),
+    ])
+    baseProjection = geoNaturalEarth1()
+    basePath = geoPath(baseProjection)
+
+    if (landRes.ok) {
+      const landTopo = (await landRes.json()) as { objects: { land: object } }
+      landFeatures = feature(landTopo, landTopo.objects.land) as FeatureCollection<Geometry>
+    }
+    if (countriesRes.ok) {
+      const countryTopo = (await countriesRes.json()) as { objects: { countries: object } }
+      countryMesh = mesh(countryTopo, countryTopo.objects.countries, (a, b) => a !== b) as Geometry
+    }
+    if (statesRes.ok) {
+      const stateTopo = (await statesRes.json()) as { objects: { states: object } }
+      stateMesh = mesh(stateTopo, stateTopo.objects.states, (a, b) => a !== b) as Geometry
+    }
+
+    fitProjection()
+  })()
 })
 
 onUnmounted(() => {
@@ -154,12 +206,35 @@ defineExpose({ getSvgElement })
       ref="svgRef"
       :width="width"
       :height="height"
-      class="mx-auto block max-w-full select-none"
+      class="block h-full min-h-0 w-full max-w-full select-none"
       :class="interactive ? 'touch-none' : 'pointer-events-none'"
       role="img"
       aria-label="Flight map"
     >
       <rect :width="width" :height="height" :fill="isDarkMode ? '#030712' : '#f3f4f6'" />
+      <path
+        v-if="landPath"
+        :d="landPath"
+        :fill="isDarkMode ? '#111827' : '#e5e7eb'"
+        stroke="none"
+      />
+      <path
+        v-if="countryBorderPath"
+        :d="countryBorderPath"
+        fill="none"
+        :stroke="isDarkMode ? '#374151' : '#9ca3af'"
+        stroke-width="0.6"
+        vector-effect="non-scaling-stroke"
+      />
+      <path
+        v-if="stateBorderPath"
+        :d="stateBorderPath"
+        fill="none"
+        :stroke="isDarkMode ? '#4b5563' : '#9ca3af'"
+        stroke-width="0.45"
+        vector-effect="non-scaling-stroke"
+        opacity="0.85"
+      />
       <path
         v-for="route in routes"
         :key="route.pairKey"

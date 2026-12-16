@@ -288,7 +288,7 @@ watch(
       >
         <div class="flight-map-canvas-host relative min-h-0 w-full flex-1 shrink-0">
           <ClientOnly>
-            <div class="h-full w-full">
+            <div class="relative h-full min-h-0 w-full">
               <FlightMapGlobe
                 ref="mapChartRef"
                 class="h-full w-full"

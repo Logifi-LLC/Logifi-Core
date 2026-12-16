@@ -1,15 +1,52 @@
 import { toCatalogAirportCode } from '../../shared/airportCodeCanonical'
 import { normalizeAirportCodeInput } from '../../shared/airportDbCore'
+import type { AirportInfo } from '../../shared/airportLookup'
 import {
   ensureAirportSupplementLoaded,
   lookupSupplementAirportLocal,
 } from '../../shared/airportSupplementClient'
-import type { AirportInfo } from '../../shared/airportLookup'
 import { lookupAirportLocal } from '../../shared/airportLookup'
 
 /** Normalize logbook airport tokens (trim, collapse whitespace, uppercase). */
 export function normalizeFlightMapAirportToken(raw: string): string {
   return normalizeAirportCodeInput(raw)
+}
+
+const AIRPORT_TOKEN_RE = /^K?[A-Z0-9]{3}$/
+
+/**
+ * Pull a single airport code from dep/dest fields that may contain glued routes (KLGA-KMEM, LGA MEM).
+ */
+export function extractFlightMapEndpoint(
+  raw: string,
+  side: 'departure' | 'destination'
+): string {
+  const normalized = normalizeFlightMapAirportToken(raw)
+  if (!normalized) return normalized
+
+  const dashParts = normalized.split('-').filter((part) => AIRPORT_TOKEN_RE.test(part))
+  if (dashParts.length >= 2) {
+    return side === 'departure' ? dashParts[0]! : dashParts[dashParts.length - 1]!
+  }
+
+  const spaceParts = raw
+    .trim()
+    .split(/\s+/)
+    .map((part) => normalizeFlightMapAirportToken(part))
+    .filter((part) => AIRPORT_TOKEN_RE.test(part))
+  if (spaceParts.length >= 2) {
+    return side === 'departure' ? spaceParts[0]! : spaceParts[spaceParts.length - 1]!
+  }
+
+  return normalized
+}
+
+function canonicalResolvedCatalogCode(
+  info: Pick<AirportInfo, 'code' | 'icao' | 'latitude' | 'longitude'>
+): string {
+  const fromIcao = info.icao ? toCatalogAirportCode(info.icao) : ''
+  if (fromIcao) return fromIcao
+  return toCatalogAirportCode(info.code)
 }
 
 function lookupOneCode(catalogCode: string): Pick<
@@ -45,7 +82,11 @@ export function resolveFlightMapAirport(
   for (const code of candidates) {
     const info = lookupOneCode(code)
     if (info) {
-      return { catalogCode: code, info }
+      const catalogCode = canonicalResolvedCatalogCode(info)
+      return {
+        catalogCode,
+        info: { ...info, code: catalogCode },
+      }
     }
   }
   return null

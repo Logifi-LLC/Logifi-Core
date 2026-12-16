@@ -2,7 +2,12 @@ import {
   getEntrySourceCategory,
   type EntrySourceCategory,
 } from './entrySourceCategory'
-import { normalizeFlightMapAirportToken, resolveFlightMapAirport } from './flightMapAirportLookup'
+import {
+  extractFlightMapEndpoint,
+  normalizeFlightMapAirportToken,
+  resolveFlightMapAirport,
+} from './flightMapAirportLookup'
+import { toCatalogAirportCode } from '../../shared/airportCodeCanonical'
 import { inferLogbookType } from './importSimulator'
 import { buildSupersededIdSet } from './logEntryAmendments'
 import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
@@ -289,8 +294,15 @@ export function buildFlightMapData(
     const makeModel = (entry.aircraftMakeModel ?? '').trim()
     if (filters.aircraftMakeModel && makeModel !== filters.aircraftMakeModel) continue
 
-    const depRaw = (entry.departure ?? '').trim()
-    const destRaw = (entry.destination ?? '').trim()
+    const depField = (entry.departure ?? '').trim()
+    const destField = (entry.destination ?? '').trim()
+    if (!depField || !destField) {
+      skipped.missingEndpoints += 1
+      continue
+    }
+
+    const depRaw = extractFlightMapEndpoint(depField, 'departure')
+    const destRaw = extractFlightMapEndpoint(destField, 'destination')
     if (!depRaw || !destRaw) {
       skipped.missingEndpoints += 1
       continue
@@ -303,7 +315,9 @@ export function buildFlightMapData(
     const depResolved = resolve(depRaw)
     const destResolved = resolve(destRaw)
 
-    if (depResolved && destResolved && depResolved.catalogCode === destResolved.catalogCode) {
+    const depCanon = toCatalogAirportCode(depRaw)
+    const destCanon = toCatalogAirportCode(destRaw)
+    if (depResolved && destResolved && depCanon === destCanon) {
       localLegs += 1
       const row = ensureAirport(depResolved.catalogCode, depResolved.info)
       row.localLegs += 1

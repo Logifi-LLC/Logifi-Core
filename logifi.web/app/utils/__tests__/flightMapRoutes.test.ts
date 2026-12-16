@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { __setAirportClientDbForTests } from '../../../shared/airportClientDb'
+import { loadAirportClientDbFixture } from '../../../shared/__tests__/airportTestDb'
+import {
+  createFlightMapAirportLookup,
+  extractFlightMapEndpoint,
+} from '../flightMapAirportLookup'
 import {
   buildFlightMapData,
   defaultFlightMapFilters,
@@ -63,6 +69,32 @@ function entry(overrides: Partial<LogEntry> = {}): LogEntry {
     ...overrides,
   }
 }
+
+describe('extractFlightMapEndpoint', () => {
+  it('splits glued ICAO and FAA route tokens for dep vs dest', () => {
+    expect(extractFlightMapEndpoint('KLGA-KMEM', 'departure')).toBe('KLGA')
+    expect(extractFlightMapEndpoint('KLGA-KMEM', 'destination')).toBe('KMEM')
+    expect(extractFlightMapEndpoint('LGA-MEM', 'departure')).toBe('LGA')
+    expect(extractFlightMapEndpoint('LGA MEM', 'destination')).toBe('MEM')
+  })
+})
+
+describe('real catalog local legs', () => {
+  it('does not count inter-city airline pairs as local when aliases resolve to the same candidate code', () => {
+    __setAirportClientDbForTests(loadAirportClientDbFixture())
+    const resolve = createFlightMapAirportLookup()
+    const entries = [
+      entry({ id: 'lga-mem', departure: 'LGA', destination: 'MEM' }),
+      entry({ id: 'glued', departure: 'KLGA-KMEM', destination: 'KLGA-KMEM' }),
+      entry({ id: 'icao-iata', departure: 'KLGA', destination: 'lga' }),
+      entry({ id: 'bos-jfk', departure: 'BOS', destination: 'JFK' }),
+      entry({ id: 'kord-lax', departure: 'KORD', destination: 'KLAX' }),
+    ]
+    const result = buildFlightMapData(entries, defaultFlightMapFilters(), resolve, '2026-06-01')
+    expect(result.localLegs).toBe(1)
+    expect(result.routeLegsMapped).toBe(4)
+  })
+})
 
 describe('mixed airport resolution', () => {
   it('resolves IATA, lowercase, and counts same-airport as local legs', () => {
