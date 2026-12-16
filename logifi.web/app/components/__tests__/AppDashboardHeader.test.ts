@@ -13,13 +13,11 @@ vi.mock('~/components/header/HeaderUtcClockBar.vue', () => ({
   }),
 }))
 
-vi.mock('~/components/endorsements/EndorsementsNavButton.vue', () => ({
-  default: defineComponent({
-    name: 'EndorsementsNavButton',
-    props: ['isDarkMode'],
-    setup() {
-      return () => h('a', { href: '/endorsements', 'aria-label': 'Endorsements' }, 'E')
-    },
+vi.mock('~/composables/useEndorsements', () => ({
+  useEndorsements: () => ({
+    pendingSignatureCount: { value: 0 },
+    fetchMyEndorsements: vi.fn(),
+    fetchInstructorEndorsements: vi.fn(),
   }),
 }))
 
@@ -68,8 +66,10 @@ describe('AppDashboardHeader', () => {
     const globe = wrapper.get('[aria-label="Flight map"]')
     const send = wrapper.get('[aria-label="Profile & Settings"]')
     const feedback = wrapper.get('[aria-label="Send feedback about Logifi"]')
-    expect(globe.classes()).toEqual(expect.arrayContaining(['h-11', 'w-11', 'rounded-full', 'bg-gray-800']))
+    const report = wrapper.get('[aria-label="Endorsements"]')
+    expect(globe.classes()).toEqual(expect.arrayContaining(['h-11', 'w-11', 'rounded-full', 'bg-gray-700']))
     expect(globe.classes()).not.toContain('rounded-lg')
+    expect(report.classes()).toEqual(expect.arrayContaining(['h-11', 'w-11', 'rounded-full', 'bg-gray-800']))
     expect(send.classes()).toEqual(
       expect.arrayContaining(['h-11', 'w-11', 'rounded-full', 'bg-blue-600', 'text-white'])
     )
@@ -80,18 +80,19 @@ describe('AppDashboardHeader', () => {
     expect(wrapper.get('[data-testid="header-trailing-nav"]').classes()).toContain('gap-2')
   })
 
-  it('keeps unselected icons as transparent circles', () => {
+  it('gives idle icon buttons the same subtle circle fill', () => {
     const wrapper = mountHeader({ isDarkMode: false, activeNav: 'dashboard' })
     const globe = wrapper.get('[aria-label="Flight map"]')
+    const report = wrapper.get('[aria-label="Endorsements"]')
     const send = wrapper.get('[aria-label="Profile & Settings"]')
-    expect(globe.classes()).toEqual(expect.arrayContaining(['h-11', 'w-11', 'rounded-full']))
-    expect(globe.classes()).not.toContain('bg-gray-100')
-    expect(globe.classes()).not.toContain('bg-gray-800')
+    expect(globe.classes()).toEqual(expect.arrayContaining(['h-11', 'w-11', 'rounded-full', 'bg-gray-100']))
+    expect(report.classes()).toEqual(expect.arrayContaining(['h-11', 'w-11', 'rounded-full', 'bg-gray-100']))
     expect(send.classes()).toContain('bg-blue-600')
   })
 
-  it('uses a low-contrast gray fill on the selected globe in light mode', () => {
+  it('brightens the selected globe one gray step in light mode', () => {
     const wrapper = mountHeader({ isDarkMode: false, activeNav: 'flight-map' })
-    expect(wrapper.get('[aria-label="Flight map"]').classes()).toContain('bg-gray-100')
+    expect(wrapper.get('[aria-label="Flight map"]').classes()).toContain('bg-gray-200')
+    expect(wrapper.get('[aria-label="Endorsements"]').classes()).toContain('bg-gray-100')
   })
 })

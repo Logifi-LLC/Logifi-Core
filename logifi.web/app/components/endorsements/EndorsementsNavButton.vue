@@ -2,9 +2,13 @@
 import { computed, onMounted } from 'vue'
 import { useEndorsements } from '~/composables/useEndorsements'
 
-const props = defineProps<{
-  isDarkMode: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    isDarkMode: boolean
+    selected?: boolean
+  }>(),
+  { selected: false }
+)
 
 const { pendingSignatureCount, fetchMyEndorsements, fetchInstructorEndorsements } = useEndorsements()
 
@@ -24,9 +28,13 @@ onMounted(() => {
     to="/endorsements?from=dashboard"
     class="relative h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-full transition-colors"
     :class="
-      isDarkMode
-        ? 'text-gray-300 hover:text-white'
-        : 'text-gray-700 hover:text-gray-900'
+      selected
+        ? isDarkMode
+          ? 'bg-gray-700 text-white'
+          : 'bg-gray-200 text-gray-900'
+        : isDarkMode
+          ? 'bg-gray-800 text-gray-300'
+          : 'bg-gray-100 text-gray-700'
     "
     aria-label="Endorsements"
   >

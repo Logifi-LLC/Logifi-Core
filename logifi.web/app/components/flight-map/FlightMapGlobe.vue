@@ -371,7 +371,7 @@ async function initMap() {
       transformStyle: globeTransformStyleForTheme(props.isDarkMode),
       center: camera.center,
       zoom: camera.zoom,
-      attributionControl: { compact: true },
+      attributionControl: false,
       canvasContextAttributes: { preserveDrawingBuffer: true },
       fadeDuration: 0,
     })
@@ -380,6 +380,7 @@ async function initMap() {
     return
   }
 
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left')
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
   let resetCtrlRoot: HTMLElement | null = null
   map.addControl(
@@ -432,6 +433,12 @@ async function initMap() {
   const tryCompleteInitialStyle = () => completeInitialStyle(map)
   map.once('style.load', tryCompleteInitialStyle)
   map.once('load', tryCompleteInitialStyle)
+  map.once('idle', () => {
+    map
+      .getContainer()
+      .querySelector('.maplibregl-ctrl-attrib')
+      ?.classList.remove('maplibregl-compact-show')
+  })
   queueMicrotask(tryCompleteInitialStyle)
 
   map.on('error', (ev) => {
@@ -574,6 +581,27 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
       >
         <Icon name="ri:share-forward-line" size="18" />
       </button>
+      <details
+        class="absolute bottom-2 left-2 z-10 max-w-[min(280px,calc(100%-16px))] rounded font-quicksand shadow-none"
+        :class="isDarkMode ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-800'"
+      >
+        <summary
+          class="flex h-11 w-11 cursor-pointer list-none items-center justify-center [&::-webkit-details-marker]:hidden"
+          aria-label="Map attribution"
+        >
+          <Icon name="ri:information-line" size="18" />
+        </summary>
+        <p class="px-2 pb-2 pr-3 text-[10px] leading-snug">
+          ©
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="underline"
+            :class="isDarkMode ? 'text-gray-100' : 'text-gray-800'"
+          >OpenStreetMap</a>
+        </p>
+      </details>
     </div>
     <template v-else>
       <div
@@ -600,6 +628,10 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
   top: 8px;
   right: 8px;
 }
+:deep(.maplibregl-ctrl-bottom-left) {
+  bottom: 8px;
+  left: 8px;
+}
 :deep(.maplibregl-ctrl-group button) {
   width: 44px;
   height: 44px;
@@ -623,7 +655,41 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
 }
 :deep(.maplibregl-ctrl-attrib) {
   font-size: 10px;
-  max-width: 72%;
+  line-height: 1.3;
+  box-shadow: none;
+}
+:deep(.maplibregl-ctrl-attrib.maplibregl-compact) {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  box-shadow: none;
+  border-radius: 4px;
+}
+:deep(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)) {
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+}
+:deep(.maplibregl-ctrl-attrib.maplibregl-compact-show) {
+  width: auto;
+  max-width: min(280px, calc(100vw - 24px));
+  min-height: 44px;
+  padding: 8px 8px 8px 48px;
+}
+:deep(.maplibregl-ctrl-attrib-button) {
+  display: block;
+  width: 44px;
+  height: 44px;
+  top: 0;
+  left: 0;
+  right: auto;
+  border-radius: 4px;
+  box-shadow: none;
+  background-color: transparent;
+  background-size: 18px 18px;
+  background-repeat: no-repeat;
+  background-position: center;
 }
 .flight-map-globe-light :deep(.maplibregl-ctrl-attrib),
 .flight-map-globe-light :deep(.maplibregl-ctrl-group) {
@@ -641,6 +707,9 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
 }
 .flight-map-globe-dark :deep(.maplibregl-ctrl-attrib a) {
   color: #e5e7eb;
+}
+.flight-map-globe-dark :deep(.maplibregl-ctrl-attrib-button) {
+  filter: invert(1);
 }
 .flight-map-globe-dark :deep(.maplibregl-ctrl-group button + button) {
   border-top-color: #4b5563;

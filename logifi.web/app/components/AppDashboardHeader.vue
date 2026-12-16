@@ -2,7 +2,7 @@
 import HeaderUtcClockBar from '~/components/header/HeaderUtcClockBar.vue'
 import EndorsementsNavButton from '~/components/endorsements/EndorsementsNavButton.vue'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     isDarkMode: boolean
     isIos: boolean
@@ -27,6 +27,14 @@ defineEmits<{
   openPendingSignatures: []
   openSettings: []
 }>()
+
+/** Idle = selected-globe fill; current page is one gray step brighter. */
+function iconCircleClass(selected: boolean): string {
+  if (selected) {
+    return props.isDarkMode ? 'bg-gray-700 text-white' : 'bg-gray-200 text-gray-900'
+  }
+  return props.isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
+}
 </script>
 
 <template>
@@ -40,12 +48,8 @@ defineEmits<{
       <button
         v-if="isIos"
         type="button"
-        class="relative flex-shrink-0 p-2 rounded-lg transition-colors"
-        :class="[
-          isDarkMode
-            ? 'text-gray-300 hover:bg-gray-800 hover:text-white'
-            : 'text-gray-700 hover:bg-gray-200 hover:text-gray-900',
-        ]"
+        class="relative h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-full transition-colors"
+        :class="iconCircleClass(false)"
         aria-label="Open Logbook Catalog"
         @click="$emit('openCatalog')"
       >
@@ -71,19 +75,11 @@ defineEmits<{
       :clock-text-class="isDarkMode ? 'text-gray-400' : 'text-gray-600'"
     />
     <nav class="flex items-center gap-2 relative z-10" data-testid="header-trailing-nav">
-      <EndorsementsNavButton :is-dark-mode="isDarkMode" />
+      <EndorsementsNavButton :is-dark-mode="isDarkMode" :selected="false" />
       <NuxtLink
         to="/flight-map"
         class="relative h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-full transition-colors"
-        :class="
-          activeNav === 'flight-map'
-            ? isDarkMode
-              ? 'bg-gray-800 text-white'
-              : 'bg-gray-100 text-gray-900'
-            : isDarkMode
-              ? 'text-gray-300 hover:text-white'
-              : 'text-gray-700 hover:text-gray-900'
-        "
+        :class="iconCircleClass(activeNav === 'flight-map')"
         aria-label="Flight map"
         :aria-current="activeNav === 'flight-map' ? 'page' : undefined"
       >
