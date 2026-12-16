@@ -125,4 +125,34 @@ describe('globeTransformStyle', () => {
     const light = globeTransformStyleForTheme(false)(undefined, structuredClone(libertyLike))
     expect(light.layers?.some((layer) => layer.id === FLIGHT_MAP_BASEMAP_DIM_LAYER)).toBe(false)
   })
+
+  it('does not hide road clutter inside transformStyle (that path must not fail the load)', () => {
+    const next = globeTransformStyleForTheme(false)(undefined, {
+      version: 8,
+      sources: {},
+      layers: [
+        {
+          id: 'background',
+          type: 'background',
+          paint: { 'background-color': '#ffffff' },
+        },
+        {
+          id: 'road_motorway',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'transportation',
+        },
+        {
+          id: 'water',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'water',
+        },
+      ],
+    } as StyleSpecification)
+    expect(next.layers?.find((layer) => layer.id === 'road_motorway')?.layout?.visibility).not.toBe(
+      'none'
+    )
+    expect(next.projection).toEqual({ type: 'globe' })
+  })
 })

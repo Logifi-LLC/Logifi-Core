@@ -1,0 +1,147 @@
+/** Layer fields the declutter helper reads. Avoids coupling tests to MapLibre unions. */
+export type FlightMapFilterLayer = {
+  id: string
+  type?: string
+  'source-layer'?: string
+  minzoom?: number
+  maxzoom?: number
+  layout?: Record<string, unknown>
+  paint?: Record<string, unknown>
+}
+
+/** Liberty has no base land fill — keep landcover (wood/grass/ice/sand) as land. */
+const HIDDEN_SOURCE_LAYERS = new Set([
+  'park',
+  'landuse',
+  'transportation',
+  'transportation_name',
+  'building',
+  'poi',
+  'aeroway',
+  'aerodrome_label',
+])
+
+const HIDDEN_LAYER_IDS = new Set([
+  'label_village',
+  'label_other',
+  'waterway_tunnel',
+  'waterway_other',
+  'airport',
+])
+
+const HIDDEN_ID_PREFIXES = [
+  'road_',
+  'tunnel_',
+  'bridge_',
+  'highway-',
+  'poi_',
+  'park',
+  'landuse_',
+  'building',
+] as const
+
+const CITY_LABEL_IDS = new Set(['label_city', 'label_city_capital'])
+const TOWN_LABEL_IDS = new Set(['label_town'])
+
+export function flightMapBasemapLayerShouldHide(layer: FlightMapFilterLayer): boolean {
+  const id = layer.id
+  if (id.startsWith('logifi-')) return false
+  const sourceLayer = layer['source-layer']
+  if (sourceLayer && HIDDEN_SOURCE_LAYERS.has(sourceLayer)) return true
+  if (HIDDEN_LAYER_IDS.has(id)) return true
+  return HIDDEN_ID_PREFIXES.some((prefix) => id === prefix || id.startsWith(prefix))
+}
+
+/** Layer ids that should be `visibility: none` on the OpenFreeMap style. */
+export function hiddenFlightMapBasemapLayerIds(layers: FlightMapFilterLayer[]): string[] {
+  return layers.filter(flightMapBasemapLayerShouldHide).map((layer) => layer.id)
+}
+
+function ensureRecord(value: Record<string, unknown> | undefined): Record<string, unknown> {
+  return value ?? {}
+}
+
+function muteKeptLabelOrRiver(layer: FlightMapFilterLayer): void {
+  if (CITY_LABEL_IDS.has(layer.id)) {
+    layer.minzoom = 5
+    layer.maxzoom = 8
+    const layout = ensureRecord(layer.layout)
+    layout['text-size'] = 11
+    layer.layout = layout
+    const paint = ensureRecord(layer.paint)
+    paint['text-opacity'] = 0.55
+    layer.paint = paint
+    return
+  }
+  if (TOWN_LABEL_IDS.has(layer.id)) {
+    layer.minzoom = 8
+    const layout = ensureRecord(layer.layout)
+    layout['text-size'] = 10
+    layer.layout = layout
+    const paint = ensureRecord(layer.paint)
+    paint['text-opacity'] = 0.5
+    layer.paint = paint
+    return
+  }
+  if (layer.id === 'waterway_river') {
+    const paint = ensureRecord(layer.paint)
+    paint['line-opacity'] = 0.45
+    layer.paint = paint
+  }
+}
+
+/** Hide road/landuse clutter on a fetched OpenFreeMap style; mute city/town labels. */
+export function applyFlightMapBasemapDeclutter(style: { layers?: FlightMapFilterLayer[] }): void {
+  for (const layer of style.layers ?? []) {
+    if (flightMapBasemapLayerShouldHide(layer)) {
+      const layout = ensureRecord(layer.layout)
+      layout.visibility = 'none'
+      layer.layout = layout
+      continue
+    }
+    muteKeptLabelOrRiver(layer)
+  }
+}
+
+/** MapLibre subset used after style.load — setLayoutProperty, not JSON mutation. */
+export type FlightMapDeclutterMap = {
+  getStyle: () => { layers?: FlightMapFilterLayer[] } | undefined
+  setLayoutProperty: (id: string, name: string, value: unknown) => void
+  setPaintProperty: (id: string, name: string, value: unknown) => void
+  setLayerZoomRange: (id: string, minzoom: number, maxzoom: number) => void
+}
+
+/** Apply the same hide/mute rules on a live map (style.load / setStyle). */
+export function applyFlightMapBasemapDeclutterToMap(map: FlightMapDeclutterMap): void {
+  let layers: FlightMapFilterLayer[] = []
+  try {
+    layers = map.getStyle()?.layers ?? []
+  } catch {
+    return
+  }
+  for (const layer of layers) {
+    if (flightMapBasemapLayerShouldHide(layer)) {
+      try {
+        map.setLayoutProperty(layer.id, 'visibility', 'none')
+      } catch {
+        /* ignore */
+      }
+      continue
+    }
+    try {
+      if (CITY_LABEL_IDS.has(layer.id)) {
+        map.setLayerZoomRange(layer.id, 5, 8)
+        map.setPaintProperty(layer.id, 'text-opacity', 0.55)
+        map.setLayoutProperty(layer.id, 'text-size', 11)
+      } else if (TOWN_LABEL_IDS.has(layer.id)) {
+        map.setLayerZoomRange(layer.id, 8, 24)
+        map.setPaintProperty(layer.id, 'text-opacity', 0.5)
+        map.setLayoutProperty(layer.id, 'text-size', 10)
+      } else if (layer.id === 'waterway_river') {
+        map.setPaintProperty(layer.id, 'line-opacity', 0.45)
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+}

@@ -236,10 +236,18 @@ function openEntry(entryId: string) {
 }
 
 const voidColor = computed(() => flightMapGlobeVoidColor(isDark.value))
-const muted = computed(() => (isDark.value ? 'text-gray-400' : 'text-gray-300'))
+const muted = computed(() => (isDark.value ? 'text-gray-400' : 'text-gray-600'))
 const panelBorder = computed(() => (isDark.value ? 'border-gray-800' : 'border-gray-200'))
 const panelSurface = computed(() => (isDark.value ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-900'))
-const headerChromeDark = true
+/** Dashboard scrolled header: reuse those classes exactly. */
+const flightMapHeaderChrome = computed(() =>
+  isDark.value
+    ? 'border-b backdrop-blur-lg border-white/10 bg-gray-950/20'
+    : 'border-b backdrop-blur-lg border-gray-200/60 bg-gray-50/20'
+)
+const headerEl = ref<HTMLElement | null>(null)
+const headerHeightPx = ref(156)
+let headerResizeObserver: ResizeObserver | undefined
 
 const rangeSelectValue = computed(() => {
   if (selectedYear.value != null) return `year:${selectedYear.value}`
@@ -367,10 +375,20 @@ onMounted(() => {
   datePreset.value = saved.datePreset
   selectedYear.value = saved.year
   void loadEntries().then(() => loadPilotInitials())
+  const el = headerEl.value
+  if (el && typeof ResizeObserver !== 'undefined') {
+    headerResizeObserver = new ResizeObserver(() => {
+      headerHeightPx.value = Math.round(el.getBoundingClientRect().height)
+    })
+    headerResizeObserver.observe(el)
+    headerHeightPx.value = Math.round(el.getBoundingClientRect().height)
+  }
 })
 
 onUnmounted(() => {
   if (clockTimer != null) window.clearInterval(clockTimer)
+  headerResizeObserver?.disconnect()
+  headerResizeObserver = undefined
 })
 
 watch([datePreset, selectedYear, visibleCategoryKey], () => {
@@ -402,15 +420,16 @@ watch(
 
 <template>
   <div
-    class="flex min-h-[100dvh] flex-col overflow-x-hidden font-quicksand text-gray-100"
-    :style="{ backgroundColor: voidColor }"
+    class="relative min-h-[100dvh] overflow-x-hidden font-quicksand text-gray-100"
+    :style="{ backgroundColor: voidColor, '--flight-map-ctrl-top': `${headerHeightPx}px` }"
   >
     <header
-      class="sticky top-0 z-50 shrink-0 pt-[env(safe-area-inset-top)]"
-      :style="{ backgroundColor: voidColor }"
+      ref="headerEl"
+      class="absolute inset-x-0 top-0 z-50 pt-[env(safe-area-inset-top)]"
+      :class="flightMapHeaderChrome"
     >
       <AppDashboardHeader
-        :is-dark-mode="headerChromeDark"
+        :is-dark-mode="isDark"
         :is-ios="isIos"
         :display-clock="displayClock"
         :pilot-initials="pilotInitials"
@@ -434,7 +453,8 @@ watch(
           </button>
         </p>
         <select
-          class="h-8 max-w-[7.5rem] shrink-0 bg-transparent text-xs text-gray-200"
+          class="h-8 max-w-[7.5rem] shrink-0 bg-transparent text-xs"
+          :class="isDark ? 'text-gray-200' : 'text-gray-700'"
           :value="rangeSelectValue"
           aria-label="Date range"
           @change="onRangeSelect(($event.target as HTMLSelectElement).value)"
@@ -454,7 +474,13 @@ watch(
           :key="item.id"
           type="button"
           class="inline-flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-xs"
-          :class="visibleCategories.has(item.id) ? 'text-gray-100' : 'text-gray-500 line-through'"
+          :class="
+            visibleCategories.has(item.id)
+              ? isDark
+                ? 'text-gray-100'
+                : 'text-gray-900'
+              : 'text-gray-500 line-through'
+          "
           :aria-pressed="visibleCategories.has(item.id)"
           @click="toggleCategory(item.id)"
         >
@@ -468,30 +494,42 @@ watch(
     </header>
 
     <main
-      class="relative flex min-h-0 w-full flex-1 flex-col pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
+      class="absolute inset-0 flex min-h-0 w-full flex-col pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
     >
-      <p v-if="loading" class="px-3 py-3 text-sm sm:px-4" :class="muted">
+      <p
+        v-if="loading"
+        class="relative z-10 px-3 py-3 text-sm sm:px-4"
+        :class="muted"
+        :style="{ paddingTop: `${headerHeightPx + 12}px` }"
+      >
         Loading…
       </p>
       <p
         v-else-if="loadError"
-        class="px-3 py-3 text-sm text-red-400 sm:px-4"
+        class="relative z-10 px-3 py-3 text-sm text-red-400 sm:px-4"
+        :style="{ paddingTop: `${headerHeightPx + 12}px` }"
       >
         {{ loadError }}
       </p>
-      <p v-else-if="!isAuthenticated" class="px-3 py-3 text-sm sm:px-4" :class="muted">
+      <p
+        v-else-if="!isAuthenticated"
+        class="relative z-10 px-3 py-3 text-sm sm:px-4"
+        :class="muted"
+        :style="{ paddingTop: `${headerHeightPx + 12}px` }"
+      >
         Sign in from the logbook to see your flight map.
       </p>
       <p
         v-else-if="legsMappedTotal(mapData) === 0"
-        class="px-3 py-3 text-sm sm:px-4"
+        class="relative z-10 px-3 py-3 text-sm sm:px-4"
         :class="muted"
+        :style="{ paddingTop: `${headerHeightPx + 12}px` }"
       >
         No flights with known airports yet.
       </p>
       <div
         v-if="!loading && legsMappedTotal(mapData) > 0"
-        class="relative flex min-h-0 w-full flex-1 flex-col pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]"
+        class="absolute inset-0 flex min-h-0 w-full flex-col pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]"
       >
         <div class="flight-map-canvas-host relative min-h-0 w-full flex-1 shrink-0">
           <ClientOnly>

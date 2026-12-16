@@ -8,6 +8,7 @@ import {
   globeTransformStyleForTheme,
   loadFlightMapBasemapStyle,
 } from '~/utils/flightMapBasemap'
+import { applyFlightMapBasemapDeclutterToMap } from '~/utils/flightMapBasemapFilter'
 import {
   buildFlightMapAirportsGeoJson,
   buildFlightMapRoutesGeoJson,
@@ -108,10 +109,12 @@ function scheduleAttributionCollapse(map: Map) {
     window.setTimeout(collapse, 400),
     window.setTimeout(collapse, 2500)
   )
-  map.once('idle', () => {
+  const markIdle = () => {
     collapse()
     map.getContainer().setAttribute('data-map-idle', 'true')
-  })
+  }
+  if (map.loaded() && !map.isMoving()) markIdle()
+  else map.once('idle', markIdle)
   map
     .getContainer()
     .querySelector('.maplibregl-ctrl-attrib-button')
@@ -268,8 +271,9 @@ function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
   try {
     map.setProjection({ type: 'globe' })
   } catch {
-    return
+    /* style can still paint without a globe projection */
   }
+  applyFlightMapBasemapDeclutterToMap(map)
   applyGlobeAtmosphere(map, props.isDarkMode)
   const hasOverlays =
     !!map.getLayer(FLIGHT_MAP_ROUTES_LAYER) &&
@@ -372,7 +376,7 @@ function scheduleMapResize(map: Map) {
 
 function completeInitialStyle(map: Map) {
   try {
-    if (!map.getStyle()) return
+    if (!map.isStyleLoaded()) return
   } catch {
     return
   }
@@ -591,8 +595,9 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
       class="absolute inset-0 flex min-h-0 w-full flex-col"
     >
       <p
-        class="pointer-events-none absolute left-2 top-2 z-10 rounded-md px-2 py-1 text-xs font-medium"
+        class="pointer-events-none absolute left-2 z-10 rounded-md px-2 py-1 text-xs font-medium"
         :class="isDarkMode ? 'bg-gray-900/90 text-amber-200' : 'bg-white/95 text-amber-900'"
+        :style="{ top: 'calc(var(--flight-map-ctrl-top, 0px) + 0.5rem)' }"
       >
         Map tiles need a connection
       </p>
@@ -608,7 +613,8 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
       />
       <button
         type="button"
-        class="absolute right-2 top-2 z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border"
+        class="absolute right-2 z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border"
+        :style="{ top: 'calc(var(--flight-map-ctrl-top, 0px) + 0.5rem)' }"
         :class="isDarkMode ? 'border-gray-500 bg-gray-900 text-gray-100' : 'border-gray-200 bg-white text-gray-800'"
         :disabled="shareDisabled"
         aria-label="Share"
@@ -660,7 +666,7 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
   outline: none;
 }
 :deep(.maplibregl-ctrl-top-right) {
-  top: 8px;
+  top: calc(var(--flight-map-ctrl-top, 0px) + 8px);
   right: 8px;
 }
 :deep(.maplibregl-ctrl-bottom-left) {

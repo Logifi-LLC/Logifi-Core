@@ -1,5 +1,9 @@
 import type { Map, SkySpecification, StyleSpecification } from 'maplibre-gl'
 import { MARKETING_DARK_BG } from '../../shared/publicSeo'
+import {
+  applyFlightMapBasemapDeclutter,
+  type FlightMapFilterLayer,
+} from './flightMapBasemapFilter'
 
 /** OpenFreeMap vector styles (no API key). Attribution handled by MapLibre. */
 export const OPENFREEMAP_LIBERTY_STYLE = 'https://tiles.openfreemap.org/styles/liberty'
@@ -173,8 +177,12 @@ export function applyGlobeAtmosphere(map: Map, isDarkMode: boolean): void {
 
 export function globeTransformStyleForTheme(isDarkMode: boolean) {
   return (_previous: StyleSpecification | undefined, next: StyleSpecification): StyleSpecification => {
-    remapMissingFonts(next)
-    applyGlobeVoidAndSky(next, isDarkMode)
+    try {
+      remapMissingFonts(next)
+      applyGlobeVoidAndSky(next, isDarkMode)
+    } catch {
+      /* keep the incoming style rather than failing the load */
+    }
     return next
   }
 }
@@ -219,6 +227,9 @@ export async function loadFlightMapBasemapStyle(
     if (!res.ok) return { style: emptyGlobeStyle(isDarkMode), usedOpenFreeMap: false }
     const json = (await res.json()) as StyleSpecification
     applyGlobeVoidAndSky(json, isDarkMode)
+    applyFlightMapBasemapDeclutter({
+      layers: json.layers as FlightMapFilterLayer[] | undefined,
+    })
     return { style: json, usedOpenFreeMap: true }
   } catch {
     return { style: emptyGlobeStyle(isDarkMode), usedOpenFreeMap: false }
