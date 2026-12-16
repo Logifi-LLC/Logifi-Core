@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import FlightMapGlobe from '~/components/flight-map/FlightMapGlobe.vue'
 import { goBackInApp } from '~/utils/inAppBack'
+import { dashboardReturnToQuery } from '~/utils/dashboardReturnTo'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { useToast } from '~/composables/useToast'
@@ -22,12 +23,14 @@ import {
   skippedLegsTotal,
   type FlightMapAirportNode,
   type FlightMapDatePreset,
+  type FlightMapRoute,
+  type FlightMapRouteFlight,
 } from '~/utils/flightMapRoutes'
 import {
   createFlightMapAirportLookup,
   ensureFlightMapAirportSourcesLoaded,
 } from '~/utils/flightMapAirportLookup'
-import { formatDisplayDate } from '~/utils/entryFieldDisplay'
+import { formatDisplayDate, formatLogbookNumber } from '~/utils/entryFieldDisplay'
 import { shareFlightMapPng } from '~/utils/flightMapShare'
 import type { LogEntry } from '~/utils/logbookTypes'
 
@@ -65,6 +68,8 @@ const visibleCategories = reactive(
 )
 
 const selectedAirport = ref<FlightMapAirportNode | null>(null)
+const selectedRoute = ref<FlightMapRoute | null>(null)
+const flightSearch = ref('')
 const resolveAirport = createFlightMapAirportLookup()
 const visibleCategoryKey = computed(() => [...visibleCategories].sort().join(','))
 
@@ -110,11 +115,78 @@ const summaryLine = computed(() => {
         : `${skipped.missingEndpoints} missing endpoints`
     parts.push(unresolvedPart)
   }
+  if (skipped.implausibleStops > 0) {
+    parts.push(
+      `${skipped.implausibleStops} implausible ${skipped.implausibleStops === 1 ? 'stop' : 'stops'}`
+    )
+  }
   if (unresolvedCodes.length > 0 && skipped.unresolvedLegs > 0) {
     return `${parts.join(' · ')}`
   }
   return parts.join(' · ')
 })
+
+const skipNote = computed(() => {
+  const bits: string[] = []
+  if (mapData.value.skipped.unresolvedLegs > 0) {
+    bits.push(`${mapData.value.skipped.unresolvedLegs} unresolved`)
+  }
+  if (mapData.value.skipped.implausibleStops > 0) {
+    bits.push(
+      `${mapData.value.skipped.implausibleStops} implausible ${
+        mapData.value.skipped.implausibleStops === 1 ? 'stop' : 'stops'
+      }`
+    )
+  }
+  return bits.join(' · ')
+})
+
+const panelFlights = computed((): FlightMapRouteFlight[] => {
+  if (selectedRoute.value) return selectedRoute.value.flights
+  if (selectedAirport.value) return selectedAirport.value.flights
+  return []
+})
+
+const shownFlights = computed(() => {
+  const q = flightSearch.value.trim().toUpperCase()
+  if (!q || panelFlights.value.length <= 8) return panelFlights.value
+  return panelFlights.value.filter((row) => {
+    const hay = [
+      row.date,
+      row.aircraftMakeModel,
+      row.registration,
+      row.departure,
+      row.destination,
+      row.route,
+    ]
+      .join(' ')
+      .toUpperCase()
+    return hay.includes(q)
+  })
+})
+
+function selectAirport(airport: FlightMapAirportNode | null) {
+  selectedAirport.value = airport
+  if (airport) {
+    selectedRoute.value = null
+    flightSearch.value = ''
+  }
+}
+
+function selectRoute(route: FlightMapRoute | null) {
+  selectedRoute.value = route
+  if (route) {
+    selectedAirport.value = null
+    flightSearch.value = ''
+  }
+}
+
+function openEntry(entryId: string) {
+  void router.push({
+    path: '/dashboard',
+    query: { entry: entryId, ...dashboardReturnToQuery('flight-map') },
+  })
+}
 
 const pageBg = computed(() =>
   isDark.value ? 'bg-gray-950 text-gray-100' : 'bg-gray-50 text-gray-900'
@@ -204,6 +276,8 @@ watch(
   [datePreset, customFrom, customTo, selectedYear, aircraftMakeModel, visibleCategoryKey],
   () => {
     selectedAirport.value = null
+    selectedRoute.value = null
+    flightSearch.value = ''
   }
 )
 
@@ -213,6 +287,16 @@ watch(
     const selected = selectedAirport.value
     if (selected && !codes.split('|').includes(selected.code)) {
       selectedAirport.value = null
+    }
+  }
+)
+
+watch(
+  () => mapData.value.routes.map((r) => r.pairKey).join('|'),
+  (keys) => {
+    const selected = selectedRoute.value
+    if (selected && !keys.split('|').includes(selected.pairKey)) {
+      selectedRoute.value = null
     }
   }
 )
@@ -255,13 +339,13 @@ watch(
           Filters
         </button>
         <button
-          v-if="mapData.skipped.unresolvedLegs > 0"
+          v-if="skipNote"
           type="button"
           class="inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium"
           :class="isDark ? 'border-amber-700/50 text-amber-300' : 'border-amber-300 text-amber-800'"
           @click="unresolvedOpen = !unresolvedOpen"
         >
-          {{ mapData.skipped.unresolvedLegs }} unresolved
+          {{ skipNote }}
         </button>
         <p class="min-w-0 flex-1 text-xs" :class="muted">
           {{ summaryLine }}
@@ -291,18 +375,33 @@ watch(
       >
         No flights with known airports yet.
       </p>
-      <h2 v-else-if="unresolvedOpen" class="sr-only">Unresolved airport codes</h2>
+      <h2 v-else-if="unresolvedOpen" class="sr-only">Skipped airport codes</h2>
       <div
-        v-if="unresolvedOpen && mapData.unresolvedCodes.length > 0"
+        v-if="unresolvedOpen && (mapData.unresolvedCodes.length > 0 || mapData.implausibleStops.length > 0)"
         class="mx-auto mb-2 w-full max-w-6xl px-3 sm:px-4"
       >
         <div class="max-h-32 overflow-y-auto rounded-lg border px-3 py-2 text-xs" :class="panelBorder">
-          <p class="mb-1 font-semibold">Unresolved codes</p>
-          <ul class="space-y-0.5">
-            <li v-for="row in mapData.unresolvedCodes.slice(0, 40)" :key="row.code">
-              {{ row.code }} · {{ row.legHits }}
-            </li>
-          </ul>
+          <template v-if="mapData.unresolvedCodes.length > 0">
+            <p class="mb-1 font-semibold">Unresolved codes</p>
+            <ul class="space-y-0.5">
+              <li v-for="row in mapData.unresolvedCodes.slice(0, 40)" :key="row.code">
+                {{ row.code }} · {{ row.legHits }}
+              </li>
+            </ul>
+          </template>
+          <template v-if="mapData.implausibleStops.length > 0">
+            <p class="mb-1 font-semibold" :class="mapData.unresolvedCodes.length > 0 ? 'mt-2' : ''">
+              Implausible stops
+            </p>
+            <ul class="space-y-0.5">
+              <li
+                v-for="(row, idx) in mapData.implausibleStops.slice(0, 40)"
+                :key="`${row.token}-${row.date}-${idx}`"
+              >
+                {{ row.token }} · {{ row.date }}
+              </li>
+            </ul>
+          </template>
         </div>
       </div>
       <div
@@ -318,7 +417,8 @@ watch(
                 :routes="mapData.routes"
                 :airports="mapData.airports"
                 :is-dark-mode="isDark"
-                @select-airport="selectedAirport = $event"
+                @select-airport="selectAirport"
+                @select-route="selectRoute"
               />
             </div>
             <template #fallback>
@@ -326,26 +426,68 @@ watch(
             </template>
           </ClientOnly>
           <div
-            v-if="selectedAirport"
+            v-if="selectedAirport || selectedRoute"
             class="pointer-events-none absolute inset-x-0 bottom-0 z-20"
           >
             <div class="pointer-events-auto mx-auto max-w-6xl px-3 pb-2 sm:px-4">
               <div
-                class="rounded-lg border px-3 py-3 text-xs shadow-sm"
-                :class="[panelBorder, isDark ? 'bg-gray-900/95' : 'bg-white/95']"
+                class="max-h-[min(22rem,50dvh)] overflow-y-auto rounded-lg border px-3 py-3 text-xs"
+                :class="[panelBorder, isDark ? 'bg-gray-900' : 'bg-white']"
               >
-                <p class="text-sm font-semibold" :class="isDark ? 'text-gray-100' : 'text-gray-900'">
-                  {{ selectedAirport.code }}
-                  <span v-if="selectedAirport.name" class="font-normal">· {{ selectedAirport.name }}</span>
-                </p>
-                <p class="mt-2" :class="muted">
-                  {{ selectedAirport.legsIn }} in · {{ selectedAirport.legsOut }} out ·
-                  {{ selectedAirport.localLegs }} local · {{ selectedAirport.totalLegs }} total legs
-                </p>
-                <p v-if="selectedAirport.firstFlown" class="mt-1" :class="muted">
-                  First flown {{ formatDisplayDate(selectedAirport.firstFlown) }} · Last flown
-                  {{ formatDisplayDate(selectedAirport.lastFlown ?? selectedAirport.firstFlown) }}
-                </p>
+                <template v-if="selectedRoute">
+                  <p class="text-sm font-semibold" :class="isDark ? 'text-gray-100' : 'text-gray-900'">
+                    {{ selectedRoute.fromCode }} to {{ selectedRoute.toCode }}
+                  </p>
+                  <p class="mt-1" :class="muted">
+                    {{ selectedRoute.legCount }}
+                    {{ selectedRoute.legCount === 1 ? 'leg' : 'legs' }}
+                  </p>
+                </template>
+                <template v-else-if="selectedAirport">
+                  <p class="text-sm font-semibold" :class="isDark ? 'text-gray-100' : 'text-gray-900'">
+                    {{ selectedAirport.code }}
+                    <span v-if="selectedAirport.name" class="font-normal">· {{ selectedAirport.name }}</span>
+                  </p>
+                  <p class="mt-2" :class="muted">
+                    {{ selectedAirport.legsIn }} in · {{ selectedAirport.legsOut }} out ·
+                    {{ selectedAirport.localLegs }} local · {{ selectedAirport.totalLegs }} total legs
+                  </p>
+                  <p v-if="selectedAirport.firstFlown" class="mt-1" :class="muted">
+                    First flown {{ formatDisplayDate(selectedAirport.firstFlown) }} · Last flown
+                    {{ formatDisplayDate(selectedAirport.lastFlown ?? selectedAirport.firstFlown) }}
+                  </p>
+                </template>
+                <input
+                  v-if="panelFlights.length > 8"
+                  v-model="flightSearch"
+                  type="search"
+                  placeholder="Search flights"
+                  class="mt-2 min-h-11 w-full rounded-lg border px-3 text-sm"
+                  :class="isDark ? 'border-gray-700 bg-gray-800 text-gray-100' : 'border-gray-300 bg-white text-gray-900'"
+                />
+                <ul v-if="shownFlights.length > 0" class="mt-2 divide-y" :class="isDark ? 'divide-gray-800' : 'divide-gray-200'">
+                  <li v-for="row in shownFlights" :key="row.id">
+                    <button
+                      type="button"
+                      class="flex min-h-11 w-full flex-col items-start justify-center gap-0.5 py-2 text-left"
+                      @click="openEntry(row.id)"
+                    >
+                      <span class="text-sm font-medium" :class="isDark ? 'text-gray-100' : 'text-gray-900'">
+                        {{ formatDisplayDate(row.date) }}
+                        <span v-if="row.aircraftMakeModel || row.registration" class="font-normal" :class="muted">
+                          · {{ [row.aircraftMakeModel, row.registration].filter(Boolean).join(' ') }}
+                        </span>
+                      </span>
+                      <span :class="muted">
+                        {{ row.departure }} to {{ row.destination }}
+                        <template v-if="row.route"> · {{ row.route }}</template>
+                        <template v-if="row.totalTime != null">
+                          · {{ formatLogbookNumber(row.totalTime) }}
+                        </template>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
               </div>
             </div>
           </div>

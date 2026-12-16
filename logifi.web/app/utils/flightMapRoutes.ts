@@ -4,6 +4,7 @@ import {
 } from './entrySourceCategory'
 import {
   extractFlightMapEndpoint,
+  flightMapOcrLetterCandidates,
   normalizeFlightMapAirportToken,
   resolveFlightMapAirport,
 } from './flightMapAirportLookup'
@@ -27,6 +28,23 @@ export interface FlightMapFilters {
 export interface FlightMapLegSkipReason {
   missingEndpoints: number
   unresolvedLegs: number
+  implausibleStops: number
+}
+
+export interface FlightMapImplausibleStop {
+  token: string
+  date: string
+}
+
+export interface FlightMapRouteFlight {
+  id: string
+  date: string
+  aircraftMakeModel: string
+  registration: string
+  departure: string
+  destination: string
+  route: string
+  totalTime: number | null
 }
 
 export interface FlightMapUnresolvedCode {
@@ -41,6 +59,7 @@ export interface FlightMapRoute {
   legCount: number
   category: EntrySourceCategory
   arcCoords: [number, number][]
+  flights: FlightMapRouteFlight[]
 }
 
 export interface FlightMapAirportNode {
@@ -54,6 +73,7 @@ export interface FlightMapAirportNode {
   totalLegs: number
   firstFlown: string | null
   lastFlown: string | null
+  flights: FlightMapRouteFlight[]
 }
 
 export interface FlightMapBuildResult {
@@ -63,6 +83,7 @@ export interface FlightMapBuildResult {
   localLegs: number
   skipped: FlightMapLegSkipReason
   unresolvedCodes: FlightMapUnresolvedCode[]
+  implausibleStops: FlightMapImplausibleStop[]
   aircraftOptions: string[]
 }
 
@@ -136,6 +157,69 @@ export function isFlightMapRouteJunkToken(token: string): boolean {
   if (t === 'DCT' || t === 'DIRECT') return true
   if (/^[VJQT]\d/.test(t)) return true
   return false
+}
+
+const EARTH_RADIUS_NM = 3440.065
+const SHORT_HOP_DIRECT_NM = 500
+const SHORT_HOP_KT = 250
+const JET_CEILING_KT = 600
+const DIRECT_SLACK_NM = 150
+const NO_BLOCK_REMOTE_NM = 1500
+
+function distanceNm(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number }
+): number {
+  const φ1 = (a.latitude * Math.PI) / 180
+  const φ2 = (b.latitude * Math.PI) / 180
+  const dφ = ((b.latitude - a.latitude) * Math.PI) / 180
+  const dλ = ((b.longitude - a.longitude) * Math.PI) / 180
+  const h =
+    Math.sin(dφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(dλ / 2) ** 2
+  return EARTH_RADIUS_NM * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h))
+}
+
+/**
+ * Drop an intermediate route stop when it cannot fit the entry's block time.
+ *
+ * path = dist(dep, stop) + dist(stop, dest). direct = dist(dep, dest).
+ * Dep/dest endpoints are never dropped (caller must not pass them).
+ *
+ * - Known block hours, short hop (direct < 500 nm, including locals): skip if
+ *   path > max(blockHours * 250 kt, direct + 150 nm). 250 kt is enough for a
+ *   real 6 h / 265 nm local round-robin and still drops a 1.5 h / 556 nm or
+ *   2.9 h / 405 nm "fix" on a pattern flight.
+ * - Known block hours, longer city pair: skip if path > max(blockHours * 600 kt,
+ *   direct + 150 nm) so KJFK-PHNL stays.
+ * - Missing/zero block: skip if direct < 500 nm and the stop is > 1500 nm from
+ *   both ends (the 0GG/OGG Hawaii case without a time).
+ */
+export function isImplausibleFlightMapStop(args: {
+  dep: { latitude: number; longitude: number }
+  dest: { latitude: number; longitude: number }
+  stop: { latitude: number; longitude: number }
+  blockHours: number | null | undefined
+}): boolean {
+  const pathNm = distanceNm(args.dep, args.stop) + distanceNm(args.stop, args.dest)
+  const directNm = distanceNm(args.dep, args.dest)
+  const blockHours =
+    args.blockHours != null && Number.isFinite(args.blockHours) && args.blockHours > 0
+      ? args.blockHours
+      : null
+
+  if (blockHours == null) {
+    if (directNm >= SHORT_HOP_DIRECT_NM) return false
+    return (
+      distanceNm(args.dep, args.stop) > NO_BLOCK_REMOTE_NM &&
+      distanceNm(args.dest, args.stop) > NO_BLOCK_REMOTE_NM
+    )
+  }
+
+  const slackBudget = directNm + DIRECT_SLACK_NM
+  if (directNm < SHORT_HOP_DIRECT_NM) {
+    return pathNm > Math.max(blockHours * SHORT_HOP_KT, slackBudget)
+  }
+  return pathNm > Math.max(blockHours * JET_CEILING_KT, slackBudget)
 }
 
 function collapseConsecutiveByKey<T>(items: T[], keyOf: (item: T) => string): T[] {
@@ -213,6 +297,7 @@ interface PairAccumulator {
   lat1: number
   lon2: number
   lat2: number
+  flights: Map<string, FlightMapRouteFlight>
 }
 
 function pickRouteCategory(acc: PairAccumulator): EntrySourceCategory {
@@ -277,8 +362,13 @@ export function buildFlightMapData(
   todayYmd: string = normalizeCalendarYmd(new Date().toISOString().slice(0, 10)) ?? '2099-12-31'
 ): FlightMapBuildResult {
   const superseded = buildSupersededIdSet(entries)
-  const skipped: FlightMapLegSkipReason = { missingEndpoints: 0, unresolvedLegs: 0 }
+  const skipped: FlightMapLegSkipReason = {
+    missingEndpoints: 0,
+    unresolvedLegs: 0,
+    implausibleStops: 0,
+  }
   const unresolvedHits = new Map<string, number>()
+  const implausibleStops: FlightMapImplausibleStop[] = []
   const aircraftSet = new Set<string>()
   const pairs = new Map<string, PairAccumulator>()
   const airportLegs = new Map<
@@ -290,6 +380,7 @@ export function buildFlightMapData(
       firstFlown: string | null
       lastFlown: string | null
       info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'>
+      flights: Map<string, FlightMapRouteFlight>
     }
   >()
 
@@ -321,10 +412,34 @@ export function buildFlightMapData(
         firstFlown: null,
         lastFlown: null,
         info,
+        flights: new Map(),
       })
     }
     return airportLegs.get(code)!
   }
+
+  const snapshotFlight = (entry: LogEntry, ymd: string): FlightMapRouteFlight => ({
+    id: entry.id,
+    date: ymd,
+    aircraftMakeModel: (entry.aircraftMakeModel ?? '').trim(),
+    registration: (entry.registration ?? '').trim(),
+    departure: (entry.departure ?? '').trim(),
+    destination: (entry.destination ?? '').trim(),
+    route: (entry.route ?? '').trim(),
+    totalTime: entry.flightTime?.total ?? null,
+  })
+
+  const rememberAirportFlight = (
+    code: string,
+    info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'>,
+    flight: FlightMapRouteFlight
+  ) => {
+    const row = ensureAirport(code, info)
+    if (!row.flights.has(flight.id)) row.flights.set(flight.id, flight)
+  }
+
+  const sortFlights = (flights: Iterable<FlightMapRouteFlight>): FlightMapRouteFlight[] =>
+    Array.from(flights).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
 
   for (const entry of entries) {
     if (!isEligibleFlightMapEntry(entry, superseded)) continue
@@ -373,31 +488,56 @@ export function buildFlightMapData(
       info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'>
     }
 
-    const rawStops = collapseConsecutiveByKey(
-      [depRaw, ...tokenizeFlightMapRoute(entry.route), destRaw].map((token) =>
-        token.trim().toUpperCase()
-      ),
-      (token) => token
-    )
-    const resolvedStops: ResolvedStop[] = []
-    for (const token of rawStops) {
+    const routeTokens = tokenizeFlightMapRoute(entry.route)
+    const blockHours = entry.flightTime?.total
+    const flight = snapshotFlight(entry, ymd)
+
+    type IntermediateHit = { token: string; stop: ResolvedStop }
+    const intermediates: IntermediateHit[] = []
+    for (const token of routeTokens) {
       if (isFlightMapRouteJunkToken(token)) continue
-      const hit = resolve(token)
+      let hit = resolve(token)
+      if (!hit) {
+        for (const candidate of flightMapOcrLetterCandidates(token)) {
+          const ocrHit = resolve(candidate)
+          if (ocrHit) {
+            hit = ocrHit
+            break
+          }
+        }
+      }
       if (!hit) continue
       if (
-        resolvedStops.length > 0 &&
-        resolvedStops[resolvedStops.length - 1]!.catalogCode === hit.catalogCode
+        hit.catalogCode === depResolved.catalogCode ||
+        hit.catalogCode === destResolved.catalogCode
       ) {
         continue
       }
-      resolvedStops.push(hit)
+      const implausible = isImplausibleFlightMapStop({
+        dep: depResolved.info as { latitude: number; longitude: number },
+        dest: destResolved.info as { latitude: number; longitude: number },
+        stop: hit.info as { latitude: number; longitude: number },
+        blockHours,
+      })
+      if (implausible) {
+        skipped.implausibleStops += 1
+        implausibleStops.push({ token, date: ymd })
+        continue
+      }
+      intermediates.push({ token, stop: hit })
     }
+
+    const resolvedStops = collapseConsecutiveByKey(
+      [depResolved, ...intermediates.map((row) => row.stop), destResolved],
+      (stop) => stop.catalogCode
+    )
 
     if (resolvedStops.length < 2) {
       localLegs += 1
       const row = ensureAirport(depResolved.catalogCode, depResolved.info)
       row.localLegs += 1
       touchAirportDates(row, ymd)
+      rememberAirportFlight(depResolved.catalogCode, depResolved.info, flight)
       continue
     }
 
@@ -423,6 +563,7 @@ export function buildFlightMapData(
           lat1,
           lon2,
           lat2,
+          flights: new Map(),
         }
         pairs.set(pairKey, acc)
       }
@@ -430,14 +571,17 @@ export function buildFlightMapData(
       acc.categoryCounts[category] += 1
       const prev = acc.categoryLatestDate[category]
       if (!prev || ymd > prev) acc.categoryLatestDate[category] = ymd
+      if (!acc.flights.has(flight.id)) acc.flights.set(flight.id, flight)
 
       routeLegsMapped += 1
       const depRow = ensureAirport(dep, from.info)
       depRow.legsOut += 1
       touchAirportDates(depRow, ymd)
+      rememberAirportFlight(dep, from.info, flight)
       const destRow = ensureAirport(dest, to.info)
       destRow.legsIn += 1
       touchAirportDates(destRow, ymd)
+      rememberAirportFlight(dest, to.info, flight)
     }
 
     for (let i = 0; i < resolvedStops.length - 1; i++) {
@@ -454,6 +598,7 @@ export function buildFlightMapData(
       legCount: acc.legCount,
       category: pickRouteCategory(acc),
       arcCoords: buildGreatCircleArc(acc.lon1, acc.lat1, acc.lon2, acc.lat2),
+      flights: sortFlights(acc.flights.values()),
     })
   }
 
@@ -469,6 +614,7 @@ export function buildFlightMapData(
       totalLegs: row.legsIn + row.legsOut + row.localLegs,
       firstFlown: row.firstFlown,
       lastFlown: row.lastFlown,
+      flights: sortFlights(row.flights.values()),
     })
   )
 
@@ -483,6 +629,7 @@ export function buildFlightMapData(
     localLegs,
     skipped,
     unresolvedCodes,
+    implausibleStops,
     aircraftOptions: Array.from(aircraftSet).sort((a, b) => a.localeCompare(b)),
   }
 }

@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { __setAirportClientDbForTests } from '../../../shared/airportClientDb'
+import { __setAirportSupplementForTests } from '../../../shared/airportSupplementClient'
 import { loadAirportClientDbFixture } from '../../../shared/__tests__/airportTestDb'
+import type { SupplementAirportDb } from '../../../shared/supplementAirportLookup'
 import {
   createFlightMapAirportLookup,
   extractFlightMapEndpoint,
 } from '../flightMapAirportLookup'
+import { __setFlightMapExtraAirportsForTests } from '../flightMapExtraAirports'
 import {
   buildFlightMapData,
   buildGreatCircleArc,
@@ -267,7 +273,7 @@ describe('route field segments', () => {
           id: 'ifr',
           departure: 'KAAA',
           destination: 'KBBB',
-          route: 'DCT V7 KFWA',
+          route: 'DCT V7 KCCC',
         }),
       ],
       defaultFlightMapFilters(),
@@ -279,7 +285,7 @@ describe('route field segments', () => {
     expect(result.unresolvedCodes).toHaveLength(0)
     expect(result.airports.some((a) => a.code === 'DCT')).toBe(false)
     const keys = result.routes.map((r) => r.pairKey).sort()
-    expect(keys).toEqual(['KAAA|KFWA', 'KBBB|KFWA'])
+    expect(keys).toEqual(['KAAA|KCCC', 'KBBB|KCCC'])
   })
 
   it('collapses from/to when they are repeated in the route string', () => {
@@ -308,7 +314,7 @@ describe('route field segments', () => {
           id: 'iata',
           departure: 'KAAA',
           destination: 'KBBB',
-          route: 'fwa',
+          route: 'ccc',
         }),
       ],
       defaultFlightMapFilters(),
@@ -317,7 +323,7 @@ describe('route field segments', () => {
     )
     expect(result.routeLegsMapped).toBe(2)
     const keys = result.routes.map((r) => r.pairKey).sort()
-    expect(keys).toEqual(['KAAA|KFWA', 'KBBB|KFWA'])
+    expect(keys).toEqual(['KAAA|KCCC', 'KBBB|KCCC'])
   })
 })
 
@@ -376,5 +382,206 @@ describe('splitLineAtDateline', () => {
     expect(parts).toHaveLength(2)
     expect(parts[0]?.at(-1)?.[0]).toBe(-175)
     expect(parts[1]?.[0]?.[0]).toBe(175)
+  })
+})
+
+describe('implausible route stops (real catalog)', () => {
+  const dirname = path.dirname(fileURLToPath(import.meta.url))
+  const resolve = createFlightMapAirportLookup()
+
+  beforeAll(() => {
+    __setAirportClientDbForTests(loadAirportClientDbFixture())
+    const supplement = JSON.parse(
+      fs.readFileSync(
+        path.join(dirname, '../../../server/data/us-airport-supplement.json'),
+        'utf8'
+      )
+    ) as SupplementAirportDb
+    __setAirportSupplementForTests(supplement)
+    const extra = JSON.parse(
+      fs.readFileSync(path.join(dirname, '../../../public/data/flight-map-airports.json'), 'utf8')
+    )
+    __setFlightMapExtraAirportsForTests(extra)
+  })
+
+  afterAll(() => {
+    __setAirportSupplementForTests(null)
+    __setFlightMapExtraAirportsForTests(null)
+  })
+
+  it('drops a KSMD local with route OGG and short block so Kahului is not drawn', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'ogg-typo',
+          date: '2024-06-12',
+          departure: 'KSMD',
+          destination: 'KSMD',
+          route: 'OGG',
+          aircraftMakeModel: 'DA20',
+          flightTime: { ...createEmptyFlightTime(), total: 1.2 },
+        }),
+      ],
+      defaultFlightMapFilters(),
+      resolve,
+      '2026-06-01'
+    )
+    expect(result.routes.some((r) => r.pairKey.includes('PHOG'))).toBe(false)
+    expect(result.airports.some((a) => a.code === 'PHOG')).toBe(false)
+    expect(result.localLegs).toBe(1)
+    expect(result.skipped.implausibleStops).toBe(1)
+    expect(result.implausibleStops).toEqual([{ token: 'OGG', date: '2024-06-12' }])
+  })
+
+  it('does not map 0GG to Kahului on a short local (OCR only if the guard would keep it)', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'zero-gg',
+          date: '2024-07-01',
+          departure: 'KSMD',
+          destination: 'KSMD',
+          route: '0GG',
+          aircraftMakeModel: 'DA20',
+          flightTime: { ...createEmptyFlightTime(), total: 1.5 },
+        }),
+      ],
+      defaultFlightMapFilters(),
+      resolve,
+      '2026-06-01'
+    )
+    expect(result.routes.some((r) => r.pairKey.includes('PHOG'))).toBe(false)
+    expect(result.airports.some((a) => a.code === 'PHOG')).toBe(false)
+    expect(result.skipped.implausibleStops).toBe(1)
+    expect(result.implausibleStops[0]?.token).toBe('0GG')
+  })
+
+  it('drops a 1.5h local with route KMEI (~556 nm)', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'kmei',
+          departure: 'KSMD',
+          destination: 'KSMD',
+          route: 'KMEI',
+          flightTime: { ...createEmptyFlightTime(), total: 1.5 },
+        }),
+      ],
+      defaultFlightMapFilters(),
+      resolve,
+      '2026-06-01'
+    )
+    expect(result.routes).toHaveLength(0)
+    expect(result.skipped.implausibleStops).toBe(1)
+    expect(result.implausibleStops[0]?.token).toBe('KMEI')
+  })
+
+  it('drops a 2.9h local with route KGYH (~405 nm)', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'kgyh',
+          departure: 'KSMD',
+          destination: 'KSMD',
+          route: 'KGYH',
+          flightTime: { ...createEmptyFlightTime(), total: 2.9 },
+        }),
+      ],
+      defaultFlightMapFilters(),
+      resolve,
+      '2026-06-01'
+    )
+    expect(result.routes).toHaveLength(0)
+    expect(result.skipped.implausibleStops).toBe(1)
+    expect(result.implausibleStops[0]?.token).toBe('KGYH')
+  })
+
+  it('keeps a 6.0h local round-robin with a stop ~265 nm away', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'kblv',
+          departure: 'KSMD',
+          destination: 'KSMD',
+          route: 'KBLV',
+          flightTime: { ...createEmptyFlightTime(), total: 6 },
+        }),
+      ],
+      defaultFlightMapFilters(),
+      resolve,
+      '2026-06-01'
+    )
+    expect(result.skipped.implausibleStops).toBe(0)
+    expect(result.routeLegsMapped).toBe(2)
+    expect(result.routes.some((r) => r.pairKey === 'KBLV|KSMD')).toBe(true)
+  })
+
+  it('keeps KJFK-PHNL with 11h block time', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'hnl',
+          departure: 'KJFK',
+          destination: 'PHNL',
+          route: '',
+          flightTime: { ...createEmptyFlightTime(), total: 11 },
+        }),
+      ],
+      defaultFlightMapFilters(),
+      resolve,
+      '2026-06-01'
+    )
+    expect(result.skipped.implausibleStops).toBe(0)
+    expect(result.routeLegsMapped).toBe(1)
+    expect(result.routes[0]?.pairKey).toBe('KJFK|PHNL')
+  })
+
+  it('still keeps a KLAF KFWA KSBN KLAF round robin', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'rr-real',
+          departure: 'KLAF',
+          destination: 'KLAF',
+          route: 'KLAF KFWA KSBN KLAF',
+        }),
+      ],
+      defaultFlightMapFilters(),
+      resolve,
+      '2026-06-01'
+    )
+    expect(result.skipped.implausibleStops).toBe(0)
+    expect(result.routeLegsMapped).toBe(3)
+    expect(result.routes).toHaveLength(3)
+  })
+
+  it('lists contributing flights newest-first on a route', () => {
+    const result = buildFlightMapData(
+      [
+        entry({
+          id: 'older',
+          date: '2025-01-01',
+          departure: 'KLGA',
+          destination: 'KBOS',
+          aircraftMakeModel: 'E175',
+          registration: 'N100SY',
+        }),
+        entry({
+          id: 'newer',
+          date: '2026-03-01',
+          departure: 'KBOS',
+          destination: 'KLGA',
+          aircraftMakeModel: 'E175',
+          registration: 'N200SY',
+        }),
+      ],
+      defaultFlightMapFilters(),
+      resolve,
+      '2026-06-01'
+    )
+    expect(result.routes).toHaveLength(1)
+    expect(result.routes[0]?.flights.map((f) => f.id)).toEqual(['newer', 'older'])
+    const bos = result.airports.find((a) => a.code === 'KBOS')
+    expect(bos?.flights.map((f) => f.id)).toEqual(['newer', 'older'])
   })
 })

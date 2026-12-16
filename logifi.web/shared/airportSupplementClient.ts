@@ -48,3 +48,9 @@ export function lookupSupplementAirportLocal(code: string): AirportInfo | null {
     source: 'US Airport Supplement',
   }
 }
+
+/** Test helper: install supplement indexes without fetch. */
+export function __setAirportSupplementForTests(db: SupplementAirportDb | null): void {
+  indexes = db ? buildSupplementIndexes(db) : null
+  loadPromise = db ? Promise.resolve() : null
+}

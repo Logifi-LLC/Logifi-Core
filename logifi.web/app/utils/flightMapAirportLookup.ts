@@ -6,6 +6,10 @@ import {
   lookupSupplementAirportLocal,
 } from '../../shared/airportSupplementClient'
 import { lookupAirportLocal } from '../../shared/airportLookup'
+import {
+  ensureFlightMapExtraAirportsLoaded,
+  lookupFlightMapExtraAirport,
+} from './flightMapExtraAirports'
 
 /** Normalize logbook airport tokens (trim, collapse whitespace, uppercase). */
 export function normalizeFlightMapAirportToken(raw: string): string {
@@ -13,6 +17,14 @@ export function normalizeFlightMapAirportToken(raw: string): string {
 }
 
 const AIRPORT_TOKEN_RE = /^[A-Z0-9]{3,4}$/
+
+/** OCR 0→O fallbacks for route tokens. Never applied to dep/dest. Caller must run the implausible-stop guard. */
+export function flightMapOcrLetterCandidates(token: string): string[] {
+  const t = normalizeFlightMapAirportToken(token)
+  if (!t.includes('0')) return []
+  const swapped = t.replaceAll('0', 'O')
+  return swapped !== t ? [swapped] : []
+}
 
 /**
  * Pull a single airport code from dep/dest fields that may contain glued routes (KLGA-KMEM, LGA MEM).
@@ -61,10 +73,14 @@ function lookupOneCode(catalogCode: string): Pick<
   if (fromSupplement?.latitude != null && fromSupplement.longitude != null) {
     return fromSupplement
   }
+  const fromExtra = lookupFlightMapExtraAirport(catalogCode)
+  if (fromExtra?.latitude != null && fromExtra.longitude != null) {
+    return fromExtra
+  }
   return null
 }
 
-/** Resolve dep/dest codes for the flight map (catalog + US supplement + K-prefix). */
+/** Resolve dep/dest/route codes (catalog + US supplement + flight-map extra + K-prefix). */
 export function resolveFlightMapAirport(
   raw: string
 ): { catalogCode: string; info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'> } | null {
@@ -93,7 +109,7 @@ export function resolveFlightMapAirport(
 }
 
 export async function ensureFlightMapAirportSourcesLoaded(): Promise<void> {
-  await ensureAirportSupplementLoaded()
+  await Promise.all([ensureAirportSupplementLoaded(), ensureFlightMapExtraAirportsLoaded()])
 }
 
 export function createFlightMapAirportLookup(): (raw: string) => ReturnType<typeof resolveFlightMapAirport> {

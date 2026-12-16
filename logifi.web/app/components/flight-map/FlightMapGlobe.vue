@@ -16,6 +16,8 @@ import {
   FLIGHT_MAP_AIRPORTS_LABEL_LAYER,
   FLIGHT_MAP_AIRPORTS_LAYER,
   FLIGHT_MAP_AIRPORTS_SOURCE,
+  FLIGHT_MAP_ROUTE_HIT_WIDTH_PX,
+  FLIGHT_MAP_ROUTES_HIT_LAYER,
   FLIGHT_MAP_ROUTES_LAYER,
   FLIGHT_MAP_ROUTES_SOURCE,
   removeLogifiOverlay,
@@ -114,6 +116,12 @@ function bindOverlayInteraction(map: Map) {
   map.on('mouseleave', FLIGHT_MAP_ROUTES_LAYER, () => {
     map.getCanvas().style.cursor = ''
   })
+  map.on('mouseenter', FLIGHT_MAP_ROUTES_HIT_LAYER, () => {
+    map.getCanvas().style.cursor = 'pointer'
+  })
+  map.on('mouseleave', FLIGHT_MAP_ROUTES_HIT_LAYER, () => {
+    map.getCanvas().style.cursor = ''
+  })
   map.on('mouseenter', FLIGHT_MAP_AIRPORTS_LAYER, () => {
     map.getCanvas().style.cursor = 'pointer'
   })
@@ -136,6 +144,17 @@ function installOverlays(map: Map): boolean {
     type: 'geojson',
     data: routes,
     promoteId: 'pairKey',
+  })
+  map.addLayer({
+    id: FLIGHT_MAP_ROUTES_HIT_LAYER,
+    type: 'line',
+    source: FLIGHT_MAP_ROUTES_SOURCE,
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: {
+      'line-color': '#000000',
+      'line-width': FLIGHT_MAP_ROUTE_HIT_WIDTH_PX,
+      'line-opacity': 0.01,
+    },
   })
   map.addLayer({
     id: FLIGHT_MAP_ROUTES_LAYER,
@@ -214,7 +233,9 @@ function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
   }
   applyGlobeAtmosphere(map, props.isDarkMode)
   const hasOverlays =
-    !!map.getLayer(FLIGHT_MAP_ROUTES_LAYER) && !!map.getLayer(FLIGHT_MAP_AIRPORTS_LAYER)
+    !!map.getLayer(FLIGHT_MAP_ROUTES_LAYER) &&
+    !!map.getLayer(FLIGHT_MAP_ROUTES_HIT_LAYER) &&
+    !!map.getLayer(FLIGHT_MAP_AIRPORTS_LAYER)
   if (!hasOverlays) overlaysInstalled = false
   if (!overlaysInstalled) {
     try {
@@ -267,9 +288,16 @@ function onMapClick(e: MapLayerMouseEvent) {
     }
     return
   }
-  const routeLayer = map.getLayer(FLIGHT_MAP_ROUTES_LAYER)
-    ? map.queryRenderedFeatures(e.point, { layers: [FLIGHT_MAP_ROUTES_LAYER] })
-    : []
+  const routeLayerIds = [FLIGHT_MAP_ROUTES_HIT_LAYER, FLIGHT_MAP_ROUTES_LAYER].filter((id) =>
+    map.getLayer(id)
+  )
+  const pad = FLIGHT_MAP_ROUTE_HIT_WIDTH_PX / 2
+  const routeBox: [[number, number], [number, number]] = [
+    [e.point.x - pad, e.point.y - pad],
+    [e.point.x + pad, e.point.y + pad],
+  ]
+  const routeLayer =
+    routeLayerIds.length > 0 ? map.queryRenderedFeatures(routeBox, { layers: routeLayerIds }) : []
   if (routeLayer.length > 0) {
     const key = routeLayer[0]?.properties?.pairKey
     if (typeof key === 'string') {
@@ -351,6 +379,7 @@ async function initMap() {
 
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
   mapInstance.value = map
+  ;(mapContainer.value as HTMLElement & { __logifiMap?: Map }).__logifiMap = map
 
   const tryCompleteInitialStyle = () => completeInitialStyle(map)
   map.once('style.load', tryCompleteInitialStyle)
@@ -380,6 +409,9 @@ async function initMap() {
 function destroyMap() {
   resizeObserver?.disconnect()
   resizeObserver = undefined
+  if (mapContainer.value) {
+    delete (mapContainer.value as HTMLElement & { __logifiMap?: Map }).__logifiMap
+  }
   mapInstance.value?.remove()
   mapInstance.value = null
   mapReady.value = false
@@ -492,7 +524,7 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
         type="button"
         class="absolute left-2 z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-xs font-medium shadow-md"
         :class="[
-          selectedCode ? 'bottom-32' : 'bottom-3',
+          selectedCode || highlightedRouteKey ? 'bottom-32' : 'bottom-3',
           isDarkMode
             ? 'border-gray-500 bg-gray-900 text-gray-100'
             : 'border-gray-200 bg-white text-gray-800',

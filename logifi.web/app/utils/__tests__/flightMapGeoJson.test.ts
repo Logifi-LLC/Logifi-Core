@@ -11,6 +11,7 @@ describe('buildFlightMapRoutesGeoJson', () => {
         pairKey: 'KBOS|KLGA',
         legCount: 4,
         category: 'imported',
+        flights: [],
         arcCoords: [
           [-73.87, 40.77],
           [-71.0, 42.36],
@@ -41,6 +42,7 @@ describe('buildFlightMapRoutesGeoJson', () => {
         pairKey: 'A|B',
         legCount: 1,
         category: 'manual_acars',
+        flights: [],
         arcCoords: [
           [0, 0],
           [1, 1],
@@ -52,6 +54,7 @@ describe('buildFlightMapRoutesGeoJson', () => {
         pairKey: 'C|D',
         legCount: 1,
         category: 'manual_acars',
+        flights: [],
         arcCoords: [
           [2, 2],
           [3, 3],
@@ -79,6 +82,7 @@ describe('buildFlightMapAirportsGeoJson', () => {
           totalLegs: 3,
           firstFlown: null,
           lastFlown: null,
+          flights: [],
         },
       ],
       null
@@ -102,6 +106,7 @@ describe('buildFlightMapAirportsGeoJson', () => {
           totalLegs: 3,
           firstFlown: null,
           lastFlown: null,
+          flights: [],
         },
       ],
       'KBOS'

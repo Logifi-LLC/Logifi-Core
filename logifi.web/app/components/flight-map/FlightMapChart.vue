@@ -7,6 +7,7 @@ import {
   getRouteStrokeColorForCategory,
   type EntrySourceCategory,
 } from '~/utils/entrySourceCategory'
+import { FLIGHT_MAP_ROUTE_HIT_WIDTH_PX } from '~/utils/flightMapMaplibreLayers'
 import {
   airportDotRadius,
   flightMapFitCoordinates,
@@ -143,7 +144,16 @@ function fitProjection() {
 
 function selectAirport(airport: FlightMapAirportNode) {
   selectedCode.value = airport.code
+  highlightedRouteKey.value = null
+  emit('selectRoute', null)
   emit('selectAirport', airport)
+}
+
+function selectRoute(route: FlightMapRoute) {
+  highlightedRouteKey.value = route.pairKey
+  selectedCode.value = null
+  emit('selectAirport', null)
+  emit('selectRoute', route)
 }
 
 function clearSelection() {
@@ -260,6 +270,18 @@ defineExpose({ getSvgElement })
       />
       <path
         v-for="route in routes"
+        :key="`hit-${route.pairKey}`"
+        :d="routeSvgPath(route)"
+        fill="none"
+        stroke="transparent"
+        :stroke-width="FLIGHT_MAP_ROUTE_HIT_WIDTH_PX"
+        stroke-linecap="round"
+        vector-effect="non-scaling-stroke"
+        :class="interactive ? 'cursor-pointer' : 'pointer-events-none'"
+        @click.stop="interactive && selectRoute(route)"
+      />
+      <path
+        v-for="route in routes"
         :key="route.pairKey"
         :d="routeSvgPath(route)"
         fill="none"
@@ -268,10 +290,7 @@ defineExpose({ getSvgElement })
         stroke-linecap="round"
         vector-effect="non-scaling-stroke"
         :opacity="highlightedRouteKey && highlightedRouteKey !== route.pairKey ? 0.25 : 0.6"
-        :class="interactive ? 'cursor-pointer' : ''"
-        @mouseenter="interactive && (highlightedRouteKey = route.pairKey)"
-        @mouseleave="interactive && (highlightedRouteKey = null)"
-        @click.stop="interactive && emit('selectRoute', route)"
+        class="pointer-events-none"
       />
       <circle
         v-for="airport in airports"
