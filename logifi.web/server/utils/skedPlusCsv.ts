@@ -310,8 +310,8 @@ function mapRowToLeg(
     scheduled_in_local: arriveLocal,
     actual_out_local: departLocal,
     actual_in_local: arriveLocal,
-    actual_off_local: departLocal,
-    actual_on_local: arriveLocal,
+    actual_off_local: null,
+    actual_on_local: null,
     fcv_tail_number: tail,
     fcv_aircraft_type: (cols['A/C Type'] ?? '').trim(),
     crew: crew.map((m) => ({ position: m.position, name: m.name })),
@@ -412,7 +412,7 @@ export function parseSkedPlusCsv(
     const blockMinutes = leg.block_minutes ?? 0
     const arrMs = arrivalUtcMs(
       parseMmDdYyyy(cols.Date ?? '') ?? '',
-      leg.actual_off_local ?? '',
+      leg.actual_out_local ?? '',
       arrive,
       cols.Origin ?? '',
       cols.Dest ?? '',

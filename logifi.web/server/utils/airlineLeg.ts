@@ -27,6 +27,7 @@ import {
  * and the (user_id, import_source, fcv_flight_id) unique index all key on this value.
  */
 import { SKYWEST_SKEDPLUS_IMPORT_SOURCE as SKYWEST_SKEDPLUS_SRC } from '../../shared/skywest'
+import { oooiBlockHoursFromMinutes } from '../../shared/oooiClock'
 
 export const FLICA_IMPORT_SOURCE = 'flica_aerodatabox' as const
 
@@ -85,8 +86,14 @@ function unmatchedReasonForLeg(
   return listedCrewFromLeg(leg).length === 0 ? 'no_crew' : 'not_on_crew'
 }
 
-function blockMinutesToHours(minutes: number | null): number | null {
+function blockMinutesToHours(
+  minutes: number | null,
+  importSource?: string
+): number | null {
   if (minutes == null || !Number.isFinite(minutes) || minutes <= 0) return null
+  if (importSource === SKYWEST_SKEDPLUS_SRC) {
+    return oooiBlockHoursFromMinutes(minutes)
+  }
   return Math.round((minutes / 60) * 10) / 10
 }
 
@@ -270,7 +277,7 @@ export function mapAirlineLegToFcvMappedEntry(leg: AirlineLeg): FcvMappedEntry {
   const depLocal = primaryDepartureLocal(leg)
 
   const fcvShape = legAsFcvFlightShape(leg)
-  const fromFlicaBlock = blockMinutesToHours(leg.block_minutes)
+  const fromFlicaBlock = blockMinutesToHours(leg.block_minutes, leg.import_source)
   const fromGate = resolveFcvBlockHours(fcvShape)
   const blockHours =
     leg.import_source === FLICA_IMPORT_SOURCE

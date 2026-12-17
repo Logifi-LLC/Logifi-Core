@@ -45,6 +45,7 @@ import {
 } from '../../../shared/flicaCrewName'
 import { applyCatalogFamilyToFcvPreview } from '../../../shared/aircraftTailIndex'
 import { OOOI_FIELD_ORDER } from '~/utils/logbookTypes'
+import { formatClockHours, hasBlockClock } from '~/utils/timeDisplay'
 import { localCalendarYmd, normalizeCalendarYmd } from '../../../shared/localCalendarDate'
 import { computeAirlineNight } from '../../../shared/airlineNight'
 import { lookupAirportLocal } from '../../../shared/airportLookup'
@@ -1506,9 +1507,34 @@ const totalTime = computed(() => {
   return t
 })
 
+const totalTimeUsesClockDisplay = computed(() => {
+  const flights = flightsToImport.value
+  if (flights.length === 0) return false
+  return flights.every((f) => previewRowUsesClockDuration(f))
+})
+
+const totalTimeLabel = computed(() => {
+  if (totalTime.value <= 0) return ''
+  if (totalTimeUsesClockDisplay.value) return formatClockHours(totalTime.value)
+  return `${totalTime.value.toFixed(1)}h`
+})
+
+function previewBlockMinutes(f: FcvMappedEntry): number | null {
+  const meta = f.import_metadata as { airline_leg_raw?: { block_minutes?: number } } | undefined
+  const raw = meta?.airline_leg_raw?.block_minutes
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw
+  return null
+}
+
+function previewRowUsesClockDuration(f: FcvMappedEntry): boolean {
+  if (previewBlockMinutes(f) != null) return true
+  return hasBlockClock(f)
+}
+
 function formatBlockHours(f: FcvMappedEntry): string {
   const ft = f.flight_time as { total?: number }
   if (typeof ft?.total !== 'number' || !Number.isFinite(ft.total)) return ''
+  if (previewRowUsesClockDuration(f)) return formatClockHours(ft.total)
   const n = Math.round(ft.total * 100) / 100
   return `${n}h`
 }
@@ -1538,6 +1564,12 @@ function formatOooiPreview(f: FcvMappedEntry): string {
     if (d.length !== 4) return ''
     return `${d.slice(0, 2)}:${d.slice(2, 4)}`
   }
+  const out = toDisp(o.out)
+  const off = toDisp(o.off)
+  const on = toDisp(o.on)
+  const inn = toDisp(o.in)
+  if (out && off && on && inn) return `OOOI ${[out, off, on, inn].join(' · ')}`
+  if (out && inn && !off && !on) return `OUT ${out} · IN ${inn}`
   const parts = OOOI_FIELD_ORDER.map((key) => toDisp(o[key])).filter(Boolean)
   return parts.length ? `OOOI ${parts.join(' · ')}` : ''
 }
@@ -2755,7 +2787,7 @@ const previewModalOverlayClass = computed(() =>
               <span class="font-medium" :class="isDarkMode ? 'text-gray-200' : 'text-gray-800'">
                 {{ importCount }} of {{ previewFlights.length }} flight(s)
               </span>
-              <span v-if="totalTime > 0">, {{ totalTime.toFixed(1) }}h</span>
+              <span v-if="totalTimeLabel">, {{ totalTimeLabel }}</span>
             </p>
             <p
               v-if="alreadyImportedCount > 0"

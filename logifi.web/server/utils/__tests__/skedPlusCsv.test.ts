@@ -8,6 +8,7 @@ import {
   stripSkedPlusEmployeePrefix,
 } from '../skedPlusCsv'
 import { SKYWEST_SKEDPLUS_IMPORT_SOURCE } from '../../../shared/skywest'
+import { oooiBlockHoursFromMinutes } from '../../../shared/oooiClock'
 import { importDedupDatesForMappedFlight } from '../fcvMap'
 import { partitionFcvPreviewDuplicates } from '../fcvPreviewDuplicates'
 
@@ -60,7 +61,41 @@ describe('parseSkedPlusCsv', () => {
     })
     const leg = flights.find((f) => f.flight_number === '6235')
     const total = (leg?.flight_time as { total?: number })?.total
-    expect(total).toBeCloseTo(57 / 60, 4)
+    expect(total).toBe(oooiBlockHoursFromMinutes(57))
+  })
+
+  it('does not fabricate OFF/ON from Depart/Arrive', () => {
+    const { legs } = parseSkedPlusCsv(syntheticCsv, { pilotFullName: pilot, nowMs })
+    const leg = legs.find((l) => l.flight_number === '6235')
+    expect(leg?.actual_off_local).toBeNull()
+    expect(leg?.actual_on_local).toBeNull()
+    expect(leg?.actual_out_local).toMatch(/08:15/)
+    expect(leg?.actual_in_local).toMatch(/09:12/)
+
+    const { flights } = parseSkedPlusCsvToPreview(syntheticCsv, {
+      pilotFullName: pilot,
+      nowMs,
+    })
+    const preview = flights.find((f) => f.flight_number === '6235')
+    expect(preview?.oooi?.off).toBeFalsy()
+    expect(preview?.oooi?.on).toBeFalsy()
+    expect(preview?.oooi?.out).toBeTruthy()
+    expect(preview?.oooi?.in).toBeTruthy()
+  })
+
+  it('preserves exact block minutes in flight_time (not rounded tenths)', () => {
+    const { flights } = parseSkedPlusCsvToPreview(syntheticCsv, {
+      pilotFullName: pilot,
+      nowMs,
+    })
+    const leg = flights.find((f) => f.flight_number === '6235')
+    const minutes = (
+      leg?.import_metadata as { airline_leg_raw?: { block_minutes?: number } } | undefined
+    )?.airline_leg_raw?.block_minutes
+    expect(minutes).toBe(57)
+    const total = (leg?.flight_time as { total?: number })?.total
+    expect(total).toBe(oooiBlockHoursFromMinutes(57))
+    expect(total).not.toBe(Math.round((57 / 60) * 10) / 10)
   })
 
   it('handles overnight and DST spring-forward leg', () => {
