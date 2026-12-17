@@ -4,6 +4,7 @@ import Capacitor
 class LogifiBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(AcarsScannerPlugin())
+        bridge?.registerPluginInstance(SkyWestSkedPlusPlugin())
     }
 }
 

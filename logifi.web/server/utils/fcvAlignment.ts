@@ -80,6 +80,16 @@ const FCV_COMBINED_FAMILY_BY_COMPACT: Record<string, string> = {
 }
 
 const FCV_TYPE_TO_CANONICAL: Record<string, string> = {
+  CRJ: 'CRJ-200',
+  CR2: 'CRJ-200',
+  CR5: 'CRJ-550',
+  CR7: 'CRJ-700',
+  CR9: 'CRJ-900',
+  CRJ200: 'CRJ-200',
+  CRJ550: 'CRJ-550',
+  CRJ700: 'CRJ-700',
+  CRJ900: 'CRJ-900',
+  E75: 'ERJ-175',
   E75S: 'ERJ-175',
   E75L: 'ERJ-175',
   E175: 'ERJ-175',

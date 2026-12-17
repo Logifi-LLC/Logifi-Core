@@ -9,6 +9,63 @@
         <div class="border-b last:border-b-0" :class="ruleClass">
           <button
             type="button"
+            class="min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+            :class="listRow"
+            data-testid="connection-row-skywest"
+            :aria-expanded="skywestConnected && expandedKey === 'skywest'"
+            @click="onSkywestRow"
+          >
+            <span
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-white p-1"
+              :class="isDarkMode ? 'border-gray-600' : 'border-gray-200'"
+            >
+              <Icon
+                name="ri:calendar-line"
+                size="18"
+                class="text-gray-800"
+                data-testid="connection-logo-skywest"
+              />
+            </span>
+            <span class="min-w-0 flex-1 text-left">
+              <span class="block text-sm font-medium" :class="isDarkMode ? 'text-gray-100' : 'text-gray-900'">Sked+ (Autofi)</span>
+              <span v-if="skywestSubtitle" class="mt-1 block truncate text-xs" :class="mutedClass">{{ skywestSubtitle }}</span>
+            </span>
+            <span class="flex shrink-0 items-center gap-2">
+              <span class="rounded-full px-2 py-1 text-xs font-medium" :class="badgeClass(skywestConnected)" data-testid="connection-badge-skywest">
+                {{ skywestConnected ? 'Connected' : 'Not connected' }}
+              </span>
+              <Icon :name="skywestChevron" size="20" :class="isDarkMode ? 'text-gray-500' : 'text-gray-400'" />
+            </span>
+          </button>
+          <div
+            v-show="expandedKey === 'skywest'"
+            class="space-y-4 border-t px-4 py-4"
+            :class="ruleClass"
+            data-testid="skywest-expanded"
+          >
+            <FcvSync
+              mode="connect"
+              bare
+              schedule-source="skywest"
+              :known-connected="skywestConnected"
+              :is-dark-mode="isDarkMode"
+              @status="onSkywestStatus"
+              @connection-changed="onSkywestConnection"
+            />
+            <button
+              type="button"
+              class="min-h-11 w-full rounded-lg border px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              :class="isDarkMode ? 'border-gray-600 text-gray-100' : 'border-gray-300 text-gray-900'"
+              @click="emit('import-fcv')"
+            >
+              Import airline schedule
+            </button>
+          </div>
+        </div>
+
+        <div class="border-b last:border-b-0" :class="ruleClass">
+          <button
+            type="button"
             class="min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 disabled:opacity-50"
             :class="listRow"
             data-testid="connection-row-flica"
@@ -177,6 +234,15 @@
         aria-hidden="true"
         @status="onFlicaStatus"
       />
+      <FcvSync
+        headless
+        mode="connect"
+        schedule-source="skywest"
+        :is-dark-mode="isDarkMode"
+        class="hidden"
+        aria-hidden="true"
+        @status="onSkywestStatus"
+      />
 
       <Teleport to="body">
         <div
@@ -261,7 +327,7 @@ function markChipClass(hasMark: boolean): string {
   return props.isDarkMode ? 'bg-gray-700/60 text-gray-300' : 'bg-gray-100 text-gray-600'
 }
 
-type SheetId = 'flica' | 'claude' | 'chatgpt' | 'other-mcp'
+type SheetId = 'flica' | 'skywest' | 'claude' | 'chatgpt' | 'other-mcp'
 
 const SHEETS: Record<Exclude<SheetId, 'flica'>, { title: string; steps: string[]; note?: string }> = {
   claude: {
@@ -309,6 +375,8 @@ const { listRow } = useSettingsClasses(computed(() => props.isDarkMode))
 const ruleClass = computed(() => (props.isDarkMode ? 'border-gray-700/80' : 'border-gray-100'))
 const mutedClass = computed(() => (props.isDarkMode ? 'text-gray-400' : 'text-gray-500'))
 
+const skywestConnected = ref(false)
+const skywestKnown = ref(false)
 const flicaKnown = ref(false)
 const flicaConnected = ref(false)
 const flicaLine = ref('')
@@ -316,6 +384,16 @@ const expandedKey = ref<string | null>(null)
 const sheet = ref<SheetId | null>(null)
 const revokingId = ref<string | null>(null)
 const revokeError = ref('')
+
+const skywestSubtitle = computed(() => {
+  if (!skywestKnown.value) return 'Checking connection'
+  return ''
+})
+
+const skywestChevron = computed(() => {
+  if (!skywestConnected.value) return 'ri:arrow-right-s-line'
+  return expandedKey.value === 'skywest' ? 'ri:arrow-up-s-line' : 'ri:arrow-down-s-line'
+})
 
 const flicaSubtitle = computed(() => {
   if (!flicaKnown.value) return 'Checking connection'
@@ -355,6 +433,23 @@ function onFlicaConnection(payload: { connected: boolean }) {
   }
   if (payload.connected && sheet.value === 'flica') sheet.value = null
   emit('flica-connection-changed', payload)
+}
+
+function onSkywestStatus(payload: { connected: boolean }) {
+  skywestKnown.value = true
+  skywestConnected.value = payload.connected
+  if (!payload.connected && expandedKey.value === 'skywest') expandedKey.value = null
+}
+
+function onSkywestConnection(payload: { connected: boolean }) {
+  skywestKnown.value = true
+  skywestConnected.value = payload.connected
+  emit('flica-connection-changed', payload)
+}
+
+function onSkywestRow() {
+  if (!skywestKnown.value) return
+  expandedKey.value = expandedKey.value === 'skywest' ? null : 'skywest'
 }
 
 function onFlicaRow() {

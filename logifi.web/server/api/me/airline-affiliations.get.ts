@@ -1,9 +1,10 @@
 import { defineEventHandler, createError } from 'h3'
 import { getUserIdFromEvent, getSupabaseClient } from '../../utils/supabase'
 import { mapFlicaIntegrationsToAffiliations } from '../../utils/flicaAffiliations'
+import { mapSkywestIntegrationToAffiliation } from '../../utils/skywestAffiliations'
 
 /**
- * List FLICA airline integrations for the authenticated user.
+ * List airline Autofi integrations (FLICA + SkyWest) for the authenticated user.
  */
 export default defineEventHandler(async (event) => {
   const userId = await getUserIdFromEvent(event)
@@ -23,5 +24,20 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: 'Failed to load affiliations' })
   }
 
-  return { affiliations: mapFlicaIntegrationsToAffiliations(data ?? []) }
+  const flica = mapFlicaIntegrationsToAffiliations(data ?? [])
+
+  const { data: skywestRow, error: skywestErr } = await supabase
+    .from('skywest_integrations')
+    .select('connected_at, last_ok_at, last_error')
+    .eq('user_id', userId)
+    .maybeSingle()
+
+  if (skywestErr) {
+    console.error('skywest_integrations list failed:', skywestErr)
+    throw createError({ statusCode: 500, statusMessage: 'Failed to load affiliations' })
+  }
+
+  const skywest = skywestRow ? [mapSkywestIntegrationToAffiliation(skywestRow)] : []
+
+  return { affiliations: [...skywest, ...flica] }
 })

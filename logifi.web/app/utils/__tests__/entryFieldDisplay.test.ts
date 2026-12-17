@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { SKYWEST_SKEDPLUS_IMPORT_SOURCE } from '../../../shared/skywest'
 import {
   formatEntryAirportCode,
   getEntryFieldDisplay,
@@ -55,6 +56,15 @@ describe('getTotalTimeColorClass', () => {
     expect(
       getTotalTimeColorClass(entry({ importSource: 'fc_view' }), false)
     ).toBe('text-amber-600')
+  })
+
+  it('uses amber for Sked+ Autofi imports', () => {
+    expect(
+      getTotalTimeColorClass(entry({ importSource: SKYWEST_SKEDPLUS_IMPORT_SOURCE }), false)
+    ).toBe('text-amber-600')
+    expect(
+      getTotalTimeColorClass(entry({ importSource: SKYWEST_SKEDPLUS_IMPORT_SOURCE }), true)
+    ).toBe('text-amber-400')
   })
 
   it('uses red for other imported sources', () => {

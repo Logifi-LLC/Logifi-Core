@@ -93,6 +93,42 @@ describe('FcvSync preview OOOI', () => {
 
     expect(wrapper.text()).toContain('OOOI 10:59 · 11:10 · 12:20 · 12:26')
   })
+
+  it('shows OUT/IN only when off and on are absent', async () => {
+    const wrapper = mountFcvSync()
+    const setupState = (wrapper.vm as { $: { setupState: Record<string, unknown> } }).$.setupState
+
+    primePreviewModal(setupState, [
+      buildPreviewFlight({
+        oooi: { out: '2217', in: '2335', isZulu: false },
+        import_metadata: { airline_leg_raw: { block_minutes: 78 } },
+        flight_time: { total: 1.3 },
+      }),
+    ])
+    await nextTick()
+
+    expect(wrapper.text()).toContain('OUT 22:17 · IN 23:35')
+    expect(wrapper.text()).not.toContain('OOOI 22:17 · 22:17')
+  })
+})
+
+describe('FcvSync preview block time', () => {
+  it('renders H:MM for Sked+ rows with exact block minutes', async () => {
+    const wrapper = mountFcvSync()
+    const setupState = (wrapper.vm as { $: { setupState: Record<string, unknown> } }).$.setupState
+
+    primePreviewModal(setupState, [
+      buildPreviewFlight({
+        oooi: { out: '2217', in: '2335', isZulu: false },
+        import_metadata: { airline_leg_raw: { block_minutes: 78 } },
+        flight_time: { total: 1.3 },
+      }),
+    ])
+    await nextTick()
+
+    expect(wrapper.text()).toContain('1:18')
+    expect(wrapper.text()).not.toContain('1.3h')
+  })
 })
 
 describe('FcvSync preview aircraft', () => {

@@ -1,4 +1,5 @@
 import type { LogEntry } from './logbookTypes'
+import { isAutofiScheduleImportSource } from '../../shared/autofiImportSource'
 import { isPartnerImport } from './flightSigning'
 
 export type EntrySourceCategory =
@@ -7,16 +8,12 @@ export type EntrySourceCategory =
   | 'autofi_partner'
   | 'manual_acars'
 
-function isAirlineScheduleImport(source: string | undefined): boolean {
-  return source === 'fc_view' || source === 'flica_aerodatabox'
-}
-
 /** Shared source bucket for total-time color and flight-map route strokes. */
 export function getEntrySourceCategory(
   entry: Pick<LogEntry, 'importSource' | 'isImported'>
 ): EntrySourceCategory {
   const source = entry.importSource ?? undefined
-  if (isAirlineScheduleImport(source) || isPartnerImport(source)) {
+  if (isAutofiScheduleImportSource(source) || isPartnerImport(source)) {
     return 'autofi_partner'
   }
   if (source === 'logbook_builder') {
