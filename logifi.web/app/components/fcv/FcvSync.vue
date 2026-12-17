@@ -1605,20 +1605,14 @@ watch(isOnline, (online, wasOnline) => {
   if (online && !wasOnline && isAuthenticated.value) void checkStatus()
 })
 
-/** Logifi brand: plane blue + sun (warm gradient on hover). */
+/** Primary Autofi actions (same tokens as dashboard blue-600 CTAs). */
 const btnConnectFcvClass = computed(() =>
   [
-    'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-quicksand font-semibold transition-all duration-200',
-    'text-white shadow-md disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none',
-    'bg-[#415AAB] hover:shadow-[0_6px_22px_rgba(65,90,171,0.45)]',
-    'hover:bg-[linear-gradient(135deg,#415AAB_0%,#3F51B5_35%,#FB8C00_72%,#BF360C_100%)]',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFEB3B]/90 focus-visible:ring-offset-2',
-    props.isDarkMode
-      ? 'ring-1 ring-white/15 hover:ring-[#FFEB3B]/25 focus-visible:ring-offset-gray-900'
-      : 'focus-visible:ring-offset-white',
-  ]
-    .filter(Boolean)
-    .join(' ')
+    'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg text-sm font-quicksand font-semibold transition-colors',
+    'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2',
+    props.isDarkMode ? 'focus-visible:ring-offset-gray-900' : 'focus-visible:ring-offset-white',
+  ].join(' ')
 )
 
 const btnOutlineClass = computed(() =>
@@ -1757,7 +1751,7 @@ const previewModalOverlayClass = computed(() =>
       </p>
       <button
         type="button"
-        :class="[btnConnectFcvClass, 'min-h-[44px]']"
+        :class="btnConnectFcvClass"
         :disabled="!isAuthenticated || connectingSkyWest || !isOnline"
         @click="connectSkyWest"
       >
@@ -1828,7 +1822,7 @@ const previewModalOverlayClass = computed(() =>
         </label>
         <button
           type="button"
-          :class="[btnConnectFcvClass, 'min-h-[44px]']"
+          :class="btnConnectFcvClass"
           :disabled="!isAuthenticated || connectingFlica || !isOnline"
           @click="connectFlica"
         >
