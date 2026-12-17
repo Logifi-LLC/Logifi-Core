@@ -1,6 +1,7 @@
 /** Allowlisted `returnTo` query tokens for dashboard deep links (never arbitrary URLs). */
 export const DASHBOARD_RETURN_TO_ROUTES = {
   'logbook-check': '/logbook-check',
+  'flight-map': '/flight-map',
 } as const
 
 export type DashboardReturnToToken = keyof typeof DASHBOARD_RETURN_TO_ROUTES

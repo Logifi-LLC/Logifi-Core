@@ -15,6 +15,7 @@ export const ACCOUNT_SCOPED_STORAGE_KEYS = {
   SHOW_CURRENCY_CHIPS: 'logifi-show-currency-chips',
   SHOW_FAR117_LOOKBACKS: 'logifi-show-far117-lookbacks',
   SHOW_ATP_PROGRESS: 'logifi-show-atp-progress',
+  SHOW_FLIGHT_MAP_DASHBOARD: 'logifi-show-flight-map-dashboard',
   ENTRY_FORM_MODE: 'logifi-entry-form-mode',
   BUILDER_DRAFT: 'logifi-logbook-builder-draft',
   BUILDER_DEFAULT_ROLE: 'logifi-logbook-builder-default-role',
@@ -36,6 +37,7 @@ export const DEVICE_GLOBAL_STORAGE_KEYS = {
   AIRCRAFT_CACHE: 'logifi://aircraft-cache-v2',
   AIRPORT_CACHE: 'logifi://airport-cache',
   UPDATES_DISMISSED: 'logifi-updates-dismissed-id',
+  FLIGHT_MAP_RANGE: 'logifi-flight-map-range',
 } as const
 
 export function scopedKey(baseKey: string, userId: string): string {

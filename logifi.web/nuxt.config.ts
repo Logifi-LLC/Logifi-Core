@@ -80,7 +80,7 @@ export default defineNuxtConfig({
       tailwindcss(),
     ],
     optimizeDeps: {
-      include: ['suncalc'],
+      include: ['suncalc', 'maplibre-gl'],
       exclude: ['@capgo/native-purchases']
     },
     ssr: {
