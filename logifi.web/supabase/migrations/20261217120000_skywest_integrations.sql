@@ -31,6 +31,9 @@ CREATE POLICY "Users can delete own skywest integration"
   ON skywest_integrations FOR DELETE
   USING ((select auth.uid()) = user_id);
 
+REVOKE ALL ON TABLE skywest_integrations FROM PUBLIC, anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE skywest_integrations TO authenticated;
+
 CREATE TRIGGER update_skywest_integrations_updated_at
   BEFORE UPDATE ON skywest_integrations
   FOR EACH ROW

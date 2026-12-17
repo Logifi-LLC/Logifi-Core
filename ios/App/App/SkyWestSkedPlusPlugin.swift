@@ -1,7 +1,7 @@
 import Foundation
 import Capacitor
 import WebKit
-import ObjectiveC
+import UIKit
 
 @objc(SkyWestSkedPlusPlugin)
 public class SkyWestSkedPlusPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -18,6 +18,9 @@ public class SkyWestSkedPlusPlugin: CAPPlugin, CAPBridgedPlugin {
     private var pendingCall: CAPPluginCall?
     private var sessionWebView: WKWebView?
     private var sessionContainer: UIViewController?
+    private var captureCsv = false
+    private var activeDownload: WKDownload?
+    private var downloadFileURL: URL?
 
     @objc func openLogin(_ call: CAPPluginCall) {
         let urlString = call.getString("url") ?? "https://www.skywestonline.com/OO/Account/Login"
@@ -81,9 +84,9 @@ public class SkyWestSkedPlusPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         pendingCall = call
+        self.captureCsv = captureCsv
         let web = makeWebView()
         sessionWebView = web
-        objc_setAssociatedObject(web, &AssociatedKeys.captureCsv, captureCsv, .OBJC_ASSOCIATION_RETAIN)
 
         let vc = UIViewController()
         vc.view.backgroundColor = .systemBackground
@@ -121,6 +124,7 @@ public class SkyWestSkedPlusPlugin: CAPPlugin, CAPBridgedPlugin {
 
         let nav = UINavigationController(rootViewController: vc)
         nav.modalPresentationStyle = .pageSheet
+        nav.presentationController?.delegate = self
         sessionContainer = nav
         presenter.present(nav, animated: true) {
             web.load(URLRequest(url: url))
@@ -134,6 +138,10 @@ public class SkyWestSkedPlusPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc private func onSessionCancel() {
+        resolveCancelledAndDismiss()
+    }
+
+    private func resolveCancelledAndDismiss() {
         guard let call = pendingCall else { return }
         pendingCall = nil
         dismissSession { call.resolve(["cancelled": true, "csv": ""]) }
@@ -141,10 +149,20 @@ public class SkyWestSkedPlusPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func dismissSession(completion: @escaping () -> Void) {
         sessionContainer?.dismiss(animated: true) { [weak self] in
-            self?.sessionWebView = nil
-            self?.sessionContainer = nil
+            self?.clearSessionState()
             completion()
         }
+    }
+
+    private func clearSessionState() {
+        sessionWebView = nil
+        sessionContainer = nil
+        activeDownload = nil
+        if let url = downloadFileURL {
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        }
+        downloadFileURL = nil
+        captureCsv = false
     }
 
     private func finishWithCsv(_ csv: String) {
@@ -152,38 +170,129 @@ public class SkyWestSkedPlusPlugin: CAPPlugin, CAPBridgedPlugin {
         pendingCall = nil
         dismissSession { call.resolve(["csv": csv]) }
     }
+
+    private func failDownload(_ message: String) {
+        guard let call = pendingCall else { return }
+        pendingCall = nil
+        dismissSession { call.reject(message) }
+    }
 }
 
-private enum AssociatedKeys {
-    static var captureCsv = "captureCsv"
+extension SkyWestSkedPlusPlugin: UIAdaptivePresentationControllerDelegate {
+    public func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        let call = pendingCall
+        pendingCall = nil
+        clearSessionState()
+        call?.resolve(["cancelled": true, "csv": ""])
+    }
 }
 
 extension SkyWestSkedPlusPlugin: WKNavigationDelegate {
     public func webView(
         _ webView: WKWebView,
-        decidePolicyFor navigationResponse: WKNavigationResponse,
-        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-        let capture = (objc_getAssociatedObject(webView, &AssociatedKeys.captureCsv) as? Bool) ?? false
-        guard capture, let http = navigationResponse.response as? HTTPURLResponse else {
-            decisionHandler(.allow)
-            return
-        }
-        let mime = (http.mimeType ?? "").lowercased()
-        let url = navigationResponse.response.url?.absoluteString.lowercased() ?? ""
-        if mime.contains("csv") || mime.contains("text/plain") || url.contains(".csv") {
-            decisionHandler(.cancel)
-            URLSession.shared.dataTask(with: navigationResponse.response.url!) { [weak self] data, _, _ in
-                guard let self = self, let data = data, let text = String(data: data, encoding: .utf8) else {
-                    DispatchQueue.main.async { decisionHandler(.allow) }
-                    return
-                }
-                DispatchQueue.main.async {
-                    self.finishWithCsv(text)
-                }
-            }.resume()
+        if captureCsv && navigationAction.shouldPerformDownload {
+            decisionHandler(.download)
             return
         }
         decisionHandler(.allow)
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        if shouldDownloadCsv(navigationResponse) {
+            decisionHandler(.download)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        navigationAction: WKNavigationAction,
+        didBecome download: WKDownload
+    ) {
+        attachDownload(download)
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        navigationResponse: WKNavigationResponse,
+        didBecome download: WKDownload
+    ) {
+        attachDownload(download)
+    }
+
+    private func attachDownload(_ download: WKDownload) {
+        activeDownload = download
+        download.delegate = self
+    }
+
+    private func shouldDownloadCsv(_ navigationResponse: WKNavigationResponse) -> Bool {
+        guard captureCsv else { return false }
+        if !navigationResponse.canShowMIMEType { return true }
+
+        let mime = (navigationResponse.response.mimeType ?? "").lowercased()
+        if mime.contains("csv") || mime.contains("text/plain") { return true }
+
+        let url = navigationResponse.response.url?.absoluteString.lowercased() ?? ""
+        if url.contains(".csv") { return true }
+
+        guard let http = navigationResponse.response as? HTTPURLResponse else { return false }
+        let disposition = (http.value(forHTTPHeaderField: "Content-Disposition") ?? "").lowercased()
+        return disposition.contains("attachment") || disposition.contains(".csv")
+    }
+}
+
+extension SkyWestSkedPlusPlugin: WKDownloadDelegate {
+    public func download(
+        _ download: WKDownload,
+        decideDestinationUsing response: URLResponse,
+        suggestedFilename: String,
+        completionHandler: @escaping (URL?) -> Void
+    ) {
+        let name = suggestedFilename.isEmpty ? "skedplus.csv" : suggestedFilename
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            UUID().uuidString,
+            isDirectory: true
+        )
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        } catch {
+            completionHandler(nil)
+            return
+        }
+        let dest = dir.appendingPathComponent(name)
+        downloadFileURL = dest
+        completionHandler(dest)
+    }
+
+    public func downloadDidFinish(_ download: WKDownload) {
+        DispatchQueue.main.async { [weak self] in
+            self?.completeCsvDownload()
+        }
+    }
+
+    public func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        DispatchQueue.main.async { [weak self] in
+            self?.failDownload("Could not download SkedPlus+ CSV")
+        }
+    }
+
+    private func completeCsvDownload() {
+        guard let url = downloadFileURL else {
+            failDownload("Could not download SkedPlus+ CSV")
+            return
+        }
+        let data = try? Data(contentsOf: url)
+        let csv = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        downloadFileURL = nil
+        finishWithCsv(csv)
     }
 }
