@@ -16,6 +16,11 @@ export function shouldShowAtpProgress(pref: boolean | null): boolean {
   return pref === true
 }
 
+/** Flight map preview card stays hidden until pref is read; default off when unset. */
+export function shouldShowFlightMapDashboard(pref: boolean | null): boolean {
+  return pref === true
+}
+
 /** Avoid flashing the new-user empty state before IndexedDB (and empty-cache inbound sync) settle. */
 export function canShowLogbookEmptyState(
   gate: LogbookEmptyStateGate,

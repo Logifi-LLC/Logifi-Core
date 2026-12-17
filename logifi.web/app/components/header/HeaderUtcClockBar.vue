@@ -1,16 +1,16 @@
 <template>
   <div
-    class="absolute inset-x-0 flex justify-center pointer-events-none min-w-0 px-16 sm:px-24"
+    class="flex min-w-0 flex-1 items-center justify-center pointer-events-none"
     data-testid="header-utc-clock-bar"
   >
     <div
-      class="flex max-w-full min-w-0 items-center justify-center gap-0.5 pointer-events-auto"
+      class="flex max-w-full min-w-0 items-center justify-center gap-0.5 pointer-events-auto overflow-hidden"
     >
       <span
         :class="[
-          'px-2 py-0 shrink-0 rounded-md font-quicksand font-medium tabular-nums select-none leading-none',
+          'px-2 py-0 shrink-0 rounded-md font-quicksand font-medium tabular-nums select-none leading-none whitespace-nowrap',
           props.clockTextClass,
-          props.compactClock ? 'text-sm' : 'text-sm sm:text-base',
+          props.compactClock ? 'text-xs sm:text-sm' : 'text-sm sm:text-base',
         ]"
         aria-live="polite"
       >

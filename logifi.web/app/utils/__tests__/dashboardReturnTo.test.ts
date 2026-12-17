@@ -5,6 +5,7 @@ describe('dashboardReturnTo', () => {
   it('maps allowlisted returnTo tokens to app routes', () => {
     expect(parseDashboardReturnTo('logbook-check')).toBe('/logbook-check')
     expect(parseDashboardReturnTo(['logbook-check'])).toBe('/logbook-check')
+    expect(parseDashboardReturnTo('flight-map')).toBe('/flight-map')
   })
 
   it('rejects unknown or unsafe return targets', () => {
