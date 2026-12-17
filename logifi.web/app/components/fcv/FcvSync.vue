@@ -51,6 +51,7 @@ import { computeAirlineNight } from '../../../shared/airlineNight'
 import { lookupAirportLocal } from '../../../shared/airportLookup'
 import { getAirportIanaTimezone } from '../../../shared/airportTimezone'
 import type { AutofiScheduleSource } from '../../../shared/autofiAffiliation'
+import { isAutofiScheduleImportSource } from '../../../shared/autofiImportSource'
 import {
   fetchSkyWestSkedPlusCsv,
   openSkyWestLogin,
@@ -1004,8 +1005,8 @@ function heuristicMatchForIndex(index: number): HeuristicMatchInfo | null {
 
 function existingEntrySourceLabel(match: HeuristicMatchInfo): string {
   if (!match.isImported) return 'Manual entry'
-  if (match.importSource === 'fc_view') return 'Previously imported entry'
   if (match.importSource === 'flica_aerodatabox') return 'Previously imported schedule entry'
+  if (isAutofiScheduleImportSource(match.importSource)) return 'Previously imported Autofi entry'
   return 'Imported entry'
 }
 

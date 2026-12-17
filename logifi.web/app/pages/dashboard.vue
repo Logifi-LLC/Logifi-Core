@@ -7080,6 +7080,7 @@ import {
   resolveAutofiScheduleSource,
   type AutofiScheduleSource,
 } from '../../shared/autofiAffiliation'
+import { isAutofiScheduleImportSource } from '../../shared/autofiImportSource'
 import { collectPilotCatalogNames } from '../../shared/looksLikePersonName'
 import type { Form8710Data, AircraftCategory8710, ComplianceMetadata } from '../utils/form8710Types'
 import { mapCategoryTo8710, isTrainingDevice } from '../utils/form8710Types'
@@ -18702,7 +18703,7 @@ async function handleFcvImported(payload: {
 
 async function enrichFcvNightDataForDisplay(): Promise<void> {
   const candidates = logEntries.value.filter((entry) => {
-    if (entry.importSource !== 'fc_view') return false
+    if (!isAutofiScheduleImportSource(entry.importSource)) return false
     if (!entry.date || !entry.departure) return false
     if (!entry.oooi?.out || !entry.oooi?.in) return false
     const currentNight = normalizeNumber(entry.flightTime?.night) ?? 0
