@@ -614,7 +614,7 @@ async function connectSkyWest() {
     if (skywestNativeIos.value) {
       const loggedIn = await openSkyWestLogin()
       if (!loggedIn) {
-        error.value = 'Sign in to SkyWest Online in the browser, then tap Done.'
+        error.value = 'Sign in to Sked+, then tap Done.'
         return
       }
     }
@@ -626,7 +626,7 @@ async function connectSkyWest() {
     emit('connection-changed', { connected: true })
   } catch (e) {
     connected.value = false
-    error.value = messageFromFlicaApiError(e, 'Failed to connect SkyWest')
+    error.value = messageFromFlicaApiError(e, 'Failed to connect Sked+')
   } finally {
     connectingSkyWest.value = false
     publishStatus()
@@ -648,7 +648,7 @@ async function disconnectSkyWest() {
     emit('connection-changed', { connected: false })
     publishStatus()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to disconnect SkyWest'
+    error.value = e instanceof Error ? e.message : 'Failed to disconnect Sked+'
   } finally {
     disconnecting.value = false
   }
@@ -1075,7 +1075,7 @@ async function fetchFlights() {
       }
       if (!csv) {
         error.value =
-          'Add a SkedPlus+ CSV file, or on iOS export CSV (HH:MM) from SkedPlus+ after signing in.'
+          'Choose a Sked+ CSV (HH:MM).'
         return
       }
       const data = await loadSkywestPreviewFromCsv(csv)
@@ -1493,7 +1493,7 @@ const showFetchControls = computed(
 )
 const showConnectManage = computed(() => isConnectOnly.value && connected.value)
 const showAirlinePicker = computed(
-  () => !loadingStatus.value && flicaCarriers.length > 1
+  () => !isSkywestMode.value && !loadingStatus.value && flicaCarriers.length > 1
 )
 const showFetchNeedsConnection = computed(() => false)
 
@@ -1749,8 +1749,11 @@ const previewModalOverlayClass = computed(() =>
     </template>
     <template v-else-if="showConnectCta && isSkywestMode">
       <p :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
-        {{ AUTOFI_BETA_LINE }} Sign in to SkyWest Online on this device. Logifi never stores your
-        SkyWest password.
+        {{
+          skywestNativeIos
+            ? 'Sign in to Sked+ on this device.'
+            : 'Upload a Sked+ CSV (HH:MM) when fetching flights.'
+        }}
       </p>
       <button
         type="button"
@@ -1759,18 +1762,8 @@ const previewModalOverlayClass = computed(() =>
         @click="connectSkyWest"
       >
         <Icon name="ri:link" size="18" class="shrink-0" />
-        {{
-          connectingSkyWest
-            ? 'Connecting…'
-            : skywestNativeIos
-              ? 'Connect SkyWest'
-              : 'Mark SkyWest connected'
-        }}
+        {{ connectingSkyWest ? 'Connecting…' : 'Connect Sked+' }}
       </button>
-      <p v-if="!skywestNativeIos" :class="['mt-2 text-xs', helper]">
-        On web, connect marks your account for SkyWest Autofi. Upload a SkedPlus+ CSV (HH:MM) when you
-        fetch flights.
-      </p>
     </template>
     <template v-else-if="showConnectCta">
       <p :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
@@ -1858,8 +1851,7 @@ const previewModalOverlayClass = computed(() =>
         v-else-if="!isCompactFetch && isSkywestMode"
         :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']"
       >
-        Import flown legs from a SkedPlus+ CSV (HH:MM). On iOS you can export from SkedPlus+ after
-        signing in, or upload a file here.
+        Upload a Sked+ CSV (HH:MM) to preview before importing.
       </p>
       <div v-if="isSkywestMode" class="max-w-md space-y-2">
         <label
@@ -1868,7 +1860,7 @@ const previewModalOverlayClass = computed(() =>
             isDarkMode ? 'text-gray-300' : 'text-gray-700',
           ]"
         >
-          <span class="mb-1 block">SkedPlus+ CSV (HH:MM)</span>
+          <span class="mb-1 block">Sked+ CSV (HH:MM)</span>
           <input
             ref="skywestCsvFileInput"
             type="file"
@@ -1887,7 +1879,7 @@ const previewModalOverlayClass = computed(() =>
         <textarea
           v-model="skywestManualCsv"
           rows="3"
-          placeholder="Or paste SkedPlus+ CSV text"
+          placeholder="Paste Sked+ CSV"
           :class="connectInputClass"
         />
       </div>
@@ -1897,11 +1889,11 @@ const previewModalOverlayClass = computed(() =>
             type="button"
             :class="[btnConnectFcvClass, 'w-full']"
             :disabled="loadingFetch || loadingSinceLast || syncingLogbook"
-            @click="fetchSinceLastEntry"
+            @click="isSkywestMode ? fetchFlights() : fetchSinceLastEntry()"
           >
             <Icon name="ri:download-cloud-2-line" size="18" />
             {{
-              loadingSinceLast
+              loadingSinceLast || (isSkywestMode && loadingFetch)
                 ? syncingLogbook
                   ? 'Syncing logbook…'
                   : 'Loading flights…'
@@ -1909,6 +1901,7 @@ const previewModalOverlayClass = computed(() =>
             }}
           </button>
           <button
+            v-if="!isSkywestMode"
             type="button"
             :class="[
               'w-full text-sm font-medium font-quicksand text-left transition-colors',
@@ -1919,7 +1912,7 @@ const previewModalOverlayClass = computed(() =>
             {{ showAdvancedDateRange ? 'Hide date range options' : 'Choose date range…' }}
           </button>
         </template>
-        <div v-if="!isCompactFetch || showAdvancedDateRange" class="space-y-4">
+        <div v-if="!isSkywestMode && (!isCompactFetch || showAdvancedDateRange)" class="space-y-4">
           <div
             v-if="isCompactFetch"
             :class="['rounded-xl border p-4 space-y-4', isDarkMode ? 'border-gray-700 bg-gray-800/40' : 'border-gray-200 bg-gray-50']"
@@ -2065,6 +2058,7 @@ const previewModalOverlayClass = computed(() =>
             }}
           </button>
           <button
+            v-if="!isSkywestMode"
             type="button"
             :class="btnConnectFcvClass"
             :disabled="loadingFetch || loadingSinceLast || syncingLogbook"
@@ -2082,6 +2076,16 @@ const previewModalOverlayClass = computed(() =>
         </div>
         <div v-if="!isCompactFetch" class="flex flex-wrap items-center gap-3 pt-1">
           <button
+            v-if="isSkywestMode"
+            type="button"
+            :class="btnOutlineClass"
+            :disabled="disconnecting"
+            @click="disconnectSkyWest"
+          >
+            {{ disconnecting ? 'Disconnecting…' : 'Disconnect Sked+' }}
+          </button>
+          <button
+            v-else
             type="button"
             :class="btnOutlineClass"
             :disabled="disconnecting"
@@ -2093,8 +2097,8 @@ const previewModalOverlayClass = computed(() =>
       </div>
     </template>
     <template v-else-if="showConnectManage && isSkywestMode">
-      <p :class="['text-sm', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
-        SkyWest is connected for Autofi. Session cookies stay on this device only.
+      <p v-if="!bare" :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
+        Sked+ is connected.
       </p>
       <button
         type="button"
@@ -2102,7 +2106,7 @@ const previewModalOverlayClass = computed(() =>
         :disabled="disconnecting"
         @click="disconnectSkyWest"
       >
-        {{ disconnecting ? 'Disconnecting…' : 'Disconnect SkyWest' }}
+        {{ disconnecting ? 'Disconnecting…' : 'Disconnect Sked+' }}
       </button>
     </template>
     <template v-else-if="showConnectManage">

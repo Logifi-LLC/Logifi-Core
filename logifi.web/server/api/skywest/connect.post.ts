@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
 
   if (error) {
     console.error('skywest_integrations connect failed:', error)
-    throw createError({ statusCode: 500, statusMessage: 'Failed to save SkyWest connection' })
+    throw createError({ statusCode: 500, statusMessage: 'Failed to connect Sked+' })
   }
 
   return { success: true, connected: true, id: data?.id ?? null }

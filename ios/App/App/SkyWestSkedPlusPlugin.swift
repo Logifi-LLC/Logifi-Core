@@ -80,7 +80,7 @@ public class SkyWestSkedPlusPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         if pendingCall != nil {
-            call.reject("SkyWest session already open")
+            call.reject("Sked+ session already open")
             return
         }
         pendingCall = call
@@ -280,13 +280,13 @@ extension SkyWestSkedPlusPlugin: WKDownloadDelegate {
 
     public func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         DispatchQueue.main.async { [weak self] in
-            self?.failDownload("Could not download SkedPlus+ CSV")
+            self?.failDownload("Could not download Sked+ CSV")
         }
     }
 
     private func completeCsvDownload() {
         guard let url = downloadFileURL else {
-            failDownload("Could not download SkedPlus+ CSV")
+            failDownload("Could not download Sked+ CSV")
             return
         }
         let data = try? Data(contentsOf: url)

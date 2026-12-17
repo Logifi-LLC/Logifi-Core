@@ -16,13 +16,18 @@
             @click="onSkywestRow"
           >
             <span
-              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-white p-1 text-xs font-bold text-blue-800"
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-white p-1"
               :class="isDarkMode ? 'border-gray-600' : 'border-gray-200'"
             >
-              SKW
+              <Icon
+                name="ri:calendar-line"
+                size="18"
+                class="text-gray-800"
+                data-testid="connection-logo-skywest"
+              />
             </span>
             <span class="min-w-0 flex-1 text-left">
-              <span class="block text-sm font-medium" :class="isDarkMode ? 'text-gray-100' : 'text-gray-900'">SkyWest (Autofi)</span>
+              <span class="block text-sm font-medium" :class="isDarkMode ? 'text-gray-100' : 'text-gray-900'">Sked+ (Autofi)</span>
               <span v-if="skywestSubtitle" class="mt-1 block truncate text-xs" :class="mutedClass">{{ skywestSubtitle }}</span>
             </span>
             <span class="flex shrink-0 items-center gap-2">
@@ -382,7 +387,6 @@ const revokeError = ref('')
 
 const skywestSubtitle = computed(() => {
   if (!skywestKnown.value) return 'Checking connection'
-  if (skywestConnected.value) return 'SkedPlus+ on this device'
   return ''
 })
 

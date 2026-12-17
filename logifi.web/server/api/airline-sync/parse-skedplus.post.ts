@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
   try {
     parsed = parseSkedPlusCsvToPreview(csv, { pilotFullName })
   } catch (e) {
-    const message = e instanceof Error ? e.message : 'Could not parse SkedPlus+ CSV'
+    const message = e instanceof Error ? e.message : 'Could not parse Sked+ CSV'
     if (integration?.id) {
       await supabase
         .from('skywest_integrations')

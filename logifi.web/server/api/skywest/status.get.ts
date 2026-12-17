@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
 
   if (error) {
     console.error('skywest_integrations status failed:', error)
-    throw createError({ statusCode: 500, statusMessage: 'Failed to load SkyWest status' })
+    throw createError({ statusCode: 500, statusMessage: 'Failed to load Sked+ status' })
   }
 
   return {

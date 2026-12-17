@@ -359,7 +359,7 @@ export function parseSkedPlusCsv(
     headerCells.length >= expected.length &&
     expected.every((name, i) => headerCells[i]?.toLowerCase() === name.toLowerCase())
   if (!headerOk) {
-    throw new Error('Unrecognized SkedPlus+ CSV header. Export as CSV (HH:MM).')
+    throw new Error('Unrecognized Sked+ CSV header. Export as CSV (HH:MM).')
   }
 
   const colIndex = Object.fromEntries(headerCells.map((h, i) => [h, i]))

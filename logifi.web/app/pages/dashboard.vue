@@ -282,7 +282,7 @@
             <p :class="['text-sm mt-1', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
               {{
                 dashboardAutofiSource === 'skywest'
-                  ? 'Fetch and import flights from your SkedPlus+ schedule.'
+                  ? 'Fetch and import flights from your Sked+ schedule.'
                   : 'Fetch and import flights from your FLICA schedule.'
               }}
             </p>
@@ -363,7 +363,7 @@
               >
                 {{
                   dashboardAutofiSource === 'skywest'
-                    ? 'Pull new flights from SkedPlus+. Review before importing.'
+                    ? 'Pull new flights from Sked+. Review before importing.'
                     : 'Pull new flights from FLICA. Review before importing.'
                 }}
               </p>

@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 
   if (error) {
     console.error('skywest_integrations disconnect failed:', error)
-    throw createError({ statusCode: 500, statusMessage: 'Failed to disconnect SkyWest' })
+    throw createError({ statusCode: 500, statusMessage: 'Failed to disconnect Sked+' })
   }
 
   return { success: true }
