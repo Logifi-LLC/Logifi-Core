@@ -280,7 +280,11 @@
               <AutofiBetaPill :is-dark-mode="isDarkMode" />
             </div>
             <p :class="['text-sm mt-1', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
-              Fetch and import flights from your FLICA schedule.
+              {{
+                dashboardAutofiSource === 'skywest'
+                  ? 'Fetch and import flights from your SkedPlus+ schedule.'
+                  : 'Fetch and import flights from your FLICA schedule.'
+              }}
             </p>
           </div>
           <button
@@ -305,8 +309,10 @@
             </NuxtLink>
           </p>
           <FcvSync
-            :key="`flica-fetch-${showFcvFetchPanel ? 'open' : 'closed'}`"
+            :key="`autofi-fetch-${dashboardAutofiSource}-${showFcvFetchPanel ? 'open' : 'closed'}`"
             mode="fetch"
+            :schedule-source="dashboardAutofiSource"
+            :pilot-display-name="pilotProfile?.name ?? ''"
             :is-dark-mode="isDarkMode"
             :external-connected="dashboardFcvConnected"
             :airline-code="dashboardFlicaAirlineCode"
@@ -355,16 +361,22 @@
               <p
                 :class="['text-xs mt-1 font-quicksand', isDarkMode ? 'text-gray-400' : 'text-gray-600']"
               >
-                Pull new flights from FLICA. Review before importing.
+                {{
+                  dashboardAutofiSource === 'skywest'
+                    ? 'Pull new flights from SkedPlus+. Review before importing.'
+                    : 'Pull new flights from FLICA. Review before importing.'
+                }}
               </p>
             </header>
             <div
               class="flex-1 overflow-y-auto overscroll-contain px-4 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4"
             >
               <FcvSync
-                key="flica-ios-sheet"
+                key="autofi-ios-sheet"
                 mode="fetch"
                 compact
+                :schedule-source="dashboardAutofiSource"
+                :pilot-display-name="pilotProfile?.name ?? ''"
                 :is-dark-mode="isDarkMode"
                 :external-connected="dashboardFcvConnected"
                 :airline-code="dashboardFlicaAirlineCode"
@@ -7063,6 +7075,11 @@ import {
   setQualificationOverride,
 } from '../utils/qualificationTags'
 import { DEFAULT_FLICA_AIRLINE_CODE, preferredFlicaAirlineCode } from '../../shared/flicaCarriers'
+import {
+  dashboardAutofiConnected,
+  resolveAutofiScheduleSource,
+  type AutofiScheduleSource,
+} from '../../shared/autofiAffiliation'
 import { collectPilotCatalogNames } from '../../shared/looksLikePersonName'
 import type { Form8710Data, AircraftCategory8710, ComplianceMetadata } from '../utils/form8710Types'
 import { mapCategoryTo8710, isTrainingDevice } from '../utils/form8710Types'
@@ -7600,14 +7617,16 @@ function effectiveFamilyKeyForEntry(entry: {
 // Logout function
 const router = useRouter()
 
-/** Header fetch CTA when any FLICA airline is connected. */
+/** Header fetch CTA when SkyWest or FLICA Autofi is connected. */
 const dashboardFcvConnected = ref(false)
 const dashboardFlicaAirlineCode = ref(DEFAULT_FLICA_AIRLINE_CODE)
+const dashboardAutofiSource = ref<AutofiScheduleSource>('flica')
 const showFcvFetchPanel = ref(false)
 
 function resetDashboardFlicaAirline(): void {
   dashboardFcvConnected.value = false
   dashboardFlicaAirlineCode.value = DEFAULT_FLICA_AIRLINE_CODE
+  dashboardAutofiSource.value = 'flica'
   showFcvFetchPanel.value = false
 }
 
@@ -7623,16 +7642,24 @@ async function refreshDashboardFcvStatus(): Promise<void> {
   }
   try {
     const data = await apiFetch<{
-      affiliations?: Array<{ airlineCode?: string; supported?: boolean }>
+      affiliations?: Array<{
+        airlineCode?: string
+        supported?: boolean
+        enabled?: boolean
+        provider?: string
+      }>
     }>('/api/me/airline-affiliations', { headers: { Authorization: `Bearer ${token}` } })
     const supported = (data?.affiliations ?? []).filter(
       (row) => row.supported !== false && row.enabled !== false
     )
-    const codes = supported
+    const source = resolveAutofiScheduleSource(supported)
+    dashboardAutofiSource.value = source ?? 'flica'
+    dashboardFcvConnected.value = dashboardAutofiConnected(supported)
+    const flicaCodes = supported
+      .filter((row) => row.provider !== 'skywest_skedplus')
       .map((row) => (typeof row.airlineCode === 'string' ? row.airlineCode : ''))
       .filter((code) => code.length > 0)
-    dashboardFcvConnected.value = codes.length > 0
-    dashboardFlicaAirlineCode.value = preferredFlicaAirlineCode(codes)
+    dashboardFlicaAirlineCode.value = preferredFlicaAirlineCode(flicaCodes)
   } catch {
     dashboardFcvConnected.value = false
   }

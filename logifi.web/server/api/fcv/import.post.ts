@@ -19,7 +19,7 @@ import {
   findHeuristicMatchForFcvFlight,
   logEntryRowToExistingForDedup,
 } from '../../utils/fcvPreviewDuplicates'
-import { FLICA_IMPORT_SOURCE } from '../../utils/airlineLeg'
+import { FLICA_IMPORT_SOURCE, SKYWEST_SKEDPLUS_IMPORT_SOURCE } from '../../utils/airlineLeg'
 
 type CrewOverrideMode = 'pick' | 'rename' | 'asis'
 type FcvFlightAction = 'import' | 'link' | 'skip'
@@ -88,7 +88,13 @@ interface CrewReviewCandidate {
 
 function resolveImportSource(aligned: FcvMappedEntry): string {
   const src = typeof aligned.import_source === 'string' ? aligned.import_source.trim() : ''
-  if (src === FLICA_IMPORT_SOURCE || src === 'fc_view') return src
+  if (
+    src === FLICA_IMPORT_SOURCE ||
+    src === 'fc_view' ||
+    src === SKYWEST_SKEDPLUS_IMPORT_SOURCE
+  ) {
+    return src
+  }
   return 'fc_view'
 }
 

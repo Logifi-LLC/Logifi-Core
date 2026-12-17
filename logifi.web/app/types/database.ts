@@ -194,6 +194,35 @@ export type Database = {
           updated_at?: string
         }
       }
+      skywest_integrations: {
+        Row: {
+          id: string
+          user_id: string
+          connected_at: string
+          last_ok_at: string | null
+          last_error: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          connected_at?: string
+          last_ok_at?: string | null
+          last_error?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          connected_at?: string
+          last_ok_at?: string | null
+          last_error?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+      }
       flica_integrations: {
         Row: {
           id: string

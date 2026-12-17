@@ -26,9 +26,16 @@ import {
  * Legacy name, do not rename. Analytics DB functions, the import allowlist,
  * and the (user_id, import_source, fcv_flight_id) unique index all key on this value.
  */
+import { SKYWEST_SKEDPLUS_IMPORT_SOURCE as SKYWEST_SKEDPLUS_SRC } from '../../shared/skywest'
+
 export const FLICA_IMPORT_SOURCE = 'flica_aerodatabox' as const
 
-export type AirlineImportSource = 'fc_view' | typeof FLICA_IMPORT_SOURCE
+export const SKYWEST_SKEDPLUS_IMPORT_SOURCE = SKYWEST_SKEDPLUS_SRC
+
+export type AirlineImportSource =
+  | 'fc_view'
+  | typeof FLICA_IMPORT_SOURCE
+  | typeof SKYWEST_SKEDPLUS_IMPORT_SOURCE
 
 export interface AirlineLegCrewMember {
   position: string
