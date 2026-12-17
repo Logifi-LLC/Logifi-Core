@@ -121,7 +121,12 @@ function iconCircleClass(selected: boolean): string {
       </button>
       <button
         type="button"
-        class="h-11 w-11 shrink-0 rounded-full flex items-center justify-center overflow-hidden text-sm sm:text-base font-bold bg-blue-600 text-white transition-colors hover:bg-blue-700"
+        class="h-11 w-11 shrink-0 rounded-full flex items-center justify-center overflow-hidden border text-sm sm:text-base font-bold transition-colors"
+        :class="
+          isDarkMode
+            ? 'bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600/40'
+            : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+        "
         aria-label="Profile & Settings"
         @click="$emit('openSettings')"
       >
