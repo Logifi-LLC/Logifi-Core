@@ -891,8 +891,10 @@
                       v-if="dashboardFcvConnected"
                       type="button"
                       :class="[
-                        'inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-quicksand font-semibold text-white transition-colors',
-                        'bg-blue-600 hover:bg-blue-700',
+                        'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-quicksand font-medium transition-colors border',
+                        isDarkMode
+                          ? 'border-blue-500/40 bg-blue-600/15 text-blue-300 hover:bg-blue-600/30'
+                          : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100',
                       ]"
                       aria-label="Open Autofi"
                       @click="openFcvFetchSection"
