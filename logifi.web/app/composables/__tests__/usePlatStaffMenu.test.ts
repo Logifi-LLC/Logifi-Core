@@ -1,0 +1,66 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import { ref } from 'vue'
+
+const authState = vi.hoisted(() => ({
+  isAuthenticated: null as unknown as ReturnType<typeof ref<boolean>>,
+  user: null as unknown as ReturnType<typeof ref<{ id: string } | null>>,
+  token: '',
+}))
+
+const apiFetchMock = vi.hoisted(() => vi.fn())
+
+vi.mock('~/utils/apiFetch', () => ({
+  apiFetch: (...args: unknown[]) => apiFetchMock(...args),
+}))
+
+vi.mock('~/composables/useAuth', () => ({
+  useAuth: () => ({
+    isAuthenticated: authState.isAuthenticated,
+    user: authState.user,
+    getAccessToken: () => authState.token,
+  }),
+}))
+
+describe('usePlatStaffMenu', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    apiFetchMock.mockReset()
+    authState.isAuthenticated = ref(false)
+    authState.user = ref(null)
+    authState.token = ''
+  })
+
+  it('returns no links when logged out', async () => {
+    const { usePlatStaffMenu } = await import('../usePlatStaffMenu')
+    const { links } = usePlatStaffMenu()
+    await flushPromises()
+    expect(links.value).toEqual([])
+    expect(apiFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('returns no links when /api/plat/me fails', async () => {
+    authState.isAuthenticated = ref(true)
+    authState.user = ref({ id: '11111111-1111-4111-8111-111111111111' })
+    authState.token = 'fiction-token'
+    apiFetchMock.mockRejectedValueOnce(new Error('unavailable'))
+    const { usePlatStaffMenu } = await import('../usePlatStaffMenu')
+    const { links } = usePlatStaffMenu()
+    await flushPromises()
+    expect(links.value).toEqual([])
+  })
+
+  it('returns Admin and Plat Queue after an admin role lookup', async () => {
+    authState.isAuthenticated = ref(true)
+    authState.user = ref({ id: '11111111-1111-4111-8111-111111111111' })
+    authState.token = 'fiction-token'
+    apiFetchMock.mockResolvedValueOnce({ role: 'admin' })
+    const { usePlatStaffMenu } = await import('../usePlatStaffMenu')
+    const { links } = usePlatStaffMenu()
+    await flushPromises()
+    expect(links.value).toEqual([
+      { label: 'Admin', to: '/admin' },
+      { label: 'Plat Queue', to: '/plat-work' },
+    ])
+  })
+})
