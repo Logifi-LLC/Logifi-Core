@@ -88,6 +88,8 @@ export const LOG_ENTRIES_MAPPED_COLUMNS = [
   'meters',
   'is_turbine',
   'is_complex',
+  'is_plat',
+  'plat_page_id',
   'flagged',
   'created_at',
   'updated_at',
@@ -115,7 +117,7 @@ export const LOG_ENTRIES_SERVER_OWNED_COLUMNS = [
 ] as const
 
 /** Present on log_entries but not on client LogEntry. */
-export const LOG_ENTRIES_DB_ONLY_COLUMNS = ['user_id', 'fcv_flight_id'] as const
+export const LOG_ENTRIES_DB_ONLY_COLUMNS = ['user_id', 'fcv_flight_id', 'is_plat', 'plat_page_id'] as const
 
 export const LOG_ENTRY_SERVER_OWNED_KEYS = [
   'id',

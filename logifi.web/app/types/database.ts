@@ -33,6 +33,8 @@ export type Database = {
           meters: Record<string, any> | null
           is_turbine: boolean | null
           is_complex: boolean | null
+          is_plat: boolean
+          plat_page_id: string | null
           flagged: boolean
           created_at: string
           updated_at: string
@@ -76,6 +78,8 @@ export type Database = {
           meters?: Record<string, any> | null
           is_turbine?: boolean | null
           is_complex?: boolean | null
+          is_plat?: boolean
+          plat_page_id?: string | null
           flagged?: boolean
           created_at?: string
           updated_at?: string
@@ -119,6 +123,8 @@ export type Database = {
           meters?: Record<string, any> | null
           is_turbine?: boolean | null
           is_complex?: boolean | null
+          is_plat?: boolean
+          plat_page_id?: string | null
           flagged?: boolean
           created_at?: string
           updated_at?: string
@@ -538,6 +544,94 @@ export type Database = {
           created_at?: string
         }
       }
+      plat_upload_sessions: {
+        Row: {
+          id: string
+          user_id: string
+          created_by: string | null
+          token: string
+          status: 'active' | 'closed' | 'expired'
+          max_photos: number
+          expires_at: string
+          closed_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          created_by?: string | null
+          token: string
+          status?: 'active' | 'closed' | 'expired'
+          max_photos?: number
+          expires_at: string
+          closed_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          created_by?: string | null
+          token?: string
+          status?: 'active' | 'closed' | 'expired'
+          max_photos?: number
+          expires_at?: string
+          closed_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      plat_pages: {
+        Row: {
+          id: string
+          user_id: string
+          session_id: string | null
+          assigned_worker_id: string | null
+          storage_bucket: string
+          storage_path: string
+          page_number: number | null
+          ai_extracted: Record<string, any> | null
+          confidence: Record<string, any> | null
+          worker_corrections: Record<string, any> | null
+          status: 'uploaded' | 'extracted' | 'in_review' | 'approved' | 'imported' | 'rejected'
+          import_batch_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          session_id?: string | null
+          assigned_worker_id?: string | null
+          storage_bucket?: string
+          storage_path: string
+          page_number?: number | null
+          ai_extracted?: Record<string, any> | null
+          confidence?: Record<string, any> | null
+          worker_corrections?: Record<string, any> | null
+          status?: 'uploaded' | 'extracted' | 'in_review' | 'approved' | 'imported' | 'rejected'
+          import_batch_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          session_id?: string | null
+          assigned_worker_id?: string | null
+          storage_bucket?: string
+          storage_path?: string
+          page_number?: number | null
+          ai_extracted?: Record<string, any> | null
+          confidence?: Record<string, any> | null
+          worker_corrections?: Record<string, any> | null
+          status?: 'uploaded' | 'extracted' | 'in_review' | 'approved' | 'imported' | 'rejected'
+          import_batch_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+      }
       digifi_correction_feedback: {
         Row: {
           id: string
@@ -635,6 +729,7 @@ export type Database = {
           digifi_ai_consent_at: string | null
           medical_class: string | null
           medical_expires_on: string | null
+          platform_role: 'pilot' | 'plat_worker' | 'admin'
           created_at: string
           updated_at: string
         }
@@ -661,6 +756,7 @@ export type Database = {
           digifi_ai_consent_at?: string | null
           medical_class?: string | null
           medical_expires_on?: string | null
+          platform_role?: 'pilot' | 'plat_worker' | 'admin'
           created_at?: string
           updated_at?: string
         }
@@ -686,6 +782,7 @@ export type Database = {
           digifi_ai_consent_at?: string | null
           medical_class?: string | null
           medical_expires_on?: string | null
+          platform_role?: 'pilot' | 'plat_worker' | 'admin'
           signing_pin_hash?: string | null
           created_at?: string
           updated_at?: string
@@ -1378,6 +1475,18 @@ export type Database = {
       // Views will be added here
     }
     Functions: {
+      is_logifi_admin: {
+        Args: Record<string, never>
+        Returns: boolean
+      }
+      is_plat_staff: {
+        Args: Record<string, never>
+        Returns: boolean
+      }
+      is_logifi_white_glove_admin: {
+        Args: Record<string, never>
+        Returns: boolean
+      }
       service_increment_user_credits: {
         Args: {
           p_user_id: string
