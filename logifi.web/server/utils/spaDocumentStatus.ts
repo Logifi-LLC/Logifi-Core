@@ -45,11 +45,14 @@ const EXACT_APP_PATHS = new Set([
   '/foreflight-logten-myflightbook-alternatives',
   '/faa-currency-tracking',
   '/republic-flica-schedule-import',
+  '/admin',
+  '/plat-work',
 ])
 
 const DYNAMIC_APP_PATHS = [
   /^\/digifi-capture\/[^/]+$/,
   /^\/guest-sign\/[^/]+$/,
+  /^\/plat-upload\/[^/]+$/,
   /^\/r\/[^/]+$/,
 ]
 
