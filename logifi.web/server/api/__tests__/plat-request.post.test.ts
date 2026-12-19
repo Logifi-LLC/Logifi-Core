@@ -1,0 +1,144 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import type { H3Event } from 'h3'
+import handler from '../plat-request.post'
+import { clearPlatRequestRateLimitForTests } from '../../utils/platRequestRateLimit'
+
+const { mockReadBody, mockGetRequestIP } = vi.hoisted(() => ({
+  mockReadBody: vi.fn(),
+  mockGetRequestIP: vi.fn(),
+}))
+
+vi.mock('h3', async () => {
+  const actual = await vi.importActual<typeof import('h3')>('h3')
+  return {
+    ...actual,
+    readBody: mockReadBody,
+    getRequestIP: mockGetRequestIP,
+    createError: (opts: { statusCode: number; statusMessage: string }) => {
+      const error = new Error(opts.statusMessage) as Error & {
+        statusCode: number
+        statusMessage: string
+      }
+      error.statusCode = opts.statusCode
+      error.statusMessage = opts.statusMessage
+      return error
+    },
+  }
+})
+
+const RESEND_URL = 'https://api.resend.com/emails'
+
+describe('POST /api/plat-request', () => {
+  const env = process.env
+  let fetchMock: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    clearPlatRequestRateLimitForTests()
+    process.env = { ...env }
+    process.env.RESEND_API_KEY = 're_test_not_real'
+    delete process.env.PLAT_REQUEST_TO_EMAIL
+    mockGetRequestIP.mockReturnValue('203.0.113.10')
+    fetchMock = vi.fn().mockResolvedValue({ ok: true, text: async () => '' })
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    process.env = env
+    vi.unstubAllGlobals()
+  })
+
+  function resendCalls() {
+    return fetchMock.mock.calls.filter((call) => call[0] === RESEND_URL)
+  }
+
+  it('sends a sanitized notification email for valid input', async () => {
+    mockReadBody.mockResolvedValue({
+      name: 'Pat Pilot',
+      email: 'pat@example.com',
+      estimatedPages: 250,
+      website: '',
+    })
+
+    const result = await handler({} as H3Event)
+    expect(result).toEqual({ success: true })
+    expect(resendCalls()).toHaveLength(1)
+    const init = resendCalls()[0]?.[1] as RequestInit
+    const body = JSON.parse(String(init.body))
+    expect(body.to).toEqual(['info@logifi.io'])
+    expect(body.subject).toContain('Pat Pilot')
+    expect(body.subject).toContain('250')
+    expect(body.reply_to).toBe('pat@example.com')
+    expect(body.text).toContain('Pat Pilot')
+    expect(body.html).not.toContain('<script')
+  })
+
+  it('pretends success when honeypot is filled', async () => {
+    mockReadBody.mockResolvedValue({
+      name: 'Bot',
+      email: 'bot@example.com',
+      estimatedPages: 1,
+      website: 'http://spam.example',
+    })
+
+    const result = await handler({} as H3Event)
+    expect(result).toEqual({ success: true })
+    expect(resendCalls()).toHaveLength(0)
+  })
+
+  it('rejects invalid payloads', async () => {
+    mockReadBody.mockResolvedValue({
+      name: '',
+      email: 'not-an-email',
+      estimatedPages: 0,
+    })
+
+    await expect(handler({} as H3Event)).rejects.toMatchObject({ statusCode: 400 })
+    expect(resendCalls()).toHaveLength(0)
+  })
+
+  it('rate limits repeat submissions from the same IP', async () => {
+    const payload = {
+      name: 'Pat Pilot',
+      email: 'pat@example.com',
+      estimatedPages: 10,
+      website: '',
+    }
+    mockReadBody.mockResolvedValue(payload)
+
+    for (let i = 0; i < 6; i += 1) {
+      await handler({} as H3Event)
+    }
+    mockReadBody.mockResolvedValue(payload)
+    await expect(handler({} as H3Event)).rejects.toMatchObject({ statusCode: 429 })
+  })
+
+  it('escapes HTML in notification email', async () => {
+    mockReadBody.mockResolvedValue({
+      name: '<img onerror=alert(1)>',
+      email: 'pat@example.com',
+      estimatedPages: 3,
+      website: '',
+    })
+
+    await handler({} as H3Event)
+    const init = resendCalls()[0]?.[1] as RequestInit
+    const body = JSON.parse(String(init.body))
+    expect(body.html).toContain('&lt;img')
+    expect(body.html).not.toContain('<img onerror')
+  })
+
+  it('uses PLAT_REQUEST_TO_EMAIL when set', async () => {
+    process.env.PLAT_REQUEST_TO_EMAIL = 'ops@example.com'
+    mockReadBody.mockResolvedValue({
+      name: 'Pat Pilot',
+      email: 'pat@example.com',
+      estimatedPages: 5,
+      website: '',
+    })
+
+    await handler({} as H3Event)
+    const body = JSON.parse(String((resendCalls()[0]?.[1] as RequestInit).body))
+    expect(body.to).toEqual(['ops@example.com'])
+  })
+})

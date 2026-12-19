@@ -9,6 +9,7 @@ export const SITEMAP_LASTMOD_BY_PATH: Record<string, string> = {
   "/terms": "2026-12-08",
   "/privacy": "2026-12-08",
   "/digifi": "2026-12-11",
+  "/plat": "2026-12-11",
   "/faq": "2026-12-11",
   "/how-to-digitize-a-paper-pilot-logbook": "2026-12-11",
   "/paper-logbook-conversion": "2026-12-11",

@@ -2,6 +2,7 @@ import { rateDollarsForMethod } from '../app/utils/creditsPricing'
 import { WELCOME_CREDITS } from './creditsWelcome'
 import { DIGIFI_HOW_TO_STEPS } from './digifiPageSeo'
 import { DIGIFI_PAGE_FAQ } from './digifiPageFaq'
+import { PLAT_PAGE_FAQ } from './platPageFaq'
 import { PRICING_PAGE_FAQ } from './pricingPageSeo'
 import { SITEMAP_LASTMOD_BY_PATH } from './sitemapLastmod.generated'
 
@@ -16,6 +17,7 @@ export const PUBLIC_MARKETING_PATHS = [
   '/terms',
   '/privacy',
   '/digifi',
+  '/plat',
   '/faq',
   '/how-to-digitize-a-paper-pilot-logbook',
   '/paper-logbook-conversion',
@@ -124,6 +126,11 @@ export const MARKETING_SHELL_SEO: Record<
     title: 'Digifi | Logifi',
     description:
       'Photograph paper logbook pages and review Digifi transcription before import. Every account includes 10 free pages.',
+  },
+  '/plat': {
+    title: 'Plat | Logifi',
+    description:
+      'Done-for-you paper logbook digitization at $2.50 per page. Send page photos, get a checked Logifi logbook, AI guide, and structured LogTen export.',
   },
   '/integrations': {
     title: 'Integrations | Logifi',
@@ -375,8 +382,36 @@ export function pricingPageStructuredData(pathname: string): Record<string, unkn
   }
 }
 
+export function platPageStructuredData(pathname: string): Record<string, unknown> | null {
+  if (normalizePublicPath(pathname) !== '/plat') return null
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Service',
+        name: 'Plat',
+        provider: { '@type': 'Organization', name: ORGANIZATION_NAME, url: CANONICAL_ORIGIN },
+        url: `${CANONICAL_ORIGIN}/plat`,
+        description:
+          'Done-for-you paper logbook digitization using Digifi, with Logifi access and structured exports.',
+        offers: {
+          '@type': 'Offer',
+          price: '2.50',
+          priceCurrency: 'USD',
+          description: 'Per logbook page',
+        },
+      },
+      faqPageJsonLd(PLAT_PAGE_FAQ),
+    ],
+  }
+}
+
 export function shellPageStructuredData(pathname: string): Record<string, unknown> | null {
-  return digifiPageStructuredData(pathname) ?? pricingPageStructuredData(pathname)
+  return (
+    digifiPageStructuredData(pathname) ??
+    platPageStructuredData(pathname) ??
+    pricingPageStructuredData(pathname)
+  )
 }
 
 function structuredDataToScript(
