@@ -41,6 +41,21 @@
       />
     </SettingsListGroup>
 
+    <SettingsListGroup
+      v-if="staffLinks.length"
+      :is-dark-mode="isDarkMode"
+    >
+      <SettingsListRow
+        v-for="link in staffLinks"
+        :key="link.to"
+        :label="link.label"
+        :icon="link.to === '/admin' ? 'ri:shield-user-line' : 'ri:inbox-line'"
+        :is-dark-mode="isDarkMode"
+        :to="link.to"
+        @click="$emit('close')"
+      />
+    </SettingsListGroup>
+
     <SettingsListGroup :is-dark-mode="isDarkMode">
       <SettingsListRow
         label="Developer docs"
@@ -76,6 +91,7 @@ import SettingsListRow from './SettingsListRow.vue'
 import { useAppVersion } from '~/composables/useAppVersion'
 import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { useEndorsements } from '~/composables/useEndorsements'
+import { usePlatStaffMenu } from '~/composables/usePlatStaffMenu'
 import { resolveDigifiAppRoute } from '~/utils/digifiMobileReview'
 import {
   SETTINGS_NAV_GROUPS,
@@ -105,6 +121,7 @@ const {
   fetchInstructorEndorsements,
 } = useEndorsements()
 const navGroups = SETTINGS_NAV_GROUPS
+const { links: staffLinks } = usePlatStaffMenu()
 
 onMounted(() => {
   void Promise.all([fetchMyEndorsements(), fetchInstructorEndorsements()])
