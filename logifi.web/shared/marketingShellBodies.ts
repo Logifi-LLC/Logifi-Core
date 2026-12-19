@@ -193,6 +193,35 @@ Check every cell before importing to your digital logbook or exporting.
 Credits are 10 pages free, then $0.50 per page. [See Pricing](https://www.logifi.io/pricing).
 `,
 
+  '/plat': `# Your paper logbook, handled
+
+Done-for-you digitization
+
+Plat is done-for-you paper logbook digitization on top of Digifi. I digitize your pages with Digifi, check them against your page totals, and you get a clean Logifi book plus exports.
+
+$2.50 per page. Billed per page digitized.
+
+## How to send your pages
+
+Photocopies by email so your physical logbook can stay with you if you prefer. Or mail in or hand off your physical logbook: digitized with the book in hand and returned on tracked return shipping when complete.
+
+## What you get
+
+Done-for-you paper logbook digitization using Digifi with page-total checks, Logifi digital logbook access, a guide for connecting your logbook to AI plus a prompt library, structured LogTen data export, and a quick feedback check-in once your book is delivered.
+
+## Request Plat
+
+Name, email, and estimated pages. Or email info@logifi.io. I reply with next steps and a target date.
+
+## Common questions
+
+How long does Plat take? About a week for most books once I have your pages, with a clear target date before work starts.
+
+Unreadable lines are flagged; I can send you a quick photo of a line to confirm before it hits your totals.
+
+Photocopies by email, or mail in or hand off your physical logbook with tracked return shipping when digitization is complete.
+`,
+
   '/integrations': `# Integrations
 
 Logifi connects to external services for logbook import and paper-to-digital scanning.

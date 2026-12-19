@@ -46,6 +46,7 @@ describe('spa document status', () => {
   it('returns 200-class paths for deep links and auth', () => {
     expect(isKnownAppPath('/')).toBe(true)
     expect(isKnownAppPath('/digifi/')).toBe(true)
+    expect(isKnownAppPath('/plat')).toBe(true)
     expect(isKnownAppPath('/dashboard')).toBe(true)
     expect(isKnownAppPath('/auth/callback')).toBe(true)
     expect(isKnownAppPath('/auth/confirm')).toBe(true)

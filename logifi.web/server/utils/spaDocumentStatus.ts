@@ -20,6 +20,7 @@ const EXACT_APP_PATHS = new Set([
   '/developers',
   '/endorsements',
   '/digifi',
+  '/plat',
   '/digifi-eye',
   '/digifi-scan',
   '/feedback',
