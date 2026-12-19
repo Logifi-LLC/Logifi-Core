@@ -130,7 +130,7 @@ export const MARKETING_SHELL_SEO: Record<
   '/plat': {
     title: 'Plat | Logifi',
     description:
-      'Done-for-you paper logbook digitization at $2.50 per page. Send page photos, get a checked Logifi logbook, AI guide, and structured LogTen export.',
+      'Done-for-you paper logbook digitization at $2.50 per page. Mail in your physical logbook, get a checked Logifi logbook, AI guide, and structured LogTen export.',
   },
   '/integrations': {
     title: 'Integrations | Logifi',

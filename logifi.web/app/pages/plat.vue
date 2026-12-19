@@ -3,6 +3,8 @@
     <MarketingHeader active-page="plat" logo-href="/" @open-auth="openAuth" />
 
     <div class="relative">
+      <MarketingPaperPlanes accent="slate" />
+
       <main>
         <section class="relative pt-32 pb-16 lg:pt-40 lg:pb-20 overflow-hidden">
           <div
@@ -22,13 +24,13 @@
             </h1>
 
             <p class="max-w-2xl mx-auto text-lg sm:text-xl text-gray-300 mb-6 leading-relaxed">
-              Plat is done-for-you paper logbook digitization on top of Digifi. You send page photos, I transcribe and check them against your page totals, and you get a clean Logifi book plus exports.
+              Plat is done-for-you paper logbook digitization on top of Digifi. You mail in your physical logbook (or hand it off locally). I digitize it with your book in hand, check every page against your page totals, and you get a clean Logifi book plus exports.
             </p>
 
             <p class="max-w-xl mx-auto text-2xl font-bold text-gray-100">
               $2.50 per page
             </p>
-            <p class="mt-2 text-sm text-gray-400">Plain pricing upfront. Billed by the page you send.</p>
+            <p class="mt-2 text-sm text-gray-400">Plain pricing upfront. Billed per page digitized.</p>
           </div>
         </section>
 
@@ -52,7 +54,7 @@
           <div class="max-w-lg mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
             <h2 class="text-2xl font-bold text-gray-100 text-center">Request Plat</h2>
             <p class="mt-3 text-center text-sm text-gray-400">
-              Tell me your name, email, and rough page count. I will reply with next steps and a target date.
+              Tell me your name, email, and rough page count. I will reply with shipping instructions, next steps, and a target date.
             </p>
 
             <form class="mt-10 space-y-6" novalidate @submit.prevent="submitForm">
@@ -191,6 +193,7 @@ import { reactive, ref, onBeforeUnmount, watch } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
+import MarketingPaperPlanes from '~/components/MarketingPaperPlanes.vue'
 import ProductSwitcher from '~/components/ProductSwitcher.vue'
 import { PLAT_PAGE_FAQ } from '../../shared/platPageFaq'
 import { serializeJsonLd } from '../../shared/marketingPages'
