@@ -24,7 +24,7 @@
             </h1>
 
             <p class="max-w-2xl mx-auto text-lg sm:text-xl text-gray-300 mb-6 leading-relaxed">
-              Plat is done-for-you paper logbook digitization on top of Digifi. You mail in your physical logbook (or hand it off locally). I digitize it with your book in hand, check every page against your page totals, and you get a clean Logifi book plus exports.
+              Plat is done-for-you paper logbook digitization on top of Digifi. I digitize your pages with Digifi, check them against your page totals, and you get a clean Logifi book plus exports.
             </p>
 
             <p class="max-w-xl mx-auto text-2xl font-bold text-gray-100">
@@ -34,7 +34,22 @@
           </div>
         </section>
 
-        <section class="relative py-16 lg:py-20 bg-[#0a0e1a]">
+        <section class="relative py-12 lg:py-16 bg-[#0a0e1a]">
+          <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+            <h2 class="text-2xl sm:text-3xl font-bold text-gray-100">How to send your pages</h2>
+            <ul class="mt-8 space-y-6 text-base leading-relaxed text-gray-300">
+              <li v-for="item in handoffOptions" :key="item.title" class="flex gap-3">
+                <span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
+                <span>
+                  <span class="font-bold text-gray-100">{{ item.title }}.</span>
+                  {{ item.body }}
+                </span>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="relative py-16 lg:py-20 bg-[#0a0e1a] border-t border-gray-800/50">
           <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 class="text-2xl sm:text-3xl font-bold text-gray-100">What you get</h2>
             <ul class="mt-8 space-y-4 text-base leading-relaxed text-gray-300">
@@ -54,7 +69,7 @@
           <div class="max-w-lg mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
             <h2 class="text-2xl font-bold text-gray-100 text-center">Request Plat</h2>
             <p class="mt-3 text-center text-sm text-gray-400">
-              Tell me your name, email, and rough page count. I will reply with shipping instructions, next steps, and a target date.
+              Tell me your name, email, and rough page count. I will reply with next steps (photocopies by email or how to ship your book) and a target date.
             </p>
 
             <form class="mt-10 space-y-6" novalidate @submit.prevent="submitForm">
@@ -200,6 +215,17 @@ import { serializeJsonLd } from '../../shared/marketingPages'
 import { MARKETING_SHELL_SEO, SUPPORT_EMAIL, shellPageStructuredData } from '../../shared/publicSeo'
 
 const platFaq = PLAT_PAGE_FAQ
+
+const handoffOptions = [
+  {
+    title: 'Photocopies by email',
+    body: 'Send copies of your logbook pages by email so your physical logbook can stay with you if you prefer.',
+  },
+  {
+    title: 'Mail in or hand off your book',
+    body: 'Send your physical logbook by mail, or arrange a local handoff. I digitize with your book in hand and ship it back on tracked return shipping when digitization is complete.',
+  },
+]
 
 const offerPacket = [
   'Done-for-you paper logbook digitization using Digifi: I digitize your paper logbook for you and check it against your page totals.',
