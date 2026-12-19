@@ -622,7 +622,7 @@ export type Database = {
           page_number: number | null
           ai_extracted: Record<string, any> | null
           confidence: Record<string, any> | null
-          worker_corrections: Record<string, any> | null
+          worker_corrections: Record<string, any> | any[] | null
           status: 'uploaded' | 'extracted' | 'in_review' | 'approved' | 'imported' | 'rejected'
           import_batch_id: string | null
           created_at: string
@@ -638,7 +638,7 @@ export type Database = {
           page_number?: number | null
           ai_extracted?: Record<string, any> | null
           confidence?: Record<string, any> | null
-          worker_corrections?: Record<string, any> | null
+          worker_corrections?: Record<string, any> | any[] | null
           status?: 'uploaded' | 'extracted' | 'in_review' | 'approved' | 'imported' | 'rejected'
           import_batch_id?: string | null
           created_at?: string
@@ -654,7 +654,7 @@ export type Database = {
           page_number?: number | null
           ai_extracted?: Record<string, any> | null
           confidence?: Record<string, any> | null
-          worker_corrections?: Record<string, any> | null
+          worker_corrections?: Record<string, any> | any[] | null
           status?: 'uploaded' | 'extracted' | 'in_review' | 'approved' | 'imported' | 'rejected'
           import_batch_id?: string | null
           created_at?: string
