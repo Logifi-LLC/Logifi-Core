@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
+import PlatAnalyticsPanel from '~/components/plat/PlatAnalyticsPanel.vue'
 import PlatJobCard from '~/components/plat/PlatJobCard.vue'
+import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
-import { analyticsLabel } from '~/utils/platOpsView'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
 
 definePageMeta({ layout: false })
@@ -28,6 +29,7 @@ type JobSession = {
   createdAt: string
   mobileUrl: string
   assignedWorkerId: string | null
+  notesCount?: number
   counts: {
     uploaded: number
     extracted: number
@@ -75,12 +77,6 @@ const createdQr = ref('')
 const staffUsers = ref<RoleUser[]>([])
 const roleQuery = ref('')
 const roleResults = ref<RoleUser[]>([])
-const analytics = ref<{
-  available: boolean
-  reason?: string
-  kpis?: Record<string, unknown>
-  series?: Array<Record<string, unknown>>
-} | null>(null)
 const message = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
 const publishingId = ref<string | null>(null)
@@ -90,12 +86,12 @@ const loading = ref(false)
 
 const pageClass = computed(() =>
   isDarkMode.value
-    ? 'min-h-screen bg-gray-950 text-gray-100 font-quicksand'
-    : 'min-h-screen bg-gray-50 text-gray-900 font-quicksand'
+    ? 'min-h-screen overflow-x-hidden bg-gray-950 text-gray-100 font-quicksand'
+    : 'min-h-screen overflow-x-hidden bg-gray-50 text-gray-900 font-quicksand'
 )
 const cardClass = computed(() =>
   isDarkMode.value
-    ? 'rounded-xl border border-gray-700 bg-gray-900'
+    ? 'rounded-xl border border-white/10 bg-gray-900'
     : 'rounded-xl border border-gray-200 bg-white'
 )
 const muted = computed(() => (isDarkMode.value ? 'text-gray-400' : 'text-gray-500'))
@@ -103,7 +99,7 @@ const inputClass = computed(() =>
   [
     'min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500',
     isDarkMode.value
-      ? 'border-gray-600 bg-gray-950 text-gray-100'
+      ? 'border-white/10 bg-gray-950 text-gray-100'
       : 'border-gray-200 bg-white text-gray-900',
   ].join(' ')
 )
@@ -111,8 +107,8 @@ const btnClass = computed(() =>
   [
     'inline-flex min-h-11 items-center justify-center rounded-lg border px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60',
     isDarkMode.value
-      ? 'border-gray-600 bg-gray-800 text-gray-200 hover:bg-gray-700'
-      : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50',
+      ? 'border-white/10 bg-gray-900 text-gray-200 hover:bg-gray-800'
+      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
   ].join(' ')
 )
 const primaryClass =
@@ -248,10 +244,6 @@ async function updateRole(userId: string, platformRole: string) {
   }
 }
 
-async function loadAnalytics() {
-  analytics.value = await apiFetch('/api/admin/analytics', { headers: authHeaders() })
-}
-
 async function boot() {
   ready.value = false
   await initAuth()
@@ -259,7 +251,6 @@ async function boot() {
     showAuth.value = true
     accessError.value = null
     overview.value = null
-    analytics.value = null
     return
   }
   loading.value = true
@@ -269,7 +260,7 @@ async function boot() {
       accessError.value = 'Admin access required.'
       return
     }
-    await Promise.all([loadOverview(), loadStaff(), loadAnalytics()])
+    await Promise.all([loadOverview(), loadStaff()])
     ready.value = true
   } catch {
     accessError.value = 'Could not load admin.'
@@ -286,16 +277,11 @@ onMounted(() => {
 <template>
   <main :class="pageClass">
     <AuthModal v-if="showAuth" @close="showAuth = false" @success="boot" />
-    <header
-      class="border-b px-4 py-3"
-      :class="isDarkMode ? 'border-gray-800 bg-gray-950' : 'border-gray-200 bg-white'"
-    >
-      <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-3">
-        <NuxtLink to="/dashboard" :class="btnClass">← Back to Logifi</NuxtLink>
-        <h1 class="text-xl font-semibold">Admin</h1>
-        <NuxtLink to="/plat-work" :class="btnClass">Plat Queue</NuxtLink>
-      </div>
-    </header>
+    <PlatStaffHeader
+      title="Admin"
+      :is-dark-mode="isDarkMode"
+      :links="[{ to: '/plat-work', label: 'Plat Queue' }]"
+    />
 
     <div class="mx-auto max-w-6xl space-y-4 overflow-x-hidden px-4 py-4">
       <p v-if="isLoading || loading || (isAuthenticated && !accessError && !ready)" class="text-sm">Loading...</p>
@@ -398,7 +384,7 @@ onMounted(() => {
         </section>
 
         <section v-else-if="tab === 'staff'" class="space-y-4">
-          <div :class="[cardClass, 'divide-y', isDarkMode ? 'divide-gray-700' : 'divide-gray-200']">
+          <div :class="[cardClass, 'divide-y', isDarkMode ? 'divide-white/10' : 'divide-gray-200']">
             <div v-for="user in staffUsers" :key="user.id" class="flex flex-col gap-2 p-4 sm:flex-row sm:items-center">
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-medium">{{ user.name || 'Unnamed staff' }}</p>
@@ -444,28 +430,7 @@ onMounted(() => {
           </div>
         </section>
 
-        <section v-else class="space-y-4">
-          <div v-if="analytics && !analytics.available" :class="[cardClass, 'p-4']">
-            <p class="text-sm">{{ analytics.reason || 'Analytics unavailable' }}</p>
-          </div>
-          <div v-else-if="analytics?.kpis" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div v-for="(value, key) in analytics.kpis" :key="key" :class="[cardClass, 'p-4']">
-              <p class="text-sm" :class="muted">{{ analyticsLabel(String(key)) }}</p>
-              <p class="text-2xl font-semibold">{{ value }}</p>
-            </div>
-          </div>
-          <div v-if="analytics?.series?.length" class="space-y-3">
-            <div
-              v-for="row in analytics.series"
-              :key="String(row.period)"
-              :class="[cardClass, 'grid gap-2 p-4 sm:grid-cols-3']"
-            >
-              <p class="text-sm font-medium">{{ row.period }}</p>
-              <p class="text-sm">Engaged pilots {{ row.total_engaged }}</p>
-              <p class="text-sm">Total time {{ row.total_time }}</p>
-            </div>
-          </div>
-        </section>
+        <PlatAnalyticsPanel v-else :is-dark-mode="isDarkMode" :auth-headers="authHeaders" />
       </template>
     </div>
   </main>

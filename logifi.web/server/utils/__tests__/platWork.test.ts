@@ -51,6 +51,30 @@ describe('plat worker update guardrails', () => {
     })
   })
 
+  it('accepts object worker_corrections with page notes', () => {
+    const result = buildPlatPagePatch({
+      role: 'plat_worker',
+      staffUserId: WORKER,
+      page: { assigned_worker_id: WORKER, status: 'in_review', user_id: PILOT },
+      body: {
+        worker_corrections: {
+          pageNote: 'Blurry date column',
+          rows: [{ date: '2024-06-15', note: 'Check tail number' }],
+        },
+        status: 'in_review',
+      },
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      patch: {
+        worker_corrections: {
+          pageNote: 'Blurry date column',
+          rows: [{ date: '2024-06-15', note: 'Check tail number' }],
+        },
+      },
+    })
+  })
+
   it('accepts optional pilot and session queue filters', () => {
     expect(parsePlatWorkFilters({ userId: PILOT, sessionId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' })).toEqual({
       status: null,

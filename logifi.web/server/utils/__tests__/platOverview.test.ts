@@ -22,7 +22,13 @@ describe('plat admin job grouping', () => {
       pages: [
         { user_id: PILOT, session_id: SESSION, assigned_worker_id: WORKER, status: 'uploaded' },
         { user_id: PILOT, session_id: SESSION, assigned_worker_id: WORKER, status: 'in_review' },
-        { user_id: PILOT, session_id: SESSION, assigned_worker_id: null, status: 'approved' },
+        {
+          user_id: PILOT,
+          session_id: SESSION,
+          assigned_worker_id: null,
+          status: 'approved',
+          worker_corrections: { pageNote: 'Check date', rows: [{ note: 'Tail?' }] },
+        },
       ],
       people: {
         [PILOT]: { name: 'Fictional Pilot', email: 'pilot@example.test' },
@@ -51,6 +57,7 @@ describe('plat admin job grouping', () => {
         rejected: 0,
         total: 3,
       },
+      notesCount: 1,
     })
     expect(platOpsSummary(jobs)).toEqual({
       activeJobs: 1,

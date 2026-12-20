@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
   const pagesResult = sessionIds.length
     ? await service
         .from('plat_pages')
-        .select('id, user_id, session_id, assigned_worker_id, page_number, status, created_at')
+        .select('id, user_id, session_id, assigned_worker_id, page_number, status, created_at, worker_corrections')
         .in('session_id', sessionIds)
         .order('created_at', { ascending: false })
     : { data: [], error: null }
@@ -99,6 +99,7 @@ export default defineEventHandler(async (event) => {
         assignedWorkerId: jobSession?.assignedWorkerId ?? null,
         assignedWorkerName: jobSession?.assignedWorkerName ?? null,
         counts: jobSession?.counts ?? null,
+        notesCount: jobSession?.notesCount ?? 0,
       }
     }),
     pageCounts: counts,

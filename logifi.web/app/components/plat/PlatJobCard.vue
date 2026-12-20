@@ -1,7 +1,7 @@
 <template>
   <article
     class="space-y-3 rounded-xl border p-4"
-    :class="isDarkMode ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-white'"
+    :class="isDarkMode ? 'border-white/10 bg-gray-900' : 'border-gray-200 bg-white'"
   >
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
@@ -20,6 +20,9 @@
     <p class="text-sm">
       {{ session.counts.uploaded }} uploaded · {{ session.counts.in_review }} in review ·
       {{ session.counts.approved }} approved · {{ session.counts.imported }} imported
+    </p>
+    <p v-if="(session.notesCount ?? 0) > 0" class="text-sm" :class="muted">
+      Notes ({{ session.notesCount }})
     </p>
     <div class="h-2 overflow-hidden rounded-full" :class="isDarkMode ? 'bg-gray-800' : 'bg-gray-100'">
       <div class="h-2 bg-blue-600" :style="{ width: `${platJobProgressPercent(session.counts)}%` }" />
@@ -44,7 +47,7 @@
       <img v-if="qrUrl" :src="qrUrl" alt="Upload QR" width="180" height="180">
     </div>
 
-    <div v-if="confirmPublish" class="space-y-2 rounded-lg border p-3" :class="isDarkMode ? 'border-gray-700' : 'border-gray-200'">
+      <div v-if="confirmPublish" class="space-y-2 rounded-lg border p-3" :class="isDarkMode ? 'border-white/10' : 'border-gray-200'">
       <p class="text-sm">Publish {{ session.counts.approved }} approved pages for {{ job.pilotName }}?</p>
       <div class="flex flex-wrap gap-2">
         <button type="button" :class="primaryClass" :disabled="publishing" @click="$emit('publish', session.id)">
@@ -90,6 +93,7 @@ type JobSession = {
     imported: number
     total: number
   }
+  notesCount?: number
 }
 
 const props = defineProps<{
@@ -116,8 +120,8 @@ const btnClass = computed(() =>
   [
     'inline-flex min-h-11 items-center justify-center rounded-lg border px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500',
     props.isDarkMode
-      ? 'border-gray-600 bg-gray-800 text-gray-200 hover:bg-gray-700'
-      : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50',
+      ? 'border-white/10 bg-gray-900 text-gray-200 hover:bg-gray-800'
+      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
   ].join(' ')
 )
 const primaryClass = computed(() =>
@@ -127,7 +131,7 @@ const inputClass = computed(() =>
   [
     'min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500',
     props.isDarkMode
-      ? 'border-gray-600 bg-gray-950 text-gray-100'
+      ? 'border-white/10 bg-gray-950 text-gray-100'
       : 'border-gray-200 bg-white text-gray-900',
   ].join(' ')
 )

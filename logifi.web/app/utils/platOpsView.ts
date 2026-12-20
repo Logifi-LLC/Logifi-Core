@@ -14,6 +14,7 @@ export type PlatEditorRow = {
   dayLandings: string
   nightLandings: string
   remarks: string
+  note: string
 }
 
 const ANALYTICS_LABELS: Record<string, string> = {
@@ -70,6 +71,22 @@ export function emptyPlatEditorRow(): PlatEditorRow {
     dayLandings: '',
     nightLandings: '',
     remarks: '',
+    note: '',
+  }
+}
+
+export function pageNoteFromCorrections(value: unknown): string {
+  const record = asRecord(value)
+  return record ? readText(record, ['pageNote', 'page_note']) : ''
+}
+
+export function correctionsPayload(rows: PlatEditorRow[], pageNote: string): {
+  rows: Array<Record<string, unknown>>
+  pageNote: string
+} {
+  return {
+    rows: correctionsFromRows(rows),
+    pageNote: pageNote.trim(),
   }
 }
 
@@ -105,6 +122,7 @@ export function rowsFromExtracted(value: unknown): PlatEditorRow[] {
       nightLandings:
         readText(performance, ['nightLandings']) || readText(row, ['night_landings', 'nightLandings']),
       remarks: readText(row, ['remarks']),
+      note: readText(row, ['note']),
     }
   })
 }
@@ -126,6 +144,7 @@ export function correctionsFromRows(rows: PlatEditorRow[]): Array<Record<string,
     day_landings: numberOrNull(row.dayLandings),
     night_landings: numberOrNull(row.nightLandings),
     remarks: row.remarks,
+    note: row.note,
     flight_time: {
       total: numberOrNull(row.total),
       pic: numberOrNull(row.pic),
@@ -164,4 +183,62 @@ export function platJobProgressPercent(counts: { approved?: number; imported?: n
   const total = counts.total ?? 0
   if (total <= 0) return 0
   return Math.round((((counts.approved ?? 0) + (counts.imported ?? 0)) / total) * 100)
+}
+
+export type AnalyticsRange = '7d' | '30d' | '90d' | 'custom'
+
+function isoDateDaysAgo(days: number, today: string): string {
+  const date = new Date(`${today}T00:00:00.000Z`)
+  date.setUTCDate(date.getUTCDate() - days)
+  return date.toISOString().slice(0, 10)
+}
+
+export function analyticsRangeDates(
+  range: AnalyticsRange,
+  customStart: string,
+  customEnd: string,
+  today: string
+): { start: string; end: string } {
+  if (range === 'custom') {
+    return { start: customStart || today, end: customEnd || today }
+  }
+  const days = range === '7d' ? 7 : range === '90d' ? 90 : 30
+  return { start: isoDateDaysAgo(days, today), end: today }
+}
+
+export function seriesValues(series: Array<Record<string, unknown>>, key: string): number[] {
+  return series.map((row) => {
+    const value = Number(row[key])
+    return Number.isFinite(value) ? value : 0
+  })
+}
+
+export function sparklinePoints(values: number[], width: number, height: number): string {
+  if (values.length === 0) return ''
+  const max = Math.max(...values, 1)
+  const min = Math.min(...values, 0)
+  const span = max - min || 1
+  return values
+    .map((value, index) => {
+      const x = values.length === 1 ? width / 2 : (index / (values.length - 1)) * width
+      const y = height - ((value - min) / span) * height
+      return `${Number(x.toFixed(2))},${Number(y.toFixed(2))}`
+    })
+    .join(' ')
+}
+
+export function periodDeltaLabel(
+  values: number[],
+  format: 'users' | 'hours' | 'credits' | 'spreads'
+): string | null {
+  if (values.length < 2) return null
+  const diff = (values[values.length - 1] ?? 0) - (values[values.length - 2] ?? 0)
+  if (diff === 0) return 'no change vs prior period'
+  const unit =
+    format === 'hours' ? 'hrs' : format === 'credits' ? 'credits' : format === 'spreads' ? 'spreads' : 'users'
+  const formatted = new Intl.NumberFormat(undefined, {
+    maximumFractionDigits: format === 'hours' ? 1 : 0,
+    signDisplay: 'exceptZero',
+  }).format(diff)
+  return `${formatted} ${unit} vs prior period`
 }

@@ -4,13 +4,15 @@ import { useRoute, useRouter } from 'vue-router'
 import AuthModal from '~/components/AuthModal.vue'
 import PlatFlightGrid from '~/components/plat/PlatFlightGrid.vue'
 import PlatPhotoViewer from '~/components/plat/PlatPhotoViewer.vue'
+import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import {
-  correctionsFromRows,
+  correctionsPayload,
   emptyPlatEditorRow,
   nextReviewPageId,
+  pageNoteFromCorrections,
   rowsFromExtracted,
   type PlatEditorRow,
 } from '~/utils/platOpsView'
@@ -57,6 +59,7 @@ const mimeType = ref<string | null>(null)
 const selectedStatus = ref('')
 const selectedPilot = ref('')
 const pageNumber = ref('')
+const pageNote = ref('')
 const rows = ref<PlatEditorRow[]>([])
 const confidence = ref<Record<string, unknown> | null>(null)
 const busy = ref(false)
@@ -64,15 +67,17 @@ const message = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
 const ready = ref(false)
 const queueOpen = ref(true)
+const photoOpen = ref(true)
+const notesOpen = ref(false)
 
 const pageClass = computed(() =>
   isDarkMode.value
-    ? 'min-h-screen bg-gray-950 text-gray-100 font-quicksand'
-    : 'min-h-screen bg-gray-50 text-gray-900 font-quicksand'
+    ? 'min-h-screen overflow-x-hidden bg-gray-950 text-gray-100 font-quicksand'
+    : 'min-h-screen overflow-x-hidden bg-gray-50 text-gray-900 font-quicksand'
 )
 const cardClass = computed(() =>
   isDarkMode.value
-    ? 'rounded-xl border border-gray-700 bg-gray-900'
+    ? 'rounded-xl border border-white/10 bg-gray-900'
     : 'rounded-xl border border-gray-200 bg-white'
 )
 const muted = computed(() => (isDarkMode.value ? 'text-gray-400' : 'text-gray-500'))
@@ -80,7 +85,7 @@ const inputClass = computed(() =>
   [
     'min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500',
     isDarkMode.value
-      ? 'border-gray-600 bg-gray-950 text-gray-100'
+      ? 'border-white/10 bg-gray-950 text-gray-100'
       : 'border-gray-200 bg-white text-gray-900',
   ].join(' ')
 )
@@ -88,8 +93,8 @@ const btnClass = computed(() =>
   [
     'inline-flex min-h-11 items-center justify-center rounded-lg border px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60',
     isDarkMode.value
-      ? 'border-gray-600 bg-gray-800 text-gray-200 hover:bg-gray-700'
-      : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50',
+      ? 'border-white/10 bg-gray-900 text-gray-200 hover:bg-gray-800'
+      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
   ].join(' ')
 )
 const primaryClass =
@@ -101,8 +106,11 @@ const pilots = computed(() => {
   return [...map.entries()].map(([id, name]) => ({ id, name }))
 })
 
-const backTo = computed(() => (role.value === 'admin' ? '/admin' : '/dashboard'))
-const backLabel = computed(() => (role.value === 'admin' ? '← Admin' : '← Logifi'))
+const headerLinks = computed(() =>
+  role.value === 'admin' ? [{ to: '/admin', label: 'Admin' }] : [{ to: '/dashboard', label: 'Logbook' }]
+)
+
+const selectedIndex = computed(() => pages.value.findIndex((page) => page.id === selectedId.value))
 
 function authHeaders(): Record<string, string> {
   const token = getAccessToken()
@@ -158,6 +166,8 @@ async function openPage(id: string) {
   selectedPilot.value = result.page.pilotName
   pageNumber.value = result.page.pageNumber ? String(result.page.pageNumber) : ''
   confidence.value = result.page.confidence
+  pageNote.value = pageNoteFromCorrections(result.page.workerCorrections)
+  notesOpen.value = pageNote.value.trim().length > 0
   const corrections = rowsFromExtracted(result.page.workerCorrections)
   rows.value = corrections.length ? corrections : rowsFromExtracted(result.page.aiExtracted)
   if (rows.value.length === 0) rows.value = [emptyPlatEditorRow()]
@@ -197,7 +207,7 @@ async function patchPage(body: Record<string, unknown>, next = false) {
 
 function saveBody(status: string) {
   return {
-    worker_corrections: correctionsFromRows(rows.value),
+    worker_corrections: correctionsPayload(rows.value, pageNote.value),
     page_number: pageNumber.value || null,
     status,
   }
@@ -208,6 +218,13 @@ async function clearPilotFilter() {
   sessionFilter.value = ''
   await router.replace({ path: '/plat-work', query: statusFilter.value ? { status: statusFilter.value } : {} })
   await loadQueue()
+}
+
+async function stepPage(delta: number) {
+  if (pages.value.length === 0) return
+  const current = selectedIndex.value >= 0 ? selectedIndex.value : 0
+  const next = pages.value[Math.min(pages.value.length - 1, Math.max(0, current + delta))]
+  if (next) await openPage(next.id)
 }
 
 async function boot() {
@@ -245,106 +262,128 @@ onMounted(() => {
 <template>
   <main :class="pageClass">
     <AuthModal v-if="showAuth" @close="showAuth = false" @success="boot" />
-    <header
-      class="border-b px-4 py-3"
-      :class="isDarkMode ? 'border-gray-800 bg-gray-950' : 'border-gray-200 bg-white'"
-    >
-      <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
-        <NuxtLink :to="backTo" :class="btnClass">{{ backLabel }}</NuxtLink>
-        <h1 class="text-xl font-semibold">Plat Queue</h1>
-        <template v-if="ready">
-          <label class="min-w-40 flex-1 space-y-1">
-            <span class="sr-only">Pilot filter</span>
-            <select v-model="userFilter" :class="inputClass">
-              <option value="">All pilots</option>
-              <option v-for="pilot in pilots" :key="pilot.id" :value="pilot.id">{{ pilot.name }}</option>
-            </select>
-          </label>
-          <button v-if="userFilter || sessionFilter" type="button" :class="btnClass" @click="clearPilotFilter">
-            Clear filter
-          </button>
-        </template>
-      </div>
-      <div v-if="ready" class="mx-auto mt-3 flex max-w-7xl flex-wrap gap-2">
-        <button
-          v-for="pill in STATUS_PILLS"
-          :key="pill.id"
-          type="button"
-          :class="[btnClass, statusFilter === pill.id ? 'border-blue-600 text-blue-600' : '']"
-          @click="statusFilter = pill.id"
-        >
-          {{ pill.label }}
-        </button>
-      </div>
-    </header>
+    <PlatStaffHeader title="Plat Queue" :is-dark-mode="isDarkMode" :links="headerLinks" />
 
     <div class="mx-auto max-w-7xl space-y-4 overflow-x-hidden px-4 py-4">
       <p v-if="isLoading || (isAuthenticated && !accessError && !ready)" class="text-sm">Loading...</p>
       <p v-else-if="!isAuthenticated" class="text-sm">Sign in required.</p>
       <p v-else-if="accessError" class="text-sm text-rose-600">{{ accessError }}</p>
 
-      <div v-else-if="ready" class="grid gap-4 lg:grid-cols-[260px_1fr]">
-        <aside class="space-y-2">
-          <button type="button" :class="[btnClass, 'w-full lg:hidden']" @click="queueOpen = !queueOpen">
-            {{ queueOpen ? 'Hide queue' : 'Show queue' }}
-          </button>
-          <div v-if="queueOpen" class="space-y-2">
-            <button
-              v-for="page in pages"
-              :key="page.id"
-              type="button"
-              class="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              :class="[
-                selectedId === page.id
-                  ? 'border-blue-600'
-                  : isDarkMode
-                    ? 'border-gray-700 bg-gray-900'
-                    : 'border-gray-200 bg-white',
-              ]"
-              @click="openPage(page.id)"
-            >
-              <span class="min-w-0">
-                <span class="block truncate font-medium">{{ page.pilotName }}</span>
-                <span class="block text-xs" :class="muted">Page {{ page.pageNumber ?? 'unnumbered' }}</span>
-              </span>
-              <span class="rounded-full px-2 py-1 text-xs font-medium" :class="statusClass(page.status)">
-                {{ page.status.replace('_', ' ') }}
-              </span>
-            </button>
-            <p v-if="pages.length === 0" class="text-sm" :class="muted">No pages in this queue.</p>
-          </div>
-        </aside>
-
-        <section v-if="selectedId" class="grid gap-4 xl:grid-cols-2">
-          <PlatPhotoViewer :src="signedUrl" :mime-type="mimeType" :is-dark-mode="isDarkMode" />
-          <div :class="[cardClass, 'space-y-3 p-4']">
-            <p class="text-sm font-medium">{{ selectedPilot }}</p>
-            <label class="block space-y-1">
-              <span class="text-sm">Page number</span>
-              <input v-model="pageNumber" :class="inputClass" inputmode="numeric">
+      <template v-else-if="ready">
+        <div :class="[cardClass, 'space-y-3 p-3']">
+          <div class="flex flex-wrap items-end gap-2">
+            <label class="min-w-40 flex-1 space-y-1">
+              <span class="text-sm">Pilot</span>
+              <select v-model="userFilter" :class="inputClass">
+                <option value="">All pilots</option>
+                <option v-for="pilot in pilots" :key="pilot.id" :value="pilot.id">{{ pilot.name }}</option>
+              </select>
             </label>
-            <PlatFlightGrid :rows="rows" :confidence="confidence" :is-dark-mode="isDarkMode" />
-            <div class="flex flex-wrap gap-2">
-              <button type="button" :class="btnClass" :disabled="busy" @click="patchPage(saveBody('in_review'))">
-                Save Draft
-              </button>
-              <button type="button" :class="primaryClass" :disabled="busy" @click="patchPage(saveBody('approved'))">
-                Approve
-              </button>
-              <button type="button" :class="primaryClass" :disabled="busy" @click="patchPage(saveBody('approved'), true)">
-                Approve & Next
-              </button>
-              <button type="button" :class="btnClass" :disabled="busy" @click="patchPage({ status: 'rejected' })">
-                Reject
-              </button>
-            </div>
-            <p v-if="message" class="text-sm">{{ message }}</p>
-            <p v-if="errorMessage" class="text-sm text-rose-600">{{ errorMessage }}</p>
-            <p class="text-sm" :class="muted">Status: {{ selectedStatus.replace('_', ' ') }}</p>
+            <button v-if="userFilter || sessionFilter" type="button" :class="btnClass" @click="clearPilotFilter">
+              Clear filter
+            </button>
+            <button type="button" :class="btnClass" :disabled="pages.length === 0" @click="stepPage(-1)">
+              Previous page
+            </button>
+            <button type="button" :class="btnClass" :disabled="pages.length === 0" @click="stepPage(1)">
+              Next page
+            </button>
+            <button type="button" :class="btnClass" @click="photoOpen = !photoOpen">
+              {{ photoOpen ? 'Hide photo pane' : 'Show photo pane' }}
+            </button>
           </div>
-        </section>
-        <p v-else class="text-sm" :class="muted">Select a page.</p>
-      </div>
+          <div class="flex flex-wrap gap-2">
+            <button
+              v-for="pill in STATUS_PILLS"
+              :key="pill.id"
+              type="button"
+              :class="[btnClass, statusFilter === pill.id ? 'border-blue-600 text-blue-600' : '']"
+              @click="statusFilter = pill.id"
+            >
+              {{ pill.label }}
+            </button>
+          </div>
+        </div>
+
+        <div class="grid gap-4" :class="queueOpen ? 'lg:grid-cols-[240px_1fr]' : ''">
+          <aside class="space-y-2">
+            <button type="button" :class="[btnClass, 'w-full lg:hidden']" @click="queueOpen = !queueOpen">
+              {{ queueOpen ? 'Hide queue' : 'Show queue' }}
+            </button>
+            <div v-if="queueOpen" class="space-y-2">
+              <button
+                v-for="page in pages"
+                :key="page.id"
+                type="button"
+                class="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                :class="[
+                  selectedId === page.id
+                    ? 'border-blue-600'
+                    : isDarkMode
+                      ? 'border-white/10 bg-gray-900'
+                      : 'border-gray-200 bg-white',
+                ]"
+                @click="openPage(page.id)"
+              >
+                <span class="min-w-0">
+                  <span class="block truncate font-medium">{{ page.pilotName }}</span>
+                  <span class="block text-xs" :class="muted">Page {{ page.pageNumber ?? 'unnumbered' }}</span>
+                </span>
+                <span class="rounded-full px-2 py-1 text-xs font-medium" :class="statusClass(page.status)">
+                  {{ page.status.replace('_', ' ') }}
+                </span>
+              </button>
+              <p v-if="pages.length === 0" class="text-sm" :class="muted">No pages in this queue.</p>
+            </div>
+          </aside>
+
+          <section v-if="selectedId" class="space-y-4">
+            <div class="grid gap-4" :class="photoOpen ? 'xl:grid-cols-2' : ''">
+              <PlatPhotoViewer
+                v-if="photoOpen"
+                :src="signedUrl"
+                :mime-type="mimeType"
+                :is-dark-mode="isDarkMode"
+              />
+              <div class="min-w-0 space-y-3">
+                <div :class="[cardClass, 'space-y-3 p-4']">
+                  <p class="text-sm font-medium">{{ selectedPilot }}</p>
+                  <label class="block space-y-1">
+                    <span class="text-sm">Page number</span>
+                    <input v-model="pageNumber" :class="inputClass" inputmode="numeric">
+                  </label>
+                  <button type="button" :class="btnClass" @click="notesOpen = !notesOpen">
+                    {{ notesOpen ? 'Hide page notes' : 'Page notes' }}
+                  </button>
+                  <label v-if="notesOpen" class="block space-y-1">
+                    <span class="text-sm">Page notes</span>
+                    <textarea v-model="pageNote" :class="[inputClass, 'min-h-24 py-2']" />
+                  </label>
+                </div>
+                <PlatFlightGrid :rows="rows" :confidence="confidence" :is-dark-mode="isDarkMode" />
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" :class="btnClass" :disabled="busy" @click="patchPage(saveBody('in_review'))">
+                    Save Draft
+                  </button>
+                  <button type="button" :class="primaryClass" :disabled="busy" @click="patchPage(saveBody('approved'))">
+                    Approve
+                  </button>
+                  <button type="button" :class="primaryClass" :disabled="busy" @click="patchPage(saveBody('approved'), true)">
+                    Approve & Next
+                  </button>
+                  <button type="button" :class="btnClass" :disabled="busy" @click="patchPage({ status: 'rejected' })">
+                    Reject
+                  </button>
+                </div>
+                <p v-if="message" class="text-sm">{{ message }}</p>
+                <p v-if="errorMessage" class="text-sm text-rose-600">{{ errorMessage }}</p>
+                <p class="text-sm" :class="muted">Status: {{ selectedStatus.replace('_', ' ') }}</p>
+              </div>
+            </div>
+          </section>
+          <p v-else class="text-sm" :class="muted">Select a page.</p>
+        </div>
+      </template>
     </div>
   </main>
 </template>

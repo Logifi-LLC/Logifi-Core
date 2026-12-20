@@ -18,6 +18,29 @@ describe('admin analytics aggregate-only handling', () => {
     })
     expect(sanitized).toEqual({ total_engaged: 4, entries_count: 12 })
     expect(analyticsPayloadContainsPii(sanitized)).toBe(false)
+    expect(
+      sanitizeAnalyticsKpis({
+        total_engaged: 4,
+        fc_view: 1,
+        add_page: 2,
+        imported: 1,
+        digifi: 3,
+        digifi_spreads: 8,
+        total_time: 12.5,
+        fc_view_time: 4,
+        add_page_time: 6,
+        imported_time: 2.5,
+        entries_count: 12,
+        entries_without_total: 1,
+        credits_added: 20,
+        email: 'pilot@example.test',
+      })
+    ).toMatchObject({
+      digifi: 3,
+      digifi_spreads: 8,
+      credits_added: 20,
+      entries_without_total: 1,
+    })
   })
 
   it('sanitizes timeseries rows to aggregate keys', () => {
