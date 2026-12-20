@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  analyticsLabel,
   analyticsPayloadContainsPii,
   isMissingAnalyticsRpc,
   sanitizeAnalyticsKpis,
@@ -24,6 +25,11 @@ describe('admin analytics aggregate-only handling', () => {
       { period: '2026-12-01', total_engaged: 2, email: 'pilot@example.test' },
     ])
     expect(series).toEqual([{ period: '2026-12-01', total_engaged: 2 }])
+  })
+
+  it('labels aggregate keys for the admin dashboard', () => {
+    expect(analyticsLabel('total_time')).toBe('Total time')
+    expect(analyticsLabel('credits_added')).toBe('Credits added')
   })
 
   it('detects a missing analytics RPC', () => {

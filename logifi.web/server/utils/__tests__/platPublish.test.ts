@@ -63,4 +63,43 @@ describe('admin publish idempotency', () => {
       plat_page_id: PAGE.id,
     })
   })
+
+  it('keeps the common logbook fields when publishing edited rows', () => {
+    const insert = mapPlatRowToLogEntry({
+      userId: PAGE.user_id,
+      pageId: PAGE.id,
+      batchId: '66666666-6666-4666-8666-666666666666',
+      row: {
+        date: '2024-06-15',
+        aircraft_make_model: 'C172',
+        registration: 'N000FICT',
+        departure: 'KAAA',
+        destination: 'KBBB',
+        total: '1.4',
+        pic: '1.4',
+        sic: '0',
+        night: '0.3',
+        cross_country: '1.4',
+        actual_instrument: '0.2',
+        simulated_instrument: '0.1',
+        day_landings: '1',
+        night_landings: '1',
+        remarks: 'Night XC',
+      },
+    })
+    expect(insert?.flight_time).toMatchObject({
+      total: 1.4,
+      pic: 1.4,
+      sic: 0,
+      night: 0.3,
+      crossCountry: 1.4,
+      actualInstrument: 0.2,
+      simulatedInstrument: 0.1,
+    })
+    expect(insert?.performance).toMatchObject({
+      dayLandings: 1,
+      nightLandings: 1,
+    })
+    expect(insert?.remarks).toBe('Night XC')
+  })
 })

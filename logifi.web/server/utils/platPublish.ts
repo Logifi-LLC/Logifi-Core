@@ -17,6 +17,16 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>
 }
 
+function readNumber(row: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = row[key]
+    if (value === '' || value === null || value === undefined) continue
+    const n = typeof value === 'number' ? value : Number(value)
+    if (Number.isFinite(n)) return n
+  }
+  return undefined
+}
+
 function numbersOnly(
   source: Record<string, unknown>,
   fallbackTotal: unknown
@@ -31,6 +41,42 @@ function numbersOnly(
     if (Number.isFinite(n)) out.total = n
   }
   return out
+}
+
+function buildFlightTime(row: PlatFlightRow): Record<string, number> {
+  const flightTime = numbersOnly(
+    asRecord(row.flight_time) ?? asRecord(row.flightTime) ?? {},
+    row.total
+  )
+  const aliases: Array<[string, string[]]> = [
+    ['pic', ['pic']],
+    ['sic', ['sic']],
+    ['night', ['night']],
+    ['crossCountry', ['crossCountry', 'cross_country', 'xc']],
+    ['actualInstrument', ['actualInstrument', 'actual_instrument', 'instrument']],
+    ['simulatedInstrument', ['simulatedInstrument', 'simulated_instrument']],
+  ]
+  for (const [dest, keys] of aliases) {
+    if (flightTime[dest] !== undefined) continue
+    const n = readNumber(row, keys)
+    if (n !== undefined) flightTime[dest] = n
+  }
+  return flightTime
+}
+
+function buildPerformance(row: PlatFlightRow): Record<string, unknown> {
+  const performance = { ...(asRecord(row.performance) ?? {}) }
+  const dayLandings = readNumber(
+    { ...performance, ...row },
+    ['dayLandings', 'day_landings']
+  )
+  const nightLandings = readNumber(
+    { ...performance, ...row },
+    ['nightLandings', 'night_landings']
+  )
+  if (dayLandings !== undefined) performance.dayLandings = dayLandings
+  if (nightLandings !== undefined) performance.nightLandings = nightLandings
+  return performance
 }
 
 function readString(row: Record<string, unknown>, keys: string[]): string {
@@ -80,11 +126,8 @@ export function mapPlatRowToLogEntry(input: {
 
   const role = readString(input.row, ['role']) || 'PIC'
   const category = readString(input.row, ['aircraft_category_class', 'aircraftCategoryClass', 'category']) || 'ASEL'
-  const flightTime = numbersOnly(
-    asRecord(input.row.flight_time) ?? asRecord(input.row.flightTime) ?? {},
-    input.row.total
-  )
-  const performance = asRecord(input.row.performance) ?? {}
+  const flightTime = buildFlightTime(input.row)
+  const performance = buildPerformance(input.row)
   const conditions = Array.isArray(input.row.flight_conditions)
     ? input.row.flight_conditions.filter((item): item is string => typeof item === 'string')
     : Array.isArray(input.row.flightConditions)

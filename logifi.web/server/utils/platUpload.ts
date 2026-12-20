@@ -57,6 +57,11 @@ export function inferPlatMime(mime: string, fileName = ''): string {
   return EXT_TO_MIME[ext] ?? trimmed
 }
 
+export function mimeForPlatStoragePath(storagePath: string): string {
+  const ext = storagePath.split('.').pop()?.toLowerCase() ?? ''
+  return EXT_TO_MIME[ext] ?? 'application/octet-stream'
+}
+
 export function isAllowedPlatSize(sizeBytes: number): boolean {
   return Number.isFinite(sizeBytes) && sizeBytes > 0 && sizeBytes <= PLAT_UPLOAD_MAX_BYTES
 }

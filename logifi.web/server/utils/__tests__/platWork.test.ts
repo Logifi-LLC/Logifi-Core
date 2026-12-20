@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPlatPagePatch, canAccessPlatPage } from '../platWork'
+import { buildPlatPagePatch, canAccessPlatPage, parsePlatWorkFilters } from '../platWork'
 
 const WORKER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const OTHER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
@@ -25,6 +25,40 @@ describe('plat worker update guardrails', () => {
       ok: true,
       patch: { assigned_worker_id: WORKER, status: 'in_review' },
     })
+  })
+
+  it('auto-claims an unassigned page when saving a draft or approving', () => {
+    const draft = buildPlatPagePatch({
+      role: 'plat_worker',
+      staffUserId: WORKER,
+      page: { assigned_worker_id: null, status: 'uploaded', user_id: PILOT },
+      body: { worker_corrections: [{ date: '2024-06-15' }], status: 'in_review' },
+    })
+    expect(draft).toMatchObject({
+      ok: true,
+      patch: { assigned_worker_id: WORKER, status: 'in_review' },
+    })
+
+    const approved = buildPlatPagePatch({
+      role: 'admin',
+      staffUserId: WORKER,
+      page: { assigned_worker_id: null, status: 'in_review', user_id: PILOT },
+      body: { status: 'approved' },
+    })
+    expect(approved).toMatchObject({
+      ok: true,
+      patch: { assigned_worker_id: WORKER, status: 'approved' },
+    })
+  })
+
+  it('accepts optional pilot and session queue filters', () => {
+    expect(parsePlatWorkFilters({ userId: PILOT, sessionId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' })).toEqual({
+      status: null,
+      userId: PILOT,
+      sessionId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      error: null,
+    })
+    expect(parsePlatWorkFilters({ userId: 'not-a-uuid' }).error).toBe('Invalid userId filter')
   })
 
   it('blocks imported status, user_id changes, and foreign claims', () => {

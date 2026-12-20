@@ -31,6 +31,27 @@ const SERIES_KEYS = [
 
 const PII_KEY_RE = /(email|name|phone|user_id|userid|pilot)/i
 
+const ANALYTICS_LABELS: Record<string, string> = {
+  total_engaged: 'Engaged pilots',
+  fc_view: 'FC View',
+  add_page: 'Added pages',
+  imported: 'Imports',
+  digifi: 'Digifi',
+  digifi_spreads: 'Digifi spreads',
+  total_time: 'Total time',
+  fc_view_time: 'FC View time',
+  add_page_time: 'Added page time',
+  imported_time: 'Imported time',
+  entries_count: 'Log entries',
+  entries_without_total: 'Entries without total',
+  credits_added: 'Credits added',
+  period: 'Period',
+}
+
+export function analyticsLabel(key: string): string {
+  return ANALYTICS_LABELS[key] ?? key.replaceAll('_', ' ')
+}
+
 export function isMissingAnalyticsRpc(error: { message?: string; code?: string } | null): boolean {
   if (!error) return false
   const message = (error.message ?? '').toLowerCase()

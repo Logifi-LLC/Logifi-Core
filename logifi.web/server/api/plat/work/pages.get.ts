@@ -1,7 +1,9 @@
 import { createError, defineEventHandler, getQuery } from 'h3'
 import { getSupabaseServiceClient } from '../../../utils/supabaseService'
 import { requirePlatStaff } from '../../../utils/platAuth'
-import { parsePlatPageStatus } from '../../../utils/platWork'
+import { parsePlatWorkFilters } from '../../../utils/platWork'
+import { displayPlatName } from '../../../utils/platOverview'
+import { loadPlatPeople } from '../../../utils/platPeople'
 
 export default defineEventHandler(async (event) => {
   const staff = await requirePlatStaff(event)
@@ -10,10 +12,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 503, statusMessage: 'Plat service is not configured' })
   }
 
-  const query = getQuery(event)
-  const status = typeof query.status === 'string' ? parsePlatPageStatus(query.status) : null
-  if (typeof query.status === 'string' && query.status && !status) {
-    throw createError({ statusCode: 400, statusMessage: 'Invalid status filter' })
+  const filters = parsePlatWorkFilters(getQuery(event))
+  if (filters.error) {
+    throw createError({ statusCode: 400, statusMessage: filters.error })
   }
 
   let request = service
@@ -22,7 +23,9 @@ export default defineEventHandler(async (event) => {
     .order('created_at', { ascending: true })
     .limit(200)
 
-  if (status) request = request.eq('status', status)
+  if (filters.status) request = request.eq('status', filters.status)
+  if (filters.userId) request = request.eq('user_id', filters.userId)
+  if (filters.sessionId) request = request.eq('session_id', filters.sessionId)
   if (staff.role === 'plat_worker') {
     request = request.or(`assigned_worker_id.is.null,assigned_worker_id.eq.${staff.userId}`)
   }
@@ -33,9 +36,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: 'Could not load review queue' })
   }
 
+  const pages = data ?? []
+  const people = await loadPlatPeople(
+    service,
+    pages.map((page) => page.user_id)
+  )
+
   return {
     ok: true as const,
-    pages: (data ?? []).map((page) => ({
+    pages: pages.map((page) => ({
       id: page.id,
       userId: page.user_id,
       sessionId: page.session_id,
@@ -44,6 +53,8 @@ export default defineEventHandler(async (event) => {
       status: page.status,
       createdAt: page.created_at,
       updatedAt: page.updated_at,
+      pilotName: displayPlatName(people[page.user_id], 'Pilot'),
+      pilotEmail: people[page.user_id]?.email ?? null,
     })),
   }
 })

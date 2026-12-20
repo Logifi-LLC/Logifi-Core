@@ -1,8 +1,10 @@
 import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { getSupabaseServiceClient } from '../../../../utils/supabaseService'
 import { requirePlatStaff } from '../../../../utils/platAuth'
-import { PLAT_UPLOAD_BUCKET, isUuid } from '../../../../utils/platUpload'
+import { PLAT_UPLOAD_BUCKET, isUuid, mimeForPlatStoragePath } from '../../../../utils/platUpload'
 import { canAccessPlatPage } from '../../../../utils/platWork'
+import { displayPlatName } from '../../../../utils/platOverview'
+import { loadPlatPeople } from '../../../../utils/platPeople'
 
 export default defineEventHandler(async (event) => {
   const staff = await requirePlatStaff(event)
@@ -42,6 +44,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 502, statusMessage: 'Could not sign page URL' })
   }
 
+  const people = await loadPlatPeople(service, [page.user_id])
+  const person = people[page.user_id]
+
   return {
     ok: true as const,
     page: {
@@ -50,6 +55,7 @@ export default defineEventHandler(async (event) => {
       sessionId: page.session_id,
       assignedWorkerId: page.assigned_worker_id,
       storagePath: page.storage_path,
+      mimeType: mimeForPlatStoragePath(page.storage_path),
       pageNumber: page.page_number,
       aiExtracted: page.ai_extracted,
       confidence: page.confidence,
@@ -57,6 +63,8 @@ export default defineEventHandler(async (event) => {
       status: page.status,
       createdAt: page.created_at,
       updatedAt: page.updated_at,
+      pilotName: displayPlatName(person, 'Pilot'),
+      pilotEmail: person?.email ?? null,
     },
     signedUrl: signed.signedUrl,
   }
