@@ -52,6 +52,21 @@ describe('POST /api/plat-request', () => {
     return fetchMock.mock.calls.filter((call) => call[0] === RESEND_URL)
   }
 
+  it('accepts estimatedPages as a JS number (Vue number input)', async () => {
+    mockReadBody.mockResolvedValue({
+      name: 'Pat Pilot',
+      email: 'pat@example.com',
+      estimatedPages: 120,
+      website: '',
+    })
+
+    const result = await handler({} as H3Event)
+    expect(result).toEqual({ success: true })
+    const init = resendCalls()[0]?.[1] as RequestInit
+    const body = JSON.parse(String(init.body))
+    expect(body.subject).toContain('120 pages')
+  })
+
   it('sends a sanitized notification email for valid input', async () => {
     mockReadBody.mockResolvedValue({
       name: 'Pat Pilot',

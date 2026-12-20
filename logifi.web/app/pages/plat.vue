@@ -210,6 +210,11 @@ import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import MarketingPaperPlanes from '~/components/MarketingPaperPlanes.vue'
 import ProductSwitcher from '~/components/ProductSwitcher.vue'
+import {
+  parsePlatEstimatedPages,
+  platFieldString,
+  validatePlatEstimatedPagesMessage,
+} from '../../shared/platRequestFields'
 import { PLAT_PAGE_FAQ } from '../../shared/platPageFaq'
 import { serializeJsonLd } from '../../shared/marketingPages'
 import { MARKETING_SHELL_SEO, SUPPORT_EMAIL, shellPageStructuredData } from '../../shared/publicSeo'
@@ -292,22 +297,17 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function validateField(field: Field): string {
   if (field === 'name') {
-    const v = form.name.trim()
+    const v = platFieldString(form.name)
     if (!v) return 'Enter your name.'
     return ''
   }
   if (field === 'email') {
-    const v = form.email.trim()
+    const v = platFieldString(form.email)
     if (!v) return 'Enter your email.'
     if (!EMAIL_RE.test(v)) return 'Enter a valid email address.'
     return ''
   }
-  const raw = form.estimatedPages.trim()
-  if (!raw) return 'Enter an estimated page count.'
-  if (!/^\d+$/.test(raw)) return 'Use a whole number of pages.'
-  const n = Number(raw)
-  if (n < 1 || n > 10_000) return 'Enter a page count between 1 and 10,000.'
-  return ''
+  return validatePlatEstimatedPagesMessage(form.estimatedPages)
 }
 
 function touch(field: Field) {
@@ -338,10 +338,10 @@ async function submitForm() {
     await $fetch('/api/plat-request', {
       method: 'POST',
       body: {
-        name: form.name.trim(),
-        email: form.email.trim(),
-        estimatedPages: Number(form.estimatedPages.trim()),
-        website: form.website,
+        name: platFieldString(form.name),
+        email: platFieldString(form.email),
+        estimatedPages: parsePlatEstimatedPages(form.estimatedPages) ?? undefined,
+        website: platFieldString(form.website),
       },
     })
     submitSuccess.value = true
