@@ -23,6 +23,39 @@ export function parsePlatPageStatus(value: unknown): PlatPageStatus | null {
     : null
 }
 
+export function parsePlatWorkFilters(query: {
+  status?: unknown
+  userId?: unknown
+  sessionId?: unknown
+}): {
+  status: PlatPageStatus | null
+  userId: string | null
+  sessionId: string | null
+  error: string | null
+} {
+  const statusRaw = typeof query.status === 'string' ? query.status.trim() : ''
+  const userIdRaw = typeof query.userId === 'string' ? query.userId.trim() : ''
+  const sessionIdRaw = typeof query.sessionId === 'string' ? query.sessionId.trim() : ''
+  const status = statusRaw ? parsePlatPageStatus(statusRaw) : null
+  if (statusRaw && !status) {
+    return { status: null, userId: null, sessionId: null, error: 'Invalid status filter' }
+  }
+  const uuidRe =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  if (userIdRaw && !uuidRe.test(userIdRaw)) {
+    return { status, userId: null, sessionId: null, error: 'Invalid userId filter' }
+  }
+  if (sessionIdRaw && !uuidRe.test(sessionIdRaw)) {
+    return { status, userId: null, sessionId: null, error: 'Invalid sessionId filter' }
+  }
+  return {
+    status,
+    userId: userIdRaw || null,
+    sessionId: sessionIdRaw || null,
+    error: null,
+  }
+}
+
 export function canAccessPlatPage(
   role: PlatformRole,
   staffUserId: string,
@@ -123,6 +156,14 @@ export function buildPlatPagePatch(input: {
       return { ok: false, statusCode: 400, statusMessage: 'Invalid status' }
     }
     patch.status = input.body.status
+  }
+
+  const touchesReview =
+    input.body.worker_corrections !== undefined ||
+    input.body.status === 'in_review' ||
+    input.body.status === 'approved'
+  if (touchesReview && !input.page.assigned_worker_id && patch.assigned_worker_id === undefined) {
+    patch.assigned_worker_id = input.staffUserId
   }
 
   if (Object.keys(patch).length === 0) {

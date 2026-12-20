@@ -1,0 +1,140 @@
+<template>
+  <article
+    class="space-y-3 rounded-xl border p-4"
+    :class="isDarkMode ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-white'"
+  >
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h3 class="truncate text-sm font-semibold">{{ job.pilotName }}</h3>
+        <p class="truncate text-sm" :class="muted">{{ job.pilotEmail || 'Email unavailable' }}</p>
+      </div>
+      <span
+        class="rounded-full px-2 py-1 text-xs font-medium"
+        :class="isDarkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-100 text-blue-700'"
+      >
+        {{ session.status }}
+      </span>
+    </div>
+
+    <p class="text-sm" :class="muted">Created {{ formatDate(session.createdAt) }}</p>
+    <p class="text-sm">
+      {{ session.counts.uploaded }} uploaded · {{ session.counts.in_review }} in review ·
+      {{ session.counts.approved }} approved · {{ session.counts.imported }} imported
+    </p>
+    <div class="h-2 overflow-hidden rounded-full" :class="isDarkMode ? 'bg-gray-800' : 'bg-gray-100'">
+      <div class="h-2 bg-blue-600" :style="{ width: `${platJobProgressPercent(session.counts)}%` }" />
+    </div>
+
+    <div class="flex flex-wrap gap-2">
+      <button type="button" :class="btnClass" @click="showLink = !showLink">Upload Link / QR</button>
+      <NuxtLink :to="reviewTo" :class="btnClass">Review Pages</NuxtLink>
+      <button
+        type="button"
+        :class="primaryClass"
+        :disabled="session.counts.approved === 0 || publishing"
+        @click="confirmPublish = true"
+      >
+        Publish Approved
+      </button>
+    </div>
+
+    <div v-if="showLink" class="space-y-2">
+      <p class="break-all text-sm">{{ session.mobileUrl }}</p>
+      <button type="button" :class="btnClass" @click="$emit('copy', session.mobileUrl)">Copy link</button>
+      <img v-if="qrUrl" :src="qrUrl" alt="Upload QR" width="180" height="180">
+    </div>
+
+    <div v-if="confirmPublish" class="space-y-2 rounded-lg border p-3" :class="isDarkMode ? 'border-gray-700' : 'border-gray-200'">
+      <p class="text-sm">Publish {{ session.counts.approved }} approved pages for {{ job.pilotName }}?</p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" :class="primaryClass" :disabled="publishing" @click="$emit('publish', session.id)">
+          Confirm publish
+        </button>
+        <button type="button" :class="btnClass" @click="confirmPublish = false">Cancel</button>
+      </div>
+    </div>
+
+    <p v-if="publishMessage" class="text-sm">{{ publishMessage }}</p>
+
+    <label v-if="staff.length > 1" class="block space-y-1">
+      <span class="text-sm" :class="muted">Assign worker</span>
+      <select
+        :value="session.assignedWorkerId || ''"
+        :class="inputClass"
+        @change="$emit('assign', session.id, ($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">Unassigned</option>
+        <option v-for="member in staff" :key="member.id" :value="member.id">
+          {{ member.name || member.email || member.platform_role }}
+        </option>
+      </select>
+    </label>
+  </article>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { platJobProgressPercent } from '~/utils/platOpsView'
+import { qrSvgDataUrl } from '~/utils/qrDataUrl'
+
+type JobSession = {
+  id: string
+  status: string
+  createdAt: string
+  mobileUrl: string
+  assignedWorkerId: string | null
+  counts: {
+    uploaded: number
+    in_review: number
+    approved: number
+    imported: number
+    total: number
+  }
+}
+
+const props = defineProps<{
+  job: { userId: string; pilotName: string; pilotEmail: string | null }
+  session: JobSession
+  staff: Array<{ id: string; name: string | null; email: string | null; platform_role: string }>
+  isDarkMode: boolean
+  publishing: boolean
+  publishMessage: string | null
+}>()
+
+defineEmits<{
+  copy: [url: string]
+  publish: [sessionId: string]
+  assign: [sessionId: string, workerId: string]
+}>()
+
+const showLink = ref(false)
+const confirmPublish = ref(false)
+const qrUrl = computed(() => (showLink.value ? qrSvgDataUrl(props.session.mobileUrl, 180) : ''))
+const reviewTo = computed(() => `/plat-work?sessionId=${props.session.id}&userId=${props.job.userId}`)
+const muted = computed(() => (props.isDarkMode ? 'text-gray-400' : 'text-gray-500'))
+const btnClass = computed(() =>
+  [
+    'inline-flex min-h-11 items-center justify-center rounded-lg border px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500',
+    props.isDarkMode
+      ? 'border-gray-600 bg-gray-800 text-gray-200 hover:bg-gray-700'
+      : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50',
+  ].join(' ')
+)
+const primaryClass = computed(() =>
+  'inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60'
+)
+const inputClass = computed(() =>
+  [
+    'min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500',
+    props.isDarkMode
+      ? 'border-gray-600 bg-gray-950 text-gray-100'
+      : 'border-gray-200 bg-white text-gray-900',
+  ].join(' ')
+)
+
+function formatDate(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleDateString()
+}
+</script>

@@ -2,6 +2,9 @@ import { createError, defineEventHandler } from 'h3'
 import { getSupabaseServiceClient } from '../../../utils/supabaseService'
 import { requireLogifiAdmin } from '../../../utils/platAuth'
 import { PLAT_PAGE_STATUSES } from '../../../utils/platWork'
+import { buildPlatUploadUrl } from '../../../utils/platUpload'
+import { buildPlatJobGroups, displayPlatName, platOpsSummary } from '../../../utils/platOverview'
+import { loadPlatPeople } from '../../../utils/platPeople'
 
 export default defineEventHandler(async (event) => {
   await requireLogifiAdmin(event)
@@ -10,28 +13,38 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 503, statusMessage: 'Plat service is not configured' })
   }
 
-  const [sessionsResult, pagesResult, staffResult] = await Promise.all([
+  const [sessionsResult, staffResult] = await Promise.all([
     service
       .from('plat_upload_sessions')
-      .select('id, user_id, created_by, status, max_photos, expires_at, created_at, closed_at')
+      .select('id, user_id, created_by, status, max_photos, expires_at, created_at, closed_at, token')
       .order('created_at', { ascending: false })
       .limit(50),
     service
-      .from('plat_pages')
-      .select('id, user_id, session_id, assigned_worker_id, page_number, status, created_at')
-      .order('created_at', { ascending: false })
-      .limit(100),
-    service
       .from('user_profiles')
-      .select('id, platform_role, created_at')
+      .select('id, full_name, platform_role, created_at')
       .in('platform_role', ['plat_worker', 'admin']),
   ])
 
-  if (sessionsResult.error || pagesResult.error || staffResult.error) {
+  if (sessionsResult.error || staffResult.error) {
     console.error(
       '[admin-plat] overview failed:',
-      sessionsResult.error?.message || pagesResult.error?.message || staffResult.error?.message
+      sessionsResult.error?.message || staffResult.error?.message
     )
+    throw createError({ statusCode: 500, statusMessage: 'Could not load Plat overview' })
+  }
+
+  const sessions = sessionsResult.data ?? []
+  const sessionIds = sessions.map((session) => session.id)
+  const pagesResult = sessionIds.length
+    ? await service
+        .from('plat_pages')
+        .select('id, user_id, session_id, assigned_worker_id, page_number, status, created_at')
+        .in('session_id', sessionIds)
+        .order('created_at', { ascending: false })
+    : { data: [], error: null }
+
+  if (pagesResult.error) {
+    console.error('[admin-plat] overview pages failed:', pagesResult.error.message)
     throw createError({ statusCode: 500, statusMessage: 'Could not load Plat overview' })
   }
 
@@ -48,11 +61,60 @@ export default defineEventHandler(async (event) => {
     counts[status] = countResults[index]?.count ?? 0
   })
 
+  const pages = pagesResult.data ?? []
+  const staffRows = staffResult.data ?? []
+  const people = await loadPlatPeople(service, [
+    ...sessions.map((session) => session.user_id),
+    ...pages.map((page) => page.assigned_worker_id).filter((id): id is string => !!id),
+    ...staffRows.map((row) => row.id),
+  ])
+
+  const jobs = buildPlatJobGroups({
+    sessions: sessions.map((session) => ({
+      id: session.id,
+      user_id: session.user_id,
+      status: session.status,
+      created_at: session.created_at,
+      expires_at: session.expires_at,
+      token: session.token,
+      max_photos: session.max_photos,
+    })),
+    pages,
+    people,
+    mobileUrlForToken: (token) => buildPlatUploadUrl(event, token),
+  })
+
   return {
     ok: true as const,
-    sessions: sessionsResult.data ?? [],
+    sessions: sessions.map((session) => {
+      const person = people[session.user_id]
+      const jobSession = jobs
+        .flatMap((job) => job.sessions)
+        .find((item) => item.id === session.id)
+      return {
+        ...session,
+        pilotName: displayPlatName(person, 'Pilot'),
+        pilotEmail: person?.email ?? null,
+        mobileUrl: session.status === 'active' ? buildPlatUploadUrl(event, session.token) : null,
+        assignedWorkerId: jobSession?.assignedWorkerId ?? null,
+        assignedWorkerName: jobSession?.assignedWorkerName ?? null,
+        counts: jobSession?.counts ?? null,
+      }
+    }),
     pageCounts: counts,
-    recentPages: pagesResult.data ?? [],
-    staff: staffResult.data ?? [],
+    recentPages: pages.slice(0, 100).map((page) => ({
+      ...page,
+      pilotName: displayPlatName(people[page.user_id], 'Pilot'),
+      pilotEmail: people[page.user_id]?.email ?? null,
+    })),
+    staff: staffRows.map((row) => ({
+      id: row.id,
+      platform_role: row.platform_role,
+      created_at: row.created_at,
+      name: row.full_name ?? people[row.id]?.name ?? null,
+      email: people[row.id]?.email ?? null,
+    })),
+    jobs,
+    summary: platOpsSummary(jobs),
   }
 })

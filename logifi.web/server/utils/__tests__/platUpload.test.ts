@@ -4,6 +4,7 @@ import {
   buildPlatStoragePath,
   gatePlatUploadSession,
   inferPlatMime,
+  mimeForPlatStoragePath,
   isAllowedPlatMime,
   isAllowedPlatSize,
   isSafePlatStoragePath,
@@ -20,6 +21,8 @@ describe('platUpload validation and path safety', () => {
     expect(isAllowedPlatMime('image/gif')).toBe(false)
     expect(inferPlatMime('', 'page.HEIC')).toBe('image/heic')
     expect(inferPlatMime('image/jpeg', 'page.heic')).toBe('image/jpeg')
+    expect(mimeForPlatStoragePath(`${USER}/plat/${SESSION}/${PAGE}.pdf`)).toBe('application/pdf')
+    expect(mimeForPlatStoragePath(`${USER}/plat/${SESSION}/${PAGE}.jpg`)).toBe('image/jpeg')
     expect(isAllowedPlatSize(PLAT_UPLOAD_MAX_BYTES)).toBe(true)
     expect(isAllowedPlatSize(PLAT_UPLOAD_MAX_BYTES + 1)).toBe(false)
     expect(isAllowedPlatSize(0)).toBe(false)
