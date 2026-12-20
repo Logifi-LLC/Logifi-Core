@@ -22,6 +22,7 @@ export type PlatOverviewPage = {
   session_id: string | null
   assigned_worker_id: string | null
   status: string
+  worker_corrections?: unknown
 }
 
 export type PlatJobSession = {
@@ -35,6 +36,7 @@ export type PlatJobSession = {
   assignedWorkerId: string | null
   assignedWorkerName: string | null
   counts: PlatStatusCounts
+  notesCount: number
 }
 
 export type PlatJobGroup = {
@@ -48,6 +50,21 @@ export function blankPlatCounts(): PlatStatusCounts {
   const counts = { total: 0 } as PlatStatusCounts
   for (const status of PLAT_PAGE_STATUSES) counts[status] = 0
   return counts
+}
+
+export function platPageHasNotes(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  if (Array.isArray(value)) {
+    return value.some((row) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return false
+      const note = (row as { note?: unknown }).note
+      return typeof note === 'string' && note.trim().length > 0
+    })
+  }
+  const record = value as { pageNote?: unknown; page_note?: unknown; rows?: unknown }
+  const pageNote = typeof record.pageNote === 'string' ? record.pageNote : typeof record.page_note === 'string' ? record.page_note : ''
+  if (pageNote.trim()) return true
+  return platPageHasNotes(record.rows)
 }
 
 export function displayPlatName(person: PlatPerson | undefined, fallback: string): string {
@@ -70,9 +87,11 @@ export function buildPlatJobGroups(input: {
     if (session.status !== 'active') continue
     const counts = blankPlatCounts()
     const workerVotes = new Map<string, number>()
+    let notesCount = 0
     for (const page of input.pages) {
       if (page.session_id !== session.id) continue
       counts.total += 1
+      if (platPageHasNotes(page.worker_corrections)) notesCount += 1
       if ((PLAT_PAGE_STATUSES as readonly string[]).includes(page.status)) {
         counts[page.status as PlatPageStatus] += 1
       }
@@ -108,6 +127,7 @@ export function buildPlatJobGroups(input: {
         ? displayPlatName(input.people[assignedWorkerId], 'Worker')
         : null,
       counts,
+      notesCount,
     })
     groups.set(session.user_id, group)
   }

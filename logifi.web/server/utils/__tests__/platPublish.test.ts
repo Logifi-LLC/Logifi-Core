@@ -102,4 +102,36 @@ describe('admin publish idempotency', () => {
     })
     expect(insert?.remarks).toBe('Night XC')
   })
+
+  it('reads object worker_corrections and never publishes internal notes', () => {
+    const page = {
+      ...PAGE,
+      worker_corrections: {
+        pageNote: 'Ask Derek about the date',
+        rows: [
+          {
+            date: '2024-06-15',
+            aircraft_make_model: 'C172',
+            registration: 'N000FICT',
+            departure: 'KAAA',
+            destination: 'KBBB',
+            remarks: 'Night XC',
+            note: 'Tail looks wrong',
+          },
+        ],
+      },
+    }
+    expect(verifiedRowsForPage(page)[0]?.registration).toBe('N000FICT')
+    const insert = mapPlatRowToLogEntry({
+      userId: PAGE.user_id,
+      pageId: PAGE.id,
+      batchId: '66666666-6666-4666-8666-666666666666',
+      row: verifiedRowsForPage(page)[0]!,
+    })
+    expect(insert?.remarks).toBe('Night XC')
+    expect(JSON.stringify(insert)).not.toContain('Ask Derek')
+    expect(JSON.stringify(insert)).not.toContain('Tail looks wrong')
+    expect(insert).not.toHaveProperty('note')
+    expect(insert).not.toHaveProperty('pageNote')
+  })
 })

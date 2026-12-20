@@ -1,11 +1,11 @@
 <template>
   <div
     class="flex min-h-64 flex-col overflow-hidden rounded-xl border"
-    :class="isDarkMode ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-white'"
+    :class="isDarkMode ? 'border-white/10 bg-gray-900' : 'border-gray-200 bg-white'"
   >
     <div
       class="flex flex-wrap items-center gap-2 border-b px-3 py-2"
-      :class="isDarkMode ? 'border-gray-700' : 'border-gray-200'"
+      :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
     >
       <template v-if="!pdf">
         <button type="button" :class="btnClass" :disabled="!src" @click="zoom = Math.max(0.5, Number((zoom - 0.25).toFixed(2)))">
@@ -16,25 +16,19 @@
           Zoom In
         </button>
         <button type="button" :class="btnClass" :disabled="!src" @click="rotation = (rotation + 90) % 360">
-          Rotate 90°
+          Rotate 90
         </button>
       </template>
-      <a
-        v-if="src"
-        :href="src"
-        target="_blank"
-        rel="noopener noreferrer"
-        :class="btnClass"
-      >
-        Open full size
-      </a>
+      <button type="button" :class="btnClass" :disabled="!src" @click="openInNewWindow">
+        Open in new window
+      </button>
     </div>
     <div class="min-h-64 flex-1 overflow-auto p-3">
       <iframe
         v-if="pdf && src"
         :src="src"
         class="h-[70vh] w-full rounded-lg border"
-        :class="isDarkMode ? 'border-gray-700' : 'border-gray-200'"
+        :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
         title="Logbook page"
       />
       <div v-else-if="src" class="flex min-h-64 items-start justify-center">
@@ -67,10 +61,15 @@ const btnClass = computed(() =>
   [
     'inline-flex min-h-11 items-center justify-center rounded-lg border px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60',
     props.isDarkMode
-      ? 'border-gray-600 bg-gray-800 text-gray-200 hover:bg-gray-700'
-      : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50',
+      ? 'border-white/10 bg-gray-900 text-gray-200 hover:bg-gray-800'
+      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
   ].join(' ')
 )
+
+function openInNewWindow() {
+  if (!props.src) return
+  window.open(props.src, '_blank', 'noopener,noreferrer')
+}
 
 watch(
   () => props.src,
