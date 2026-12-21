@@ -55,6 +55,7 @@ const DYNAMIC_APP_PATHS = [
   /^\/digifi-capture\/[^/]+$/,
   /^\/guest-sign\/[^/]+$/,
   /^\/plat-upload\/[^/]+$/,
+  /^\/plat\/upload\/[^/]+$/,
   /^\/r\/[^/]+$/,
 ]
 

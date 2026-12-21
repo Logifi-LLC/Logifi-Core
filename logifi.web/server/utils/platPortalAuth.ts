@@ -27,7 +27,7 @@ export async function loadOwnedPlatPortalSessions(
 ) {
   const { data, error } = await service
     .from('plat_upload_sessions')
-    .select('id, user_id, token, status, max_photos, expires_at, created_at, pilot_notes')
+    .select('id, user_id, token, status, max_photos, expires_at, created_at, pilot_notes, uploads_submitted_at')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
 

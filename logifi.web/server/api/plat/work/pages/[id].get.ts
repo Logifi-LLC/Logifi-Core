@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: page, error } = await service
     .from('plat_pages')
-    .select('id, user_id, session_id, assigned_worker_id, storage_bucket, storage_path, page_number, ai_extracted, confidence, worker_corrections, status, created_at, updated_at, pilot_note')
+    .select('id, user_id, session_id, assigned_worker_id, storage_bucket, storage_path, page_number, spread_number, page_side, ai_extracted, confidence, worker_corrections, status, created_at, updated_at, pilot_note')
     .eq('id', id)
     .maybeSingle()
 
@@ -67,6 +67,8 @@ export default defineEventHandler(async (event) => {
       storagePath: page.storage_path,
       mimeType: mimeForPlatStoragePath(page.storage_path),
       pageNumber: page.page_number,
+      spreadNumber: page.spread_number,
+      pageSide: page.page_side,
       aiExtracted: page.ai_extracted,
       confidence: page.confidence,
       workerCorrections: page.worker_corrections,

@@ -13,6 +13,8 @@ export default defineEventHandler(async (event) => {
     pageId?: unknown
     storagePath?: unknown
     pageNumber?: unknown
+    spreadNumber?: unknown
+    pageSide?: unknown
   }
 
   const token = typeof body.token === 'string' ? body.token.trim() : ''

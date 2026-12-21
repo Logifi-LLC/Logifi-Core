@@ -9,6 +9,8 @@ export default defineEventHandler(async (event) => {
     pageId?: unknown
     storagePath?: unknown
     pageNumber?: unknown
+    spreadNumber?: unknown
+    pageSide?: unknown
     user_id?: unknown
   }
   if (body.user_id !== undefined && body.user_id !== userId) {

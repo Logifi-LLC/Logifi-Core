@@ -5,6 +5,7 @@ import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
+import { platPageListLabel } from '~/utils/platSpreadCapture'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
 
 definePageMeta({ layout: false })
@@ -16,6 +17,8 @@ useHead({
 type PortalPage = {
   id: string
   page_number: number | null
+  spread_number: number | null
+  page_side: string | null
   status: string
   pilot_note: string | null
   created_at: string
@@ -31,6 +34,7 @@ type PortalResponse = {
     token: string
     mobileUrl: string
     pilot_notes: string | null
+    uploads_submitted_at: string | null
     max_photos: number
     expires_at: string
   }
@@ -81,6 +85,7 @@ const previewMime = ref<string | null>(null)
 const pageDrafts = ref<Record<string, { pageNumber: string; note: string }>>({})
 const deleteConfirmId = ref<string | null>(null)
 const pageMessage = ref<string | null>(null)
+const submitBusy = ref(false)
 
 const pageClass = computed(() =>
   isDarkMode.value
@@ -186,6 +191,23 @@ async function loadPortal() {
       return
     }
     loadError.value = errorMessage(error, 'Could not load Plat Portal.')
+  }
+}
+
+async function setUploadsSubmitted(uploadsSubmitted: boolean) {
+  submitBusy.value = true
+  loadError.value = null
+  try {
+    await apiFetch('/api/plat/portal/session', {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: { uploadsSubmitted },
+    })
+    await loadPortal()
+  } catch (error: unknown) {
+    loadError.value = errorMessage(error, 'Could not update upload status.')
+  } finally {
+    submitBusy.value = false
   }
 }
 
@@ -403,6 +425,31 @@ onMounted(() => {
             <button type="button" :class="btnClass" @click="copyLink">Copy link</button>
             <img v-if="qrUrl" :src="qrUrl" alt="Phone upload QR" width="180" height="180">
           </div>
+          <button
+            v-if="portal.counts.total > 0 && !portal.session.uploads_submitted_at"
+            type="button"
+            :class="primaryClass"
+            :disabled="submitBusy"
+            @click="setUploadsSubmitted(true)"
+          >
+            All pages uploaded
+          </button>
+          <div v-else-if="portal.session.uploads_submitted_at" class="space-y-2">
+            <span
+              class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
+              :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+            >
+              Submitted for digitization
+            </span>
+            <button
+              type="button"
+              class="block min-h-11 text-sm underline focus:outline-none focus:ring-2 focus:ring-blue-500"
+              :disabled="submitBusy"
+              @click="setUploadsSubmitted(false)"
+            >
+              Need to add more pages?
+            </button>
+          </div>
         </section>
 
         <section :class="[cardClass, 'space-y-3 p-4']">
@@ -444,6 +491,7 @@ onMounted(() => {
                 >
                 <span v-else class="text-sm font-medium">PDF</span>
               </button>
+              <p class="text-sm font-medium">{{ platPageListLabel(page) }}</p>
               <span
                 class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
                 :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"

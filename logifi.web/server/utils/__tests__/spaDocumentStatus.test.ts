@@ -53,6 +53,7 @@ describe('spa document status', () => {
     expect(isKnownAppPath('/digifi-capture/abc')).toBe(true)
     expect(isKnownAppPath('/guest-sign/abc')).toBe(true)
     expect(isKnownAppPath('/plat-upload/abc')).toBe(true)
+    expect(isKnownAppPath('/plat/upload/abc')).toBe(true)
     expect(isKnownAppPath('/plat-work')).toBe(true)
     expect(isKnownAppPath('/plat-portal')).toBe(true)
     expect(isKnownAppPath('/plat')).toBe(true)

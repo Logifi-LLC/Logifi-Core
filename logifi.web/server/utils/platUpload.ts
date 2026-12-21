@@ -23,7 +23,7 @@ export function generatePlatUploadToken(): string {
 }
 
 export function buildPlatUploadUrl(event: H3Event, token: string): string {
-  return `${getCompanionCaptureOrigin(event)}/plat-upload/${token}`
+  return `${getCompanionCaptureOrigin(event)}/plat/upload/${token}`
 }
 
 export function extForPlatMime(mime: string): string | null {
@@ -117,6 +117,16 @@ export function gatePlatUploadSession(session: {
     return { ok: false, statusCode: 410, statusMessage: 'Upload session has expired' }
   }
   return { ok: true }
+}
+
+export function parsePlatPageSide(value: unknown): 'left' | 'right' | 'single' | null | undefined {
+  if (value === undefined || value === null || value === '') return null
+  if (value === 'left' || value === 'right' || value === 'single') return value
+  return undefined
+}
+
+export function parseOptionalSpreadNumber(value: unknown): number | null | undefined {
+  return parseOptionalPageNumber(value)
 }
 
 export function parseOptionalPageNumber(value: unknown): number | null | undefined {
