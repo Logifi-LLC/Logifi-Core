@@ -82,33 +82,39 @@ export function addBuilderColumnTotals(
   prior: ColumnTotalRow[],
   current: ColumnTotalRow[]
 ): ColumnTotalRow[] {
-  const map = new Map<string, ColumnTotalRow>()
-  for (const row of prior) {
-    map.set(row.fieldKey, { ...row })
-  }
-  for (const row of current) {
-    const existing = map.get(row.fieldKey)
-    if (!existing) {
-      map.set(row.fieldKey, { ...row })
-      continue
+  const priorByKey = new Map(prior.map((row) => [row.fieldKey, row]))
+  const currentKeys = new Set(current.map((row) => row.fieldKey))
+  const running = current.map((row) => {
+    const existing = priorByKey.get(row.fieldKey)
+    if (!existing) return { ...row }
+    return {
+      ...row,
+      total: roundTotal(existing.total + row.total, existing.isInteger || row.isInteger),
+      label: row.label || existing.label,
     }
-    existing.total = roundTotal(existing.total + row.total, existing.isInteger || row.isInteger)
-    existing.label = row.label || existing.label
+  })
+  for (const row of prior) {
+    if (currentKeys.has(row.fieldKey) || row.total === 0) continue
+    running.push({ ...row })
   }
-  return [...map.values()]
+  return running
+}
+
+const EDITOR_SUM_FIELDS: Partial<Record<string, keyof PlatEditorRow>> = {
+  total: 'total',
+  pic: 'pic',
+  sic: 'sic',
+  night: 'night',
+  xc: 'crossCountry',
+  actual: 'actualInstrument',
+  hood: 'simulatedInstrument',
+  dayLandings: 'dayLandings',
+  nightLandings: 'nightLandings',
 }
 
 function rowValue(row: PlatEditorRow, fieldKey: string): string {
-  if (fieldKey === 'xc') return row.crossCountry
-  if (fieldKey === 'actual') return row.actualInstrument
-  if (fieldKey === 'hood') return row.simulatedInstrument
-  if (fieldKey === 'total') return row.total
-  if (fieldKey === 'pic') return row.pic
-  if (fieldKey === 'sic') return row.sic
-  if (fieldKey === 'night') return row.night
-  if (fieldKey === 'dayLandings') return row.dayLandings
-  if (fieldKey === 'nightLandings') return row.nightLandings
-  return ''
+  const key = EDITOR_SUM_FIELDS[fieldKey]
+  return key ? row[key] : ''
 }
 
 export function priorPlatSpreadTotals(

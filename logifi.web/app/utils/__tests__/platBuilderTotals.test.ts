@@ -44,6 +44,36 @@ describe('builder running totals', () => {
     expect(running.find((row) => row.fieldKey === 'pic')?.total).toBe(4)
   })
 
+  it('keeps current column order even when prior keys are reordered or a subset', () => {
+    const current = [
+      { fieldKey: 'total', label: 'Total', total: 1.0, isInteger: false },
+      { fieldKey: 'pic', label: 'PIC', total: 1.0, isInteger: false },
+      { fieldKey: 'xc', label: 'XC', total: 0.5, isInteger: false },
+      { fieldKey: 'night', label: 'Night', total: 0.2, isInteger: false },
+    ]
+    const priorReordered = [
+      { fieldKey: 'night', label: 'Night', total: 1.1, isInteger: false },
+      { fieldKey: 'total', label: 'Total Time', total: 4.0, isInteger: false },
+      { fieldKey: 'pic', label: 'PIC', total: 3.0, isInteger: false },
+    ]
+    expect(addBuilderColumnTotals(priorReordered, current).map((row) => row.fieldKey)).toEqual([
+      'total',
+      'pic',
+      'xc',
+      'night',
+    ])
+
+    const priorSubset = [
+      { fieldKey: 'pic', label: 'PIC', total: 2.0, isInteger: false },
+      { fieldKey: 'sic', label: 'SIC', total: 1.4, isInteger: false },
+      { fieldKey: 'hood', label: 'Hood', total: 0, isInteger: false },
+    ]
+    const running = addBuilderColumnTotals(priorSubset, current)
+    expect(running.map((row) => row.fieldKey)).toEqual(['total', 'pic', 'xc', 'night', 'sic'])
+    expect(running.find((row) => row.fieldKey === 'pic')?.total).toBe(3)
+    expect(running.find((row) => row.fieldKey === 'sic')?.total).toBe(1.4)
+  })
+
   it('sums previously approved Plat spreads and skips the current spread', () => {
     const prior = priorPlatSpreadTotals(
       [
@@ -75,5 +105,41 @@ describe('builder running totals', () => {
     expect(prior.find((row) => row.fieldKey === 'pic')?.total).toBe(3.5)
     expect(prior.find((row) => row.fieldKey === 'xc')?.total).toBe(1)
     expect(prior.find((row) => row.fieldKey === 'night')?.total).toBe(0.4)
+  })
+
+  it('sums every summable PlatEditorRow column from prior approved spreads', () => {
+    const prior = priorPlatSpreadTotals(
+      [
+        {
+          pages: [
+            {
+              status: 'approved',
+              workerCorrections: {
+                rows: [
+                  {
+                    total: '1.0',
+                    pic: '1.0',
+                    sic: '0.4',
+                    night: '0.2',
+                    crossCountry: '0.5',
+                    actualInstrument: '0.3',
+                    simulatedInstrument: '0.1',
+                    dayLandings: '2',
+                    nightLandings: '1',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        { pages: [{ status: 'in_review', workerCorrections: { rows: [] } }] },
+      ],
+      1
+    )
+    expect(prior.find((row) => row.fieldKey === 'sic')?.total).toBe(0.4)
+    expect(prior.find((row) => row.fieldKey === 'hood')?.total).toBe(0.1)
+    expect(prior.find((row) => row.fieldKey === 'actual')?.total).toBe(0.3)
+    expect(prior.find((row) => row.fieldKey === 'dayLandings')?.total).toBe(2)
+    expect(prior.find((row) => row.fieldKey === 'nightLandings')?.total).toBe(1)
   })
 })
