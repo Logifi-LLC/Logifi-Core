@@ -81,3 +81,5 @@ export async function requireLogifiAdmin(event: H3Event): Promise<{
   }
   return auth
 }
+
+export const requirePlatAdmin = requireLogifiAdmin

@@ -5,10 +5,14 @@
     @click="openQueue"
   >
     <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0">
+      <NuxtLink
+        :to="logbookTo"
+        class="min-w-0 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+        @click.stop
+      >
         <h3 class="truncate text-sm font-semibold">{{ job.pilotName }}</h3>
         <p class="truncate text-sm" :class="muted">{{ job.pilotEmail || 'Email unavailable' }}</p>
-      </div>
+      </NuxtLink>
       <div class="flex flex-wrap items-center justify-end gap-2">
         <span
           class="rounded-full px-2 py-1 text-xs font-medium"
@@ -51,6 +55,7 @@
     <div class="flex flex-wrap gap-2" @click.stop>
       <button type="button" :class="btnClass" @click="showLink = !showLink">Upload Link / QR</button>
       <NuxtLink :to="reviewTo" :class="btnClass">Open Plat Queue</NuxtLink>
+      <NuxtLink :to="logbookTo" :class="btnClass">View Logbook</NuxtLink>
       <button type="button" :class="btnClass" @click="showPages = !showPages">
         {{ showPages ? 'Hide pages' : 'Review Pages' }}
       </button>
@@ -206,6 +211,7 @@ const showPages = ref(false)
 const deleteConfirmId = ref<string | null>(null)
 const qrUrl = computed(() => (showLink.value ? qrSvgDataUrl(props.session.mobileUrl, 180) : ''))
 const reviewTo = computed(() => `/plat-work?userId=${props.job.userId}&sessionId=${props.session.id}`)
+const logbookTo = computed(() => `/admin/pilots/${props.job.userId}`)
 const reviewSpreads = computed(() => groupPlatPagesIntoSpreads(props.session.pages ?? []))
 
 function spreadSides(spread: PlatSpreadGroup<JobPage>) {

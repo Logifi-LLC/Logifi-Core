@@ -135,6 +135,7 @@ function createFullyPopulatedLogEntry(): LogEntry {
       fileName: 'fictional-logbook.csv',
       importedAt: '2024-06-16T12:00:00.000Z',
     },
+    isPlat: false,
   }
 }
 
