@@ -34,6 +34,12 @@ if (airportsBuild.status !== 0) {
   process.exit(1)
 }
 
+const supplementSrc = path.join(root, 'server/data/us-airport-supplement.json')
+const supplementDst = path.join(publicDir, 'us-airport-supplement.json')
+if (existsSync(supplementSrc)) {
+  copyFileSync(supplementSrc, supplementDst)
+}
+
 copyFileSync(serverDb, publicDb)
 console.log(`Copied aircraft database to ${publicDb}`)
 if (existsSync(serverMeta)) {

@@ -25,7 +25,11 @@
     </div>
 
     <!-- Compose / request -->
-    <SettingsListGroup title="New endorsement" :is-dark-mode="isDarkMode">
+    <SettingsListGroup
+      title="New endorsement"
+      data-testid="endorsements-compose-card"
+      :is-dark-mode="isDarkMode"
+    >
       <div class="space-y-3 px-4 py-3">
         <SettingsField label="Mode" :is-dark-mode="isDarkMode">
           <template #default="{ inputClass, inputId }">

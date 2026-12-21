@@ -6,12 +6,8 @@ import {
   type LogEntry,
 } from './logbookTypes'
 import { getDisplayConditions } from './flightConditions'
-import { isPartnerImport } from './flightSigning'
+import { getEntrySourceCategory, getTotalTimeColorClassForCategory } from './entrySourceCategory'
 import { effectiveHours, formatEntryHour, hasBlockClock, hourStyleFor, type TimeDisplayMode } from './timeDisplay'
-
-function isAirlineScheduleImport(source: string | undefined): boolean {
-  return source === 'fc_view' || source === 'flica_aerodatabox'
-}
 
 /** Display airport codes in catalog ICAO form when known (LGA → KLGA). Stored values are unchanged. */
 export function formatEntryAirportCode(
@@ -151,16 +147,10 @@ export function getEntryFieldDisplay(
 }
 
 export function getTotalTimeColorClass(entry: LogEntry, isDarkMode: boolean): string {
-  if (isAirlineScheduleImport(entry.importSource) || isPartnerImport(entry.importSource)) {
-    return isDarkMode ? 'text-amber-400' : 'text-amber-600'
-  }
-  if (entry.importSource === 'logbook_builder') {
+  if (entry.isPlat === true || entry.importSource === 'plat') {
     return isDarkMode ? 'text-green-400' : 'text-green-600'
   }
-  if (entry.isImported && entry.importSource !== 'localStorage') {
-    return isDarkMode ? 'text-red-400' : 'text-red-600'
-  }
-  return isDarkMode ? 'text-blue-400' : 'text-blue-600'
+  return getTotalTimeColorClassForCategory(getEntrySourceCategory(entry), isDarkMode)
 }
 
 export function getSimHeaderLabel(entry: LogEntry): string {

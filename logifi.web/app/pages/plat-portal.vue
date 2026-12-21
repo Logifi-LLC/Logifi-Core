@@ -1,0 +1,657 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import AuthModal from '~/components/AuthModal.vue'
+import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
+import { useAuth } from '~/composables/useAuth'
+import { useTheme } from '~/composables/useTheme'
+import { apiFetch } from '~/utils/apiFetch'
+import { platPageListLabel, platPageNumberForSpreadSide } from '~/utils/platSpreadCapture'
+import { platDeliveryPacketReady, platPilotFacingCounts, platPilotPageStatusLabel } from '~/utils/platPilotFacing'
+import { platSpreadCardHeading } from '~/utils/platSpreadCards'
+import { groupPlatPagesIntoSpreads, type PlatSpreadGroup } from '~/utils/platSpreadWorkflow'
+import { qrSvgDataUrl } from '~/utils/qrDataUrl'
+
+definePageMeta({ layout: false })
+useHead({
+  meta: [{ name: 'robots', content: 'noindex' }],
+  title: 'Plat Portal',
+})
+
+type PortalPage = {
+  id: string
+  page_number: number | null
+  spread_number: number | null
+  page_side: string | null
+  status: string
+  pilot_note: string | null
+  created_at: string
+  mimeType: string
+  viewUrl: string | null
+}
+
+type PortalResponse = {
+  ok: true
+  session: {
+    id: string
+    status: string
+    token: string
+    mobileUrl: string
+    pilot_notes: string | null
+    uploads_submitted_at: string | null
+    max_photos: number
+    expires_at: string
+  }
+  pages: PortalPage[]
+  counts: {
+    uploaded: number
+    in_review: number
+    approved: number
+    imported: number
+    total: number
+  }
+}
+
+type FileJob = {
+  name: string
+  status: 'queued' | 'uploading' | 'done' | 'error'
+  progress: number
+  error: string | null
+}
+
+const EXT_TO_MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  pdf: 'application/pdf',
+}
+const ALLOWED_MIME = new Set(Object.values(EXT_TO_MIME))
+
+const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
+const { isDark: isDarkMode } = useTheme()
+const showAuth = ref(false)
+const ready = ref(false)
+const gated = ref(false)
+const loadError = ref<string | null>(null)
+const portal = ref<PortalResponse | null>(null)
+const notesDraft = ref('')
+const notesSaved = ref(false)
+const notesBusy = ref(false)
+const phoneOpen = ref(false)
+const jobs = ref<FileJob[]>([])
+const uploading = ref(false)
+const dragOver = ref(false)
+const previewUrl = ref<string | null>(null)
+const previewMime = ref<string | null>(null)
+const pageDrafts = ref<Record<string, { pageNumber: string; note: string }>>({})
+const deleteConfirmId = ref<string | null>(null)
+const pageMessage = ref<string | null>(null)
+const submitBusy = ref(false)
+const missingSideInput = ref<HTMLInputElement | null>(null)
+const pendingMissingSide = ref<{ spreadNumber: number; pageSide: 'left' | 'right' } | null>(null)
+
+const pageClass = computed(() =>
+  isDarkMode.value
+    ? 'min-h-screen overflow-x-hidden bg-gray-950 text-gray-100 font-quicksand'
+    : 'min-h-screen overflow-x-hidden bg-gray-50 text-gray-900 font-quicksand'
+)
+const cardClass = computed(() =>
+  isDarkMode.value
+    ? 'rounded-xl border border-white/10 bg-gray-900'
+    : 'rounded-xl border border-gray-200 bg-white'
+)
+const muted = computed(() => (isDarkMode.value ? 'text-gray-400' : 'text-gray-500'))
+const inputClass = computed(() =>
+  [
+    'min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500',
+    isDarkMode.value
+      ? 'border-white/10 bg-gray-950 text-gray-100'
+      : 'border-gray-200 bg-white text-gray-900',
+  ].join(' ')
+)
+const btnClass = computed(() =>
+  [
+    'inline-flex min-h-11 items-center justify-center rounded-lg border px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60',
+    isDarkMode.value
+      ? 'border-white/10 bg-gray-900 text-gray-200 hover:bg-gray-800'
+      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50',
+  ].join(' ')
+)
+const primaryClass =
+  'inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60'
+
+const qrUrl = computed(() =>
+  portal.value ? qrSvgDataUrl(portal.value.session.mobileUrl, 180) : ''
+)
+const sessionFull = computed(
+  () => !!portal.value && portal.value.counts.total >= portal.value.session.max_photos
+)
+const portalSpreads = computed(() => groupPlatPagesIntoSpreads(portal.value?.pages ?? []))
+const pilotCounts = computed(() => platPilotFacingCounts(portal.value?.counts ?? {}))
+const canAddMissingSide = computed(
+  () => Boolean(portal.value) && !sessionFull.value && !portal.value?.session.uploads_submitted_at
+)
+
+function authHeaders(): Record<string, string> {
+  const token = getAccessToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? fallback
+}
+
+function mimeForFile(file: File): string {
+  const type = file.type.trim().toLowerCase()
+  if (ALLOWED_MIME.has(type)) return type
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+  return EXT_TO_MIME[ext] ?? type
+}
+
+function statusLabel(status: string): string {
+  return platPilotPageStatusLabel(status)
+}
+
+function putWithProgress(url: string, file: File, mimeType: string, onProgress: (pct: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', url)
+    xhr.setRequestHeader('Content-Type', mimeType || 'application/octet-stream')
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100))
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve()
+      else reject(new Error('Upload failed'))
+    }
+    xhr.onerror = () => reject(new Error('Upload failed'))
+    xhr.send(file)
+  })
+}
+
+async function loadPortal() {
+  loadError.value = null
+  gated.value = false
+  try {
+    const me = await apiFetch<{ hasPlatPortal?: boolean }>('/api/plat/me', { headers: authHeaders() })
+    if (me.hasPlatPortal !== true) {
+      portal.value = null
+      gated.value = true
+      return
+    }
+    const result = await apiFetch<PortalResponse>('/api/plat/portal', { headers: authHeaders() })
+    portal.value = result
+    notesDraft.value = result.session.pilot_notes ?? ''
+    const drafts: Record<string, { pageNumber: string; note: string }> = {}
+    for (const page of result.pages) {
+      drafts[page.id] = {
+        pageNumber: page.page_number ? String(page.page_number) : '',
+        note: page.pilot_note ?? '',
+      }
+    }
+    pageDrafts.value = drafts
+  } catch (error: unknown) {
+    const status = (error as { statusCode?: number; data?: { statusCode?: number } })?.statusCode
+      ?? (error as { data?: { statusCode?: number } })?.data?.statusCode
+    if (status === 404) {
+      gated.value = true
+      portal.value = null
+      return
+    }
+    loadError.value = errorMessage(error, 'Could not load Plat Portal.')
+  }
+}
+
+async function setUploadsSubmitted(uploadsSubmitted: boolean) {
+  submitBusy.value = true
+  loadError.value = null
+  try {
+    await apiFetch('/api/plat/portal/session', {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: { uploadsSubmitted },
+    })
+    await loadPortal()
+  } catch (error: unknown) {
+    loadError.value = errorMessage(error, 'Could not update upload status.')
+  } finally {
+    submitBusy.value = false
+  }
+}
+
+async function saveNotes() {
+  notesBusy.value = true
+  notesSaved.value = false
+  try {
+    await apiFetch('/api/plat/portal/session', {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: { pilot_notes: notesDraft.value },
+    })
+    notesSaved.value = true
+  } catch (error: unknown) {
+    loadError.value = errorMessage(error, 'Could not save notes.')
+  } finally {
+    notesBusy.value = false
+  }
+}
+
+async function uploadFiles(
+  fileList: FileList | File[] | null,
+  target?: { spreadNumber: number; pageSide: 'left' | 'right' } | null
+) {
+  if (!fileList || !portal.value) return
+  const files = Array.from(fileList)
+  if (!files.length) return
+  uploading.value = true
+  for (const file of files) {
+    const job: FileJob = { name: file.name, status: 'queued', progress: 0, error: null }
+    jobs.value = [...jobs.value, job]
+    const index = jobs.value.length - 1
+    try {
+      if (portal.value.counts.total >= portal.value.session.max_photos) {
+        throw new Error('This session is full.')
+      }
+      const mimeType = mimeForFile(file)
+      if (!ALLOWED_MIME.has(mimeType)) throw new Error('Unsupported file type.')
+      jobs.value[index] = { ...job, status: 'uploading' }
+      const signed = await apiFetch<{
+        pageId: string
+        storagePath: string
+        signedUrl: string
+      }>('/api/plat/portal/upload-url', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: { mimeType, fileName: file.name, sizeBytes: file.size },
+      })
+      await putWithProgress(signed.signedUrl, file, mimeType, (pct) => {
+        jobs.value[index] = { ...jobs.value[index], progress: pct }
+      })
+      const completeBody: Record<string, unknown> = {
+        pageId: signed.pageId,
+        storagePath: signed.storagePath,
+      }
+      if (target) {
+        completeBody.spreadNumber = target.spreadNumber
+        completeBody.pageSide = target.pageSide
+        completeBody.pageNumber = platPageNumberForSpreadSide(target.spreadNumber, target.pageSide)
+      }
+      await apiFetch('/api/plat/portal/complete', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: completeBody,
+      })
+      jobs.value[index] = { ...jobs.value[index], status: 'done', progress: 100 }
+      await loadPortal()
+    } catch (error: unknown) {
+      jobs.value[index] = {
+        ...jobs.value[index],
+        status: 'error',
+        error: error instanceof Error ? error.message : errorMessage(error, 'Could not upload file.'),
+      }
+    }
+  }
+  uploading.value = false
+}
+
+function onFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  void uploadFiles(input.files)
+  input.value = ''
+}
+
+function onDrop(event: DragEvent) {
+  dragOver.value = false
+  void uploadFiles(event.dataTransfer?.files ?? null)
+}
+
+function pickMissingSide(spreadNumber: number, pageSide: 'left' | 'right') {
+  pendingMissingSide.value = { spreadNumber, pageSide }
+  missingSideInput.value?.click()
+}
+
+function onMissingSideChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const target = pendingMissingSide.value
+  pendingMissingSide.value = null
+  void uploadFiles(input.files, target)
+  input.value = ''
+}
+
+function spreadSidePages(spread: PlatSpreadGroup<PortalPage>) {
+  if (spread.kind === 'single') {
+    return [{ key: `${spread.key}-page`, label: 'Page', page: spread.pages[0] ?? null, missing: null as 'left' | 'right' | null }]
+  }
+  return [
+    { key: `${spread.key}-left`, label: 'Left', page: spread.left, missing: spread.left ? null : 'left' as const },
+    { key: `${spread.key}-right`, label: 'Right', page: spread.right, missing: spread.right ? null : 'right' as const },
+  ]
+}
+
+async function savePage(page: PortalPage) {
+  const draft = pageDrafts.value[page.id]
+  if (!draft) return
+  pageMessage.value = null
+  try {
+    await apiFetch(`/api/plat/portal/pages/${page.id}`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: {
+        pilot_note: draft.note,
+        page_number: draft.pageNumber || null,
+      },
+    })
+    pageMessage.value = 'Page saved'
+    await loadPortal()
+  } catch (error: unknown) {
+    pageMessage.value = errorMessage(error, 'Could not save page.')
+  }
+}
+
+async function deletePage(pageId: string) {
+  pageMessage.value = null
+  try {
+    await apiFetch(`/api/plat/portal/pages/${pageId}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    })
+    deleteConfirmId.value = null
+    await loadPortal()
+  } catch (error: unknown) {
+    pageMessage.value = errorMessage(error, 'Could not delete page.')
+  }
+}
+
+async function copyLink() {
+  if (!portal.value) return
+  await navigator.clipboard.writeText(portal.value.session.mobileUrl)
+}
+
+async function boot() {
+  ready.value = false
+  await initAuth()
+  if (!isAuthenticated.value) {
+    ready.value = true
+    return
+  }
+  await loadPortal()
+  ready.value = true
+}
+
+onMounted(() => {
+  void boot()
+})
+</script>
+
+<template>
+  <main :class="pageClass">
+    <AuthModal v-if="showAuth" @close="showAuth = false" @success="boot" />
+    <PlatStaffHeader :is-dark-mode="isDarkMode" />
+
+    <div class="mx-auto max-w-5xl space-y-4 overflow-x-hidden px-4 py-4">
+      <h1 class="text-xl font-semibold">Plat Portal</h1>
+      <p v-if="isLoading || (isAuthenticated && !ready)" class="text-sm">Loading...</p>
+      <div v-else-if="!isAuthenticated" class="space-y-3">
+        <p class="text-sm">Sign in to open Plat Portal.</p>
+        <button type="button" :class="primaryClass" @click="showAuth = true">Sign in</button>
+      </div>
+      <p v-else-if="loadError" class="text-sm text-rose-600">{{ loadError }}</p>
+
+      <div v-else-if="gated" :class="[cardClass, 'space-y-3 p-4']">
+        <p class="text-sm">
+          Plat Portal opens once your Plat request is approved.
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <NuxtLink to="/plat" :class="btnClass">About Plat</NuxtLink>
+          <NuxtLink to="/dashboard" :class="btnClass">Back to dashboard</NuxtLink>
+        </div>
+      </div>
+
+      <template v-else-if="portal">
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div :class="[cardClass, 'p-3']">
+            <p class="text-xs" :class="muted">Uploaded</p>
+            <p class="text-lg font-semibold">{{ pilotCounts.uploaded }}</p>
+          </div>
+          <div :class="[cardClass, 'p-3']">
+            <p class="text-xs" :class="muted">Digitizing</p>
+            <p class="text-lg font-semibold">{{ pilotCounts.digitizing }}</p>
+          </div>
+          <div :class="[cardClass, 'p-3']">
+            <p class="text-xs" :class="muted">In your logbook</p>
+            <p class="text-lg font-semibold">{{ pilotCounts.inLogbook }}</p>
+          </div>
+        </div>
+
+        <a
+          v-if="platDeliveryPacketReady(portal.counts)"
+          href="/plat/plat-handoff-packet.pdf"
+          :class="primaryClass"
+        >
+          Plat Delivery Packet (PDF)
+        </a>
+
+        <section :class="[cardClass, 'space-y-3 p-4']">
+          <h2 class="text-sm font-semibold">Upload photos</h2>
+          <p class="text-sm" :class="muted">
+            Tips: flat page, good light, turn flash on, fill the frame, avoid glare.
+          </p>
+          <p class="text-sm" :class="muted">
+            {{ portal.counts.total }} of {{ portal.session.max_photos }} pages uploaded
+          </p>
+          <div
+            class="rounded-lg border border-dashed p-4"
+            :class="[
+              dragOver ? 'border-blue-600' : isDarkMode ? 'border-white/10' : 'border-gray-300',
+            ]"
+            @dragover.prevent="dragOver = true"
+            @dragleave.prevent="dragOver = false"
+            @drop.prevent="onDrop"
+          >
+            <p class="text-sm" :class="muted">Drop photos or PDFs here, or choose files.</p>
+            <label class="mt-3 block">
+              <span class="sr-only">Choose photos or PDFs</span>
+              <input
+                class="block w-full min-h-11 text-sm"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+                multiple
+                :disabled="uploading || sessionFull"
+                @change="onFileChange"
+              >
+            </label>
+          </div>
+          <ul v-if="jobs.length" class="space-y-2">
+            <li v-for="(job, idx) in jobs" :key="`${job.name}-${idx}`" class="text-sm">
+              {{ job.name }} · {{ job.status }} {{ job.progress }}%
+              <span v-if="job.error" class="text-rose-600"> {{ job.error }}</span>
+            </li>
+          </ul>
+          <button type="button" :class="btnClass" @click="phoneOpen = !phoneOpen">
+            {{ phoneOpen ? 'Hide phone upload' : 'Upload from your phone' }}
+          </button>
+          <div v-if="phoneOpen" class="space-y-2">
+            <p class="break-all text-sm">{{ portal.session.mobileUrl }}</p>
+            <button type="button" :class="btnClass" @click="copyLink">Copy link</button>
+            <img v-if="qrUrl" :src="qrUrl" alt="Phone upload QR" width="180" height="180">
+          </div>
+          <button
+            v-if="portal.counts.total > 0 && !portal.session.uploads_submitted_at"
+            type="button"
+            :class="primaryClass"
+            :disabled="submitBusy"
+            @click="setUploadsSubmitted(true)"
+          >
+            All pages uploaded
+          </button>
+          <div v-else-if="portal.session.uploads_submitted_at" class="space-y-2">
+            <span
+              class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
+              :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+            >
+              Submitted for digitization
+            </span>
+            <button
+              type="button"
+              class="block min-h-11 text-sm underline focus:outline-none focus:ring-2 focus:ring-blue-500"
+              :disabled="submitBusy"
+              @click="setUploadsSubmitted(false)"
+            >
+              Need to add more pages?
+            </button>
+          </div>
+        </section>
+
+        <section :class="[cardClass, 'space-y-3 p-4']">
+          <h2 class="text-sm font-semibold">Notes for your Plat team</h2>
+          <textarea
+            v-model="notesDraft"
+            :class="[inputClass, 'min-h-24 py-2']"
+            maxlength="4000"
+          />
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" :class="primaryClass" :disabled="notesBusy" @click="saveNotes">
+              Save notes
+            </button>
+            <p v-if="notesSaved" class="text-sm" :class="muted">Notes saved</p>
+          </div>
+        </section>
+
+        <section class="space-y-3">
+          <h2 class="text-sm font-semibold">Your uploaded pages</h2>
+          <p v-if="pageMessage" class="text-sm">{{ pageMessage }}</p>
+          <input
+            ref="missingSideInput"
+            type="file"
+            class="sr-only"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf"
+            @change="onMissingSideChange"
+          >
+          <p v-if="portal.pages.length === 0" class="text-sm" :class="muted">No pages yet.</p>
+          <div v-else class="grid gap-3">
+            <article
+              v-for="(spread, index) in portalSpreads"
+              :key="spread.key"
+              :class="[cardClass, 'space-y-3 p-3']"
+            >
+              <p class="text-sm font-semibold">{{ platSpreadCardHeading(spread, index) }}</p>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div
+                  v-for="side in spreadSidePages(spread)"
+                  :key="side.key"
+                  class="space-y-3 rounded-lg border p-3"
+                  :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+                >
+                  <p class="text-sm font-medium">{{ side.label }}</p>
+                  <template v-if="side.page">
+                    <button
+                      type="button"
+                      class="flex min-h-11 w-full items-center justify-center overflow-hidden rounded-lg border"
+                      :class="isDarkMode ? 'border-white/10 bg-gray-950' : 'border-gray-200 bg-gray-50'"
+                      @click="previewUrl = side.page.viewUrl; previewMime = side.page.mimeType"
+                    >
+                      <img
+                        v-if="side.page.viewUrl && side.page.mimeType !== 'application/pdf'"
+                        :src="side.page.viewUrl"
+                        alt="Uploaded page"
+                        class="max-h-40 w-full object-contain"
+                      >
+                      <span v-else class="text-sm font-medium">PDF</span>
+                    </button>
+                    <p class="text-sm font-medium">{{ platPageListLabel(side.page) }}</p>
+                    <span
+                      class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
+                      :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+                    >
+                      {{ statusLabel(side.page.status) }}
+                    </span>
+                    <label class="block space-y-1">
+                      <span class="text-sm">Page number</span>
+                      <input
+                        v-model="pageDrafts[side.page.id].pageNumber"
+                        :class="inputClass"
+                        inputmode="numeric"
+                        :disabled="side.page.status === 'imported'"
+                      >
+                    </label>
+                    <label class="block space-y-1">
+                      <span class="text-sm">Photo note</span>
+                      <textarea
+                        v-model="pageDrafts[side.page.id].note"
+                        :class="[inputClass, 'min-h-20 py-2']"
+                        maxlength="1000"
+                        :disabled="side.page.status === 'imported'"
+                      />
+                    </label>
+                    <div class="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        :class="btnClass"
+                        :disabled="side.page.status === 'imported'"
+                        @click="savePage(side.page)"
+                      >
+                        Save page
+                      </button>
+                      <button
+                        v-if="side.page.status === 'uploaded' && deleteConfirmId !== side.page.id"
+                        type="button"
+                        :class="btnClass"
+                        @click="deleteConfirmId = side.page.id"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                    <div v-if="deleteConfirmId === side.page.id" class="space-y-2">
+                      <p class="text-sm">Delete this uploaded page?</p>
+                      <div class="flex flex-wrap gap-2">
+                        <button type="button" :class="primaryClass" @click="deletePage(side.page.id)">
+                          Confirm delete
+                        </button>
+                        <button type="button" :class="btnClass" @click="deleteConfirmId = null">
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  </template>
+                  <button
+                    v-else-if="side.missing && canAddMissingSide"
+                    type="button"
+                    :class="btnClass"
+                    :disabled="uploading"
+                    @click="pickMissingSide(spread.spreadNumber, side.missing)"
+                  >
+                    {{ side.missing === 'right' ? `Add Right ${spread.spreadNumber}` : `Add Left ${spread.spreadNumber}` }}
+                  </button>
+                  <p v-else class="text-sm" :class="muted">Missing</p>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+      </template>
+    </div>
+
+    <div
+      v-if="previewUrl"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      @click="previewUrl = null"
+    >
+      <iframe
+        v-if="previewMime === 'application/pdf'"
+        :src="previewUrl"
+        title="Page preview"
+        class="h-[80vh] w-full max-w-3xl rounded-lg bg-white"
+        @click.stop
+      />
+      <img
+        v-else
+        :src="previewUrl"
+        alt="Page preview"
+        class="max-h-[80vh] max-w-full object-contain"
+        @click.stop
+      >
+    </div>
+  </main>
+</template>

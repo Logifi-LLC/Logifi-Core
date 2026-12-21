@@ -6,6 +6,10 @@ import { useLogbookBuilderTemplateMatch } from '~/composables/useLogbookBuilderT
 import type { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
 import type { ValidateOnlyResult, ColumnTotalRow } from '~/composables/useLogbookBuilderImport'
 import { formatColumnTotal } from '~/composables/useLogbookBuilderImport'
+import {
+  addBuilderColumnTotals,
+  liveBuilderColumnTotals,
+} from '~/utils/platBuilderTotals'
 import { useTheme } from '~/composables/useTheme'
 import { useToast } from '~/composables/useToast'
 import { useAuth } from '~/composables/useAuth'
@@ -13,6 +17,19 @@ import { supabase } from '~/lib/supabase'
 import { gridToEntries } from '~/composables/useLogbookBuilderImport'
 import { triggerLogTenHandoff, copyToClipboard, buildLogTenPackage } from '~/utils/logtenHandoff'
 import { digifiImportSucceeded } from '~/utils/digifiNextPage'
+
+const props = withDefaults(defineProps<{
+  platMode?: boolean
+  platConfirmLabel?: string
+  priorTotals?: ColumnTotalRow[] | null
+}>(), {
+  platMode: false,
+  platConfirmLabel: 'Confirm Spread & Next',
+  priorTotals: null,
+})
+const emit = defineEmits<{
+  'plat-confirm': []
+}>()
 
 const grid = inject<ReturnType<typeof useLogbookBuilderGrid>>('logbookBuilderGrid')
 if (!grid) throw new Error('LogbookBuilderValidateBar must be used inside a page that provides logbookBuilderGrid')
@@ -37,6 +54,22 @@ const importing = ref(false)
 const sendingToLogTen = ref(false)
 const showLogTenFallback = ref(false)
 const logTenFallbackUrl = ref<string>('')
+const liveTotals = computed(() =>
+  liveBuilderColumnTotals(grid!.visibleColumns.value, grid!.rows.value)
+)
+const sessionTotals = computed(() =>
+  props.priorTotals ? addBuilderColumnTotals(props.priorTotals, liveTotals.value) : []
+)
+const showSessionTotals = computed(() => props.platMode && props.priorTotals != null)
+const sessionTotalRows = computed(() => {
+  const liveByKey = new Map(liveTotals.value.map((row) => [row.fieldKey, row]))
+  return sessionTotals.value.map((row) => ({
+    fieldKey: row.fieldKey,
+    label: liveByKey.get(row.fieldKey)?.label || row.label,
+    current: liveByKey.get(row.fieldKey) ?? { ...row, total: 0 },
+    session: row,
+  }))
+})
 
 async function handleValidate() {
   validating.value = true
@@ -64,7 +97,21 @@ function handleBack() {
   confirmResult.value = null
 }
 
+async function handlePlatConfirm() {
+  if (!confirmResult.value || importing.value) return
+  importing.value = true
+  errorLines.value = []
+  try {
+    emit('plat-confirm')
+    showConfirm.value = false
+    confirmResult.value = null
+  } finally {
+    importing.value = false
+  }
+}
+
 async function handleImport() {
+  if (props.platMode) return
   if (!confirmResult.value) return
   importing.value = true
   errorLines.value = []
@@ -89,6 +136,7 @@ async function handleImport() {
 }
 
 async function handleImportAndScanNext() {
+  if (props.platMode) return
   if (!confirmResult.value || importing.value) return
   importing.value = true
   errorLines.value = []
@@ -119,6 +167,7 @@ async function handleImportAndScanNext() {
 }
 
 async function handleSendToLogTen() {
+  if (props.platMode) return
   if (!confirmResult.value) return
   sendingToLogTen.value = true
   errorLines.value = []
@@ -220,6 +269,40 @@ function downloadLogTenPackage() {
     class="rounded-lg border p-3"
     :class="isDark ? 'border-white/10 bg-gray-900 shadow-md shadow-black/40' : 'border-gray-200 bg-white shadow-sm'"
   >
+    <div
+      v-if="liveTotals.length"
+      data-testid="validate-totals"
+      class="mb-3 space-y-2 rounded-lg border p-3"
+      :class="isDark ? 'border-white/10 bg-gray-950' : 'border-gray-200 bg-gray-50'"
+    >
+      <p class="text-xs font-semibold uppercase tracking-wider" :class="isDark ? 'text-gray-400' : 'text-gray-500'">
+        Running totals
+      </p>
+      <div v-if="showSessionTotals" class="overflow-x-auto">
+        <table data-testid="plat-session-totals" class="w-full text-sm">
+          <thead>
+            <tr :class="isDark ? 'text-gray-400' : 'text-gray-500'">
+              <th class="py-1 pr-3 text-left font-medium"> </th>
+              <th class="py-1 px-3 text-right font-medium">This spread</th>
+              <th class="py-1 pl-3 text-right font-medium">Running session total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in sessionTotalRows" :key="row.fieldKey">
+              <td class="py-1 pr-3">{{ row.label }}</td>
+              <td class="py-1 px-3 text-right font-mono tabular-nums">{{ formatColumnTotal(row.current) }}</td>
+              <td class="py-1 pl-3 text-right font-mono tabular-nums">{{ formatColumnTotal(row.session) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ul v-else class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <li v-for="row in liveTotals" :key="row.fieldKey" class="flex gap-2">
+          <span :class="isDark ? 'text-gray-400' : 'text-gray-500'">{{ row.label }}</span>
+          <span class="font-mono tabular-nums">{{ formatColumnTotal(row) }}</span>
+        </li>
+      </ul>
+    </div>
     <template v-if="!showConfirm">
       <div class="flex flex-wrap items-center gap-4">
         <button
@@ -231,7 +314,7 @@ function downloadLogTenPackage() {
           {{ validating ? 'Validating…' : 'Validate' }}
         </button>
         <button
-          v-if="showSaveTemplate"
+          v-if="showSaveTemplate && !platMode"
           type="button"
           class="min-h-[44px] rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
           @click="grid.openSaveTemplate.value?.()"
@@ -252,19 +335,31 @@ function downloadLogTenPackage() {
     <template v-else>
       <div class="space-y-4">
         <p class="text-sm font-medium text-gray-900 dark:text-white">
-          {{ confirmResult?.validRowCount ?? 0 }} row(s) will be imported.
+          {{ platMode
+            ? `${confirmResult?.validRowCount ?? 0} row(s) will be saved to this spread.`
+            : `${confirmResult?.validRowCount ?? 0} row(s) will be imported.` }}
         </p>
-        <div v-if="confirmResult?.columnTotals?.length" class="rounded border border-gray-200 bg-gray-50 p-3 dark:border-white/10 dark:bg-white/5 dark:shadow-sm dark:shadow-black/20">
-          <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">Column totals</p>
-          <ul class="space-y-1 text-sm text-gray-800 dark:text-gray-200">
-            <li v-for="row in confirmResult.columnTotals" :key="row.fieldKey" class="flex justify-between gap-4">
-              <span>{{ row.label }}</span>
-              <span class="font-mono tabular-nums">{{ formatColumnTotal(row) }}</span>
-            </li>
-          </ul>
+        <div v-if="platMode" class="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            class="rounded border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10 dark:shadow-sm dark:shadow-black/20"
+            @click="handleBack"
+          >
+            Back
+          </button>
+          <button
+            type="button"
+            data-testid="plat-confirm-spread"
+            class="rounded bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+            :disabled="importing"
+            @click="handlePlatConfirm"
+          >
+            {{ importing ? 'Saving…' : platConfirmLabel }}
+          </button>
         </div>
+
         <!-- Digifi mode: sink choices (emphasize preferred) -->
-        <div v-if="isDigifiMode" class="space-y-3">
+        <div v-else-if="isDigifiMode" class="space-y-3">
           <p class="text-sm font-medium" :class="isDark ? 'text-gray-300' : 'text-gray-700'">
             {{ preferredSink === 'logten' ? 'Send to LogTen Pro' : preferredSink === 'logifi' ? 'Import to Logifi' : 'Where do you want to send these entries?' }}
           </p>

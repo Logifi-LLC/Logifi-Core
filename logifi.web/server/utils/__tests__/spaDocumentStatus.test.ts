@@ -52,6 +52,14 @@ describe('spa document status', () => {
     expect(isKnownAppPath('/auth/confirm')).toBe(true)
     expect(isKnownAppPath('/digifi-capture/abc')).toBe(true)
     expect(isKnownAppPath('/guest-sign/abc')).toBe(true)
+    expect(isKnownAppPath('/plat-upload/abc')).toBe(true)
+    expect(isKnownAppPath('/plat/upload/abc')).toBe(true)
+    expect(isKnownAppPath('/plat-work')).toBe(true)
+    expect(isKnownAppPath('/plat-spread-view')).toBe(true)
+    expect(isKnownAppPath('/plat-portal')).toBe(true)
+    expect(isKnownAppPath('/plat')).toBe(true)
+    expect(isKnownAppPath('/admin')).toBe(true)
+    expect(isKnownAppPath('/admin/pilots/00000000-0000-4000-8000-000000000001')).toBe(true)
   })
 
   it('marks unknown documents as not an app path', () => {
@@ -59,6 +67,7 @@ describe('spa document status', () => {
     expect(isKnownAppPath('/digifi/extra')).toBe(false)
     expect(isKnownAppPath('/digifi-capture')).toBe(false)
     expect(isKnownAppPath('/guest-sign')).toBe(false)
+    expect(isKnownAppPath('/plat-upload')).toBe(false)
   })
 
   it('does not re-status API or asset requests', () => {

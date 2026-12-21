@@ -7,6 +7,7 @@ import type {
   PerformanceMetrics,
 } from './logbookTypes'
 import { metersHasValue } from './logbookTypes'
+import { normalizePlatCategoryClass } from './platOpsView'
 import { qualificationOverrideColumns } from './qualificationTags'
 
 /**
@@ -55,6 +56,7 @@ export const LOG_ENTRY_MAPPED_KEYS = [
   'importBatchId',
   'originalEntryDate',
   'importMetadata',
+  'isPlat',
 ] as const
 
 /**
@@ -88,6 +90,8 @@ export const LOG_ENTRIES_MAPPED_COLUMNS = [
   'meters',
   'is_turbine',
   'is_complex',
+  'is_plat',
+  'plat_page_id',
   'flagged',
   'created_at',
   'updated_at',
@@ -114,8 +118,8 @@ export const LOG_ENTRIES_SERVER_OWNED_COLUMNS = [
   'version',
 ] as const
 
-/** Present on log_entries but not on client LogEntry. */
-export const LOG_ENTRIES_DB_ONLY_COLUMNS = ['user_id', 'fcv_flight_id'] as const
+/** Present on log_entries but not sent on client insert/update payloads. */
+export const LOG_ENTRIES_DB_ONLY_COLUMNS = ['user_id', 'fcv_flight_id', 'is_plat', 'plat_page_id'] as const
 
 export const LOG_ENTRY_SERVER_OWNED_KEYS = [
   'id',
@@ -204,7 +208,10 @@ export function mapSupabaseRowToLogEntry(dbEntry: LogEntrySupabaseRow | Record<s
     id: dbEntry.id,
     date: dbEntry.date,
     role: dbEntry.role,
-    aircraftCategoryClass: dbEntry.aircraft_category_class,
+    aircraftCategoryClass:
+      dbEntry.is_plat === true || dbEntry.import_source === 'plat'
+        ? normalizePlatCategoryClass(dbEntry.aircraft_category_class)
+        : dbEntry.aircraft_category_class,
     categoryClassTime: dbEntry.category_class_time,
     aircraftMakeModel: dbEntry.aircraft_make_model,
     registration: dbEntry.registration,
@@ -245,5 +252,6 @@ export function mapSupabaseRowToLogEntry(dbEntry: LogEntrySupabaseRow | Record<s
     importBatchId: dbEntry.import_batch_id || undefined,
     originalEntryDate: dbEntry.original_entry_date || undefined,
     importMetadata: dbEntry.import_metadata || undefined,
+    isPlat: dbEntry.is_plat === true,
   }
 }

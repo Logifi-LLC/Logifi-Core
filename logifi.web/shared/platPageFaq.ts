@@ -3,7 +3,7 @@ export const PLAT_PAGE_FAQ = [
   {
     question: 'How long does Plat take?',
     answer:
-      "General turnaround time is about a week, unless it's a monster logbook. Once I have your pages, whether photocopies by email or your physical logbook, I'll give you a clear target date before we start.",
+      "General turnaround time is about a week, unless it's a monster logbook. Once your photos are in the Plat Portal, I'll give you a clear target date before we start.",
   },
   {
     question: 'What if a page is hard to read?',
@@ -13,6 +13,6 @@ export const PLAT_PAGE_FAQ = [
   {
     question: 'How do I get my logbook pages to you?',
     answer:
-      'Two ways. Send photocopies of your pages by email if you want your physical logbook to stay with you. Or mail in your physical logbook, or arrange a local handoff. I digitize here with your book in hand, then ship it back on tracked return shipping when digitization is complete.',
+      'Upload photos from your phone or computer in the Plat Portal. You can follow live status there as each page is digitized and verified.',
   },
 ] as const

@@ -156,6 +156,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
     let rowRole = ''
     let trainingElements = ''
     let trainingInstructor = ''
+    let flightNumber = ''
     let dayRaw = ''
     let nightBlank = true
 
@@ -219,6 +220,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
           if (val) registration = val
           break
         case 'flightNumber':
+          if (val) flightNumber = val
           break
         case 'conditions':
           if (val) {
@@ -354,7 +356,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
       categoryClassTime: null,
       aircraftMakeModel: aircraftMakeModel || 'Unknown',
       registration: registration || 'N00000',
-      flightNumber: null,
+      flightNumber: flightNumber || null,
       departure,
       destination,
       route,

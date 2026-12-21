@@ -35,6 +35,7 @@ const EXACT_APP_PATHS = new Set([
   '/reset-password',
   '/terms',
   '/totals-report',
+  '/flight-map',
   '/faq',
   '/how-to-digitize-a-paper-pilot-logbook',
   '/paper-logbook-conversion',
@@ -44,11 +45,19 @@ const EXACT_APP_PATHS = new Set([
   '/foreflight-logten-myflightbook-alternatives',
   '/faa-currency-tracking',
   '/republic-flica-schedule-import',
+  '/admin',
+  '/plat',
+  '/plat-portal',
+  '/plat-work',
+  '/plat-spread-view',
 ])
 
 const DYNAMIC_APP_PATHS = [
   /^\/digifi-capture\/[^/]+$/,
   /^\/guest-sign\/[^/]+$/,
+  /^\/plat-upload\/[^/]+$/,
+  /^\/plat\/upload\/[^/]+$/,
+  /^\/admin\/pilots\/[^/]+$/,
   /^\/r\/[^/]+$/,
 ]
 
