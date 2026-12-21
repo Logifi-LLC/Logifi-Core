@@ -1,6 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { apiFetch } from '~/utils/apiFetch'
-import { platStaffMenuLinks } from '~/utils/platStaffMenu'
+import { platAdminMenuLinks, platStaffMenuRoot } from '~/utils/platStaffMenu'
 import { useAuth } from '~/composables/useAuth'
 
 const role = ref<string | null>(null)
@@ -11,12 +11,20 @@ let inFlight: Promise<void> | null = null
 export function usePlatStaffMenu() {
   const { isAuthenticated, user, getAccessToken } = useAuth()
 
-  const links = computed(() =>
-    platStaffMenuLinks({
-      authenticated: isAuthenticated.value,
-      role: role.value,
-      loadFailed: loadFailed.value,
-    })
+  const menuInput = computed(() => ({
+    authenticated: isAuthenticated.value,
+    role: role.value,
+    loadFailed: loadFailed.value,
+  }))
+
+  const staffRootEntry = computed(() => platStaffMenuRoot(menuInput.value))
+
+  const adminLinks = computed(() =>
+    menuInput.value.authenticated &&
+    !menuInput.value.loadFailed &&
+    menuInput.value.role === 'admin'
+      ? platAdminMenuLinks()
+      : []
   )
 
   async function refresh() {
@@ -62,5 +70,5 @@ export function usePlatStaffMenu() {
     { immediate: true }
   )
 
-  return { links, refresh }
+  return { staffRootEntry, adminLinks, refresh }
 }
