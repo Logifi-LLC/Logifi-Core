@@ -6,6 +6,10 @@ import { useLogbookBuilderTemplateMatch } from '~/composables/useLogbookBuilderT
 import type { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
 import type { ValidateOnlyResult, ColumnTotalRow } from '~/composables/useLogbookBuilderImport'
 import { formatColumnTotal } from '~/composables/useLogbookBuilderImport'
+import {
+  addBuilderColumnTotals,
+  liveBuilderColumnTotals,
+} from '~/utils/platBuilderTotals'
 import { useTheme } from '~/composables/useTheme'
 import { useToast } from '~/composables/useToast'
 import { useAuth } from '~/composables/useAuth'
@@ -17,9 +21,11 @@ import { digifiImportSucceeded } from '~/utils/digifiNextPage'
 const props = withDefaults(defineProps<{
   platMode?: boolean
   platConfirmLabel?: string
+  priorTotals?: ColumnTotalRow[] | null
 }>(), {
   platMode: false,
   platConfirmLabel: 'Confirm Spread & Next',
+  priorTotals: null,
 })
 const emit = defineEmits<{
   'plat-confirm': []
@@ -48,6 +54,13 @@ const importing = ref(false)
 const sendingToLogTen = ref(false)
 const showLogTenFallback = ref(false)
 const logTenFallbackUrl = ref<string>('')
+const liveTotals = computed(() =>
+  liveBuilderColumnTotals(grid!.visibleColumns.value, grid!.rows.value)
+)
+const sessionTotals = computed(() =>
+  props.priorTotals ? addBuilderColumnTotals(props.priorTotals, liveTotals.value) : []
+)
+const showSessionTotals = computed(() => props.platMode && props.priorTotals != null)
 
 async function handleValidate() {
   validating.value = true
@@ -247,6 +260,41 @@ function downloadLogTenPackage() {
     class="rounded-lg border p-3"
     :class="isDark ? 'border-white/10 bg-gray-900 shadow-md shadow-black/40' : 'border-gray-200 bg-white shadow-sm'"
   >
+    <div
+      v-if="liveTotals.length"
+      class="mb-3 space-y-2 rounded-lg border p-3"
+      :class="isDark ? 'border-white/10 bg-gray-950' : 'border-gray-200 bg-gray-50'"
+    >
+      <p class="text-xs font-semibold uppercase tracking-wider" :class="isDark ? 'text-gray-400' : 'text-gray-500'">
+        Running totals
+      </p>
+      <div v-if="showSessionTotals" class="grid gap-3 sm:grid-cols-2">
+        <div>
+          <p class="text-sm font-medium">This spread</p>
+          <ul class="mt-1 space-y-1 text-sm">
+            <li v-for="row in liveTotals" :key="`spread-${row.fieldKey}`" class="flex justify-between gap-4">
+              <span>{{ row.label }}</span>
+              <span class="font-mono tabular-nums">{{ formatColumnTotal(row) }}</span>
+            </li>
+          </ul>
+        </div>
+        <div>
+          <p class="text-sm font-medium">Running session total</p>
+          <ul class="mt-1 space-y-1 text-sm">
+            <li v-for="row in sessionTotals" :key="`session-${row.fieldKey}`" class="flex justify-between gap-4">
+              <span>{{ row.label }}</span>
+              <span class="font-mono tabular-nums">{{ formatColumnTotal(row) }}</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <ul v-else class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <li v-for="row in liveTotals" :key="row.fieldKey" class="flex gap-2">
+          <span :class="isDark ? 'text-gray-400' : 'text-gray-500'">{{ row.label }}</span>
+          <span class="font-mono tabular-nums">{{ formatColumnTotal(row) }}</span>
+        </li>
+      </ul>
+    </div>
     <template v-if="!showConfirm">
       <div class="flex flex-wrap items-center gap-4">
         <button

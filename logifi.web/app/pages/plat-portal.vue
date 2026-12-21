@@ -5,7 +5,9 @@ import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
-import { platPageListLabel } from '~/utils/platSpreadCapture'
+import { platPageListLabel, platPageNumberForSpreadSide } from '~/utils/platSpreadCapture'
+import { platSpreadCardHeading } from '~/utils/platSpreadCards'
+import { groupPlatPagesIntoSpreads, type PlatSpreadGroup } from '~/utils/platSpreadWorkflow'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
 
 definePageMeta({ layout: false })
@@ -86,6 +88,8 @@ const pageDrafts = ref<Record<string, { pageNumber: string; note: string }>>({})
 const deleteConfirmId = ref<string | null>(null)
 const pageMessage = ref<string | null>(null)
 const submitBusy = ref(false)
+const missingSideInput = ref<HTMLInputElement | null>(null)
+const pendingMissingSide = ref<{ spreadNumber: number; pageSide: 'left' | 'right' } | null>(null)
 
 const pageClass = computed(() =>
   isDarkMode.value
@@ -122,6 +126,10 @@ const qrUrl = computed(() =>
 )
 const sessionFull = computed(
   () => !!portal.value && portal.value.counts.total >= portal.value.session.max_photos
+)
+const portalSpreads = computed(() => groupPlatPagesIntoSpreads(portal.value?.pages ?? []))
+const canAddMissingSide = computed(
+  () => Boolean(portal.value) && !sessionFull.value && !portal.value?.session.uploads_submitted_at
 )
 
 function authHeaders(): Record<string, string> {
@@ -228,7 +236,10 @@ async function saveNotes() {
   }
 }
 
-async function uploadFiles(fileList: FileList | File[] | null) {
+async function uploadFiles(
+  fileList: FileList | File[] | null,
+  target?: { spreadNumber: number; pageSide: 'left' | 'right' } | null
+) {
   if (!fileList || !portal.value) return
   const files = Array.from(fileList)
   if (!files.length) return
@@ -256,10 +267,19 @@ async function uploadFiles(fileList: FileList | File[] | null) {
       await putWithProgress(signed.signedUrl, file, mimeType, (pct) => {
         jobs.value[index] = { ...jobs.value[index], progress: pct }
       })
+      const completeBody: Record<string, unknown> = {
+        pageId: signed.pageId,
+        storagePath: signed.storagePath,
+      }
+      if (target) {
+        completeBody.spreadNumber = target.spreadNumber
+        completeBody.pageSide = target.pageSide
+        completeBody.pageNumber = platPageNumberForSpreadSide(target.spreadNumber, target.pageSide)
+      }
       await apiFetch('/api/plat/portal/complete', {
         method: 'POST',
         headers: authHeaders(),
-        body: { pageId: signed.pageId, storagePath: signed.storagePath },
+        body: completeBody,
       })
       jobs.value[index] = { ...jobs.value[index], status: 'done', progress: 100 }
       await loadPortal()
@@ -283,6 +303,29 @@ function onFileChange(event: Event) {
 function onDrop(event: DragEvent) {
   dragOver.value = false
   void uploadFiles(event.dataTransfer?.files ?? null)
+}
+
+function pickMissingSide(spreadNumber: number, pageSide: 'left' | 'right') {
+  pendingMissingSide.value = { spreadNumber, pageSide }
+  missingSideInput.value?.click()
+}
+
+function onMissingSideChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const target = pendingMissingSide.value
+  pendingMissingSide.value = null
+  void uploadFiles(input.files, target)
+  input.value = ''
+}
+
+function spreadSidePages(spread: PlatSpreadGroup<PortalPage>) {
+  if (spread.kind === 'single') {
+    return [{ key: `${spread.key}-page`, label: 'Page', page: spread.pages[0] ?? null, missing: null as 'left' | 'right' | null }]
+  }
+  return [
+    { key: `${spread.key}-left`, label: 'Left', page: spread.left, missing: spread.left ? null : 'left' as const },
+    { key: `${spread.key}-right`, label: 'Right', page: spread.right, missing: spread.right ? null : 'right' as const },
+  ]
 }
 
 async function savePage(page: PortalPage) {
@@ -470,79 +513,109 @@ onMounted(() => {
         <section class="space-y-3">
           <h2 class="text-sm font-semibold">Your uploaded pages</h2>
           <p v-if="pageMessage" class="text-sm">{{ pageMessage }}</p>
+          <input
+            ref="missingSideInput"
+            type="file"
+            class="sr-only"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf"
+            @change="onMissingSideChange"
+          >
           <p v-if="portal.pages.length === 0" class="text-sm" :class="muted">No pages yet.</p>
-          <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div v-else class="grid gap-3">
             <article
-              v-for="page in portal.pages"
-              :key="page.id"
+              v-for="(spread, index) in portalSpreads"
+              :key="spread.key"
               :class="[cardClass, 'space-y-3 p-3']"
             >
-              <button
-                type="button"
-                class="flex min-h-11 w-full items-center justify-center overflow-hidden rounded-lg border"
-                :class="isDarkMode ? 'border-white/10 bg-gray-950' : 'border-gray-200 bg-gray-50'"
-                @click="previewUrl = page.viewUrl; previewMime = page.mimeType"
-              >
-                <img
-                  v-if="page.viewUrl && page.mimeType !== 'application/pdf'"
-                  :src="page.viewUrl"
-                  alt="Uploaded page"
-                  class="max-h-40 w-full object-contain"
+              <p class="text-sm font-semibold">{{ platSpreadCardHeading(spread, index) }}</p>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div
+                  v-for="side in spreadSidePages(spread)"
+                  :key="side.key"
+                  class="space-y-3 rounded-lg border p-3"
+                  :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
                 >
-                <span v-else class="text-sm font-medium">PDF</span>
-              </button>
-              <p class="text-sm font-medium">{{ platPageListLabel(page) }}</p>
-              <span
-                class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
-                :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
-              >
-                {{ statusLabel(page.status) }}
-              </span>
-              <label class="block space-y-1">
-                <span class="text-sm">Page number</span>
-                <input
-                  v-model="pageDrafts[page.id].pageNumber"
-                  :class="inputClass"
-                  inputmode="numeric"
-                  :disabled="page.status === 'imported'"
-                >
-              </label>
-              <label class="block space-y-1">
-                <span class="text-sm">Photo note</span>
-                <textarea
-                  v-model="pageDrafts[page.id].note"
-                  :class="[inputClass, 'min-h-20 py-2']"
-                  maxlength="1000"
-                  :disabled="page.status === 'imported'"
-                />
-              </label>
-              <div class="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  :class="btnClass"
-                  :disabled="page.status === 'imported'"
-                  @click="savePage(page)"
-                >
-                  Save page
-                </button>
-                <button
-                  v-if="page.status === 'uploaded' && deleteConfirmId !== page.id"
-                  type="button"
-                  :class="btnClass"
-                  @click="deleteConfirmId = page.id"
-                >
-                  Delete
-                </button>
-              </div>
-              <div v-if="deleteConfirmId === page.id" class="space-y-2">
-                <p class="text-sm">Delete this uploaded page?</p>
-                <div class="flex flex-wrap gap-2">
-                  <button type="button" :class="primaryClass" @click="deletePage(page.id)">
-                    Confirm delete
+                  <p class="text-sm font-medium">{{ side.label }}</p>
+                  <template v-if="side.page">
+                    <button
+                      type="button"
+                      class="flex min-h-11 w-full items-center justify-center overflow-hidden rounded-lg border"
+                      :class="isDarkMode ? 'border-white/10 bg-gray-950' : 'border-gray-200 bg-gray-50'"
+                      @click="previewUrl = side.page.viewUrl; previewMime = side.page.mimeType"
+                    >
+                      <img
+                        v-if="side.page.viewUrl && side.page.mimeType !== 'application/pdf'"
+                        :src="side.page.viewUrl"
+                        alt="Uploaded page"
+                        class="max-h-40 w-full object-contain"
+                      >
+                      <span v-else class="text-sm font-medium">PDF</span>
+                    </button>
+                    <p class="text-sm font-medium">{{ platPageListLabel(side.page) }}</p>
+                    <span
+                      class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
+                      :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+                    >
+                      {{ statusLabel(side.page.status) }}
+                    </span>
+                    <label class="block space-y-1">
+                      <span class="text-sm">Page number</span>
+                      <input
+                        v-model="pageDrafts[side.page.id].pageNumber"
+                        :class="inputClass"
+                        inputmode="numeric"
+                        :disabled="side.page.status === 'imported'"
+                      >
+                    </label>
+                    <label class="block space-y-1">
+                      <span class="text-sm">Photo note</span>
+                      <textarea
+                        v-model="pageDrafts[side.page.id].note"
+                        :class="[inputClass, 'min-h-20 py-2']"
+                        maxlength="1000"
+                        :disabled="side.page.status === 'imported'"
+                      />
+                    </label>
+                    <div class="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        :class="btnClass"
+                        :disabled="side.page.status === 'imported'"
+                        @click="savePage(side.page)"
+                      >
+                        Save page
+                      </button>
+                      <button
+                        v-if="side.page.status === 'uploaded' && deleteConfirmId !== side.page.id"
+                        type="button"
+                        :class="btnClass"
+                        @click="deleteConfirmId = side.page.id"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                    <div v-if="deleteConfirmId === side.page.id" class="space-y-2">
+                      <p class="text-sm">Delete this uploaded page?</p>
+                      <div class="flex flex-wrap gap-2">
+                        <button type="button" :class="primaryClass" @click="deletePage(side.page.id)">
+                          Confirm delete
+                        </button>
+                        <button type="button" :class="btnClass" @click="deleteConfirmId = null">
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  </template>
+                  <button
+                    v-else-if="side.missing && canAddMissingSide"
+                    type="button"
+                    :class="btnClass"
+                    :disabled="uploading"
+                    @click="pickMissingSide(spread.spreadNumber, side.missing)"
+                  >
+                    {{ side.missing === 'right' ? `Add Right ${spread.spreadNumber}` : `Add Left ${spread.spreadNumber}` }}
                   </button>
-                  <button type="button" :class="btnClass" @click="deleteConfirmId = null">
-                    Cancel
-                  </button>
+                  <p v-else class="text-sm" :class="muted">Missing</p>
                 </div>
               </div>
             </article>
