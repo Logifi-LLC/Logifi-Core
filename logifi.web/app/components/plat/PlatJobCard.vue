@@ -8,12 +8,22 @@
         <h3 class="truncate text-sm font-semibold">{{ job.pilotName }}</h3>
         <p class="truncate text-sm" :class="muted">{{ job.pilotEmail || 'Email unavailable' }}</p>
       </div>
-      <span
-        class="rounded-full px-2 py-1 text-xs font-medium"
-        :class="isDarkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-100 text-blue-700'"
-      >
-        {{ session.status }}
-      </span>
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <span
+          class="rounded-full px-2 py-1 text-xs font-medium"
+          :class="session.uploadsSubmittedAt
+            ? (isDarkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-100 text-blue-700')
+            : (isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700')"
+        >
+          {{ session.uploadsSubmittedAt ? 'All pages uploaded' : 'Uploading' }}
+        </span>
+        <span
+          class="rounded-full px-2 py-1 text-xs font-medium"
+          :class="isDarkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-100 text-blue-700'"
+        >
+          {{ session.status }}
+        </span>
+      </div>
     </div>
 
     <p class="text-sm" :class="muted">Created {{ formatDate(session.createdAt) }}</p>
@@ -103,6 +113,7 @@ type JobSession = {
   }
   notesCount?: number
   pilotNotes?: string | null
+  uploadsSubmittedAt?: string | null
 }
 
 const props = defineProps<{

@@ -586,6 +586,7 @@ export type Database = {
           created_at: string
           updated_at: string
           pilot_notes: string | null
+          uploads_submitted_at: string | null
         }
         Insert: {
           id?: string
@@ -599,6 +600,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
           pilot_notes?: string | null
+          uploads_submitted_at?: string | null
         }
         Update: {
           id?: string
@@ -612,6 +614,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
           pilot_notes?: string | null
+          uploads_submitted_at?: string | null
         }
       }
       plat_pages: {
@@ -631,6 +634,8 @@ export type Database = {
           created_at: string
           updated_at: string
           pilot_note: string | null
+          spread_number: number | null
+          page_side: 'left' | 'right' | 'single' | null
         }
         Insert: {
           id?: string
@@ -648,6 +653,8 @@ export type Database = {
           created_at?: string
           updated_at?: string
           pilot_note?: string | null
+          spread_number?: number | null
+          page_side?: 'left' | 'right' | 'single' | null
         }
         Update: {
           id?: string
@@ -665,6 +672,8 @@ export type Database = {
           created_at?: string
           updated_at?: string
           pilot_note?: string | null
+          spread_number?: number | null
+          page_side?: 'left' | 'right' | 'single' | null
         }
       }
       digifi_correction_feedback: {

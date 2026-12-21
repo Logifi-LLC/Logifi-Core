@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: pages, error: pagesError } = await service
     .from('plat_pages')
-    .select('id, page_number, status, created_at')
+    .select('id, page_number, spread_number, page_side, status, created_at')
     .eq('session_id', session.id)
     .order('created_at', { ascending: true })
 
@@ -54,6 +54,8 @@ export default defineEventHandler(async (event) => {
     pages: rows.map((page) => ({
       id: page.id,
       pageNumber: page.page_number,
+      spreadNumber: page.spread_number,
+      pageSide: page.page_side,
       status: page.status,
       createdAt: page.created_at,
     })),

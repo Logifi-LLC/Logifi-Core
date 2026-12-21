@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: pages, error } = await service
     .from('plat_pages')
-    .select('id, page_number, status, pilot_note, created_at, storage_path, storage_bucket')
+    .select('id, page_number, spread_number, page_side, status, pilot_note, created_at, storage_path, storage_bucket')
     .eq('user_id', userId)
     .eq('session_id', session.id)
     .order('created_at', { ascending: true })
@@ -36,6 +36,8 @@ export default defineEventHandler(async (event) => {
       return {
         id: page.id,
         page_number: page.page_number,
+        spread_number: page.spread_number,
+        page_side: page.page_side,
         status: page.status,
         pilot_note: page.pilot_note,
         created_at: page.created_at,
@@ -53,6 +55,7 @@ export default defineEventHandler(async (event) => {
       token: session.token,
       mobileUrl: buildPlatUploadUrl(event, session.token),
       pilot_notes: session.pilot_notes,
+      uploads_submitted_at: session.uploads_submitted_at,
       max_photos: session.max_photos,
       expires_at: session.expires_at,
     },

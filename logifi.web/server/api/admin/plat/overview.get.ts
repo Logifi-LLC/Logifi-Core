@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   const [sessionsResult, staffResult] = await Promise.all([
     service
       .from('plat_upload_sessions')
-      .select('id, user_id, created_by, status, max_photos, expires_at, created_at, closed_at, token, pilot_notes')
+      .select('id, user_id, created_by, status, max_photos, expires_at, created_at, closed_at, token, pilot_notes, uploads_submitted_at')
       .order('created_at', { ascending: false })
       .limit(50),
     service
@@ -79,6 +79,7 @@ export default defineEventHandler(async (event) => {
       token: session.token,
       max_photos: session.max_photos,
       pilot_notes: session.pilot_notes,
+      uploads_submitted_at: session.uploads_submitted_at,
     })),
     pages,
     people,
@@ -102,6 +103,7 @@ export default defineEventHandler(async (event) => {
         counts: jobSession?.counts ?? null,
         notesCount: jobSession?.notesCount ?? 0,
         pilotNotes: jobSession?.pilotNotes ?? session.pilot_notes ?? null,
+        uploadsSubmittedAt: jobSession?.uploadsSubmittedAt ?? session.uploads_submitted_at ?? null,
       }
     }),
     pageCounts: counts,

@@ -3,12 +3,30 @@ import { apiFetch } from '~/utils/apiFetch'
 import { platAdminMenuLinks, platStaffMenuRoot } from '~/utils/platStaffMenu'
 import { useAuth } from '~/composables/useAuth'
 
+export type PlatTrackerPayload = {
+  stage: 'uploading' | 'received' | 'digitizing' | 'done'
+  totalPages: number
+  completedPages: number
+  importedPages: number
+  uploadsSubmittedAt: string | null
+}
+
 const role = ref<string | null>(null)
 const hasPlatPortal = ref(false)
 const hasActivePlatSession = ref(false)
+const platTracker = ref<PlatTrackerPayload | null>(null)
 const loadFailed = ref(false)
 const loadedForUserId = ref<string | null>(null)
 let inFlight: Promise<void> | null = null
+
+function resetPlatMenu() {
+  role.value = null
+  hasPlatPortal.value = false
+  hasActivePlatSession.value = false
+  platTracker.value = null
+  loadFailed.value = false
+  loadedForUserId.value = null
+}
 
 export function usePlatStaffMenu() {
   const { isAuthenticated, user, getAccessToken } = useAuth()
@@ -33,11 +51,7 @@ export function usePlatStaffMenu() {
     const userId = user.value?.id ?? null
     const token = getAccessToken()
     if (!isAuthenticated.value || !userId || !token) {
-      role.value = null
-      hasPlatPortal.value = false
-      hasActivePlatSession.value = false
-      loadFailed.value = false
-      loadedForUserId.value = null
+      resetPlatMenu()
       return
     }
     if (loadedForUserId.value === userId && !loadFailed.value) return
@@ -52,18 +66,21 @@ export function usePlatStaffMenu() {
           role: string
           hasPlatPortal?: boolean
           hasActivePlatSession?: boolean
+          platTracker?: PlatTrackerPayload | null
         }>('/api/plat/me', {
           headers: { Authorization: `Bearer ${token}` },
         })
         role.value = result.role
         hasPlatPortal.value = result.hasPlatPortal === true
         hasActivePlatSession.value = result.hasActivePlatSession === true
+        platTracker.value = result.platTracker ?? null
         loadFailed.value = false
         loadedForUserId.value = userId
       } catch {
         role.value = null
         hasPlatPortal.value = false
         hasActivePlatSession.value = false
+        platTracker.value = null
         loadFailed.value = true
         loadedForUserId.value = userId
       } finally {
@@ -82,5 +99,5 @@ export function usePlatStaffMenu() {
     { immediate: true }
   )
 
-  return { staffRootEntry, adminLinks, hasPlatPortal, hasActivePlatSession, refresh }
+  return { staffRootEntry, adminLinks, hasPlatPortal, hasActivePlatSession, platTracker, refresh }
 }

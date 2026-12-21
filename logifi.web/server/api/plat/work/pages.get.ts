@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
 
   let request = service
     .from('plat_pages')
-    .select('id, user_id, session_id, assigned_worker_id, page_number, status, created_at, updated_at')
+    .select('id, user_id, session_id, assigned_worker_id, page_number, spread_number, page_side, status, created_at, updated_at')
     .order('created_at', { ascending: true })
     .limit(200)
 
@@ -50,6 +50,8 @@ export default defineEventHandler(async (event) => {
       sessionId: page.session_id,
       assignedWorkerId: page.assigned_worker_id,
       pageNumber: page.page_number,
+      spreadNumber: page.spread_number,
+      pageSide: page.page_side,
       status: page.status,
       createdAt: page.created_at,
       updatedAt: page.updated_at,

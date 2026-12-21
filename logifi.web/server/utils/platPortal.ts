@@ -56,6 +56,59 @@ export function sanitizePilotNote(
   return { ok: true, value: trimmed }
 }
 
+export type PlatTrackerStage = 'uploading' | 'received' | 'digitizing' | 'done'
+
+export type PlatTracker = {
+  stage: PlatTrackerStage
+  totalPages: number
+  completedPages: number
+  importedPages: number
+  uploadsSubmittedAt: string | null
+}
+
+export function derivePlatTracker(
+  session: { status: string; uploads_submitted_at: string | null } | null,
+  pages: Array<{ status: string }>
+): PlatTracker | null {
+  if (!session) return null
+  const totalPages = pages.length
+  const importedPages = pages.filter((page) => page.status === 'imported').length
+  const completedPages = pages.filter(
+    (page) => page.status === 'approved' || page.status === 'imported'
+  ).length
+  const digitizingCount = pages.filter(
+    (page) => page.status === 'in_review' || page.status === 'approved' || page.status === 'imported'
+  ).length
+  const uploadsSubmittedAt = session.uploads_submitted_at
+  let stage: PlatTrackerStage = 'uploading'
+  if (
+    session.status !== 'active' ||
+    (totalPages > 0 && importedPages === totalPages && uploadsSubmittedAt)
+  ) {
+    stage = 'done'
+  } else if (digitizingCount >= 1 && importedPages !== totalPages) {
+    stage = 'digitizing'
+  } else if (uploadsSubmittedAt && digitizingCount === 0) {
+    stage = 'received'
+  }
+  return {
+    stage,
+    totalPages,
+    completedPages,
+    importedPages,
+    uploadsSubmittedAt,
+  }
+}
+
+export function nextUploadsSubmittedAt(
+  uploadsSubmitted: unknown,
+  nowIso: string
+): string | null | undefined {
+  if (uploadsSubmitted === true) return nowIso
+  if (uploadsSubmitted === false) return null
+  return undefined
+}
+
 export function summarizePlatPortalPages(pages: Array<{ status: string }>): {
   uploaded: number
   in_review: number

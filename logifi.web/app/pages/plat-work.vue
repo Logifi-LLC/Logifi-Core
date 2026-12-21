@@ -8,6 +8,7 @@ import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
+import { platPageListLabel } from '~/utils/platSpreadCapture'
 import {
   correctionsPayload,
   emptyPlatEditorRow,
@@ -29,6 +30,8 @@ type QueuePage = {
   sessionId: string | null
   assignedWorkerId: string | null
   pageNumber: number | null
+  spreadNumber: number | null
+  pageSide: string | null
   status: string
   pilotName: string
   pilotEmail: string | null
@@ -59,6 +62,7 @@ const mimeType = ref<string | null>(null)
 const selectedStatus = ref('')
 const selectedPilot = ref('')
 const pageNumber = ref('')
+const selectedPageLabel = ref('')
 const pageNote = ref('')
 const pilotNote = ref('')
 const pilotNotes = ref('')
@@ -150,6 +154,8 @@ async function openPage(id: string) {
     page: {
       status: string
       pageNumber: number | null
+      spreadNumber: number | null
+      pageSide: string | null
       workerCorrections: unknown
       aiExtracted: unknown
       confidence: Record<string, unknown> | null
@@ -167,6 +173,7 @@ async function openPage(id: string) {
   pilotNote.value = result.page.pilotNote ?? ''
   pilotNotes.value = result.page.pilotNotes ?? ''
   pageNumber.value = result.page.pageNumber ? String(result.page.pageNumber) : ''
+  selectedPageLabel.value = platPageListLabel(result.page)
   confidence.value = result.page.confidence
   pageNote.value = pageNoteFromCorrections(result.page.workerCorrections)
   notesOpen.value = pageNote.value.trim().length > 0
@@ -330,7 +337,7 @@ onMounted(() => {
               >
                 <span class="min-w-0">
                   <span class="block truncate font-medium">{{ page.pilotName }}</span>
-                  <span class="block text-xs" :class="muted">Page {{ page.pageNumber ?? 'unnumbered' }}</span>
+                  <span class="block text-xs" :class="muted">{{ platPageListLabel(page) }}</span>
                 </span>
                 <span class="rounded-full px-2 py-1 text-xs font-medium" :class="statusClass(page.status)">
                   {{ page.status.replace('_', ' ') }}
@@ -351,6 +358,7 @@ onMounted(() => {
               <div class="min-w-0 space-y-3">
                 <div :class="[cardClass, 'space-y-3 p-4']">
                   <p class="text-sm font-medium">{{ selectedPilot }}</p>
+                  <p class="text-sm" :class="muted">{{ selectedPageLabel }}</p>
                   <div
                     v-if="pilotNotes"
                     class="rounded-lg border p-3"

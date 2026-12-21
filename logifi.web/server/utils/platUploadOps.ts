@@ -12,6 +12,8 @@ import {
   isUuid,
   newPlatPageId,
   parseOptionalPageNumber,
+  parseOptionalSpreadNumber,
+  parsePlatPageSide,
 } from './platUpload'
 
 type Service = SupabaseClient<Database>
@@ -89,17 +91,31 @@ export async function signPlatUploadForSession(
 export async function completePlatUploadForSession(
   service: Service,
   session: PlatUploadSessionRow | null,
-  input: { pageId?: unknown; storagePath?: unknown; pageNumber?: unknown }
+  input: {
+    pageId?: unknown
+    storagePath?: unknown
+    pageNumber?: unknown
+    spreadNumber?: unknown
+    pageSide?: unknown
+  }
 ) {
   const pageId = typeof input.pageId === 'string' ? input.pageId.trim() : ''
   const storagePath = typeof input.storagePath === 'string' ? input.storagePath.trim() : ''
   const pageNumber = parseOptionalPageNumber(input.pageNumber)
+  const spreadNumber = parseOptionalSpreadNumber(input.spreadNumber)
+  const pageSide = parsePlatPageSide(input.pageSide)
 
   if (!isUuid(pageId) || !storagePath) {
     throw createError({ statusCode: 400, statusMessage: 'Missing pageId or storagePath' })
   }
   if (pageNumber === undefined) {
     throw createError({ statusCode: 400, statusMessage: 'pageNumber must be a positive integer' })
+  }
+  if (spreadNumber === undefined) {
+    throw createError({ statusCode: 400, statusMessage: 'spreadNumber must be a positive integer' })
+  }
+  if (pageSide === undefined) {
+    throw createError({ statusCode: 400, statusMessage: 'pageSide must be left, right, or single' })
   }
 
   const gate = gatePlatUploadSession(session)
@@ -145,9 +161,11 @@ export async function completePlatUploadForSession(
       storage_bucket: PLAT_UPLOAD_BUCKET,
       storage_path: storagePath,
       page_number: pageNumber,
+      spread_number: spreadNumber,
+      page_side: pageSide,
       status: 'uploaded',
     })
-    .select('id, page_number, status, created_at')
+    .select('id, page_number, spread_number, page_side, status, created_at')
     .single()
 
   if (insertError || !page) {
@@ -160,6 +178,8 @@ export async function completePlatUploadForSession(
     page: {
       id: page.id,
       pageNumber: page.page_number,
+      spreadNumber: page.spread_number,
+      pageSide: page.page_side,
       status: page.status,
       createdAt: page.created_at,
     },
