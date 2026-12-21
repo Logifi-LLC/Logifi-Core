@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  collectImportedPlatPageIds,
   mapPlatRowToLogEntry,
   selectPagesToPublish,
   verifiedRowsForPage,
@@ -162,5 +163,24 @@ describe('admin publish idempotency', () => {
     expect(JSON.stringify(insert)).not.toContain('Tail looks wrong')
     expect(insert).not.toHaveProperty('note')
     expect(insert).not.toHaveProperty('pageNote')
+  })
+
+  it('marks linked Right pages imported when their primary Left page imported', () => {
+    const leftId = '33333333-3333-4333-8333-333333333333'
+    const rightId = '44444444-4444-4444-8444-444444444444'
+    const pages = [
+      { ...PAGE, id: leftId },
+      {
+        ...PAGE,
+        id: rightId,
+        worker_corrections: {
+          rows: [],
+          pageNote: '',
+          linkedPrimaryPageId: leftId,
+        },
+      },
+    ]
+    expect(collectImportedPlatPageIds(pages, [leftId])).toEqual([leftId, rightId])
+    expect(verifiedRowsForPage(pages[1]!)).toEqual([])
   })
 })

@@ -63,6 +63,15 @@ describe('getTotalTimeColorClass', () => {
     ).toBe('text-red-600')
   })
 
+  it('uses green for Plat entries even when they are also imported', () => {
+    expect(
+      getTotalTimeColorClass(entry({ importSource: 'plat', isImported: true, isPlat: true }), false)
+    ).toBe('text-green-600')
+    expect(
+      getTotalTimeColorClass(entry({ importSource: 'plat', isImported: true, isPlat: true }), true)
+    ).toBe('text-green-400')
+  })
+
   it('uses blue for ACARS scan provenance (manual entry, not imported)', () => {
     const acars = entry({ isImported: false, importSource: 'acars_scan' })
     expect(getTotalTimeColorClass(acars, false)).toBe('text-blue-600')

@@ -189,5 +189,7 @@ describe('plat entry green styling', () => {
     expect(jobCard).toContain('/admin/pilots/')
     expect(dashboard).toContain('isPlat')
     expect(dashboard).toContain('platEntryRowClass')
+    expect(dashboard).toContain('isPlat: entry.isPlat === true')
+    expect(dashboard).toContain('shouldSyncPlatPublish')
   })
 })

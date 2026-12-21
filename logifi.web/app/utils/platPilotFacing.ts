@@ -37,3 +37,15 @@ export function shouldShowPlatPublishBanner(input: {
 }): boolean {
   return !!input.sessionId && input.importedEntries > 0 && !input.dismissed
 }
+
+export function platPublishSyncStorageKey(sessionId: string): string {
+  return `logifi-plat-publish-synced:${sessionId}`
+}
+
+export function shouldSyncPlatPublish(input: {
+  sessionId: string | null
+  importedEntries: number
+  alreadySynced: boolean
+}): boolean {
+  return !!input.sessionId && input.importedEntries > 0 && !input.alreadySynced
+}

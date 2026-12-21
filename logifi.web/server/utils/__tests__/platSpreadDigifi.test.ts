@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { isPlatStaffRole } from '../platAuth'
-import { platSpreadOcrCacheHit } from '../platSpreadDigifi'
+import { parsePlatLogbookLayout, platSpreadOcrCacheHit } from '../platSpreadDigifi'
 
 const root = resolve(__dirname, '../../..')
 
@@ -27,5 +27,25 @@ describe('plat spread Digifi cache and staff guard', () => {
     expect(layout).toContain('requirePlatStaff')
     expect(digifi).toContain('requirePlatStaff')
     expect(digifi).toContain('platSpreadOcrCacheHit')
+  })
+
+  it('keeps defaultYear on saved Plat layouts and allows older layouts without it', () => {
+    const parsed = parsePlatLogbookLayout({
+      name: 'Pilot layout',
+      layout: 'two-page',
+      splitIndex: 4,
+      defaultRowCount: 12,
+      defaultYear: 2018,
+      columns: [{ id: 'col-1', label: 'Date', fieldKey: 'date', order: 0 }],
+    })
+    expect(parsed?.defaultYear).toBe(2018)
+    const legacy = parsePlatLogbookLayout({
+      name: 'Pilot layout',
+      layout: 'two-page',
+      splitIndex: 4,
+      defaultRowCount: 12,
+      columns: [{ id: 'col-1', label: 'Date', fieldKey: 'date', order: 0 }],
+    })
+    expect(legacy?.defaultYear).toBeUndefined()
   })
 })

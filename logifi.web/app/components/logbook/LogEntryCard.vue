@@ -11,7 +11,7 @@
           ? isDarkMode
             ? 'bg-gray-900 border-l-amber-500 border-gray-700 hover:bg-white/10'
             : 'bg-gray-100 border-l-amber-500 border-gray-300 hover:bg-gray-200'
-        : entry.isPlat
+        : entry.isPlat === true
           ? isDarkMode
             ? 'bg-emerald-900/20 border-l-emerald-500 border-gray-700 hover:bg-emerald-900/30'
             : 'bg-emerald-50 border-l-emerald-500 border-gray-300 hover:bg-emerald-100'
