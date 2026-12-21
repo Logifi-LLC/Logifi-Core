@@ -28,9 +28,9 @@
             </p>
 
             <p class="max-w-xl mx-auto text-2xl font-bold text-gray-100">
-              $2.50 per page
+              $2.50 / spread
             </p>
-            <p class="mt-2 text-sm text-gray-400">Plain pricing upfront. Billed per page digitized.</p>
+            <p class="mt-2 text-sm text-gray-400">Left and Right together.</p>
           </div>
         </section>
 
@@ -69,7 +69,7 @@
           <div class="max-w-lg mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
             <h2 class="text-2xl font-bold text-gray-100 text-center">Request Plat</h2>
             <p class="mt-3 text-center text-sm text-gray-400">
-              Tell me your name, email, and rough page count. I will reply with next steps (photocopies by email or how to ship your book) and a target date.
+              Tell me your name, email, and rough page count. I will reply with Plat Portal access and a target date.
             </p>
 
             <form class="mt-10 space-y-6" novalidate @submit.prevent="submitForm">
@@ -223,12 +223,12 @@ const platFaq = PLAT_PAGE_FAQ
 
 const handoffOptions = [
   {
-    title: 'Photocopies by email',
-    body: 'Send copies of your logbook pages by email so your physical logbook can stay with you if you prefer.',
+    title: 'Plat Portal',
+    body: 'Upload photos from your phone or computer in the Plat Portal. Your physical logbook stays with you.',
   },
   {
-    title: 'Mail in or hand off your book',
-    body: 'Send your physical logbook by mail, or arrange a local handoff. I digitize with your book in hand and ship it back on tracked return shipping when digitization is complete.',
+    title: 'Live status',
+    body: 'Follow each page as it is digitized and verified.',
   },
 ]
 
