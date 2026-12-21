@@ -17,6 +17,7 @@ const apiSource = readFileSync(
 )
 const jobCard = readFileSync(resolve(__dirname, '../../components/plat/PlatJobCard.vue'), 'utf8')
 const dashboard = readFileSync(resolve(__dirname, '../../pages/dashboard.vue'), 'utf8')
+const entryCard = readFileSync(resolve(__dirname, '../../components/logbook/LogEntryCard.vue'), 'utf8')
 
 function entry(partial: Partial<LogEntry> & Pick<LogEntry, 'id' | 'date'>): LogEntry {
   return {
@@ -141,7 +142,7 @@ describe('admin pilot logbook filters and totals', () => {
             {
               date: '2018-08-23',
               role: 'SIC',
-              aircraft_category_class: 'AMEL',
+              aircraft_category_class: 'Airplane Multi Engine Land',
               aircraft_make_model: 'PA44',
               registration: 'N44FICT',
               departure: 'KLAF',
@@ -294,8 +295,14 @@ describe('plat entry green styling', () => {
     expect(jobCard).toContain('View Logbook')
     expect(jobCard).toContain('/admin/pilots/')
     expect(dashboard).toContain('isPlat')
-    expect(dashboard).toContain('platEntryRowClass')
     expect(dashboard).toContain('isPlat: entry.isPlat === true')
     expect(dashboard).toContain('shouldSyncPlatPublish')
+    expect(dashboard).toContain('getTotalTimeColorClass')
+    expect(dashboard).not.toContain('platEntryRowClass')
+    expect(dashboard).not.toContain('>Plat</span>')
+    expect(dashboard).not.toContain('border-l-emerald-500')
+    expect(entryCard).not.toContain('entry.isPlat === true')
+    expect(entryCard).not.toContain('border-l-emerald-500')
+    expect(entryCard).toContain('getTotalTimeColorClass')
   })
 })

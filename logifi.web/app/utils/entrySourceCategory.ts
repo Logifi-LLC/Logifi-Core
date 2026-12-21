@@ -13,13 +13,13 @@ function isAirlineScheduleImport(source: string | undefined): boolean {
 
 /** Shared source bucket for total-time color and flight-map route strokes. */
 export function getEntrySourceCategory(
-  entry: Pick<LogEntry, 'importSource' | 'isImported'>
+  entry: Pick<LogEntry, 'importSource' | 'isImported'> & { isPlat?: boolean }
 ): EntrySourceCategory {
   const source = entry.importSource ?? undefined
   if (isAirlineScheduleImport(source) || isPartnerImport(source)) {
     return 'autofi_partner'
   }
-  if (source === 'logbook_builder') {
+  if (source === 'logbook_builder' || source === 'plat' || entry.isPlat === true) {
     return 'logbook_builder'
   }
   if (entry.isImported && source !== 'localStorage') {
@@ -61,7 +61,7 @@ export function getRouteStrokeColorForCategory(
 }
 
 export const ENTRY_SOURCE_LEGEND: { id: EntrySourceCategory; label: string }[] = [
-  { id: 'logbook_builder', label: 'Logbook Builder' },
+  { id: 'logbook_builder', label: 'Digifi / Plat' },
   { id: 'imported', label: 'Imported' },
   { id: 'autofi_partner', label: 'Autofi / partner' },
   { id: 'manual_acars', label: 'Manual & ACARS' },

@@ -254,6 +254,28 @@ describe('mapper key coverage', () => {
   })
 })
 
+describe('Plat Category/Class on published rows', () => {
+  it('normalizes long-form Plat category labels to Entry Form codes', () => {
+    const mapped = mapSupabaseRowToLogEntry({
+      id: 'plat-asel',
+      date: '2024-06-15',
+      role: 'PIC',
+      aircraft_category_class: 'Airplane Single Engine Land',
+      aircraft_make_model: 'C172',
+      registration: 'N000FICT',
+      departure: 'KAAA',
+      destination: 'KBBB',
+      flight_time: { total: 1.2 },
+      performance: {},
+      is_imported: true,
+      import_source: 'plat',
+      is_plat: true,
+    })
+    expect(mapped.aircraftCategoryClass).toBe('ASEL')
+    expect(mapped.isPlat).toBe(true)
+  })
+})
+
 describe('convertLogEntryToDb localStorage migration', () => {
   it('writes tags and logbook_type so a migrate insert cannot drop them', () => {
     const original = createFullyPopulatedLogEntry()

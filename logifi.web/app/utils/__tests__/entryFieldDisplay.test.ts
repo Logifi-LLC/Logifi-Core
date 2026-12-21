@@ -70,6 +70,15 @@ describe('getTotalTimeColorClass', () => {
     expect(
       getTotalTimeColorClass(entry({ importSource: 'plat', isImported: true, isPlat: true }), true)
     ).toBe('text-green-400')
+    expect(
+      getTotalTimeColorClass(entry({ importSource: 'plat', isImported: true, isPlat: false }), false)
+    ).toBe('text-green-600')
+  })
+
+  it('uses the same Digifi green for logbook_builder totals', () => {
+    expect(
+      getTotalTimeColorClass(entry({ importSource: 'logbook_builder', isImported: true }), false)
+    ).toBe('text-green-600')
   })
 
   it('uses blue for ACARS scan provenance (manual entry, not imported)', () => {

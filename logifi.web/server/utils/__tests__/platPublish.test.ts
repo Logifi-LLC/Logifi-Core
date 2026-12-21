@@ -246,4 +246,46 @@ describe('admin publish idempotency', () => {
       approaches: [{ type: 'ILS', count: 2 }],
     })
   })
+
+  it('normalizes Category/Class labels to Entry Form codes', () => {
+    const longForm = mapPlatRowToLogEntry({
+      userId: PAGE.user_id,
+      pageId: PAGE.id,
+      batchId: '66666666-6666-4666-8666-666666666666',
+      row: {
+        date: '2024-06-15',
+        aircraft_make_model: 'C172',
+        registration: 'N000FICT',
+        departure: 'KAAA',
+        destination: 'KBBB',
+        aircraft_category_class: 'Airplane Single Engine Land',
+        flight_time: { total: 1.2 },
+      },
+    })
+    expect(longForm?.aircraft_category_class).toBe('ASEL')
+
+    const missing = mapPlatRowToLogEntry({
+      userId: PAGE.user_id,
+      pageId: PAGE.id,
+      batchId: '66666666-6666-4666-8666-666666666666',
+      row: PAGE.worker_corrections[0],
+    })
+    expect(missing?.aircraft_category_class).toBe('ASEL')
+
+    const multi = mapPlatRowToLogEntry({
+      userId: PAGE.user_id,
+      pageId: PAGE.id,
+      batchId: '66666666-6666-4666-8666-666666666666',
+      row: {
+        date: '2024-06-15',
+        aircraft_make_model: 'PA44',
+        registration: 'N44FICT',
+        departure: 'KAAA',
+        destination: 'KBBB',
+        aircraft_category_class: 'Airplane Multi Engine Land',
+        flight_time: { total: 1.2 },
+      },
+    })
+    expect(multi?.aircraft_category_class).toBe('AMEL')
+  })
 })

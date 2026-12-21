@@ -251,4 +251,34 @@ describe('plat builder layout and rows', () => {
       logbookType: 'simulator',
     })
   })
+
+  it('normalizes Digifi Category/Class labels to Entry Form codes on Plat save', () => {
+    const grid = useLogbookBuilderGrid()
+    restorePlatLayoutToGrid(grid, {
+      name: 'Category labels',
+      layout: 'single',
+      splitIndex: null,
+      defaultRowCount: 4,
+      columns: [
+        { id: 'col-date', label: 'Date', fieldKey: 'date', order: 0 },
+        { id: 'col-cat', label: 'Cat/Class', fieldKey: 'categoryClass', order: 1 },
+        { id: 'col-aircraft', label: 'Aircraft', fieldKey: 'aircraft', order: 2 },
+        { id: 'col-ident', label: 'Ident', fieldKey: 'identification', order: 3 },
+        { id: 'col-from', label: 'From', fieldKey: 'departure', order: 4 },
+        { id: 'col-to', label: 'To', fieldKey: 'destination', order: 5 },
+        { id: 'col-total', label: 'Total', fieldKey: 'total', order: 6 },
+      ],
+    })
+    grid.setCell(0, 'col-date', '2018-08-23')
+    grid.setCell(0, 'col-cat', 'Airplane Single Engine Land')
+    grid.setCell(0, 'col-aircraft', 'C172')
+    grid.setCell(0, 'col-ident', 'N172FICT')
+    grid.setCell(0, 'col-from', 'KPAO')
+    grid.setCell(0, 'col-to', 'KSFO')
+    grid.setCell(0, 'col-total', '1.2')
+    expect(platRowsFromBuilderGrid(grid)[0]?.aircraftCategoryClass).toBe('ASEL')
+
+    grid.setCell(0, 'col-cat', '')
+    expect(platRowsFromBuilderGrid(grid)[0]?.aircraftCategoryClass).toBe('ASEL')
+  })
 })

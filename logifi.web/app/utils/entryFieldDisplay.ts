@@ -147,7 +147,9 @@ export function getEntryFieldDisplay(
 }
 
 export function getTotalTimeColorClass(entry: LogEntry, isDarkMode: boolean): string {
-  if (entry.isPlat === true) return isDarkMode ? 'text-green-400' : 'text-green-600'
+  if (entry.isPlat === true || entry.importSource === 'plat') {
+    return isDarkMode ? 'text-green-400' : 'text-green-600'
+  }
   return getTotalTimeColorClassForCategory(getEntrySourceCategory(entry), isDarkMode)
 }
 

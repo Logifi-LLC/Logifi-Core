@@ -1,3 +1,11 @@
+import { normalizeCategoryClassLabel } from '../../shared/logbookDataBridge/importMappers'
+
+export function normalizePlatCategoryClass(value: string | null | undefined): string {
+  const raw = (value ?? '').trim()
+  if (!raw) return 'ASEL'
+  return normalizeCategoryClassLabel(raw) || raw
+}
+
 export type PlatEditorRow = {
   date: string
   aircraft: string
@@ -198,7 +206,9 @@ export function rowsFromExtracted(value: unknown): PlatEditorRow[] {
       note: readText(row, ['note']),
       route: readText(row, ['route']),
       role: readText(row, ['role']),
-      aircraftCategoryClass: readText(row, ['aircraft_category_class', 'aircraftCategoryClass', 'category']),
+      aircraftCategoryClass: normalizePlatCategoryClass(
+        readText(row, ['aircraft_category_class', 'aircraftCategoryClass', 'category'])
+      ),
       categoryClassTime: readText(row, ['category_class_time', 'categoryClassTime']),
       flightConditions: readStringList(row.flight_conditions ?? row.flightConditions),
       logbookType: readText(row, ['logbook_type', 'logbookType']) === 'simulator' ? 'simulator' : 'flight',
@@ -261,7 +271,7 @@ export function correctionsFromRows(rows: PlatEditorRow[]): Array<Record<string,
     },
     route: row.route ?? '',
     role: row.role ?? '',
-    aircraft_category_class: row.aircraftCategoryClass ?? '',
+    aircraft_category_class: normalizePlatCategoryClass(row.aircraftCategoryClass),
     category_class_time: numberOrNull(row.categoryClassTime ?? ''),
     flight_conditions: row.flightConditions ?? [],
     logbook_type: row.logbookType ?? 'flight',

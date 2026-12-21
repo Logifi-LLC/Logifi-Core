@@ -4,7 +4,7 @@ import type { BuilderColumn, BuilderLayout, BuilderTemplateColumn } from '~/util
 import type { DigifiScanRow } from '~/utils/digifiTypes'
 import type { LogEntry, LogbookColumnKey } from '~/utils/logbookTypes'
 import { absorbQualificationTags } from '~/utils/qualificationTags'
-import { emptyPlatEditorRow, type PlatEditorRow } from '~/utils/platOpsView'
+import { emptyPlatEditorRow, normalizePlatCategoryClass, type PlatEditorRow } from '~/utils/platOpsView'
 
 export type PlatGridHandle = ReturnType<typeof useLogbookBuilderGrid>
 
@@ -87,7 +87,7 @@ function platEditorRowFromDigifiEntry(
   mapped.registration = identCell ? (entry.registration === 'N00000' ? identCell : entry.registration) : ''
   mapped.route = entry.route || ''
   mapped.role = entry.role || ''
-  mapped.aircraftCategoryClass = entry.aircraftCategoryClass || ''
+  mapped.aircraftCategoryClass = normalizePlatCategoryClass(entry.aircraftCategoryClass)
   mapped.categoryClassTime = numberText(entry.categoryClassTime)
   mapped.flightNumber = entry.flightNumber || ''
   mapped.total = numberText(entry.flightTime.total)

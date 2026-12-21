@@ -195,6 +195,23 @@ describe('LogEntryCard metrics strip', () => {
   })
 })
 
+describe('LogEntryCard Plat styling', () => {
+  it('keeps Digifi green total time without a Plat pill or emerald row stripe', () => {
+    const wrapper = mountCard({
+      entry: entry({
+        isImported: true,
+        importSource: 'plat',
+        isPlat: true,
+      }),
+    })
+
+    expect(wrapper.text()).not.toContain('Plat')
+    expect(wrapper.classes().join(' ')).not.toContain('emerald')
+    expect(wrapper.html()).not.toContain('border-l-emerald-500')
+    expect(wrapper.html()).toContain('text-green-600')
+  })
+})
+
 describe('LogEntryCard tags', () => {
   it('hides the crew person name marker and keeps other tags', () => {
     const wrapper = mountCard({

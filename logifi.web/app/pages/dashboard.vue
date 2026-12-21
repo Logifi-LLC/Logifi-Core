@@ -1484,7 +1484,13 @@
                     <tr
                       :class="[
                         'transition-all duration-200 border-l-4 cursor-pointer',
-                        platEntryRowClass(entry, isDarkMode)
+                        entry.flagged
+                          ? (isDarkMode
+                            ? 'bg-amber-900/20 border-l-amber-500 hover:bg-amber-900/30'
+                            : 'bg-amber-50 border-l-amber-500 hover:bg-amber-100')
+                          : (isDarkMode
+                            ? 'hover:bg-white/10 border-transparent hover:border-blue-500/50'
+                            : 'hover:bg-gray-200 border-transparent hover:border-blue-500')
                       ]"
                       @click="beginInlineEditing(entry)"
                     >
@@ -1497,11 +1503,6 @@
                         <template v-if="col.key === 'date'">
                           <div>
                             <div :class="['flex items-center gap-1.5 font-semibold text-sm', isDarkMode ? 'text-white' : 'text-gray-900']">
-                              <span
-                                v-if="entry.isPlat === true"
-                                class="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-                                :class="isDarkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'"
-                              >Plat</span>
                               <span>{{ formatDisplayDate(entry.date) }}</span>
                               <Icon
                                 v-if="entry.isVoid"
@@ -7015,7 +7016,6 @@ import {
   formatEntryAirportCode,
   getTotalTimeColorClass,
 } from '../utils/entryFieldDisplay'
-import { platEntryRowClass } from '../utils/platEntryStyle'
 import { toCatalogAirportCode } from '../../shared/airportCodeCanonical'
 import {
   getDisplayConditions,
