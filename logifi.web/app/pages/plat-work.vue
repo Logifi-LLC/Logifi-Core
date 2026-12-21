@@ -9,6 +9,7 @@ import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
+import { platPageListLabel } from '~/utils/platSpreadCapture'
 import {
   correctionsPayload,
   emptyPlatEditorRow,
@@ -86,6 +87,7 @@ const ready = ref(false)
 const pilotName = ref('')
 const pilotNotes = ref('')
 const coordinator = ref<ReturnType<typeof createPlatSpreadPrefetchCoordinator> | null>(null)
+const deleteConfirmId = ref<string | null>(null)
 
 const pageClass = computed(() =>
   isDarkMode.value
@@ -332,6 +334,25 @@ async function confirmSpread() {
   }
 }
 
+async function deleteSpreadPage(pageId: string) {
+  busy.value = true
+  errorMessage.value = null
+  try {
+    await apiFetch(`/api/plat/work/pages/${pageId}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    })
+    deleteConfirmId.value = null
+    await loadSession()
+    message.value = 'Page deleted'
+  } catch (error: unknown) {
+    errorMessage.value =
+      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not delete page'
+  } finally {
+    busy.value = false
+  }
+}
+
 async function rerunDigifi() {
   if (!currentSpread.value) return
   digifiBusy.value = true
@@ -497,6 +518,34 @@ onMounted(() => {
               :right-mime="rightPage?.mimeType ?? null"
               :is-dark-mode="isDarkMode"
             />
+
+            <div :class="[cardClass, 'space-y-3 p-3']">
+              <div
+                v-for="page in currentSpread.pages"
+                :key="page.id"
+                class="space-y-2"
+              >
+                <p class="text-sm">{{ platPageListLabel(page) }} · {{ page.status.replace('_', ' ') }}</p>
+                <button
+                  v-if="page.status !== 'imported' && deleteConfirmId !== page.id"
+                  type="button"
+                  :class="btnClass"
+                  :disabled="busy"
+                  @click="deleteConfirmId = page.id"
+                >
+                  Delete page
+                </button>
+                <div v-if="deleteConfirmId === page.id" class="space-y-2">
+                  <p class="text-sm">Delete this page and its photo?</p>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" :class="primaryClass" :disabled="busy" @click="deleteSpreadPage(page.id)">
+                      Confirm delete
+                    </button>
+                    <button type="button" :class="btnClass" @click="deleteConfirmId = null">Cancel</button>
+                  </div>
+                </div>
+              </div>
+            </div>
 
             <div
               v-if="pilotNotes"

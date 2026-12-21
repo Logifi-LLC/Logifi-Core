@@ -20,11 +20,23 @@ export type PlatOverviewSession = {
 }
 
 export type PlatOverviewPage = {
+  id?: string
   user_id: string
   session_id: string | null
   assigned_worker_id: string | null
+  page_number?: number | null
+  spread_number?: number | null
+  page_side?: string | null
   status: string
   worker_corrections?: unknown
+}
+
+export type PlatJobPage = {
+  id: string
+  pageNumber: number | null
+  spreadNumber: number | null
+  pageSide: string | null
+  status: string
 }
 
 export type PlatJobSession = {
@@ -41,6 +53,7 @@ export type PlatJobSession = {
   notesCount: number
   pilotNotes: string | null
   uploadsSubmittedAt: string | null
+  pages: PlatJobPage[]
 }
 
 export type PlatJobGroup = {
@@ -91,9 +104,19 @@ export function buildPlatJobGroups(input: {
     if (session.status !== 'active') continue
     const counts = blankPlatCounts()
     const workerVotes = new Map<string, number>()
+    const sessionPages: PlatJobPage[] = []
     let notesCount = 0
     for (const page of input.pages) {
       if (page.session_id !== session.id) continue
+      if (page.id) {
+        sessionPages.push({
+          id: page.id,
+          pageNumber: page.page_number ?? null,
+          spreadNumber: page.spread_number ?? null,
+          pageSide: page.page_side ?? null,
+          status: page.status,
+        })
+      }
       counts.total += 1
       if (platPageHasNotes(page.worker_corrections)) notesCount += 1
       if ((PLAT_PAGE_STATUSES as readonly string[]).includes(page.status)) {
@@ -134,6 +157,7 @@ export function buildPlatJobGroups(input: {
       notesCount,
       pilotNotes: session.pilot_notes?.trim() ? session.pilot_notes.trim() : null,
       uploadsSubmittedAt: session.uploads_submitted_at ?? null,
+      pages: sessionPages,
     })
     groups.set(session.user_id, group)
   }
