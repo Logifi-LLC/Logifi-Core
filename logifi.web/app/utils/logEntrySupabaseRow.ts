@@ -7,6 +7,7 @@ import type {
   PerformanceMetrics,
 } from './logbookTypes'
 import { metersHasValue } from './logbookTypes'
+import { normalizePlatCategoryClass } from './platOpsView'
 import { qualificationOverrideColumns } from './qualificationTags'
 
 /**
@@ -207,7 +208,10 @@ export function mapSupabaseRowToLogEntry(dbEntry: LogEntrySupabaseRow | Record<s
     id: dbEntry.id,
     date: dbEntry.date,
     role: dbEntry.role,
-    aircraftCategoryClass: dbEntry.aircraft_category_class,
+    aircraftCategoryClass:
+      dbEntry.is_plat === true || dbEntry.import_source === 'plat'
+        ? normalizePlatCategoryClass(dbEntry.aircraft_category_class)
+        : dbEntry.aircraft_category_class,
     categoryClassTime: dbEntry.category_class_time,
     aircraftMakeModel: dbEntry.aircraft_make_model,
     registration: dbEntry.registration,

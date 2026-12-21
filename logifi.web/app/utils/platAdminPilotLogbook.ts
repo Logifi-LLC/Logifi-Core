@@ -1,4 +1,5 @@
 import { mapPlatRowToLogEntry } from '../../server/utils/platPublish'
+import { normalizePlatCategoryClass } from './platOpsView'
 import {
   createEmptyFlightTime,
   createEmptyPerformance,
@@ -106,8 +107,9 @@ export function pendingEntriesFromApprovedPages(
         role: mapped?.role ?? (readString(row, ['role']) || 'PIC'),
         aircraftCategoryClass:
           mapped?.aircraft_category_class ??
-          (readString(row, ['aircraft_category_class', 'aircraftCategoryClass', 'category']) ||
-            'Airplane Single Engine Land'),
+          normalizePlatCategoryClass(
+            readString(row, ['aircraft_category_class', 'aircraftCategoryClass', 'category'])
+          ),
         categoryClassTime: mapped?.category_class_time ?? null,
         aircraftMakeModel:
           mapped?.aircraft_make_model ?? readString(row, ['aircraft_make_model', 'aircraftMakeModel', 'aircraft']),

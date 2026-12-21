@@ -1,4 +1,5 @@
 import type { Database } from '../../app/types/database'
+import { normalizePlatCategoryClass } from '../../app/utils/platOpsView'
 import { absorbQualificationTags } from '../../app/utils/qualificationTags'
 
 export type PlatFlightRow = Record<string, unknown>
@@ -178,9 +179,9 @@ export function mapPlatRowToLogEntry(input: {
   if (!date || !aircraft || !registration || !departure || !destination) return null
 
   const role = readString(input.row, ['role']) || 'PIC'
-  const category =
-    readString(input.row, ['aircraft_category_class', 'aircraftCategoryClass', 'category']) ||
-    'Airplane Single Engine Land'
+  const category = normalizePlatCategoryClass(
+    readString(input.row, ['aircraft_category_class', 'aircraftCategoryClass', 'category'])
+  )
   const flightTime = buildFlightTime(input.row)
   const performance = buildPerformance(input.row)
   const conditions = readStringList(input.row.flight_conditions ?? input.row.flightConditions)
