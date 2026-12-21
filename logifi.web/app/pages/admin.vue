@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import AuthModal from '~/components/AuthModal.vue'
 import PlatAnalyticsPanel from '~/components/plat/PlatAnalyticsPanel.vue'
 import PlatJobCard from '~/components/plat/PlatJobCard.vue'
@@ -7,13 +8,10 @@ import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
+import { adminTabFromQuery, adminTabHeading } from '~/utils/platStaffMenu'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
 
 definePageMeta({ layout: false })
-useHead({
-  meta: [{ name: 'robots', content: 'noindex' }],
-  title: 'Admin',
-})
 
 type StaffMember = {
   id: string
@@ -62,11 +60,17 @@ type RoleUser = {
   email: string | null
 }
 
+const route = useRoute()
 const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
 const { isDark: isDarkMode } = useTheme()
 const showAuth = ref(false)
 const accessError = ref<string | null>(null)
-const tab = ref<'jobs' | 'staff' | 'analytics'>('jobs')
+const tab = computed(() => adminTabFromQuery(route.query.tab))
+const heading = computed(() => adminTabHeading(tab.value))
+useHead(() => ({
+  meta: [{ name: 'robots', content: 'noindex' }],
+  title: heading.value,
+}))
 const overview = ref<Overview | null>(null)
 const showNewJob = ref(false)
 const pilotQuery = ref('')
@@ -277,11 +281,7 @@ onMounted(() => {
 <template>
   <main :class="pageClass">
     <AuthModal v-if="showAuth" @close="showAuth = false" @success="boot" />
-    <PlatStaffHeader
-      title="Admin"
-      :is-dark-mode="isDarkMode"
-      :links="[{ to: '/plat-work', label: 'Plat Queue' }]"
-    />
+    <PlatStaffHeader :is-dark-mode="isDarkMode" />
 
     <div class="mx-auto max-w-6xl space-y-4 overflow-x-hidden px-4 py-4">
       <p v-if="isLoading || loading || (isAuthenticated && !accessError && !ready)" class="text-sm">Loading...</p>
@@ -289,34 +289,11 @@ onMounted(() => {
       <p v-else-if="accessError" class="text-sm text-rose-600">{{ accessError }}</p>
 
       <template v-else-if="ready">
-        <div class="flex flex-wrap gap-2">
-          <button
-            type="button"
-            :class="[btnClass, tab === 'jobs' ? 'border-blue-600 text-blue-600' : '']"
-            @click="tab = 'jobs'"
-          >
-            Plat Jobs
-          </button>
-          <button
-            type="button"
-            :class="[btnClass, tab === 'staff' ? 'border-blue-600 text-blue-600' : '']"
-            @click="tab = 'staff'"
-          >
-            Staff & Roles
-          </button>
-          <button
-            type="button"
-            :class="[btnClass, tab === 'analytics' ? 'border-blue-600 text-blue-600' : '']"
-            @click="tab = 'analytics'"
-          >
-            Analytics
-          </button>
-        </div>
-
+        <h1 class="text-xl font-semibold">{{ heading }}</h1>
         <p v-if="message" class="text-sm">{{ message }}</p>
         <p v-if="errorMessage" class="text-sm text-rose-600">{{ errorMessage }}</p>
 
-        <section v-if="tab === 'jobs'" class="space-y-4">
+        <section v-if="tab === 'ops'" class="space-y-4">
           <div class="grid gap-3 sm:grid-cols-3">
             <div :class="[cardClass, 'p-4']">
               <p class="text-sm" :class="muted">Active Jobs</p>
@@ -383,7 +360,7 @@ onMounted(() => {
           </div>
         </section>
 
-        <section v-else-if="tab === 'staff'" class="space-y-4">
+        <section v-else-if="tab === 'roles'" class="space-y-4">
           <div :class="[cardClass, 'divide-y', isDarkMode ? 'divide-white/10' : 'divide-gray-200']">
             <div v-for="user in staffUsers" :key="user.id" class="flex flex-col gap-2 p-4 sm:flex-row sm:items-center">
               <div class="min-w-0 flex-1">
