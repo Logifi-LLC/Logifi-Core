@@ -31,7 +31,8 @@ vi.mock('~/composables/useAuth', () => ({
 }))
 
 vi.mock('~/composables/useLogbookBuilderImport', () => ({
-  formatColumnTotal: () => '1.0',
+  formatColumnTotal: (row: { total: number; isInteger: boolean }) =>
+    row.isInteger ? String(row.total) : row.total.toFixed(1),
   gridToEntries: () => [],
   validateOnly: (...args: unknown[]) => validateOnly(...args),
   runValidateAndImport: (...args: unknown[]) => runValidateAndImport(...args),
@@ -83,6 +84,35 @@ describe('Plat confirm mode on LogbookBuilderValidateBar', () => {
     expect(wrapper.emitted('plat-confirm')).toHaveLength(1)
     expect(runValidateAndImport).not.toHaveBeenCalled()
     expect(navigateTo).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('shows live running totals before Validate, including Plat session totals', async () => {
+    const grid = useLogbookBuilderGrid()
+    const totalCol = grid.visibleColumns.value.find((column) => column.fieldKey === 'total')
+    const picCol = grid.visibleColumns.value.find((column) => column.fieldKey === 'pic')
+    expect(totalCol).toBeTruthy()
+    expect(picCol).toBeTruthy()
+    grid.setCell(0, totalCol!.id, '1.5')
+    grid.setCell(0, picCol!.id, '1.5')
+
+    const wrapper = mount(LogbookBuilderValidateBar, {
+      props: {
+        platMode: true,
+        priorTotals: [{ fieldKey: 'total', label: 'Total', total: 4, isInteger: false }],
+      },
+      global: {
+        provide: {
+          logbookBuilderGrid: grid,
+        },
+      },
+    })
+
+    expect(wrapper.text()).toContain('Running totals')
+    expect(wrapper.text()).toContain('This spread')
+    expect(wrapper.text()).toContain('Running session total')
+    expect(wrapper.text()).toContain('1.5')
+    expect(wrapper.text()).toContain('5.5')
     wrapper.unmount()
   })
 })

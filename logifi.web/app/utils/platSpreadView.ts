@@ -17,10 +17,30 @@ export function platSpreadViewImageClass(fitMode: PlatSpreadFitMode): string {
   return 'max-w-full max-h-full object-contain'
 }
 
-export function platSpreadViewShortcut(key: string): PlatSpreadViewShortcut | null {
+export type PlatSpreadShortcutEvent = {
+  ctrlKey?: boolean
+  metaKey?: boolean
+  target?: { tagName?: string; isContentEditable?: boolean } | EventTarget | null
+}
+
+export function platSpreadShortcutTargetIsTyping(
+  target: PlatSpreadShortcutEvent['target']
+): boolean {
+  if (!target || typeof target !== 'object') return false
+  const el = target as { tagName?: string; isContentEditable?: boolean }
+  const tag = (el.tagName ?? '').toUpperCase()
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return true
+  return Boolean(el.isContentEditable)
+}
+
+export function platSpreadViewShortcut(
+  key: string,
+  event?: PlatSpreadShortcutEvent
+): PlatSpreadViewShortcut | null {
+  if (platSpreadShortcutTargetIsTyping(event?.target)) return null
   if (key === '1') return { type: 'view', mode: 'left' }
   if (key === '2') return { type: 'view', mode: 'right' }
-  if (key === 'b' || key === 'B') return { type: 'view', mode: 'both' }
+  if (key === '3' || key === 'b' || key === 'B') return { type: 'view', mode: 'both' }
   if (key === 'f' || key === 'F') return { type: 'fit' }
   if (key === 'r' || key === 'R') return { type: 'rotate' }
   if (key === '+' || key === '=') return { type: 'zoom', delta: 0.25 }

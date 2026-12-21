@@ -1,11 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AuthModal from '~/components/AuthModal.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import { isPdfMime } from '~/utils/platOpsView'
+import {
+  createPlatSpreadViewChannel,
+  isPlatSessionCompleteMessage,
+  isPlatSpreadChangedMessage,
+  platSpreadViewLabel,
+  platSpreadViewQuery,
+  platSpreadViewTitle,
+} from '~/utils/platSpreadBroadcast'
 import {
   clampPlatSpreadZoom,
   defaultPlatSpreadViewMode,
@@ -16,12 +24,9 @@ import {
 } from '~/utils/platSpreadView'
 
 definePageMeta({ layout: false })
-useHead({
-  meta: [{ name: 'robots', content: 'noindex' }],
-  title: 'Plat spread pages',
-})
 
 const route = useRoute()
+const router = useRouter()
 const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
 const { isDark: isDarkMode } = useTheme()
 const showAuth = ref(false)
@@ -39,6 +44,11 @@ const panX = ref(0)
 const panY = ref(0)
 const dragging = ref(false)
 const dragStart = ref({ x: 0, y: 0, panX: 0, panY: 0 })
+const sessionId = ref('')
+const spreadIndex = ref(0)
+const totalSpreads = ref(0)
+const sessionComplete = ref(false)
+const channel = ref<BroadcastChannel | null>(null)
 
 const pageClass = computed(() =>
   isDarkMode.value
@@ -59,10 +69,38 @@ const showLeft = computed(() => viewMode.value !== 'right' && Boolean(leftSrc.va
 const showRight = computed(() => viewMode.value !== 'left' && Boolean(rightSrc.value))
 const imageClass = computed(() => platSpreadViewImageClass(fitMode.value))
 const canPan = computed(() => zoom.value > 1 || fitMode.value === 'width')
+const spreadLabel = computed(() => platSpreadViewLabel(spreadIndex.value, totalSpreads.value))
+useHead({
+  meta: [{ name: 'robots', content: 'noindex' }],
+  title: computed(() =>
+    sessionComplete.value
+      ? 'All spreads complete · Plat'
+      : platSpreadViewTitle(spreadIndex.value, totalSpreads.value)
+  ),
+})
 
 function authHeaders(): Record<string, string> {
   const token = getAccessToken()
   return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+function queryString(name: string): string {
+  const value = route.query[name]
+  return typeof value === 'string' ? value : ''
+}
+
+function queryNumber(name: string): number {
+  const value = Number(queryString(name))
+  return Number.isFinite(value) ? value : 0
+}
+
+function syncTitle() {
+  if (typeof document === 'undefined') return
+  if (sessionComplete.value) {
+    document.title = 'All spreads complete · Plat'
+    return
+  }
+  document.title = platSpreadViewTitle(spreadIndex.value, totalSpreads.value)
 }
 
 async function loadPage(id: string) {
@@ -70,6 +108,15 @@ async function loadPage(id: string) {
     page: { mimeType: string; pageSide: string | null; pageNumber: number | null }
     signedUrl: string
   }>(`/api/plat/work/pages/${id}`, { headers: authHeaders() })
+}
+
+function resetViewTransform() {
+  fitMode.value = 'fit'
+  zoom.value = 1
+  panX.value = 0
+  panY.value = 0
+  leftRotation.value = 0
+  rightRotation.value = 0
 }
 
 function setView(mode: PlatSpreadViewMode) {
@@ -88,7 +135,7 @@ function rotateActive() {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  const action = platSpreadViewShortcut(event.key)
+  const action = platSpreadViewShortcut(event.key, event)
   if (!action) return
   event.preventDefault()
   if (action.type === 'view') setView(action.mode)
@@ -118,21 +165,19 @@ function onPointerUp() {
   dragging.value = false
 }
 
-async function boot() {
-  await initAuth()
-  if (!isAuthenticated.value) {
-    showAuth.value = true
-    return
-  }
-  const leftId = typeof route.query.leftId === 'string' ? route.query.leftId : ''
-  const rightId = typeof route.query.rightId === 'string' ? route.query.rightId : ''
-  const pageId = typeof route.query.pageId === 'string' ? route.query.pageId : leftId
-  if (!pageId) {
+async function loadSpreadPages(leftId: string, rightId: string) {
+  errorMessage.value = null
+  sessionComplete.value = false
+  leftSrc.value = null
+  rightSrc.value = null
+  leftMime.value = null
+  rightMime.value = null
+  if (!leftId) {
     errorMessage.value = 'Missing page.'
     return
   }
   try {
-    const left = await loadPage(pageId)
+    const left = await loadPage(leftId)
     leftSrc.value = left.signedUrl
     leftMime.value = left.page.mimeType
     if (rightId) {
@@ -141,9 +186,63 @@ async function boot() {
       rightMime.value = right.page.mimeType
     }
     viewMode.value = defaultPlatSpreadViewMode(window.innerWidth, Boolean(rightSrc.value))
+    resetViewTransform()
+    syncTitle()
   } catch {
     errorMessage.value = 'Could not load spread pages.'
   }
+}
+
+async function replaceViewerQuery(leftId: string, rightId: string | null) {
+  if (!sessionId.value || !leftId) return
+  await router.replace({
+    path: '/plat-spread-view',
+    query: platSpreadViewQuery({
+      sessionId: sessionId.value,
+      spreadIndex: spreadIndex.value,
+      totalSpreads: totalSpreads.value,
+      leftId,
+      rightId,
+    }),
+  })
+}
+
+async function onChannelMessage(event: MessageEvent) {
+  if (!sessionId.value) return
+  if (isPlatSessionCompleteMessage(event.data, sessionId.value)) {
+    sessionComplete.value = true
+    leftSrc.value = null
+    rightSrc.value = null
+    syncTitle()
+    return
+  }
+  if (!isPlatSpreadChangedMessage(event.data, sessionId.value)) return
+  spreadIndex.value = event.data.spreadIndex
+  totalSpreads.value = event.data.totalSpreads
+  const leftId = event.data.leftId ?? ''
+  const rightId = event.data.rightId ?? ''
+  await loadSpreadPages(leftId, rightId)
+  await replaceViewerQuery(leftId, rightId || null)
+}
+
+function readViewerQuery() {
+  sessionId.value = queryString('sessionId')
+  spreadIndex.value = queryNumber('spreadIndex')
+  totalSpreads.value = queryNumber('totalSpreads')
+  syncTitle()
+}
+
+async function boot() {
+  readViewerQuery()
+  await initAuth()
+  if (!isAuthenticated.value) {
+    showAuth.value = true
+    return
+  }
+  const leftId = queryString('leftId')
+  const rightId = queryString('rightId')
+  const pageId = queryString('pageId') || leftId
+  await loadSpreadPages(pageId, rightId)
 }
 
 watch(fitMode, () => {
@@ -153,11 +252,17 @@ watch(fitMode, () => {
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
+  channel.value = createPlatSpreadViewChannel()
+  if (channel.value) channel.value.onmessage = (event) => {
+    void onChannelMessage(event)
+  }
   void boot()
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
+  channel.value?.close()
+  channel.value = null
 })
 </script>
 
@@ -168,24 +273,32 @@ onUnmounted(() => {
       class="flex h-12 shrink-0 items-center gap-2 overflow-x-auto border-b px-2"
       :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
     >
-      <button type="button" :class="viewMode === 'left' ? activeBtnClass : btnClass" @click="setView('left')">
-        Left
+      <p class="shrink-0 px-1 text-sm font-semibold">{{ spreadLabel }}</p>
+      <button
+        type="button"
+        :class="viewMode === 'left' ? activeBtnClass : btnClass"
+        title="Left (1)"
+        @click="setView('left')"
+      >
+        Left (1)
       </button>
       <button
         type="button"
         :class="viewMode === 'right' ? activeBtnClass : btnClass"
         :disabled="!rightSrc"
+        title="Right (2)"
         @click="setView('right')"
       >
-        Right
+        Right (2)
       </button>
       <button
         type="button"
         :class="viewMode === 'both' ? activeBtnClass : btnClass"
         :disabled="!rightSrc"
+        title="Both (3)"
         @click="setView('both')"
       >
-        Both
+        Both (3)
       </button>
       <button
         type="button"
@@ -210,6 +323,13 @@ onUnmounted(() => {
     <p v-if="isLoading" class="p-4 text-sm">Loading...</p>
     <p v-else-if="!isAuthenticated" class="p-4 text-sm">Sign in required.</p>
     <p v-else-if="errorMessage" class="p-4 text-sm text-rose-600">{{ errorMessage }}</p>
+    <div
+      v-else-if="sessionComplete"
+      class="flex min-h-0 flex-1 items-center justify-center p-4"
+      style="height: calc(100vh - 48px)"
+    >
+      <p class="text-lg font-semibold">All spreads complete</p>
+    </div>
     <div
       v-else
       class="flex min-h-0 flex-1 overflow-hidden"

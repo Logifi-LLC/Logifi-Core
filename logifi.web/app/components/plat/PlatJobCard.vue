@@ -88,30 +88,46 @@
     <div v-if="showPages" class="space-y-2" @click.stop>
       <p class="text-sm font-medium">Review Pages</p>
       <p v-if="!session.pages?.length" class="text-sm" :class="muted">No pages in this session.</p>
-      <div
-        v-for="page in session.pages ?? []"
-        :key="page.id"
-        class="space-y-2 rounded-lg border p-3"
-        :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
-      >
-        <p class="text-sm">{{ platPageListLabel(page) }} · {{ page.status.replace('_', ' ') }}</p>
-        <button
-          v-if="page.status !== 'imported' && deleteConfirmId !== page.id"
-          type="button"
-          :class="btnClass"
-          @click="deleteConfirmId = page.id"
+      <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <article
+          v-for="(spread, index) in reviewSpreads"
+          :key="spread.key"
+          class="space-y-2 rounded-lg border p-3"
+          :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
         >
-          Delete page
-        </button>
-        <div v-if="deleteConfirmId === page.id" class="space-y-2">
-          <p class="text-sm">Delete this page and its photo?</p>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" :class="primaryClass" @click="$emit('deletePage', page.id)">
-              Confirm delete
-            </button>
-            <button type="button" :class="btnClass" @click="deleteConfirmId = null">Cancel</button>
+          <p class="text-sm font-medium">{{ platSpreadCardHeading(spread, index) }}</p>
+          <div class="grid grid-cols-2 gap-2">
+            <div
+              v-for="side in spreadSides(spread)"
+              :key="side.key"
+              class="space-y-2 rounded-lg border p-2"
+              :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+            >
+              <p class="text-xs font-medium">{{ side.label }}</p>
+              <p v-if="side.page" class="text-sm">
+                {{ platPageListLabel(side.page) }} · {{ side.page.status.replace('_', ' ') }}
+              </p>
+              <p v-else class="text-sm" :class="muted">Missing</p>
+              <button
+                v-if="side.page && side.page.status !== 'imported' && deleteConfirmId !== side.page.id"
+                type="button"
+                :class="btnClass"
+                @click="deleteConfirmId = side.page.id"
+              >
+                Delete page
+              </button>
+              <div v-if="side.page && deleteConfirmId === side.page.id" class="space-y-2">
+                <p class="text-sm">Delete this page and its photo?</p>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" :class="primaryClass" @click="$emit('deletePage', side.page.id)">
+                    Confirm delete
+                  </button>
+                  <button type="button" :class="btnClass" @click="deleteConfirmId = null">Cancel</button>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
+        </article>
       </div>
     </div>
 
@@ -137,7 +153,8 @@
 import { computed, ref } from 'vue'
 import { platJobProgressPercent } from '~/utils/platOpsView'
 import { platPageListLabel } from '~/utils/platSpreadCapture'
-import { platPagePriceEstimate } from '~/utils/platSpreadWorkflow'
+import { platSpreadCardHeading } from '~/utils/platSpreadCards'
+import { groupPlatPagesIntoSpreads, platPagePriceEstimate, type PlatSpreadGroup } from '~/utils/platSpreadWorkflow'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
 
 type JobSession = {
@@ -165,6 +182,8 @@ type JobSession = {
   }>
 }
 
+type JobPage = NonNullable<JobSession['pages']>[number]
+
 const props = defineProps<{
   job: { userId: string; pilotName: string; pilotEmail: string | null }
   session: JobSession
@@ -187,6 +206,17 @@ const showPages = ref(false)
 const deleteConfirmId = ref<string | null>(null)
 const qrUrl = computed(() => (showLink.value ? qrSvgDataUrl(props.session.mobileUrl, 180) : ''))
 const reviewTo = computed(() => `/plat-work?userId=${props.job.userId}&sessionId=${props.session.id}`)
+const reviewSpreads = computed(() => groupPlatPagesIntoSpreads(props.session.pages ?? []))
+
+function spreadSides(spread: PlatSpreadGroup<JobPage>) {
+  if (spread.kind === 'single') {
+    return [{ key: `${spread.key}-page`, label: 'Page', page: spread.pages[0] ?? null }]
+  }
+  return [
+    { key: `${spread.key}-left`, label: 'Left', page: spread.left },
+    { key: `${spread.key}-right`, label: 'Right', page: spread.right },
+  ]
+}
 
 function openQueue() {
   void navigateTo(reviewTo.value)

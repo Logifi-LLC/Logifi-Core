@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthModal from '~/components/AuthModal.vue'
 import LogbookBuilderGrid from '~/components/logbook-builder/LogbookBuilderGrid.vue'
@@ -19,7 +19,13 @@ import {
   serializePlatGridLayout,
   type PlatBuilderLayout,
 } from '~/utils/platBuilderLayout'
+import { priorPlatSpreadTotals } from '~/utils/platBuilderTotals'
 import { platPageListLabel } from '~/utils/platSpreadCapture'
+import {
+  createPlatSpreadViewChannel,
+  postPlatSpreadViewMessage,
+  platSpreadViewQuery,
+} from '~/utils/platSpreadBroadcast'
 import {
   correctionsPayload,
   pageNoteFromCorrections,
@@ -32,6 +38,12 @@ import {
   platSpreadStatusLabel,
   type PlatSpreadGroup,
 } from '~/utils/platSpreadWorkflow'
+import {
+  platSessionApprovedFlightCount,
+  platSessionIsComplete,
+  platSpreadStatusToken,
+  platSpreadSwitcherLabel,
+} from '~/utils/platWorkSession'
 
 definePageMeta({ layout: false })
 useHead({
@@ -98,6 +110,12 @@ const pilotName = ref('')
 const pilotNotes = ref('')
 const coordinator = ref<ReturnType<typeof createPlatSpreadPrefetchCoordinator> | null>(null)
 const deleteConfirmId = ref<string | null>(null)
+const sessionComplete = ref(false)
+const reviewingSpreads = ref(false)
+const channel = ref<BroadcastChannel | null>(null)
+const confirmPublish = ref(false)
+const publishing = ref(false)
+const publishMessage = ref<string | null>(null)
 
 const pageClass = computed(() =>
   isDarkMode.value
@@ -143,6 +161,16 @@ const spreadPilotNotes = computed(() => {
 })
 const leftPage = computed(() => currentSpread.value?.left ?? currentSpread.value?.pages[0] ?? null)
 const rightPage = computed(() => currentSpread.value?.right ?? null)
+const priorTotals = computed(() => priorPlatSpreadTotals(spreads.value, spreadIndex.value))
+const approvedFlightCount = computed(() => platSessionApprovedFlightCount(spreads.value))
+const unpublishedApprovedCount = computed(() =>
+  sessionPages.value.filter((page) => page.status === 'approved').length
+)
+const showDoneScreen = computed(
+  () => Boolean(sessionFilter.value) && sessionComplete.value && !reviewingSpreads.value
+)
+const canGoPrev = computed(() => spreadIndex.value > 0)
+const canGoNext = computed(() => spreadIndex.value + 1 < spreads.value.length)
 const currentHasOcr = computed(() => Boolean(primaryPage(currentSpread.value)?.ocrJson))
 const sessions = computed(() => {
   const map = new Map<string, { sessionId: string; userId: string; pilotName: string; count: number }>()
@@ -239,6 +267,26 @@ function rebuildCoordinator() {
   })
 }
 
+function broadcastSpreadChanged() {
+  if (!sessionFilter.value) return
+  postPlatSpreadViewMessage(channel.value, {
+    type: 'spread-changed',
+    sessionId: sessionFilter.value,
+    spreadIndex: spreadIndex.value,
+    totalSpreads: spreads.value.length,
+    leftId: leftPage.value?.id ?? null,
+    rightId: rightPage.value?.id ?? null,
+  })
+}
+
+function broadcastSessionComplete() {
+  if (!sessionFilter.value) return
+  postPlatSpreadViewMessage(channel.value, {
+    type: 'session-complete',
+    sessionId: sessionFilter.value,
+  })
+}
+
 async function openSpread(index: number) {
   if (!spreads.value[index]) return
   spreadIndex.value = index
@@ -248,6 +296,13 @@ async function openSpread(index: number) {
   coordinator.value?.select(index)
   applySpreadToGrid(spreads.value[index]!)
   nextStatus.value = coordinator.value?.nextStatus() ?? ''
+  broadcastSpreadChanged()
+}
+
+async function jumpSpread(index: number) {
+  reviewingSpreads.value = true
+  sessionComplete.value = platSessionIsComplete(spreads.value)
+  await openSpread(index)
 }
 
 async function loadQueue() {
@@ -282,6 +337,14 @@ async function loadSession() {
   sessionPages.value = result.pages
   spreads.value = groupPlatPagesIntoSpreads(result.pages)
   rebuildCoordinator()
+  reviewingSpreads.value = false
+  confirmPublish.value = false
+  publishMessage.value = null
+  sessionComplete.value = platSessionIsComplete(spreads.value)
+  if (sessionComplete.value) {
+    broadcastSessionComplete()
+    return
+  }
   const firstOpen = spreads.value.findIndex((spread) =>
     spread.pages.some((page) => page.status !== 'approved' && page.status !== 'imported')
   )
@@ -314,7 +377,12 @@ async function confirmSpread() {
       page.status = 'approved'
       if (page.id === primary?.id) page.workerCorrections = payload
     }
-    if (spreadIndex.value + 1 < spreads.value.length) {
+    if (platSessionIsComplete(spreads.value)) {
+      sessionComplete.value = true
+      reviewingSpreads.value = false
+      broadcastSessionComplete()
+      message.value = null
+    } else if (spreadIndex.value + 1 < spreads.value.length) {
       await coordinator.value?.advance()
       await openSpread(spreadIndex.value + 1)
       void coordinator.value?.flush().then(() => {
@@ -322,7 +390,10 @@ async function confirmSpread() {
         if (spreads.value[spreadIndex.value]) applySpreadToGrid(spreads.value[spreadIndex.value]!)
       })
     } else {
-      message.value = 'Approved. No more spreads waiting.'
+      const firstOpen = spreads.value.findIndex((spread) =>
+        spread.pages.some((page) => page.status !== 'approved' && page.status !== 'imported')
+      )
+      if (firstOpen >= 0) await openSpread(firstOpen)
     }
   } catch (error: unknown) {
     errorMessage.value =
@@ -375,10 +446,57 @@ async function runDigifi(force = false) {
 
 function openPagesTab() {
   const leftId = leftPage.value?.id
-  if (!leftId) return
-  const params = new URLSearchParams({ leftId, pageId: leftId })
-  if (rightPage.value?.id) params.set('rightId', rightPage.value.id)
+  if (!leftId || !sessionFilter.value) return
+  const params = new URLSearchParams(
+    platSpreadViewQuery({
+      sessionId: sessionFilter.value,
+      spreadIndex: spreadIndex.value,
+      totalSpreads: spreads.value.length,
+      leftId,
+      rightId: rightPage.value?.id ?? null,
+    })
+  )
   window.open(`/plat-spread-view?${params.toString()}`, '_blank', 'noopener,noreferrer')
+}
+
+async function reviewSpreads() {
+  reviewingSpreads.value = true
+  await openSpread(0)
+}
+
+async function backToJobs() {
+  if (role.value === 'admin') {
+    await router.push('/admin?tab=ops')
+    return
+  }
+  await clearSession()
+}
+
+async function publishSession() {
+  if (!sessionFilter.value || role.value !== 'admin') return
+  publishing.value = true
+  publishMessage.value = null
+  errorMessage.value = null
+  try {
+    const result = await apiFetch<{ importedPages: number; importedEntries: number }>(
+      '/api/admin/plat/publish',
+      {
+        method: 'POST',
+        headers: authHeaders(),
+        body: { sessionId: sessionFilter.value },
+      }
+    )
+    confirmPublish.value = false
+    publishMessage.value = `Published ${result.importedPages} pages and ${result.importedEntries} flights.`
+    await loadSession()
+    reviewingSpreads.value = false
+    sessionComplete.value = true
+  } catch (error: unknown) {
+    errorMessage.value =
+      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not publish session'
+  } finally {
+    publishing.value = false
+  }
 }
 
 async function openSession(sessionId: string, userId: string) {
@@ -429,7 +547,13 @@ watch(
 )
 
 onMounted(() => {
+  channel.value = createPlatSpreadViewChannel()
   void boot()
+})
+
+onUnmounted(() => {
+  channel.value?.close()
+  channel.value = null
 })
 </script>
 
@@ -467,9 +591,106 @@ onMounted(() => {
         </div>
 
         <template v-else>
-          <section v-if="currentSpread" class="space-y-4">
+          <section v-if="showDoneScreen" :class="[cardClass, 'space-y-4 p-4']">
+            <div class="flex flex-col items-center gap-3 text-center">
+              <svg
+                class="plat-done-check h-16 w-16"
+                viewBox="0 0 52 52"
+                aria-hidden="true"
+              >
+                <circle
+                  class="plat-done-check-circle"
+                  cx="26"
+                  cy="26"
+                  r="24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+                <path
+                  class="plat-done-check-mark"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  d="M14 27 l8 8 16-16"
+                />
+              </svg>
+              <h2 class="text-xl font-semibold">Session complete</h2>
+              <p class="text-sm" :class="muted">
+                {{ spreads.length }} spreads · {{ approvedFlightCount }} flights approved
+              </p>
+            </div>
+            <div
+              v-if="role === 'admin' && unpublishedApprovedCount > 0"
+              class="space-y-2 rounded-lg border p-3"
+              :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+            >
+              <button
+                v-if="!confirmPublish"
+                type="button"
+                :class="primaryClass"
+                :disabled="publishing"
+                @click="confirmPublish = true"
+              >
+                Publish to pilot's logbook
+              </button>
+              <div v-else class="space-y-2">
+                <p class="text-sm">Publish {{ unpublishedApprovedCount }} approved pages for {{ pilotName }}?</p>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" :class="primaryClass" :disabled="publishing" @click="publishSession">
+                    Confirm publish
+                  </button>
+                  <button type="button" :class="btnClass" @click="confirmPublish = false">Cancel</button>
+                </div>
+              </div>
+            </div>
+            <p v-if="publishMessage" class="text-sm">{{ publishMessage }}</p>
+            <p v-if="errorMessage" class="text-sm text-rose-600">{{ errorMessage }}</p>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" :class="primaryClass" @click="backToJobs">
+                Back to Plat Jobs
+              </button>
+              <button type="button" :class="btnClass" @click="reviewSpreads">
+                Review spreads
+              </button>
+            </div>
+          </section>
+
+          <section v-else-if="currentSpread" class="space-y-4">
             <div :class="[cardClass, 'flex flex-wrap items-center gap-2 p-3']">
               <p class="min-w-0 flex-1 text-sm font-semibold">{{ spreadLabel }}</p>
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  :class="btnClass"
+                  :disabled="!canGoPrev"
+                  @click="jumpSpread(spreadIndex - 1)"
+                >
+                  Prev
+                </button>
+                <select
+                  class="min-h-11 min-w-44 rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  :class="isDarkMode ? 'border-white/10 bg-gray-950 text-gray-100' : 'border-gray-200 bg-white text-gray-900'"
+                  :value="String(spreadIndex)"
+                  @change="jumpSpread(Number(($event.target as HTMLSelectElement).value))"
+                >
+                  <option
+                    v-for="(spread, index) in spreads"
+                    :key="spread.key"
+                    :value="String(index)"
+                  >
+                    {{ platSpreadSwitcherLabel(index, spreads.length, platSpreadStatusToken(spread.pages)) }}
+                  </option>
+                </select>
+                <button
+                  type="button"
+                  :class="btnClass"
+                  :disabled="!canGoNext"
+                  @click="jumpSpread(spreadIndex + 1)"
+                >
+                  Next
+                </button>
+              </div>
               <span
                 v-if="nextStatus"
                 class="rounded-full px-2 py-1 text-xs font-medium"
@@ -576,6 +797,7 @@ onMounted(() => {
             <LogbookBuilderValidateBar
               plat-mode
               plat-confirm-label="Confirm Spread & Next"
+              :prior-totals="priorTotals"
               @plat-confirm="confirmSpread"
             />
             <p v-if="message" class="text-sm">{{ message }}</p>
@@ -587,3 +809,32 @@ onMounted(() => {
     </div>
   </main>
 </template>
+
+<style scoped>
+.plat-done-check {
+  color: #2563eb;
+}
+.plat-done-check-circle {
+  stroke-dasharray: 151;
+  stroke-dashoffset: 151;
+  animation: plat-done-circle 0.6s ease-out forwards;
+}
+.plat-done-check-mark {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: plat-done-mark 0.35s 0.45s ease-out forwards;
+}
+@keyframes plat-done-circle {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes plat-done-mark {
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plat-done-check-circle,
+  .plat-done-check-mark {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+</style>
