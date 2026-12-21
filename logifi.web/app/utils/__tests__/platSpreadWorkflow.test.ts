@@ -36,7 +36,22 @@ describe('plat spread grouping', () => {
 })
 
 describe('plat page pricing', () => {
-  it('estimates invoice math at $2.50 per page', () => {
-    expect(platPagePriceEstimate(24)).toBe('24 pages · $60.00 est.')
+  it('bills Left 1 + Right 1 as one $2.50 spread', () => {
+    expect(
+      platPagePriceEstimate([
+        { id: 'l1', spreadNumber: 1, pageSide: 'left', pageNumber: 1 },
+        { id: 'r1', spreadNumber: 1, pageSide: 'right', pageNumber: 2 },
+      ])
+    ).toBe('1 page (2 photos) · $2.50 est.')
+  })
+
+  it('bills single-page and unpaired photos as one spread each', () => {
+    expect(
+      platPagePriceEstimate([
+        { id: 's1', spreadNumber: 1, pageSide: 'single', pageNumber: 1 },
+        { id: 'legacy', spreadNumber: null, pageSide: null, pageNumber: 8 },
+        { id: 'left-only', spreadNumber: 3, pageSide: 'left', pageNumber: 5 },
+      ])
+    ).toBe('3 pages (3 photos) · $7.50 est.')
   })
 })

@@ -85,10 +85,17 @@ export function platSpreadStatusLabel(
   return `Spread ${index + 1} of ${total} (Page ${pageNumber ?? index + 1})`
 }
 
-export function platPagePriceEstimate(pageCount: number): string {
-  const pages = Math.max(0, pageCount)
-  const amount = (pages * 2.5).toFixed(2)
-  return `${pages} pages · $${amount} est.`
+export function platBillableSpreadCount(pages: PlatSpreadPageInput[]): number {
+  return groupPlatPagesIntoSpreads(pages).length
+}
+
+export function platPagePriceEstimate(pages: PlatSpreadPageInput[]): string {
+  const photos = pages.length
+  const billable = platBillableSpreadCount(pages)
+  const amount = (billable * 2.5).toFixed(2)
+  const pageLabel = billable === 1 ? 'page' : 'pages'
+  const photoLabel = photos === 1 ? 'photo' : 'photos'
+  return `${billable} ${pageLabel} (${photos} ${photoLabel}) · $${amount} est.`
 }
 
 export function platSpreadPageIds(spread: PlatSpreadGroup): string[] {
