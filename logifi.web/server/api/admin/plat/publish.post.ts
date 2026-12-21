@@ -5,6 +5,7 @@ import { isUuid } from '../../../utils/platUpload'
 import { loadPlatPeople } from '../../../utils/platPeople'
 import { sendPlatPublishEmail } from '../../../utils/platPublishEmail'
 import {
+  collectImportedPlatPageIds,
   mapPlatRowToLogEntry,
   pagesShareOnePilot,
   selectPagesToPublish,
@@ -75,7 +76,7 @@ export default defineEventHandler(async (event) => {
 
   let importedEntries = 0
   let errors = 0
-  const importedPageIds: string[] = []
+  const importedPrimaryIds: string[] = []
 
   for (const page of pages) {
     const rows = verifiedRowsForPage(page)
@@ -100,8 +101,10 @@ export default defineEventHandler(async (event) => {
       pageInserted++
       importedEntries++
     }
-    if (pageInserted > 0) importedPageIds.push(page.id)
+    if (pageInserted > 0) importedPrimaryIds.push(page.id)
   }
+
+  const importedPageIds = collectImportedPlatPageIds(pages, importedPrimaryIds)
 
   if (importedPageIds.length > 0) {
     const { error: pageUpdateError } = await service

@@ -6,7 +6,9 @@ import {
   platPilotFacingCounts,
   platPilotPageStatusLabel,
   platPublishBannerStorageKey,
+  platPublishSyncStorageKey,
   shouldShowPlatPublishBanner,
+  shouldSyncPlatPublish,
 } from '../platPilotFacing'
 
 const portal = readFileSync(resolve(__dirname, '../../pages/plat-portal.vue'), 'utf8')
@@ -81,5 +83,33 @@ describe('dismissible Plat publish banner', () => {
     expect(dashboardCard).toContain('Your Plat digitization is complete.')
     expect(dashboardCard).toContain('flights added to your logbook.')
     expect(dashboardCard).toContain('Dismiss')
+  })
+})
+
+describe('Plat publish dashboard cloud sync', () => {
+  it('syncs once per published session id', () => {
+    const sessionId = '33333333-3333-4333-8333-333333333333'
+    expect(platPublishSyncStorageKey(sessionId)).toBe(`logifi-plat-publish-synced:${sessionId}`)
+    expect(
+      shouldSyncPlatPublish({
+        sessionId,
+        importedEntries: 4,
+        alreadySynced: false,
+      })
+    ).toBe(true)
+    expect(
+      shouldSyncPlatPublish({
+        sessionId,
+        importedEntries: 4,
+        alreadySynced: true,
+      })
+    ).toBe(false)
+    expect(
+      shouldSyncPlatPublish({
+        sessionId: null,
+        importedEntries: 4,
+        alreadySynced: false,
+      })
+    ).toBe(false)
   })
 })

@@ -110,10 +110,34 @@ export function extractPlatFlightRows(source: unknown): PlatFlightRow[] {
   return []
 }
 
+export function linkedPrimaryPageId(corrections: unknown): string | null {
+  const record = asRecord(corrections)
+  const value = record?.linkedPrimaryPageId
+  return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
 export function verifiedRowsForPage(page: PlatPublishPage): PlatFlightRow[] {
+  if (linkedPrimaryPageId(page.worker_corrections)) return []
   const corrections = extractPlatFlightRows(page.worker_corrections)
   if (corrections.length > 0) return corrections
   return extractPlatFlightRows(page.ai_extracted)
+}
+
+export function collectImportedPlatPageIds(
+  pages: PlatPublishPage[],
+  importedPrimaryIds: string[]
+): string[] {
+  const imported = new Set(importedPrimaryIds)
+  const ids = [...importedPrimaryIds]
+  for (const page of pages) {
+    if (imported.has(page.id) || page.status !== 'approved') continue
+    const primaryId = linkedPrimaryPageId(page.worker_corrections)
+    if (primaryId && imported.has(primaryId)) {
+      imported.add(page.id)
+      ids.push(page.id)
+    }
+  }
+  return ids
 }
 
 export function selectPagesToPublish(pages: PlatPublishPage[]): PlatPublishPage[] {

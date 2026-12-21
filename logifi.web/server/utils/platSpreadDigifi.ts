@@ -9,6 +9,7 @@ export type PlatLogbookLayout = {
   layout: BuilderLayout
   splitIndex: number | null
   defaultRowCount: number
+  defaultYear?: number | null
   columns: BuilderTemplateColumn[]
 }
 
@@ -64,6 +65,11 @@ export function parsePlatLogbookLayout(value: unknown): PlatLogbookLayout | null
       typeof record.defaultRowCount === 'number' && record.defaultRowCount > 0
         ? record.defaultRowCount
         : 12,
+    ...(typeof record.defaultYear === 'number' && Number.isFinite(record.defaultYear)
+      ? { defaultYear: record.defaultYear }
+      : record.defaultYear === null
+        ? { defaultYear: null }
+        : {}),
     columns,
   }
 }

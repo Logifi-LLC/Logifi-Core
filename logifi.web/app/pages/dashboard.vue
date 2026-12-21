@@ -1510,7 +1510,7 @@
                           <div>
                             <div :class="['flex items-center gap-1.5 font-semibold text-sm', isDarkMode ? 'text-white' : 'text-gray-900']">
                               <span
-                                v-if="entry.isPlat"
+                                v-if="entry.isPlat === true"
                                 class="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
                                 :class="isDarkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'"
                               >Plat</span>
@@ -6984,6 +6984,11 @@ import {
 } from '../utils/logbookBackupWarnings'
 import LoadingAnimation from '../components/LoadingAnimation.vue'
 import PlatPortalDashboardCard from '../components/plat/PlatPortalDashboardCard.vue'
+import { usePlatStaffMenu } from '../composables/usePlatStaffMenu'
+import {
+  platPublishSyncStorageKey,
+  shouldSyncPlatPublish,
+} from '../utils/platPilotFacing'
 import {
   CATEGORY_CLASS_TIME_HELP,
   shouldShowAnyEntryFormField,
@@ -7434,6 +7439,7 @@ const {
 } = useGuestSignCompanion()
 const { instructors: rosterInstructors, fetchInstructors } = useRoster()
 const { queueLength, isProcessing, syncError, addToQueue, processQueue, startBackgroundSync, stopBackgroundSync, retryFailed, reconcileSyncQueue, autoUnparkTransientFailures, setActiveUserId, refreshQueueLength, runExclusive: runExclusiveWithSyncQueue } = useSyncQueue()
+const { platPublish } = usePlatStaffMenu()
 
 function getStorageUserId(): string | undefined {
   return user.value?.id
@@ -18255,6 +18261,7 @@ function mapIdbEntryToLogEntry(
     importBatchId: entry.importBatchId,
     originalEntryDate: entry.originalEntryDate,
     importMetadata: entry.importMetadata,
+    isPlat: entry.isPlat === true,
   })
 }
 
@@ -18481,6 +18488,38 @@ async function loadEntries(options: LoadEntriesOptions = {}): Promise<number> {
     }
   }
 }
+
+watch(
+  () => [platPublish.value?.sessionId ?? null, platPublish.value?.importedEntries ?? 0] as const,
+  async ([sessionId, importedEntries]) => {
+    if (typeof localStorage === 'undefined') return
+    const alreadySynced =
+      !!sessionId && localStorage.getItem(platPublishSyncStorageKey(sessionId)) === '1'
+    if (!shouldSyncPlatPublish({ sessionId, importedEntries, alreadySynced })) return
+    try {
+      if (loadEntriesInFlight) {
+        try {
+          await loadEntriesInFlight
+        } catch {
+          // Continue into the Plat publish full pull.
+        }
+      }
+      const userId = user.value?.id
+      const syncedAtBefore = userId ? await getLastSuccessfulRemoteSyncAt(userId) : null
+      await loadEntries({ mode: 'full' })
+      const syncedAtAfter = userId ? await getLastSuccessfulRemoteSyncAt(userId) : null
+      const pulledPlatEntries = logEntries.value.some((entry) => entry.isPlat === true)
+      const syncAdvanced =
+        syncedAtAfter != null && (syncedAtBefore == null || syncedAtAfter > syncedAtBefore)
+      if (sessionId && (pulledPlatEntries || syncAdvanced)) {
+        localStorage.setItem(platPublishSyncStorageKey(sessionId), '1')
+      }
+    } catch (error) {
+      console.error('[dashboard] Plat publish sync failed:', error)
+    }
+  },
+  { immediate: true }
+)
 
 async function maybeConsolidateAircraftByTail(): Promise<void> {
   const userId = user.value?.id ?? getStorageUserId()
