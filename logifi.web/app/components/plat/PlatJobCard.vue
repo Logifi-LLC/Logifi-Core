@@ -51,6 +51,9 @@
     <div class="flex flex-wrap gap-2" @click.stop>
       <button type="button" :class="btnClass" @click="showLink = !showLink">Upload Link / QR</button>
       <NuxtLink :to="reviewTo" :class="btnClass">Open Plat Queue</NuxtLink>
+      <button type="button" :class="btnClass" @click="showPages = !showPages">
+        {{ showPages ? 'Hide pages' : 'Review Pages' }}
+      </button>
       <button
         type="button"
         :class="primaryClass"
@@ -82,6 +85,36 @@
       </div>
     </div>
 
+    <div v-if="showPages" class="space-y-2" @click.stop>
+      <p class="text-sm font-medium">Review Pages</p>
+      <p v-if="!session.pages?.length" class="text-sm" :class="muted">No pages in this session.</p>
+      <div
+        v-for="page in session.pages ?? []"
+        :key="page.id"
+        class="space-y-2 rounded-lg border p-3"
+        :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+      >
+        <p class="text-sm">{{ platPageListLabel(page) }} · {{ page.status.replace('_', ' ') }}</p>
+        <button
+          v-if="page.status !== 'imported' && deleteConfirmId !== page.id"
+          type="button"
+          :class="btnClass"
+          @click="deleteConfirmId = page.id"
+        >
+          Delete page
+        </button>
+        <div v-if="deleteConfirmId === page.id" class="space-y-2">
+          <p class="text-sm">Delete this page and its photo?</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" :class="primaryClass" @click="$emit('deletePage', page.id)">
+              Confirm delete
+            </button>
+            <button type="button" :class="btnClass" @click="deleteConfirmId = null">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <p v-if="publishMessage" class="text-sm">{{ publishMessage }}</p>
 
     <label v-if="staff.length > 1" class="block space-y-1" @click.stop>
@@ -103,6 +136,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { platJobProgressPercent } from '~/utils/platOpsView'
+import { platPageListLabel } from '~/utils/platSpreadCapture'
 import { platPagePriceEstimate } from '~/utils/platSpreadWorkflow'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
 
@@ -122,6 +156,13 @@ type JobSession = {
   notesCount?: number
   pilotNotes?: string | null
   uploadsSubmittedAt?: string | null
+  pages?: Array<{
+    id: string
+    pageNumber: number | null
+    spreadNumber: number | null
+    pageSide: string | null
+    status: string
+  }>
 }
 
 const props = defineProps<{
@@ -137,10 +178,13 @@ defineEmits<{
   copy: [url: string]
   publish: [sessionId: string]
   assign: [sessionId: string, workerId: string]
+  deletePage: [pageId: string]
 }>()
 
 const showLink = ref(false)
 const confirmPublish = ref(false)
+const showPages = ref(false)
+const deleteConfirmId = ref<string | null>(null)
 const qrUrl = computed(() => (showLink.value ? qrSvgDataUrl(props.session.mobileUrl, 180) : ''))
 const reviewTo = computed(() => `/plat-work?userId=${props.job.userId}&sessionId=${props.session.id}`)
 

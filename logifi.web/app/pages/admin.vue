@@ -205,6 +205,19 @@ async function publishSession(sessionId: string) {
   }
 }
 
+async function deletePage(pageId: string) {
+  errorMessage.value = null
+  try {
+    await apiFetch(`/api/plat/work/pages/${pageId}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    })
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not delete page')
+  }
+}
+
 async function assignSession(sessionId: string, workerId: string) {
   errorMessage.value = null
   try {
@@ -355,6 +368,7 @@ onMounted(() => {
                 @copy="copyLink"
                 @publish="publishSession"
                 @assign="assignSession"
+                @delete-page="deletePage"
               />
             </template>
           </div>

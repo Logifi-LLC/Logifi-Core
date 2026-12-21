@@ -73,6 +73,8 @@ const pageSide = ref<PlatPageSide>('left')
 const singleMode = ref(false)
 const cameraInput = ref<HTMLInputElement | null>(null)
 const filesInput = ref<HTMLInputElement | null>(null)
+const deleteConfirmId = ref<string | null>(null)
+const deleteError = ref<string | null>(null)
 
 const pageClass = computed(() =>
   isDarkMode.value
@@ -260,6 +262,20 @@ function onFileChange(event: Event) {
   input.value = ''
 }
 
+async function deleteUploadedPage(pageId: string) {
+  deleteError.value = null
+  try {
+    await apiFetch(`/api/plat/upload/pages/${pageId}?token=${encodeURIComponent(props.token)}`, {
+      method: 'DELETE',
+    })
+    deleteConfirmId.value = null
+    session.value = await apiFetch<SessionResponse>(`/api/plat/upload/session/${props.token}`)
+    resumeFromSession()
+  } catch (error: unknown) {
+    deleteError.value = errorMessage(error, 'Could not delete page.')
+  }
+}
+
 onMounted(() => {
   void loadSession()
 })
@@ -394,6 +410,9 @@ onMounted(() => {
 
         <section class="space-y-2">
           <h2 class="text-sm font-medium">Uploaded pages</h2>
+          <p v-if="deleteError" :class="['text-sm', isDarkMode ? 'text-rose-300' : 'text-rose-600']">
+            {{ deleteError }}
+          </p>
           <p v-if="session.pages.length === 0" :class="['text-sm', muted]">
             No pages yet.
           </p>
@@ -401,9 +420,28 @@ onMounted(() => {
             <li
               v-for="page in session.pages"
               :key="page.id"
-              :class="['border px-3 py-2 text-sm', isDarkMode ? 'border-gray-700' : 'border-gray-300']"
+              :class="['space-y-2 border px-3 py-2 text-sm', isDarkMode ? 'border-gray-700' : 'border-gray-300']"
             >
-              {{ platPageListLabel(page) }} · {{ page.status }}
+              <p>{{ platPageListLabel(page) }} · {{ page.status }}</p>
+              <button
+                v-if="page.status === 'uploaded' && deleteConfirmId !== page.id"
+                type="button"
+                :class="btnClass"
+                @click="deleteConfirmId = page.id"
+              >
+                Delete
+              </button>
+              <div v-if="deleteConfirmId === page.id" class="space-y-2">
+                <p>Delete this uploaded page?</p>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" :class="btnClass" @click="deleteUploadedPage(page.id)">
+                    Confirm delete
+                  </button>
+                  <button type="button" :class="btnClass" @click="deleteConfirmId = null">
+                    Cancel
+                  </button>
+                </div>
+              </div>
             </li>
           </ul>
         </section>
