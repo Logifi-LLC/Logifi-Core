@@ -46,6 +46,8 @@ const EXACT_APP_PATHS = new Set([
   '/faa-currency-tracking',
   '/republic-flica-schedule-import',
   '/admin',
+  '/plat',
+  '/plat-portal',
   '/plat-work',
 ])
 

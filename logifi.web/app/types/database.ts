@@ -556,6 +556,7 @@ export type Database = {
           closed_at: string | null
           created_at: string
           updated_at: string
+          pilot_notes: string | null
         }
         Insert: {
           id?: string
@@ -568,6 +569,7 @@ export type Database = {
           closed_at?: string | null
           created_at?: string
           updated_at?: string
+          pilot_notes?: string | null
         }
         Update: {
           id?: string
@@ -580,6 +582,7 @@ export type Database = {
           closed_at?: string | null
           created_at?: string
           updated_at?: string
+          pilot_notes?: string | null
         }
       }
       plat_pages: {
@@ -598,6 +601,7 @@ export type Database = {
           import_batch_id: string | null
           created_at: string
           updated_at: string
+          pilot_note: string | null
         }
         Insert: {
           id?: string
@@ -614,6 +618,7 @@ export type Database = {
           import_batch_id?: string | null
           created_at?: string
           updated_at?: string
+          pilot_note?: string | null
         }
         Update: {
           id?: string
@@ -630,6 +635,7 @@ export type Database = {
           import_batch_id?: string | null
           created_at?: string
           updated_at?: string
+          pilot_note?: string | null
         }
       }
       digifi_correction_feedback: {

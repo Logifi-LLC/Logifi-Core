@@ -1,0 +1,62 @@
+import { createError, defineEventHandler } from 'h3'
+import {
+  PLAT_UPLOAD_BUCKET,
+  buildPlatUploadUrl,
+  mimeForPlatStoragePath,
+} from '../../../utils/platUpload'
+import { pickPlatPortalSession, summarizePlatPortalPages } from '../../../utils/platPortal'
+import { loadOwnedPlatPortalSessions, requirePlatPortalUser } from '../../../utils/platPortalAuth'
+
+export default defineEventHandler(async (event) => {
+  const { userId, service } = await requirePlatPortalUser(event)
+  const sessions = await loadOwnedPlatPortalSessions(service, userId)
+  const session = pickPlatPortalSession(sessions)
+  if (!session) {
+    throw createError({ statusCode: 404, statusMessage: 'Plat Portal is not open for this account' })
+  }
+
+  const { data: pages, error } = await service
+    .from('plat_pages')
+    .select('id, page_number, status, pilot_note, created_at, storage_path, storage_bucket')
+    .eq('user_id', userId)
+    .eq('session_id', session.id)
+    .order('created_at', { ascending: true })
+
+  if (error) {
+    console.error('[plat-portal] page list failed:', error.message)
+    throw createError({ statusCode: 500, statusMessage: 'Could not load uploaded pages' })
+  }
+
+  const rows = pages ?? []
+  const signedPages = await Promise.all(
+    rows.map(async (page) => {
+      const { data: signed } = await service.storage
+        .from(page.storage_bucket || PLAT_UPLOAD_BUCKET)
+        .createSignedUrl(page.storage_path, 600)
+      return {
+        id: page.id,
+        page_number: page.page_number,
+        status: page.status,
+        pilot_note: page.pilot_note,
+        created_at: page.created_at,
+        mimeType: mimeForPlatStoragePath(page.storage_path),
+        viewUrl: signed?.signedUrl ?? null,
+      }
+    })
+  )
+
+  return {
+    ok: true as const,
+    session: {
+      id: session.id,
+      status: session.status,
+      token: session.token,
+      mobileUrl: buildPlatUploadUrl(event, session.token),
+      pilot_notes: session.pilot_notes,
+      max_photos: session.max_photos,
+      expires_at: session.expires_at,
+    },
+    pages: signedPages,
+    counts: summarizePlatPortalPages(rows),
+  }
+})

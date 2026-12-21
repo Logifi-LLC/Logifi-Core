@@ -1,6 +1,7 @@
 User-Agent: *
 Disallow: /plat-upload
 Disallow: /plat-work
+Disallow: /plat-portal
 Disallow: /admin
 
 Sitemap: https://www.logifi.io/sitemap.xml

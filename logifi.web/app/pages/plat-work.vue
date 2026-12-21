@@ -60,6 +60,8 @@ const selectedStatus = ref('')
 const selectedPilot = ref('')
 const pageNumber = ref('')
 const pageNote = ref('')
+const pilotNote = ref('')
+const pilotNotes = ref('')
 const rows = ref<PlatEditorRow[]>([])
 const confidence = ref<Record<string, unknown> | null>(null)
 const busy = ref(false)
@@ -153,6 +155,8 @@ async function openPage(id: string) {
       confidence: Record<string, unknown> | null
       mimeType: string
       pilotName: string
+      pilotNote: string | null
+      pilotNotes: string | null
     }
     signedUrl: string
   }>(`/api/plat/work/pages/${id}`, { headers: authHeaders() })
@@ -160,6 +164,8 @@ async function openPage(id: string) {
   mimeType.value = result.page.mimeType
   selectedStatus.value = result.page.status
   selectedPilot.value = result.page.pilotName
+  pilotNote.value = result.page.pilotNote ?? ''
+  pilotNotes.value = result.page.pilotNotes ?? ''
   pageNumber.value = result.page.pageNumber ? String(result.page.pageNumber) : ''
   confidence.value = result.page.confidence
   pageNote.value = pageNoteFromCorrections(result.page.workerCorrections)
@@ -345,6 +351,22 @@ onMounted(() => {
               <div class="min-w-0 space-y-3">
                 <div :class="[cardClass, 'space-y-3 p-4']">
                   <p class="text-sm font-medium">{{ selectedPilot }}</p>
+                  <div
+                    v-if="pilotNotes"
+                    class="rounded-lg border p-3"
+                    :class="isDarkMode ? 'border-blue-500/30 bg-gray-950' : 'border-blue-200 bg-blue-50'"
+                  >
+                    <p class="text-sm font-medium">Pilot notes</p>
+                    <p class="mt-1 whitespace-pre-wrap text-sm">{{ pilotNotes }}</p>
+                  </div>
+                  <div
+                    v-if="pilotNote"
+                    class="rounded-lg border p-3"
+                    :class="isDarkMode ? 'border-blue-500/30 bg-gray-950' : 'border-blue-200 bg-blue-50'"
+                  >
+                    <p class="text-sm font-medium">Pilot note</p>
+                    <p class="mt-1 whitespace-pre-wrap text-sm">{{ pilotNote }}</p>
+                  </div>
                   <label class="block space-y-1">
                     <span class="text-sm">Page number</span>
                     <input v-model="pageNumber" :class="inputClass" inputmode="numeric">

@@ -5,9 +5,10 @@ import SettingsRootView from '../SettingsRootView.vue'
 import type { PlatStaffRootEntry } from '~/utils/platStaffMenu'
 
 const staffRootEntry = ref<PlatStaffRootEntry | null>(null)
+const hasPlatPortal = ref(false)
 
 vi.mock('~/composables/usePlatStaffMenu', () => ({
-  usePlatStaffMenu: () => ({ staffRootEntry }),
+  usePlatStaffMenu: () => ({ staffRootEntry, hasPlatPortal }),
 }))
 
 vi.mock('~/composables/useAppVersion', () => ({
@@ -46,15 +47,19 @@ function mountRoot() {
 describe('SettingsRootView Plat staff links', () => {
   it('hides staff links for pilots and failed lookups', () => {
     staffRootEntry.value = null
+    hasPlatPortal.value = false
     const wrapper = mountRoot()
     expect(wrapper.text()).not.toContain('Admin')
     expect(wrapper.text()).not.toContain('Plat Jobs')
     expect(wrapper.text()).not.toContain('Plat Queue')
+    expect(wrapper.text()).not.toContain('Plat Portal')
     expect(wrapper.find('a[href="/plat-work"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="/plat-portal"]').exists()).toBe(false)
   })
 
   it('shows a single Admin row that drills into plat-admin', async () => {
     staffRootEntry.value = { kind: 'admin', icon: 'ri:shield-user-line' }
+    hasPlatPortal.value = false
     const wrapper = mountRoot()
     expect(wrapper.text()).toContain('Admin')
     expect(wrapper.text()).not.toContain('Plat Jobs')
@@ -70,8 +75,17 @@ describe('SettingsRootView Plat staff links', () => {
       to: '/plat-work',
       icon: 'ri:inbox-line',
     }
+    hasPlatPortal.value = false
     const wrapper = mountRoot()
     expect(wrapper.text()).not.toContain('Admin')
     expect(wrapper.get('a[href="/plat-work"]').text()).toContain('Plat Queue')
+  })
+
+  it('shows Plat Portal only when the pilot has a Plat session', () => {
+    staffRootEntry.value = null
+    hasPlatPortal.value = true
+    const wrapper = mountRoot()
+    expect(wrapper.get('a[href="/plat-portal"]').text()).toContain('Plat Portal')
+    expect(wrapper.text()).not.toContain('Plat Queue')
   })
 })

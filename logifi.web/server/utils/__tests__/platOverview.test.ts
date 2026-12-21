@@ -17,6 +17,7 @@ describe('plat admin job grouping', () => {
           expires_at: '2026-12-26T00:00:00.000Z',
           token: 'tok_fictional',
           max_photos: 500,
+          pilot_notes: 'Please start with the totals pages',
         },
       ],
       pages: [
@@ -58,6 +59,7 @@ describe('plat admin job grouping', () => {
         total: 3,
       },
       notesCount: 1,
+      pilotNotes: 'Please start with the totals pages',
     })
     expect(platOpsSummary(jobs)).toEqual({
       activeJobs: 1,
