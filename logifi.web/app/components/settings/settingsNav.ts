@@ -1,6 +1,6 @@
 export type SettingsTabId = 'profile' | 'account' | 'invite' | 'roster' | 'endorsements' | 'preferences' | 'digifi' | 'updates' | 'data' | 'connections' | 'compliance'
 
-export type SettingsStackFrame = 'root' | SettingsTabId | 'account-email' | 'account-password'
+export type SettingsStackFrame = 'root' | SettingsTabId | 'account-email' | 'account-password' | 'plat-admin'
 
 export interface SettingsNavItem {
   id: SettingsTabId
@@ -99,14 +99,22 @@ export function settingsTabTitle(tab: SettingsTabId): string {
 
 export function settingsStackTitle(frame: SettingsStackFrame): string {
   if (frame === 'root') return 'Settings'
+  if (frame === 'plat-admin') return 'Admin'
   if (frame === 'account-email') return 'Change Email'
   if (frame === 'account-password') return 'Change Password'
   return settingsTabTitle(frame)
 }
 
 export function isSettingsTabId(frame: SettingsStackFrame): frame is SettingsTabId {
-  return frame !== 'root' && frame !== 'account-email' && frame !== 'account-password'
+  return (
+    frame !== 'root' &&
+    frame !== 'account-email' &&
+    frame !== 'account-password' &&
+    frame !== 'plat-admin'
+  )
 }
+
+export type SettingsRootNavigateTarget = SettingsTabId | 'plat-admin'
 
 export function navItemsByGroup(group: string): SettingsNavItem[] {
   return SETTINGS_NAV_ITEMS.filter((i) => i.group === group)

@@ -42,16 +42,24 @@
     </SettingsListGroup>
 
     <SettingsListGroup
-      v-if="staffLinks.length"
+      v-if="staffRootEntry"
       :is-dark-mode="isDarkMode"
     >
       <SettingsListRow
-        v-for="link in staffLinks"
-        :key="link.to"
-        :label="link.label"
-        :icon="link.icon"
+        v-if="staffRootEntry.kind === 'admin'"
+        label="Admin"
+        subtitle="Plat jobs, queue, roles, analytics"
+        :icon="staffRootEntry.icon"
         :is-dark-mode="isDarkMode"
-        :to="link.to"
+        @click="$emit('navigate', 'plat-admin')"
+      />
+      <SettingsListRow
+        v-else
+        :label="staffRootEntry.label"
+        :icon="staffRootEntry.icon"
+        :is-dark-mode="isDarkMode"
+        tag="NuxtLink"
+        :to="staffRootEntry.to"
         @click="$emit('close')"
       />
     </SettingsListGroup>
@@ -97,7 +105,7 @@ import {
   SETTINGS_NAV_GROUPS,
   navItemsByGroup,
   type SettingsNavItem,
-  type SettingsTabId,
+  type SettingsRootNavigateTarget,
 } from './settingsNav'
 
 const props = defineProps<{
@@ -108,7 +116,7 @@ const props = defineProps<{
 }>()
 
 defineEmits<{
-  navigate: [tab: SettingsTabId]
+  navigate: [tab: SettingsRootNavigateTarget]
   close: []
   logout: []
 }>()
@@ -121,7 +129,7 @@ const {
   fetchInstructorEndorsements,
 } = useEndorsements()
 const navGroups = SETTINGS_NAV_GROUPS
-const { links: staffLinks } = usePlatStaffMenu()
+const { staffRootEntry } = usePlatStaffMenu()
 
 onMounted(() => {
   void Promise.all([fetchMyEndorsements(), fetchInstructorEndorsements()])

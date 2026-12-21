@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import SettingsRootView from '../SettingsRootView.vue'
+import type { PlatStaffRootEntry } from '~/utils/platStaffMenu'
 
-const staffLinks = ref<Array<{ label: string; to: string; icon: string }>>([])
+const staffRootEntry = ref<PlatStaffRootEntry | null>(null)
 
 vi.mock('~/composables/usePlatStaffMenu', () => ({
-  usePlatStaffMenu: () => ({ links: staffLinks }),
+  usePlatStaffMenu: () => ({ staffRootEntry }),
 }))
 
 vi.mock('~/composables/useAppVersion', () => ({
@@ -44,36 +45,33 @@ function mountRoot() {
 
 describe('SettingsRootView Plat staff links', () => {
   it('hides staff links for pilots and failed lookups', () => {
-    staffLinks.value = []
+    staffRootEntry.value = null
     const wrapper = mountRoot()
+    expect(wrapper.text()).not.toContain('Admin')
     expect(wrapper.text()).not.toContain('Plat Jobs')
     expect(wrapper.text()).not.toContain('Plat Queue')
-    expect(wrapper.text()).not.toContain('Staff & Roles')
-    expect(wrapper.text()).not.toContain('Analytics')
-    expect(wrapper.find('a[href="/admin?tab=ops"]').exists()).toBe(false)
     expect(wrapper.find('a[href="/plat-work"]').exists()).toBe(false)
   })
 
-  it('shows the four admin staff links when the menu helper returns them', () => {
-    staffLinks.value = [
-      { label: 'Plat Jobs', to: '/admin?tab=ops', icon: 'ri:briefcase-line' },
-      { label: 'Plat Queue', to: '/plat-work', icon: 'ri:inbox-line' },
-      { label: 'Staff & Roles', to: '/admin?tab=roles', icon: 'ri:shield-user-line' },
-      { label: 'Analytics', to: '/admin?tab=analytics', icon: 'ri:bar-chart-line' },
-    ]
+  it('shows a single Admin row that drills into plat-admin', async () => {
+    staffRootEntry.value = { kind: 'admin', icon: 'ri:shield-user-line' }
     const wrapper = mountRoot()
-    expect(wrapper.get('a[href="/admin?tab=ops"]').text()).toContain('Plat Jobs')
-    expect(wrapper.get('a[href="/plat-work"]').text()).toContain('Plat Queue')
-    expect(wrapper.get('a[href="/admin?tab=roles"]').text()).toContain('Staff & Roles')
-    expect(wrapper.get('a[href="/admin?tab=analytics"]').text()).toContain('Analytics')
+    expect(wrapper.text()).toContain('Admin')
+    expect(wrapper.text()).not.toContain('Plat Jobs')
+    expect(wrapper.find('a[href="/admin?tab=ops"]').exists()).toBe(false)
+    await wrapper.findAll('button').find((b) => b.text().includes('Admin'))?.trigger('click')
+    expect(wrapper.emitted('navigate')?.[0]).toEqual(['plat-admin'])
   })
 
-  it('shows only Plat Queue for a worker link list', () => {
-    staffLinks.value = [{ label: 'Plat Queue', to: '/plat-work', icon: 'ri:inbox-line' }]
+  it('shows only Plat Queue for plat workers', () => {
+    staffRootEntry.value = {
+      kind: 'plat_queue',
+      label: 'Plat Queue',
+      to: '/plat-work',
+      icon: 'ri:inbox-line',
+    }
     const wrapper = mountRoot()
-    expect(wrapper.text()).not.toContain('Plat Jobs')
-    expect(wrapper.text()).not.toContain('Staff & Roles')
-    expect(wrapper.text()).not.toContain('Analytics')
+    expect(wrapper.text()).not.toContain('Admin')
     expect(wrapper.get('a[href="/plat-work"]').text()).toContain('Plat Queue')
   })
 })

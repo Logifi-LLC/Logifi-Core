@@ -31,34 +31,37 @@ describe('usePlatStaffMenu', () => {
     authState.token = ''
   })
 
-  it('returns no links when logged out', async () => {
+  it('returns no entries when logged out', async () => {
     const { usePlatStaffMenu } = await import('../usePlatStaffMenu')
-    const { links } = usePlatStaffMenu()
+    const { staffRootEntry, adminLinks } = usePlatStaffMenu()
     await flushPromises()
-    expect(links.value).toEqual([])
+    expect(staffRootEntry.value).toBeNull()
+    expect(adminLinks.value).toEqual([])
     expect(apiFetchMock).not.toHaveBeenCalled()
   })
 
-  it('returns no links when /api/plat/me fails', async () => {
+  it('returns no entries when /api/plat/me fails', async () => {
     authState.isAuthenticated = ref(true)
     authState.user = ref({ id: '11111111-1111-4111-8111-111111111111' })
     authState.token = 'fiction-token'
     apiFetchMock.mockRejectedValueOnce(new Error('unavailable'))
     const { usePlatStaffMenu } = await import('../usePlatStaffMenu')
-    const { links } = usePlatStaffMenu()
+    const { staffRootEntry, adminLinks } = usePlatStaffMenu()
     await flushPromises()
-    expect(links.value).toEqual([])
+    expect(staffRootEntry.value).toBeNull()
+    expect(adminLinks.value).toEqual([])
   })
 
-  it('returns the four admin staff links after an admin role lookup', async () => {
+  it('returns Admin root and four admin sub-links after an admin role lookup', async () => {
     authState.isAuthenticated = ref(true)
     authState.user = ref({ id: '11111111-1111-4111-8111-111111111111' })
     authState.token = 'fiction-token'
     apiFetchMock.mockResolvedValueOnce({ role: 'admin' })
     const { usePlatStaffMenu } = await import('../usePlatStaffMenu')
-    const { links } = usePlatStaffMenu()
+    const { staffRootEntry, adminLinks } = usePlatStaffMenu()
     await flushPromises()
-    expect(links.value).toEqual([
+    expect(staffRootEntry.value).toEqual({ kind: 'admin', icon: 'ri:shield-user-line' })
+    expect(adminLinks.value).toEqual([
       { label: 'Plat Jobs', to: '/admin?tab=ops', icon: 'ri:briefcase-line' },
       { label: 'Plat Queue', to: '/plat-work', icon: 'ri:inbox-line' },
       { label: 'Staff & Roles', to: '/admin?tab=roles', icon: 'ri:shield-user-line' },
