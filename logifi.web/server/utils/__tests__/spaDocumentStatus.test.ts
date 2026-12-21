@@ -55,6 +55,7 @@ describe('spa document status', () => {
     expect(isKnownAppPath('/plat-upload/abc')).toBe(true)
     expect(isKnownAppPath('/plat/upload/abc')).toBe(true)
     expect(isKnownAppPath('/plat-work')).toBe(true)
+    expect(isKnownAppPath('/plat-spread-view')).toBe(true)
     expect(isKnownAppPath('/plat-portal')).toBe(true)
     expect(isKnownAppPath('/plat')).toBe(true)
     expect(isKnownAppPath('/admin')).toBe(true)
