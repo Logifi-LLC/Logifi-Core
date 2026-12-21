@@ -49,7 +49,7 @@
         v-for="link in staffLinks"
         :key="link.to"
         :label="link.label"
-        :icon="link.to === '/admin' ? 'ri:shield-user-line' : 'ri:inbox-line'"
+        :icon="link.icon"
         :is-dark-mode="isDarkMode"
         :to="link.to"
         @click="$emit('close')"

@@ -50,7 +50,7 @@ describe('usePlatStaffMenu', () => {
     expect(links.value).toEqual([])
   })
 
-  it('returns Admin and Plat Queue after an admin role lookup', async () => {
+  it('returns the four admin staff links after an admin role lookup', async () => {
     authState.isAuthenticated = ref(true)
     authState.user = ref({ id: '11111111-1111-4111-8111-111111111111' })
     authState.token = 'fiction-token'
@@ -59,8 +59,10 @@ describe('usePlatStaffMenu', () => {
     const { links } = usePlatStaffMenu()
     await flushPromises()
     expect(links.value).toEqual([
-      { label: 'Admin', to: '/admin' },
-      { label: 'Plat Queue', to: '/plat-work' },
+      { label: 'Plat Jobs', to: '/admin?tab=ops', icon: 'ri:briefcase-line' },
+      { label: 'Plat Queue', to: '/plat-work', icon: 'ri:inbox-line' },
+      { label: 'Staff & Roles', to: '/admin?tab=roles', icon: 'ri:shield-user-line' },
+      { label: 'Analytics', to: '/admin?tab=analytics', icon: 'ri:bar-chart-line' },
     ])
   })
 })

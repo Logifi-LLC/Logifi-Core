@@ -106,10 +106,6 @@ const pilots = computed(() => {
   return [...map.entries()].map(([id, name]) => ({ id, name }))
 })
 
-const headerLinks = computed(() =>
-  role.value === 'admin' ? [{ to: '/admin', label: 'Admin' }] : [{ to: '/dashboard', label: 'Logbook' }]
-)
-
 const selectedIndex = computed(() => pages.value.findIndex((page) => page.id === selectedId.value))
 
 function authHeaders(): Record<string, string> {
@@ -262,7 +258,7 @@ onMounted(() => {
 <template>
   <main :class="pageClass">
     <AuthModal v-if="showAuth" @close="showAuth = false" @success="boot" />
-    <PlatStaffHeader title="Plat Queue" :is-dark-mode="isDarkMode" :links="headerLinks" />
+    <PlatStaffHeader :is-dark-mode="isDarkMode" />
 
     <div class="mx-auto max-w-7xl space-y-4 overflow-x-hidden px-4 py-4">
       <p v-if="isLoading || (isAuthenticated && !accessError && !ready)" class="text-sm">Loading...</p>
@@ -270,6 +266,7 @@ onMounted(() => {
       <p v-else-if="accessError" class="text-sm text-rose-600">{{ accessError }}</p>
 
       <template v-else-if="ready">
+        <h1 class="text-xl font-semibold">Plat Queue</h1>
         <div :class="[cardClass, 'space-y-3 p-3']">
           <div class="flex flex-wrap items-end gap-2">
             <label class="min-w-40 flex-1 space-y-1">
