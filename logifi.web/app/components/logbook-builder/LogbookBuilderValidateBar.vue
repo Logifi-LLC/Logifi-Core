@@ -61,6 +61,15 @@ const sessionTotals = computed(() =>
   props.priorTotals ? addBuilderColumnTotals(props.priorTotals, liveTotals.value) : []
 )
 const showSessionTotals = computed(() => props.platMode && props.priorTotals != null)
+const sessionTotalRows = computed(() => {
+  const liveByKey = new Map(liveTotals.value.map((row) => [row.fieldKey, row]))
+  return sessionTotals.value.map((row) => ({
+    fieldKey: row.fieldKey,
+    label: liveByKey.get(row.fieldKey)?.label || row.label,
+    current: liveByKey.get(row.fieldKey) ?? { ...row, total: 0 },
+    session: row,
+  }))
+})
 
 async function handleValidate() {
   validating.value = true
@@ -268,25 +277,23 @@ function downloadLogTenPackage() {
       <p class="text-xs font-semibold uppercase tracking-wider" :class="isDark ? 'text-gray-400' : 'text-gray-500'">
         Running totals
       </p>
-      <div v-if="showSessionTotals" class="grid gap-3 sm:grid-cols-2">
-        <div>
-          <p class="text-sm font-medium">This spread</p>
-          <ul class="mt-1 space-y-1 text-sm">
-            <li v-for="row in liveTotals" :key="`spread-${row.fieldKey}`" class="flex justify-between gap-4">
-              <span>{{ row.label }}</span>
-              <span class="font-mono tabular-nums">{{ formatColumnTotal(row) }}</span>
-            </li>
-          </ul>
-        </div>
-        <div>
-          <p class="text-sm font-medium">Running session total</p>
-          <ul class="mt-1 space-y-1 text-sm">
-            <li v-for="row in sessionTotals" :key="`session-${row.fieldKey}`" class="flex justify-between gap-4">
-              <span>{{ row.label }}</span>
-              <span class="font-mono tabular-nums">{{ formatColumnTotal(row) }}</span>
-            </li>
-          </ul>
-        </div>
+      <div v-if="showSessionTotals" class="overflow-x-auto">
+        <table data-testid="plat-session-totals" class="w-full text-sm">
+          <thead>
+            <tr :class="isDark ? 'text-gray-400' : 'text-gray-500'">
+              <th class="py-1 pr-3 text-left font-medium"> </th>
+              <th class="py-1 px-3 text-right font-medium">This spread</th>
+              <th class="py-1 pl-3 text-right font-medium">Running session total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in sessionTotalRows" :key="row.fieldKey">
+              <td class="py-1 pr-3">{{ row.label }}</td>
+              <td class="py-1 px-3 text-right font-mono tabular-nums">{{ formatColumnTotal(row.current) }}</td>
+              <td class="py-1 pl-3 text-right font-mono tabular-nums">{{ formatColumnTotal(row.session) }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
       <ul v-else class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <li v-for="row in liveTotals" :key="row.fieldKey" class="flex gap-2">
