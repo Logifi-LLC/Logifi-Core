@@ -587,6 +587,7 @@ export type Database = {
           updated_at: string
           pilot_notes: string | null
           uploads_submitted_at: string | null
+          logbook_layout: Record<string, any> | null
         }
         Insert: {
           id?: string
@@ -601,6 +602,7 @@ export type Database = {
           updated_at?: string
           pilot_notes?: string | null
           uploads_submitted_at?: string | null
+          logbook_layout?: Record<string, any> | null
         }
         Update: {
           id?: string
@@ -615,6 +617,7 @@ export type Database = {
           updated_at?: string
           pilot_notes?: string | null
           uploads_submitted_at?: string | null
+          logbook_layout?: Record<string, any> | null
         }
       }
       plat_pages: {
@@ -636,6 +639,7 @@ export type Database = {
           pilot_note: string | null
           spread_number: number | null
           page_side: 'left' | 'right' | 'single' | null
+          ocr_json: Record<string, any> | null
         }
         Insert: {
           id?: string
@@ -655,6 +659,7 @@ export type Database = {
           pilot_note?: string | null
           spread_number?: number | null
           page_side?: 'left' | 'right' | 'single' | null
+          ocr_json?: Record<string, any> | null
         }
         Update: {
           id?: string
@@ -674,6 +679,7 @@ export type Database = {
           pilot_note?: string | null
           spread_number?: number | null
           page_side?: 'left' | 'right' | 'single' | null
+          ocr_json?: Record<string, any> | null
         }
       }
       digifi_correction_feedback: {

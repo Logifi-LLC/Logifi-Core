@@ -2,6 +2,7 @@ User-Agent: *
 Disallow: /plat-upload
 Disallow: /plat/upload
 Disallow: /plat-work
+Disallow: /plat-spread-view
 Disallow: /plat-portal
 Disallow: /admin
 

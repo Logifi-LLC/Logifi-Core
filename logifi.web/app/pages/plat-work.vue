@@ -3,20 +3,26 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthModal from '~/components/AuthModal.vue'
 import PlatFlightGrid from '~/components/plat/PlatFlightGrid.vue'
-import PlatPhotoViewer from '~/components/plat/PlatPhotoViewer.vue'
+import PlatLayoutEditor, { type PlatLayoutDraft } from '~/components/plat/PlatLayoutEditor.vue'
+import PlatSpreadPhotoPane from '~/components/plat/PlatSpreadPhotoPane.vue'
 import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
-import { platPageListLabel } from '~/utils/platSpreadCapture'
 import {
   correctionsPayload,
   emptyPlatEditorRow,
-  nextReviewPageId,
   pageNoteFromCorrections,
   rowsFromExtracted,
   type PlatEditorRow,
 } from '~/utils/platOpsView'
+import { createPlatSpreadPrefetchCoordinator } from '~/utils/platSpreadPrefetch'
+import {
+  groupPlatPagesIntoSpreads,
+  platSpreadPageIds,
+  platSpreadStatusLabel,
+  type PlatSpreadGroup,
+} from '~/utils/platSpreadWorkflow'
 
 definePageMeta({ layout: false })
 useHead({
@@ -24,26 +30,32 @@ useHead({
   title: 'Plat Queue',
 })
 
+type SessionPage = {
+  id: string
+  userId: string
+  sessionId: string | null
+  pageNumber: number | null
+  spreadNumber: number | null
+  pageSide: string | null
+  status: string
+  mimeType: string
+  signedUrl: string | null
+  aiExtracted: unknown
+  ocrJson: Record<string, unknown> | null
+  workerCorrections: unknown
+  pilotNote: string | null
+}
+
 type QueuePage = {
   id: string
   userId: string
   sessionId: string | null
-  assignedWorkerId: string | null
   pageNumber: number | null
   spreadNumber: number | null
   pageSide: string | null
   status: string
   pilotName: string
-  pilotEmail: string | null
 }
-
-const STATUS_PILLS = [
-  { id: '', label: 'All' },
-  { id: 'uploaded', label: 'Uploaded' },
-  { id: 'in_review', label: 'In review' },
-  { id: 'approved', label: 'Approved' },
-  { id: 'rejected', label: 'Rejected' },
-] as const
 
 const route = useRoute()
 const router = useRouter()
@@ -52,29 +64,28 @@ const { isDark: isDarkMode } = useTheme()
 const showAuth = ref(false)
 const role = ref<string | null>(null)
 const accessError = ref<string | null>(null)
-const statusFilter = ref('')
 const userFilter = ref(typeof route.query.userId === 'string' ? route.query.userId : '')
 const sessionFilter = ref(typeof route.query.sessionId === 'string' ? route.query.sessionId : '')
-const pages = ref<QueuePage[]>([])
-const selectedId = ref<string | null>(null)
-const signedUrl = ref<string | null>(null)
-const mimeType = ref<string | null>(null)
-const selectedStatus = ref('')
-const selectedPilot = ref('')
-const pageNumber = ref('')
-const selectedPageLabel = ref('')
+const queuePages = ref<QueuePage[]>([])
+const sessionPages = ref<SessionPage[]>([])
+const spreads = ref<PlatSpreadGroup<SessionPage>[]>([])
+const spreadIndex = ref(0)
+const layout = ref<PlatLayoutDraft | null>(null)
+const layoutOpen = ref(true)
+const layoutSaving = ref(false)
+const photoOpen = ref(false)
+const notesOpen = ref(false)
 const pageNote = ref('')
-const pilotNote = ref('')
-const pilotNotes = ref('')
-const rows = ref<PlatEditorRow[]>([])
-const confidence = ref<Record<string, unknown> | null>(null)
+const rows = ref<PlatEditorRow[]>([emptyPlatEditorRow()])
 const busy = ref(false)
+const digifiBusy = ref(false)
+const nextStatus = ref('')
 const message = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
 const ready = ref(false)
-const queueOpen = ref(true)
-const photoOpen = ref(true)
-const notesOpen = ref(false)
+const pilotName = ref('')
+const pilotNotes = ref('')
+const coordinator = ref<ReturnType<typeof createPlatSpreadPrefetchCoordinator> | null>(null)
 
 const pageClass = computed(() =>
   isDarkMode.value
@@ -106,134 +117,258 @@ const btnClass = computed(() =>
 const primaryClass =
   'inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60'
 
-const pilots = computed(() => {
-  const map = new Map<string, string>()
-  for (const page of pages.value) map.set(page.userId, page.pilotName)
-  return [...map.entries()].map(([id, name]) => ({ id, name }))
+const currentSpread = computed(() => spreads.value[spreadIndex.value] ?? null)
+const spreadLabel = computed(() =>
+  currentSpread.value
+    ? platSpreadStatusLabel(currentSpread.value, spreadIndex.value, spreads.value.length)
+    : 'No spreads'
+)
+const layoutSummary = computed(() =>
+  layout.value ? `${layout.value.name} · ${layout.value.columns.length} columns` : 'Layout not set'
+)
+const spreadPilotNotes = computed(() => {
+  const notes = (currentSpread.value?.pages ?? [])
+    .map((page) => page.pilotNote?.trim())
+    .filter((note): note is string => Boolean(note))
+  return [...new Set(notes)]
 })
-
-const selectedIndex = computed(() => pages.value.findIndex((page) => page.id === selectedId.value))
+const leftPage = computed(() => currentSpread.value?.left ?? currentSpread.value?.pages[0] ?? null)
+const rightPage = computed(() => currentSpread.value?.right ?? null)
+const sessions = computed(() => {
+  const map = new Map<string, { sessionId: string; userId: string; pilotName: string; count: number }>()
+  for (const page of queuePages.value) {
+    if (!page.sessionId) continue
+    const existing = map.get(page.sessionId)
+    if (existing) existing.count += 1
+    else {
+      map.set(page.sessionId, {
+        sessionId: page.sessionId,
+        userId: page.userId,
+        pilotName: page.pilotName,
+        count: 1,
+      })
+    }
+  }
+  return [...map.values()]
+})
 
 function authHeaders(): Record<string, string> {
   const token = getAccessToken()
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
-function statusClass(status: string): string {
-  if (status === 'approved' || status === 'imported') {
-    return isDarkMode.value ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-100 text-blue-700'
-  }
-  if (status === 'rejected') {
-    return isDarkMode.value ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-700'
-  }
-  return isDarkMode.value ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'
+function primaryPage(spread: PlatSpreadGroup<SessionPage> | null): SessionPage | null {
+  if (!spread) return null
+  return spread.left ?? spread.pages[0] ?? null
 }
 
-async function loadRole() {
-  const result = await apiFetch<{ role: string }>('/api/plat/me', { headers: authHeaders() })
-  role.value = result.role
+function hasCachedOcr(index: number): boolean {
+  const page = primaryPage(spreads.value[index] ?? null)
+  return Boolean(page?.ocrJson)
+}
+
+function applySpreadRows(spread: PlatSpreadGroup<SessionPage>) {
+  const page = primaryPage(spread)
+  const corrections = rowsFromExtracted(page?.workerCorrections)
+  const ocrRows = rowsFromExtracted(
+    page?.ocrJson && Array.isArray((page.ocrJson as { platRows?: unknown }).platRows)
+      ? { rows: (page.ocrJson as { platRows: unknown[] }).platRows }
+      : page?.ocrJson
+  )
+  const extracted = corrections.length ? corrections : ocrRows.length ? ocrRows : rowsFromExtracted(page?.aiExtracted)
+  rows.value = extracted.length ? extracted : [emptyPlatEditorRow()]
+  pageNote.value = pageNoteFromCorrections(page?.workerCorrections)
+  notesOpen.value = pageNote.value.trim().length > 0
+}
+
+async function runSpreadDigifi(index: number, force = false) {
+  const spread = spreads.value[index]
+  if (!spread || !sessionFilter.value) return
+  const pageIds = platSpreadPageIds(spread)
+  const result = await apiFetch<{ ocrJson: Record<string, unknown> }>('/api/plat/work/spreads/digifi', {
+    method: 'POST',
+    headers: authHeaders(),
+    body: { sessionId: sessionFilter.value, pageIds, force },
+  })
+  const primary = primaryPage(spread)
+  if (primary) {
+    primary.ocrJson = result.ocrJson
+    primary.aiExtracted = { rows: (result.ocrJson.platRows as unknown[]) ?? [] }
+  }
+}
+
+function rebuildCoordinator() {
+  coordinator.value = createPlatSpreadPrefetchCoordinator({
+    spreadCount: spreads.value.length,
+    hasCachedOcr,
+    runDigifi: async (index, options) => {
+      if (!options.silent) digifiBusy.value = true
+      try {
+        await runSpreadDigifi(index, options.force)
+      } finally {
+        if (!options.silent) digifiBusy.value = false
+        nextStatus.value = coordinator.value?.nextStatus() ?? ''
+      }
+    },
+  })
+}
+
+async function openSpread(index: number) {
+  if (!spreads.value[index]) return
+  spreadIndex.value = index
+  message.value = null
+  errorMessage.value = null
+  applySpreadRows(spreads.value[index]!)
+  if (!coordinator.value) rebuildCoordinator()
+  try {
+    await coordinator.value?.open(index)
+    applySpreadRows(spreads.value[index]!)
+    nextStatus.value = coordinator.value?.nextStatus() ?? ''
+    void coordinator.value?.flush().then(() => {
+      nextStatus.value = coordinator.value?.nextStatus() ?? ''
+    })
+  } catch (error: unknown) {
+    errorMessage.value =
+      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not run Digifi'
+  }
 }
 
 async function loadQueue() {
   const query: Record<string, string> = {}
-  if (statusFilter.value) query.status = statusFilter.value
   if (userFilter.value) query.userId = userFilter.value
   if (sessionFilter.value) query.sessionId = sessionFilter.value
   const result = await apiFetch<{ pages: QueuePage[] }>('/api/plat/work/pages', {
     headers: authHeaders(),
     query: Object.keys(query).length ? query : undefined,
   })
-  pages.value = result.pages
+  queuePages.value = result.pages
 }
 
-async function openPage(id: string) {
-  selectedId.value = id
-  message.value = null
-  errorMessage.value = null
+async function loadSession() {
+  if (!sessionFilter.value) {
+    sessionPages.value = []
+    spreads.value = []
+    return
+  }
   const result = await apiFetch<{
-    page: {
-      status: string
-      pageNumber: number | null
-      spreadNumber: number | null
-      pageSide: string | null
-      workerCorrections: unknown
-      aiExtracted: unknown
-      confidence: Record<string, unknown> | null
-      mimeType: string
+    session: {
       pilotName: string
-      pilotNote: string | null
       pilotNotes: string | null
+      logbookLayout: PlatLayoutDraft | null
     }
-    signedUrl: string
-  }>(`/api/plat/work/pages/${id}`, { headers: authHeaders() })
-  signedUrl.value = result.signedUrl
-  mimeType.value = result.page.mimeType
-  selectedStatus.value = result.page.status
-  selectedPilot.value = result.page.pilotName
-  pilotNote.value = result.page.pilotNote ?? ''
-  pilotNotes.value = result.page.pilotNotes ?? ''
-  pageNumber.value = result.page.pageNumber ? String(result.page.pageNumber) : ''
-  selectedPageLabel.value = platPageListLabel(result.page)
-  confidence.value = result.page.confidence
-  pageNote.value = pageNoteFromCorrections(result.page.workerCorrections)
-  notesOpen.value = pageNote.value.trim().length > 0
-  const corrections = rowsFromExtracted(result.page.workerCorrections)
-  rows.value = corrections.length ? corrections : rowsFromExtracted(result.page.aiExtracted)
-  if (rows.value.length === 0) rows.value = [emptyPlatEditorRow()]
+    pages: SessionPage[]
+  }>(`/api/plat/work/sessions/${sessionFilter.value}`, { headers: authHeaders() })
+  pilotName.value = result.session.pilotName
+  pilotNotes.value = result.session.pilotNotes ?? ''
+  layout.value = result.session.logbookLayout
+  layoutOpen.value = !result.session.logbookLayout
+  sessionPages.value = result.pages
+  spreads.value = groupPlatPagesIntoSpreads(result.pages)
+  rebuildCoordinator()
+  const firstOpen = spreads.value.findIndex((spread) =>
+    spread.pages.some((page) => page.status !== 'approved' && page.status !== 'imported')
+  )
+  await openSpread(firstOpen >= 0 ? firstOpen : 0)
 }
 
-async function patchPage(body: Record<string, unknown>, next = false) {
-  if (!selectedId.value) return
+async function saveLayout(next: PlatLayoutDraft) {
+  if (!sessionFilter.value) return
+  layoutSaving.value = true
+  errorMessage.value = null
+  try {
+    const result = await apiFetch<{ logbookLayout: PlatLayoutDraft }>(
+      `/api/plat/work/sessions/${sessionFilter.value}/layout`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: { logbookLayout: next },
+      }
+    )
+    layout.value = result.logbookLayout
+    layoutOpen.value = false
+    message.value = 'Layout saved'
+  } catch (error: unknown) {
+    errorMessage.value =
+      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not save layout'
+  } finally {
+    layoutSaving.value = false
+  }
+}
+
+async function confirmSpread() {
+  const spread = currentSpread.value
+  if (!spread) return
   busy.value = true
   message.value = null
   errorMessage.value = null
-  const currentId = selectedId.value
   try {
-    await apiFetch(`/api/plat/work/pages/${currentId}`, {
-      method: 'PATCH',
-      headers: authHeaders(),
-      body,
-    })
-    await loadQueue()
-    if (next) {
-      const nextId = nextReviewPageId(pages.value, currentId)
-      if (nextId) await openPage(nextId)
-      else {
-        selectedId.value = null
-        signedUrl.value = null
-        message.value = 'Approved. No more pages waiting.'
-      }
+    const primary = primaryPage(spread)
+    for (const page of spread.pages) {
+      const payload =
+        page.id === primary?.id
+          ? correctionsPayload(rows.value, pageNote.value)
+          : { rows: [], pageNote: pageNote.value, linkedPrimaryPageId: primary?.id ?? null }
+      await apiFetch(`/api/plat/work/pages/${page.id}`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: {
+          worker_corrections: payload,
+          status: 'approved',
+        },
+      })
+      page.status = 'approved'
+    }
+    if (spreadIndex.value + 1 < spreads.value.length) {
+      await coordinator.value?.advance()
+      await openSpread(spreadIndex.value + 1)
     } else {
-      await openPage(currentId)
-      message.value = 'Saved'
+      message.value = 'Approved. No more spreads waiting.'
     }
   } catch (error: unknown) {
-    errorMessage.value = (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not save'
+    errorMessage.value =
+      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not confirm spread'
   } finally {
     busy.value = false
   }
 }
 
-function saveBody(status: string) {
-  return {
-    worker_corrections: correctionsPayload(rows.value, pageNote.value),
-    page_number: pageNumber.value || null,
-    status,
+async function rerunDigifi() {
+  if (!currentSpread.value) return
+  digifiBusy.value = true
+  errorMessage.value = null
+  try {
+    await runSpreadDigifi(spreadIndex.value, true)
+    applySpreadRows(currentSpread.value)
+    message.value = 'Digifi re-run complete'
+  } catch (error: unknown) {
+    errorMessage.value =
+      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not re-run Digifi'
+  } finally {
+    digifiBusy.value = false
   }
 }
 
-async function clearPilotFilter() {
-  userFilter.value = ''
-  sessionFilter.value = ''
-  await router.replace({ path: '/plat-work', query: statusFilter.value ? { status: statusFilter.value } : {} })
-  await loadQueue()
+function openPagesTab() {
+  const leftId = leftPage.value?.id
+  if (!leftId) return
+  const params = new URLSearchParams({ leftId, pageId: leftId })
+  if (rightPage.value?.id) params.set('rightId', rightPage.value.id)
+  window.open(`/plat-spread-view?${params.toString()}`, '_blank', 'noopener,noreferrer')
 }
 
-async function stepPage(delta: number) {
-  if (pages.value.length === 0) return
-  const current = selectedIndex.value >= 0 ? selectedIndex.value : 0
-  const next = pages.value[Math.min(pages.value.length - 1, Math.max(0, current + delta))]
-  if (next) await openPage(next.id)
+async function openSession(sessionId: string, userId: string) {
+  userFilter.value = userId
+  sessionFilter.value = sessionId
+  await router.replace({ path: '/plat-work', query: { userId, sessionId } })
+  await loadSession()
+}
+
+async function clearSession() {
+  sessionFilter.value = ''
+  userFilter.value = ''
+  spreads.value = []
+  await router.replace({ path: '/plat-work' })
+  await loadQueue()
 }
 
 async function boot() {
@@ -243,25 +378,30 @@ async function boot() {
     showAuth.value = true
     accessError.value = null
     role.value = null
-    pages.value = []
     return
   }
   try {
-    await loadRole()
+    const result = await apiFetch<{ role: string }>('/api/plat/me', { headers: authHeaders() })
+    role.value = result.role
     if (role.value !== 'plat_worker' && role.value !== 'admin') {
       accessError.value = 'Plat staff access required.'
       return
     }
     await loadQueue()
+    if (sessionFilter.value) await loadSession()
     ready.value = true
   } catch {
     accessError.value = 'Could not load Plat work.'
   }
 }
 
-watch([statusFilter, userFilter, sessionFilter], () => {
-  if (role.value === 'plat_worker' || role.value === 'admin') void loadQueue()
-})
+watch(
+  () => [route.query.userId, route.query.sessionId],
+  () => {
+    userFilter.value = typeof route.query.userId === 'string' ? route.query.userId : ''
+    sessionFilter.value = typeof route.query.sessionId === 'string' ? route.query.sessionId : ''
+  }
+)
 
 onMounted(() => {
   void boot()
@@ -279,137 +419,126 @@ onMounted(() => {
       <p v-else-if="accessError" class="text-sm text-rose-600">{{ accessError }}</p>
 
       <template v-else-if="ready">
-        <h1 class="text-xl font-semibold">Plat Queue</h1>
-        <div :class="[cardClass, 'space-y-3 p-3']">
-          <div class="flex flex-wrap items-end gap-2">
-            <label class="min-w-40 flex-1 space-y-1">
-              <span class="text-sm">Pilot</span>
-              <select v-model="userFilter" :class="inputClass">
-                <option value="">All pilots</option>
-                <option v-for="pilot in pilots" :key="pilot.id" :value="pilot.id">{{ pilot.name }}</option>
-              </select>
-            </label>
-            <button v-if="userFilter || sessionFilter" type="button" :class="btnClass" @click="clearPilotFilter">
-              Clear filter
-            </button>
-            <button type="button" :class="btnClass" :disabled="pages.length === 0" @click="stepPage(-1)">
-              Previous page
-            </button>
-            <button type="button" :class="btnClass" :disabled="pages.length === 0" @click="stepPage(1)">
-              Next page
-            </button>
-            <button type="button" :class="btnClass" @click="photoOpen = !photoOpen">
-              {{ photoOpen ? 'Hide photo pane' : 'Show photo pane' }}
-            </button>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button
-              v-for="pill in STATUS_PILLS"
-              :key="pill.id"
-              type="button"
-              :class="[btnClass, statusFilter === pill.id ? 'border-blue-600 text-blue-600' : '']"
-              @click="statusFilter = pill.id"
-            >
-              {{ pill.label }}
-            </button>
-          </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h1 class="text-xl font-semibold">Plat Queue</h1>
+          <button v-if="sessionFilter" type="button" :class="btnClass" @click="clearSession">
+            All sessions
+          </button>
         </div>
 
-        <div class="grid gap-4" :class="queueOpen ? 'lg:grid-cols-[240px_1fr]' : ''">
-          <aside class="space-y-2">
-            <button type="button" :class="[btnClass, 'w-full lg:hidden']" @click="queueOpen = !queueOpen">
-              {{ queueOpen ? 'Hide queue' : 'Show queue' }}
-            </button>
-            <div v-if="queueOpen" class="space-y-2">
+        <div v-if="!sessionFilter" class="space-y-2">
+          <button
+            v-for="session in sessions"
+            :key="session.sessionId"
+            type="button"
+            class="flex min-h-11 w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            :class="isDarkMode ? 'border-white/10 bg-gray-900' : 'border-gray-200 bg-white'"
+            @click="openSession(session.sessionId, session.userId)"
+          >
+            <span class="font-medium">{{ session.pilotName }}</span>
+            <span :class="muted">{{ session.count }} pages</span>
+          </button>
+          <p v-if="sessions.length === 0" class="text-sm" :class="muted">No pages in this queue.</p>
+        </div>
+
+        <template v-else>
+          <section :class="[cardClass, 'space-y-3 p-3']">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-sm font-medium">Pilot Logbook Layout</p>
               <button
-                v-for="page in pages"
-                :key="page.id"
+                v-if="layout && !layoutOpen"
                 type="button"
-                class="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                :class="[
-                  selectedId === page.id
-                    ? 'border-blue-600'
-                    : isDarkMode
-                      ? 'border-white/10 bg-gray-900'
-                      : 'border-gray-200 bg-white',
-                ]"
-                @click="openPage(page.id)"
+                :class="btnClass"
+                @click="layoutOpen = true"
               >
-                <span class="min-w-0">
-                  <span class="block truncate font-medium">{{ page.pilotName }}</span>
-                  <span class="block text-xs" :class="muted">{{ platPageListLabel(page) }}</span>
-                </span>
-                <span class="rounded-full px-2 py-1 text-xs font-medium" :class="statusClass(page.status)">
-                  {{ page.status.replace('_', ' ') }}
-                </span>
+                Layout: {{ layoutSummary }} · Edit layout
               </button>
-              <p v-if="pages.length === 0" class="text-sm" :class="muted">No pages in this queue.</p>
+              <button v-else-if="layoutOpen && layout" type="button" :class="btnClass" @click="layoutOpen = false">
+                Collapse layout
+              </button>
             </div>
-          </aside>
-
-          <section v-if="selectedId" class="space-y-4">
-            <div class="grid gap-4" :class="photoOpen ? 'xl:grid-cols-2' : ''">
-              <PlatPhotoViewer
-                v-if="photoOpen"
-                :src="signedUrl"
-                :mime-type="mimeType"
-                :is-dark-mode="isDarkMode"
-              />
-              <div class="min-w-0 space-y-3">
-                <div :class="[cardClass, 'space-y-3 p-4']">
-                  <p class="text-sm font-medium">{{ selectedPilot }}</p>
-                  <p class="text-sm" :class="muted">{{ selectedPageLabel }}</p>
-                  <div
-                    v-if="pilotNotes"
-                    class="rounded-lg border p-3"
-                    :class="isDarkMode ? 'border-blue-500/30 bg-gray-950' : 'border-blue-200 bg-blue-50'"
-                  >
-                    <p class="text-sm font-medium">Pilot notes</p>
-                    <p class="mt-1 whitespace-pre-wrap text-sm">{{ pilotNotes }}</p>
-                  </div>
-                  <div
-                    v-if="pilotNote"
-                    class="rounded-lg border p-3"
-                    :class="isDarkMode ? 'border-blue-500/30 bg-gray-950' : 'border-blue-200 bg-blue-50'"
-                  >
-                    <p class="text-sm font-medium">Pilot note</p>
-                    <p class="mt-1 whitespace-pre-wrap text-sm">{{ pilotNote }}</p>
-                  </div>
-                  <label class="block space-y-1">
-                    <span class="text-sm">Page number</span>
-                    <input v-model="pageNumber" :class="inputClass" inputmode="numeric">
-                  </label>
-                  <button type="button" :class="btnClass" @click="notesOpen = !notesOpen">
-                    {{ notesOpen ? 'Hide page notes' : 'Page notes' }}
-                  </button>
-                  <label v-if="notesOpen" class="block space-y-1">
-                    <span class="text-sm">Page notes</span>
-                    <textarea v-model="pageNote" :class="[inputClass, 'min-h-24 py-2']" />
-                  </label>
-                </div>
-                <PlatFlightGrid :rows="rows" :confidence="confidence" :is-dark-mode="isDarkMode" />
-                <div class="flex flex-wrap gap-2">
-                  <button type="button" :class="btnClass" :disabled="busy" @click="patchPage(saveBody('in_review'))">
-                    Save Draft
-                  </button>
-                  <button type="button" :class="primaryClass" :disabled="busy" @click="patchPage(saveBody('approved'))">
-                    Approve
-                  </button>
-                  <button type="button" :class="primaryClass" :disabled="busy" @click="patchPage(saveBody('approved'), true)">
-                    Approve & Next
-                  </button>
-                  <button type="button" :class="btnClass" :disabled="busy" @click="patchPage({ status: 'rejected' })">
-                    Reject
-                  </button>
-                </div>
-                <p v-if="message" class="text-sm">{{ message }}</p>
-                <p v-if="errorMessage" class="text-sm text-rose-600">{{ errorMessage }}</p>
-                <p class="text-sm" :class="muted">Status: {{ selectedStatus.replace('_', ' ') }}</p>
-              </div>
-            </div>
+            <PlatLayoutEditor
+              v-if="layoutOpen"
+              :model-value="layout"
+              :is-dark-mode="isDarkMode"
+              :saving="layoutSaving"
+              @save="saveLayout"
+            />
           </section>
-          <p v-else class="text-sm" :class="muted">Select a page.</p>
-        </div>
+
+          <section v-if="currentSpread" class="space-y-4">
+            <div :class="[cardClass, 'flex flex-wrap items-center gap-2 p-3']">
+              <p class="min-w-0 flex-1 text-sm font-semibold">{{ spreadLabel }}</p>
+              <span
+                v-if="nextStatus"
+                class="rounded-full px-2 py-1 text-xs font-medium"
+                :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+              >
+                {{ nextStatus }}
+              </span>
+              <button type="button" :class="primaryClass" @click="openPagesTab">
+                See pages in new tab
+              </button>
+              <button type="button" :class="btnClass" @click="photoOpen = !photoOpen">
+                {{ photoOpen ? 'Hide photo pane' : 'Show photo pane' }}
+              </button>
+              <button type="button" :class="btnClass" :disabled="digifiBusy" @click="rerunDigifi">
+                Re-run Digifi
+              </button>
+            </div>
+
+            <p v-if="digifiBusy" class="text-sm">Running Digifi on Spread {{ spreadIndex + 1 }}...</p>
+
+            <PlatSpreadPhotoPane
+              v-if="photoOpen"
+              :left-src="leftPage?.signedUrl ?? null"
+              :right-src="rightPage?.signedUrl ?? null"
+              :left-mime="leftPage?.mimeType ?? null"
+              :right-mime="rightPage?.mimeType ?? null"
+              :is-dark-mode="isDarkMode"
+            />
+
+            <div
+              v-if="pilotNotes"
+              class="rounded-lg border p-3"
+              :class="isDarkMode ? 'border-blue-500/30 bg-gray-950' : 'border-blue-200 bg-blue-50'"
+            >
+              <p class="text-sm font-medium">Pilot notes</p>
+              <p class="mt-1 whitespace-pre-wrap text-sm">{{ pilotNotes }}</p>
+            </div>
+            <div
+              v-for="note in spreadPilotNotes"
+              :key="note"
+              class="rounded-lg border p-3"
+              :class="isDarkMode ? 'border-blue-500/30 bg-gray-950' : 'border-blue-200 bg-blue-50'"
+            >
+              <p class="text-sm font-medium">Pilot note</p>
+              <p class="mt-1 whitespace-pre-wrap text-sm">{{ note }}</p>
+            </div>
+
+            <div :class="[cardClass, 'space-y-3 p-4']">
+              <p class="text-sm font-medium">{{ pilotName }}</p>
+              <button type="button" :class="btnClass" @click="notesOpen = !notesOpen">
+                {{ notesOpen ? 'Hide page notes' : 'Page notes' }}
+              </button>
+              <label v-if="notesOpen" class="block space-y-1">
+                <span class="text-sm">Page notes</span>
+                <textarea v-model="pageNote" :class="[inputClass, 'min-h-24 py-2']" />
+              </label>
+            </div>
+
+            <PlatFlightGrid :rows="rows" :confidence="null" :is-dark-mode="isDarkMode" />
+
+            <div class="flex flex-wrap gap-2">
+              <button type="button" :class="primaryClass" :disabled="busy || digifiBusy" @click="confirmSpread">
+                Validate & Confirm Spread
+              </button>
+            </div>
+            <p v-if="message" class="text-sm">{{ message }}</p>
+            <p v-if="errorMessage" class="text-sm text-rose-600">{{ errorMessage }}</p>
+          </section>
+          <p v-else class="text-sm" :class="muted">No spreads in this session.</p>
+        </template>
       </template>
     </div>
   </main>

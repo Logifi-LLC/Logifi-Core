@@ -48,6 +48,7 @@ const EXACT_APP_PATHS = new Set([
   '/plat',
   '/plat-portal',
   '/plat-work',
+  '/plat-spread-view',
 ])
 
 const DYNAMIC_APP_PATHS = [
