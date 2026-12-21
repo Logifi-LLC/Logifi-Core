@@ -8,6 +8,7 @@ import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
+import { splitPlatJobs } from '~/utils/platOpsView'
 import { adminTabFromQuery, adminTabHeading } from '~/utils/platStaffMenu'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
 
@@ -72,6 +73,10 @@ useHead(() => ({
   title: heading.value,
 }))
 const overview = ref<Overview | null>(null)
+const jobSections = computed(() => splitPlatJobs(overview.value?.jobs ?? []))
+const activeJobCount = computed(() =>
+  jobSections.value.active.reduce((count, job) => count + job.sessions.length, 0)
+)
 const showNewJob = ref(false)
 const pilotQuery = ref('')
 const pilotResults = ref<RoleUser[]>([])
@@ -310,7 +315,7 @@ onMounted(() => {
           <div class="grid gap-3 sm:grid-cols-3">
             <div :class="[cardClass, 'p-4']">
               <p class="text-sm" :class="muted">Active Jobs</p>
-              <p class="text-2xl font-semibold">{{ overview?.summary.activeJobs ?? 0 }}</p>
+              <p class="text-2xl font-semibold">{{ activeJobCount }}</p>
             </div>
             <div :class="[cardClass, 'p-4']">
               <p class="text-sm" :class="muted">Pages Waiting</p>
@@ -351,27 +356,51 @@ onMounted(() => {
             </div>
           </div>
 
-          <div v-if="!overview?.jobs.length" :class="[cardClass, 'p-4']">
+          <div v-if="!jobSections.active.length" :class="[cardClass, 'p-4']">
             <p class="text-sm">No active Plat jobs yet. Start one above by searching for a pilot.</p>
           </div>
-          <div v-else class="grid gap-3 lg:grid-cols-2">
-            <template v-for="job in overview.jobs" :key="job.userId">
-              <PlatJobCard
-                v-for="session in job.sessions"
-                :key="session.id"
-                :job="job"
-                :session="session"
-                :staff="overview.staff"
-                :is-dark-mode="isDarkMode"
-                :publishing="publishingId === session.id"
-                :publish-message="publishNotes[session.id] ?? null"
-                @copy="copyLink"
-                @publish="publishSession"
-                @assign="assignSession"
-                @delete-page="deletePage"
-              />
-            </template>
-          </div>
+          <section v-else class="space-y-3">
+            <h2 class="text-sm font-semibold">Active</h2>
+            <div class="grid gap-3 lg:grid-cols-2">
+              <template v-for="job in jobSections.active" :key="`active-${job.userId}`">
+                <PlatJobCard
+                  v-for="session in job.sessions"
+                  :key="session.id"
+                  :job="job"
+                  :session="session"
+                  :staff="overview.staff"
+                  :is-dark-mode="isDarkMode"
+                  :publishing="publishingId === session.id"
+                  :publish-message="publishNotes[session.id] ?? null"
+                  @copy="copyLink"
+                  @publish="publishSession"
+                  @assign="assignSession"
+                  @delete-page="deletePage"
+                />
+              </template>
+            </div>
+          </section>
+          <section v-if="jobSections.completedCount > 0" class="space-y-3">
+            <h2 class="text-sm font-semibold">Completed ({{ jobSections.completedCount }})</h2>
+            <div class="grid gap-3 lg:grid-cols-2">
+              <template v-for="job in jobSections.completed" :key="`done-${job.userId}`">
+                <PlatJobCard
+                  v-for="session in job.sessions"
+                  :key="session.id"
+                  :job="job"
+                  :session="session"
+                  :staff="overview.staff"
+                  :is-dark-mode="isDarkMode"
+                  :publishing="publishingId === session.id"
+                  :publish-message="publishNotes[session.id] ?? null"
+                  @copy="copyLink"
+                  @publish="publishSession"
+                  @assign="assignSession"
+                  @delete-page="deletePage"
+                />
+              </template>
+            </div>
+          </section>
         </section>
 
         <section v-else-if="tab === 'roles'" class="space-y-4">
