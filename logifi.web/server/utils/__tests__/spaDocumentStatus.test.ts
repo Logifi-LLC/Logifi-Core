@@ -58,6 +58,7 @@ describe('spa document status', () => {
     expect(isKnownAppPath('/plat-portal')).toBe(true)
     expect(isKnownAppPath('/plat')).toBe(true)
     expect(isKnownAppPath('/admin')).toBe(true)
+    expect(isKnownAppPath('/admin/pilots/00000000-0000-4000-8000-000000000001')).toBe(true)
   })
 
   it('marks unknown documents as not an app path', () => {

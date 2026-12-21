@@ -55,6 +55,7 @@ export const LOG_ENTRY_MAPPED_KEYS = [
   'importBatchId',
   'originalEntryDate',
   'importMetadata',
+  'isPlat',
 ] as const
 
 /**
@@ -116,7 +117,7 @@ export const LOG_ENTRIES_SERVER_OWNED_COLUMNS = [
   'version',
 ] as const
 
-/** Present on log_entries but not on client LogEntry. */
+/** Present on log_entries but not sent on client insert/update payloads. */
 export const LOG_ENTRIES_DB_ONLY_COLUMNS = ['user_id', 'fcv_flight_id', 'is_plat', 'plat_page_id'] as const
 
 export const LOG_ENTRY_SERVER_OWNED_KEYS = [
@@ -247,5 +248,6 @@ export function mapSupabaseRowToLogEntry(dbEntry: LogEntrySupabaseRow | Record<s
     importBatchId: dbEntry.import_batch_id || undefined,
     originalEntryDate: dbEntry.original_entry_date || undefined,
     importMetadata: dbEntry.import_metadata || undefined,
+    isPlat: dbEntry.is_plat === true,
   }
 }

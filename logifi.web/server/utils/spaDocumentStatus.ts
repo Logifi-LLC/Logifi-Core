@@ -56,6 +56,7 @@ const DYNAMIC_APP_PATHS = [
   /^\/guest-sign\/[^/]+$/,
   /^\/plat-upload\/[^/]+$/,
   /^\/plat\/upload\/[^/]+$/,
+  /^\/admin\/pilots\/[^/]+$/,
   /^\/r\/[^/]+$/,
 ]
 
