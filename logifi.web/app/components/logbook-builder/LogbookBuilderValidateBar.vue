@@ -271,6 +271,7 @@ function downloadLogTenPackage() {
   >
     <div
       v-if="liveTotals.length"
+      data-testid="validate-totals"
       class="mb-3 space-y-2 rounded-lg border p-3"
       :class="isDark ? 'border-white/10 bg-gray-950' : 'border-gray-200 bg-gray-50'"
     >
@@ -338,15 +339,6 @@ function downloadLogTenPackage() {
             ? `${confirmResult?.validRowCount ?? 0} row(s) will be saved to this spread.`
             : `${confirmResult?.validRowCount ?? 0} row(s) will be imported.` }}
         </p>
-        <div v-if="confirmResult?.columnTotals?.length" class="rounded border border-gray-200 bg-gray-50 p-3 dark:border-white/10 dark:bg-white/5 dark:shadow-sm dark:shadow-black/20">
-          <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">Column totals</p>
-          <ul class="space-y-1 text-sm text-gray-800 dark:text-gray-200">
-            <li v-for="row in confirmResult.columnTotals" :key="row.fieldKey" class="flex justify-between gap-4">
-              <span>{{ row.label }}</span>
-              <span class="font-mono tabular-nums">{{ formatColumnTotal(row) }}</span>
-            </li>
-          </ul>
-        </div>
         <div v-if="platMode" class="flex flex-wrap items-center gap-3">
           <button
             type="button"

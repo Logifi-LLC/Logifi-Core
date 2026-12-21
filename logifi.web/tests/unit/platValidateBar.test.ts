@@ -124,4 +124,52 @@ describe('Plat confirm mode on LogbookBuilderValidateBar', () => {
     expect(totalRow!.findAll('td').map((cell) => cell.text())).toEqual(['Total', '1.5', '5.5'])
     wrapper.unmount()
   })
+
+  it('shows one totals block after Validate in Plat and Digifi modes', async () => {
+    const grid = useLogbookBuilderGrid()
+    const totalCol = grid.visibleColumns.value.find((column) => column.fieldKey === 'total')
+    expect(totalCol).toBeTruthy()
+    grid.setCell(0, totalCol!.id, '1.5')
+
+    validateOnly.mockResolvedValue({
+      valid: true,
+      errors: [],
+      validRowCount: 1,
+      columnTotals: [{ fieldKey: 'total', label: 'Total', total: 1.5, isInteger: false }],
+    })
+
+    const plat = mount(LogbookBuilderValidateBar, {
+      props: {
+        platMode: true,
+        priorTotals: [{ fieldKey: 'total', label: 'Total', total: 4, isInteger: false }],
+      },
+      global: {
+        provide: {
+          logbookBuilderGrid: grid,
+        },
+      },
+    })
+    await plat.get('button').trigger('click')
+    await flushPromises()
+    expect(plat.text()).toContain('1 row(s) will be saved to this spread.')
+    expect(plat.text()).toContain('Running totals')
+    expect(plat.text()).not.toContain('Column totals')
+    expect(plat.findAll('[data-testid="validate-totals"]').length).toBe(1)
+    plat.unmount()
+
+    const digifi = mount(LogbookBuilderValidateBar, {
+      global: {
+        provide: {
+          logbookBuilderGrid: grid,
+        },
+      },
+    })
+    await digifi.get('button').trigger('click')
+    await flushPromises()
+    expect(digifi.text()).toContain('1 row(s) will be imported.')
+    expect(digifi.text()).toContain('Running totals')
+    expect(digifi.text()).not.toContain('Column totals')
+    expect(digifi.findAll('[data-testid="validate-totals"]').length).toBe(1)
+    digifi.unmount()
+  })
 })
