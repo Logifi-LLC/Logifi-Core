@@ -142,4 +142,37 @@ describe('builder running totals', () => {
     expect(prior.find((row) => row.fieldKey === 'dayLandings')?.total).toBe(2)
     expect(prior.find((row) => row.fieldKey === 'nightLandings')?.total).toBe(1)
   })
+
+  it('sums dualR, dualG, solo, nvg, and approach from prior PlatEditorRow fields', () => {
+    const prior = priorPlatSpreadTotals(
+      [
+        {
+          pages: [
+            {
+              status: 'approved',
+              workerCorrections: {
+                rows: [
+                  {
+                    total: '1.2',
+                    dualReceived: '1.2',
+                    dualGiven: '0.4',
+                    solo: '0.8',
+                    nvg: '0.3',
+                    approaches: '2',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        { pages: [{ status: 'in_review', workerCorrections: { rows: [] } }] },
+      ],
+      1
+    )
+    expect(prior.find((row) => row.fieldKey === 'dualR')?.total).toBe(1.2)
+    expect(prior.find((row) => row.fieldKey === 'dualG')?.total).toBe(0.4)
+    expect(prior.find((row) => row.fieldKey === 'solo')?.total).toBe(0.8)
+    expect(prior.find((row) => row.fieldKey === 'nvg')?.total).toBe(0.3)
+    expect(prior.find((row) => row.fieldKey === 'approach')?.total).toBe(2)
+  })
 })

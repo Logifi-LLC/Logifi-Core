@@ -1,6 +1,25 @@
 <template>
+  <div
+    v-if="showBanner"
+    class="mb-4 flex min-h-11 w-full flex-col gap-3 overflow-x-hidden rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+    :class="isDarkMode ? 'border-white/10 bg-gray-900 text-gray-100' : 'border-gray-200 bg-white text-gray-900'"
+  >
+    <p class="text-sm">
+      Your Plat digitization is complete. {{ platPublish?.importedEntries }} flights added to your logbook.
+    </p>
+    <button
+      type="button"
+      class="inline-flex min-h-11 items-center justify-center rounded-lg border px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
+      :class="isDarkMode
+        ? 'border-white/10 bg-gray-950 text-gray-200 hover:bg-gray-800'
+        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'"
+      @click="dismissBanner"
+    >
+      Dismiss
+    </button>
+  </div>
   <NuxtLink
-    v-if="showTracker"
+    v-else-if="showTracker"
     to="/plat-portal"
     class="mb-4 flex min-h-11 w-full flex-col gap-2 overflow-x-hidden rounded-xl border px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
     :class="isDarkMode ? 'border-white/10 bg-gray-900 text-gray-100' : 'border-gray-200 bg-white text-gray-900'"
@@ -38,14 +57,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { usePlatStaffMenu } from '~/composables/usePlatStaffMenu'
+import {
+  isPlatPublishBannerDismissed,
+  platPublishBannerStorageKey,
+  shouldShowPlatPublishBanner,
+} from '~/utils/platPilotFacing'
 
 defineProps<{
   isDarkMode: boolean
 }>()
 
-const { platTracker, hasActivePlatSession } = usePlatStaffMenu()
+const { platTracker, hasActivePlatSession, platPublish } = usePlatStaffMenu()
+const dismissed = ref(false)
 
 const stages = [
   { id: 'uploading', label: 'Uploading' },
@@ -54,9 +79,50 @@ const stages = [
   { id: 'done', label: 'Done' },
 ] as const
 
-const showTracker = computed(
-  () => hasActivePlatSession.value && !!platTracker.value && platTracker.value.stage !== 'done'
+function readDismissed() {
+  const sessionId = platPublish.value?.sessionId
+  if (!sessionId || typeof localStorage === 'undefined') {
+    dismissed.value = false
+    return
+  }
+  dismissed.value = isPlatPublishBannerDismissed(sessionId, localStorage)
+}
+
+onMounted(() => {
+  readDismissed()
+})
+
+watch(
+  () => platPublish.value?.sessionId ?? null,
+  () => {
+    readDismissed()
+  }
 )
+
+const showBanner = computed(() =>
+  shouldShowPlatPublishBanner({
+    sessionId: platPublish.value?.sessionId ?? null,
+    importedEntries: platPublish.value?.importedEntries ?? 0,
+    dismissed: dismissed.value,
+  })
+)
+
+const showTracker = computed(
+  () =>
+    !platPublish.value &&
+    hasActivePlatSession.value &&
+    !!platTracker.value &&
+    platTracker.value.stage !== 'done'
+)
+
+function dismissBanner() {
+  const sessionId = platPublish.value?.sessionId
+  if (!sessionId) return
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem(platPublishBannerStorageKey(sessionId), '1')
+  }
+  dismissed.value = true
+}
 
 const title = computed(() => {
   const tracker = platTracker.value

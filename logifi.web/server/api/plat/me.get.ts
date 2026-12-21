@@ -2,8 +2,10 @@ import { createError, defineEventHandler } from 'h3'
 import { getUserPlatformRole } from '../../utils/platAuth'
 import {
   derivePlatTracker,
+  pickLatestPlatSession,
   pickPlatPortalSession,
   platPortalFlagsFromSessions,
+  platPublishCompletion,
 } from '../../utils/platPortal'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
 
@@ -18,6 +20,7 @@ export default defineEventHandler(async (event) => {
     hasPlatPortal: false,
     hasActivePlatSession: false,
     platTracker: null,
+    platPublish: null,
   }
 
   const service = getSupabaseServiceClient()
@@ -36,8 +39,44 @@ export default defineEventHandler(async (event) => {
   const sessions = data ?? []
   const flags = platPortalFlagsFromSessions(sessions)
   const session = pickPlatPortalSession(sessions)
+  const latest = pickLatestPlatSession(sessions)
+
+  let platPublish: { sessionId: string; importedEntries: number } | null = null
+  if (latest) {
+    const { data: latestPages, error: latestPagesError } = await service
+      .from('plat_pages')
+      .select('id, status')
+      .eq('user_id', auth.userId)
+      .eq('session_id', latest.id)
+
+    if (latestPagesError) {
+      console.error('[plat-me] latest page lookup failed:', latestPagesError.message)
+    } else {
+      const completion = platPublishCompletion(latest.id, latestPages ?? [])
+      if (completion) {
+        const importedIds = (latestPages ?? [])
+          .filter((page) => page.status === 'imported')
+          .map((page) => page.id)
+        let importedEntries = completion.importedPages
+        if (importedIds.length > 0) {
+          const { count, error: countError } = await service
+            .from('log_entries')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', auth.userId)
+            .in('plat_page_id', importedIds)
+          if (countError) {
+            console.error('[plat-me] imported entry count failed:', countError.message)
+          } else if (typeof count === 'number' && count > 0) {
+            importedEntries = count
+          }
+        }
+        platPublish = { sessionId: completion.sessionId, importedEntries }
+      }
+    }
+  }
+
   if (!session) {
-    return { role: auth.role, ...flags, platTracker: null }
+    return { role: auth.role, ...flags, platTracker: null, platPublish }
   }
 
   const { data: pages, error: pagesError } = await service
@@ -48,12 +87,13 @@ export default defineEventHandler(async (event) => {
 
   if (pagesError) {
     console.error('[plat-me] page lookup failed:', pagesError.message)
-    return { role: auth.role, ...flags, platTracker: null }
+    return { role: auth.role, ...flags, platTracker: null, platPublish }
   }
 
   return {
     role: auth.role,
     ...flags,
     platTracker: derivePlatTracker(session, pages ?? []),
+    platPublish,
   }
 })
