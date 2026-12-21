@@ -32,7 +32,7 @@
       {{ session.counts.uploaded }} uploaded · {{ session.counts.in_review }} in review ·
       {{ session.counts.approved }} approved · {{ session.counts.imported }} imported
     </p>
-    <p class="text-sm font-medium">{{ platPagePriceEstimate(session.counts.total) }}</p>
+    <p class="text-sm font-medium">{{ platPagePriceEstimate(session.pages ?? []) }}</p>
     <p v-if="(session.notesCount ?? 0) > 0" class="text-sm" :class="muted">
       Notes ({{ session.notesCount }})
     </p>

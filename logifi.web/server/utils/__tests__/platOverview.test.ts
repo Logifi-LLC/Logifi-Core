@@ -59,6 +59,7 @@ describe('plat admin job grouping', () => {
         total: 3,
       },
       notesCount: 1,
+      billableSpreads: 3,
       pilotNotes: 'Please start with the totals pages',
     })
     expect(platOpsSummary(jobs)).toEqual({
@@ -86,5 +87,47 @@ describe('plat admin job grouping', () => {
       mobileUrlForToken: (token) => token,
     })
     expect(jobs[0]?.pilotName).toBe('pilot@example.test')
+  })
+
+  it('counts a left and right pair as one billable spread', () => {
+    const jobs = buildPlatJobGroups({
+      sessions: [
+        {
+          id: SESSION,
+          user_id: PILOT,
+          status: 'active',
+          created_at: '2026-12-19T00:00:00.000Z',
+          expires_at: '2026-12-26T00:00:00.000Z',
+          token: 'tok_fictional',
+          max_photos: 500,
+        },
+      ],
+      pages: [
+        {
+          id: 'left-1',
+          user_id: PILOT,
+          session_id: SESSION,
+          assigned_worker_id: null,
+          page_number: 1,
+          spread_number: 1,
+          page_side: 'left',
+          status: 'uploaded',
+        },
+        {
+          id: 'right-1',
+          user_id: PILOT,
+          session_id: SESSION,
+          assigned_worker_id: null,
+          page_number: 2,
+          spread_number: 1,
+          page_side: 'right',
+          status: 'uploaded',
+        },
+      ],
+      people: { [PILOT]: { name: 'Fictional Pilot', email: 'pilot@example.test' } },
+      mobileUrlForToken: (token) => token,
+    })
+    expect(jobs[0]?.sessions[0]?.counts.total).toBe(2)
+    expect(jobs[0]?.sessions[0]?.billableSpreads).toBe(1)
   })
 })

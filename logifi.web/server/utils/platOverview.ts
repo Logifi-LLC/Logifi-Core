@@ -1,3 +1,4 @@
+import { platBillableSpreadCount } from '../../app/utils/platSpreadWorkflow'
 import { PLAT_PAGE_STATUSES, type PlatPageStatus } from './platWork'
 
 export type PlatPerson = {
@@ -50,6 +51,7 @@ export type PlatJobSession = {
   assignedWorkerId: string | null
   assignedWorkerName: string | null
   counts: PlatStatusCounts
+  billableSpreads: number
   notesCount: number
   pilotNotes: string | null
   uploadsSubmittedAt: string | null
@@ -105,15 +107,25 @@ export function buildPlatJobGroups(input: {
     const counts = blankPlatCounts()
     const workerVotes = new Map<string, number>()
     const sessionPages: PlatJobPage[] = []
+    const billingPages: Array<{
+      id: string
+      pageNumber: number | null
+      spreadNumber: number | null
+      pageSide: string | null
+    }> = []
     let notesCount = 0
     for (const page of input.pages) {
       if (page.session_id !== session.id) continue
+      const billingPage = {
+        id: page.id ?? `${session.id}-${billingPages.length + 1}`,
+        pageNumber: page.page_number ?? null,
+        spreadNumber: page.spread_number ?? null,
+        pageSide: page.page_side ?? null,
+      }
+      billingPages.push(billingPage)
       if (page.id) {
         sessionPages.push({
-          id: page.id,
-          pageNumber: page.page_number ?? null,
-          spreadNumber: page.spread_number ?? null,
-          pageSide: page.page_side ?? null,
+          ...billingPage,
           status: page.status,
         })
       }
@@ -154,6 +166,7 @@ export function buildPlatJobGroups(input: {
         ? displayPlatName(input.people[assignedWorkerId], 'Worker')
         : null,
       counts,
+      billableSpreads: platBillableSpreadCount(billingPages),
       notesCount,
       pilotNotes: session.pilot_notes?.trim() ? session.pilot_notes.trim() : null,
       uploadsSubmittedAt: session.uploads_submitted_at ?? null,
