@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: page, error } = await service
     .from('plat_pages')
-    .select('id, user_id, session_id, assigned_worker_id, storage_bucket, storage_path, page_number, ai_extracted, confidence, worker_corrections, status, created_at, updated_at')
+    .select('id, user_id, session_id, assigned_worker_id, storage_bucket, storage_path, page_number, ai_extracted, confidence, worker_corrections, status, created_at, updated_at, pilot_note')
     .eq('id', id)
     .maybeSingle()
 
@@ -47,6 +47,16 @@ export default defineEventHandler(async (event) => {
   const people = await loadPlatPeople(service, [page.user_id])
   const person = people[page.user_id]
 
+  let pilotNotes: string | null = null
+  if (page.session_id) {
+    const { data: session } = await service
+      .from('plat_upload_sessions')
+      .select('pilot_notes')
+      .eq('id', page.session_id)
+      .maybeSingle()
+    pilotNotes = session?.pilot_notes?.trim() ? session.pilot_notes.trim() : null
+  }
+
   return {
     ok: true as const,
     page: {
@@ -65,6 +75,8 @@ export default defineEventHandler(async (event) => {
       updatedAt: page.updated_at,
       pilotName: displayPlatName(person, 'Pilot'),
       pilotEmail: person?.email ?? null,
+      pilotNote: page.pilot_note?.trim() ? page.pilot_note.trim() : null,
+      pilotNotes,
     },
     signedUrl: signed.signedUrl,
   }

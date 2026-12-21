@@ -15,6 +15,7 @@ export type PlatOverviewSession = {
   expires_at: string
   token: string
   max_photos: number
+  pilot_notes?: string | null
 }
 
 export type PlatOverviewPage = {
@@ -37,6 +38,7 @@ export type PlatJobSession = {
   assignedWorkerName: string | null
   counts: PlatStatusCounts
   notesCount: number
+  pilotNotes: string | null
 }
 
 export type PlatJobGroup = {
@@ -128,6 +130,7 @@ export function buildPlatJobGroups(input: {
         : null,
       counts,
       notesCount,
+      pilotNotes: session.pilot_notes?.trim() ? session.pilot_notes.trim() : null,
     })
     groups.set(session.user_id, group)
   }

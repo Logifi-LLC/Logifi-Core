@@ -42,6 +42,21 @@
     </SettingsListGroup>
 
     <SettingsListGroup
+      v-if="hasPlatPortal"
+      :is-dark-mode="isDarkMode"
+    >
+      <SettingsListRow
+        label="Plat Portal"
+        subtitle="Upload logbook photos and notes"
+        icon="ri:image-add-line"
+        :is-dark-mode="isDarkMode"
+        tag="NuxtLink"
+        to="/plat-portal"
+        @click="$emit('close')"
+      />
+    </SettingsListGroup>
+
+    <SettingsListGroup
       v-if="staffRootEntry"
       :is-dark-mode="isDarkMode"
     >
@@ -129,7 +144,7 @@ const {
   fetchInstructorEndorsements,
 } = useEndorsements()
 const navGroups = SETTINGS_NAV_GROUPS
-const { staffRootEntry } = usePlatStaffMenu()
+const { staffRootEntry, hasPlatPortal } = usePlatStaffMenu()
 
 onMounted(() => {
   void Promise.all([fetchMyEndorsements(), fetchInstructorEndorsements()])

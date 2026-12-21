@@ -262,6 +262,7 @@
         isDarkMode ? '' : ''
       ]"
     >
+      <PlatPortalDashboardCard :is-dark-mode="isDarkMode" />
       <section
         v-show="showFcvFetchPanel && !isIos"
         class="print:hidden"
@@ -6983,6 +6984,7 @@ import {
   jsonBackupSavedToast,
 } from '../utils/logbookBackupWarnings'
 import LoadingAnimation from '../components/LoadingAnimation.vue'
+import PlatPortalDashboardCard from '../components/plat/PlatPortalDashboardCard.vue'
 import {
   CATEGORY_CLASS_TIME_HELP,
   shouldShowAnyEntryFormField,

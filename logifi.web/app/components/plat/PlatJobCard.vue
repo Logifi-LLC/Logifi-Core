@@ -24,6 +24,14 @@
     <p v-if="(session.notesCount ?? 0) > 0" class="text-sm" :class="muted">
       Notes ({{ session.notesCount }})
     </p>
+    <div
+      v-if="session.pilotNotes"
+      class="rounded-lg border p-3"
+      :class="isDarkMode ? 'border-white/10 bg-gray-950' : 'border-gray-200 bg-gray-50'"
+    >
+      <p class="text-sm font-medium">Pilot notes</p>
+      <p class="mt-1 whitespace-pre-wrap text-sm" :class="muted">{{ session.pilotNotes }}</p>
+    </div>
     <div class="h-2 overflow-hidden rounded-full" :class="isDarkMode ? 'bg-gray-800' : 'bg-gray-100'">
       <div class="h-2 bg-blue-600" :style="{ width: `${platJobProgressPercent(session.counts)}%` }" />
     </div>
@@ -94,6 +102,7 @@ type JobSession = {
     total: number
   }
   notesCount?: number
+  pilotNotes?: string | null
 }
 
 const props = defineProps<{

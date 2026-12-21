@@ -33,10 +33,12 @@ describe('usePlatStaffMenu', () => {
 
   it('returns no entries when logged out', async () => {
     const { usePlatStaffMenu } = await import('../usePlatStaffMenu')
-    const { staffRootEntry, adminLinks } = usePlatStaffMenu()
+    const { staffRootEntry, adminLinks, hasPlatPortal, hasActivePlatSession } = usePlatStaffMenu()
     await flushPromises()
     expect(staffRootEntry.value).toBeNull()
     expect(adminLinks.value).toEqual([])
+    expect(hasPlatPortal.value).toBe(false)
+    expect(hasActivePlatSession.value).toBe(false)
     expect(apiFetchMock).not.toHaveBeenCalled()
   })
 
@@ -46,20 +48,27 @@ describe('usePlatStaffMenu', () => {
     authState.token = 'fiction-token'
     apiFetchMock.mockRejectedValueOnce(new Error('unavailable'))
     const { usePlatStaffMenu } = await import('../usePlatStaffMenu')
-    const { staffRootEntry, adminLinks } = usePlatStaffMenu()
+    const { staffRootEntry, adminLinks, hasPlatPortal } = usePlatStaffMenu()
     await flushPromises()
     expect(staffRootEntry.value).toBeNull()
     expect(adminLinks.value).toEqual([])
+    expect(hasPlatPortal.value).toBe(false)
   })
 
   it('returns Admin root and four admin sub-links after an admin role lookup', async () => {
     authState.isAuthenticated = ref(true)
     authState.user = ref({ id: '11111111-1111-4111-8111-111111111111' })
     authState.token = 'fiction-token'
-    apiFetchMock.mockResolvedValueOnce({ role: 'admin' })
+    apiFetchMock.mockResolvedValueOnce({
+      role: 'admin',
+      hasPlatPortal: true,
+      hasActivePlatSession: true,
+    })
     const { usePlatStaffMenu } = await import('../usePlatStaffMenu')
-    const { staffRootEntry, adminLinks } = usePlatStaffMenu()
+    const { staffRootEntry, adminLinks, hasPlatPortal, hasActivePlatSession } = usePlatStaffMenu()
     await flushPromises()
+    expect(hasPlatPortal.value).toBe(true)
+    expect(hasActivePlatSession.value).toBe(true)
     expect(staffRootEntry.value).toEqual({ kind: 'admin', icon: 'ri:shield-user-line' })
     expect(adminLinks.value).toEqual([
       { label: 'Plat Jobs', to: '/admin?tab=ops', icon: 'ri:briefcase-line' },

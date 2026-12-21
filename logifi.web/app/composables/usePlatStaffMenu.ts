@@ -4,6 +4,8 @@ import { platAdminMenuLinks, platStaffMenuRoot } from '~/utils/platStaffMenu'
 import { useAuth } from '~/composables/useAuth'
 
 const role = ref<string | null>(null)
+const hasPlatPortal = ref(false)
+const hasActivePlatSession = ref(false)
 const loadFailed = ref(false)
 const loadedForUserId = ref<string | null>(null)
 let inFlight: Promise<void> | null = null
@@ -32,6 +34,8 @@ export function usePlatStaffMenu() {
     const token = getAccessToken()
     if (!isAuthenticated.value || !userId || !token) {
       role.value = null
+      hasPlatPortal.value = false
+      hasActivePlatSession.value = false
       loadFailed.value = false
       loadedForUserId.value = null
       return
@@ -44,14 +48,22 @@ export function usePlatStaffMenu() {
 
     inFlight = (async () => {
       try {
-        const result = await apiFetch<{ role: string }>('/api/plat/me', {
+        const result = await apiFetch<{
+          role: string
+          hasPlatPortal?: boolean
+          hasActivePlatSession?: boolean
+        }>('/api/plat/me', {
           headers: { Authorization: `Bearer ${token}` },
         })
         role.value = result.role
+        hasPlatPortal.value = result.hasPlatPortal === true
+        hasActivePlatSession.value = result.hasActivePlatSession === true
         loadFailed.value = false
         loadedForUserId.value = userId
       } catch {
         role.value = null
+        hasPlatPortal.value = false
+        hasActivePlatSession.value = false
         loadFailed.value = true
         loadedForUserId.value = userId
       } finally {
@@ -70,5 +82,5 @@ export function usePlatStaffMenu() {
     { immediate: true }
   )
 
-  return { staffRootEntry, adminLinks, refresh }
+  return { staffRootEntry, adminLinks, hasPlatPortal, hasActivePlatSession, refresh }
 }
