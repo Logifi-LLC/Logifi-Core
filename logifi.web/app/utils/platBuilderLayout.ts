@@ -1,9 +1,9 @@
+import { builderRowsWithData, gridToEntries } from '~/composables/useLogbookBuilderImport'
 import type { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
-import type { BuilderLayout, BuilderTemplateColumn } from '~/utils/logbookBuilderTypes'
+import type { BuilderColumn, BuilderLayout, BuilderTemplateColumn } from '~/utils/logbookBuilderTypes'
 import type { DigifiScanRow } from '~/utils/digifiTypes'
-import { normalizeDigifiDateCell } from '~/utils/digifiDateNormalize'
-import type { DigifiSpreadYearState } from '~/utils/digifiSpreadYear'
-import type { LogbookColumnKey } from '~/utils/logbookTypes'
+import type { LogEntry, LogbookColumnKey } from '~/utils/logbookTypes'
+import { absorbQualificationTags } from '~/utils/qualificationTags'
 import { emptyPlatEditorRow, type PlatEditorRow } from '~/utils/platOpsView'
 
 export type PlatGridHandle = ReturnType<typeof useLogbookBuilderGrid>
@@ -17,28 +17,16 @@ export type PlatBuilderLayout = {
   columns: BuilderTemplateColumn[]
 }
 
-function parseFromTo(val: string): { departure: string; destination: string } {
-  const raw = (val || '').trim()
-  const parts = raw.split(/\s*[→\-–]\s*|\s+/).map((p) => p.trim()).filter(Boolean)
-  if (parts.length >= 2) {
-    return {
-      departure: parts[0] || '',
-      destination: parts[1] || '',
-    }
-  }
-  if (parts.length === 1) {
-    return { departure: parts[0] || '', destination: '' }
-  }
-  return { departure: '', destination: '' }
-}
-
 const FIELD_TO_ROW: Partial<Record<LogbookColumnKey, keyof PlatEditorRow>> = {
   date: 'date',
   aircraft: 'aircraft',
   identification: 'registration',
   departure: 'departure',
-  fromTo: 'departure',
   destination: 'destination',
+  route: 'route',
+  role: 'role',
+  categoryClass: 'aircraftCategoryClass',
+  flightNumber: 'flightNumber',
   total: 'total',
   pic: 'pic',
   sic: 'sic',
@@ -53,7 +41,11 @@ const FIELD_TO_ROW: Partial<Record<LogbookColumnKey, keyof PlatEditorRow>> = {
   solo: 'solo',
   nvg: 'nvg',
   approach: 'approaches',
+  approachType: 'approachType',
+  pilots: 'trainingElements',
+  pilotRole: 'trainingInstructor',
   remarks: 'remarks',
+  simulator: 'simulator',
 }
 
 function asScanRows(value: unknown): DigifiScanRow[] {
@@ -63,6 +55,68 @@ function asScanRows(value: unknown): DigifiScanRow[] {
     const record = row as { rowIndex?: unknown; cells?: unknown }
     return typeof record.rowIndex === 'number' && !!record.cells && typeof record.cells === 'object'
   })
+}
+
+function cellValue(row: { cells?: Record<string, string> }, columns: BuilderColumn[], key: LogbookColumnKey): string {
+  const column = columns.find((item) => item.fieldKey === key)
+  if (!column) return ''
+  return (row.cells?.[column.id] ?? '').trim()
+}
+
+function numberText(value: number | null | undefined): string {
+  return value == null || !Number.isFinite(value) ? '' : String(value)
+}
+
+function platEditorRowFromDigifiEntry(
+  entry: LogEntry,
+  source: { cells?: Record<string, string> },
+  columns: BuilderColumn[]
+): PlatEditorRow {
+  const mapped = emptyPlatEditorRow()
+  const dateCell = cellValue(source, columns, 'date')
+  const fromToCell = cellValue(source, columns, 'fromTo')
+  const departureCell = cellValue(source, columns, 'departure')
+  const destinationCell = cellValue(source, columns, 'destination')
+  const aircraftCell = cellValue(source, columns, 'aircraft')
+  const identCell = cellValue(source, columns, 'identification')
+
+  mapped.date = dateCell ? entry.date : ''
+  mapped.departure = fromToCell || departureCell ? (entry.departure === 'UNKNOWN' ? '' : entry.departure) : ''
+  mapped.destination = fromToCell || destinationCell ? (entry.destination === 'UNKNOWN' ? '' : entry.destination) : ''
+  mapped.aircraft = aircraftCell ? (entry.aircraftMakeModel === 'Unknown' ? aircraftCell : entry.aircraftMakeModel) : ''
+  mapped.registration = identCell ? (entry.registration === 'N00000' ? identCell : entry.registration) : ''
+  mapped.route = entry.route || ''
+  mapped.role = entry.role || ''
+  mapped.aircraftCategoryClass = entry.aircraftCategoryClass || ''
+  mapped.categoryClassTime = numberText(entry.categoryClassTime)
+  mapped.flightNumber = entry.flightNumber || ''
+  mapped.total = numberText(entry.flightTime.total)
+  mapped.pic = numberText(entry.flightTime.pic)
+  mapped.sic = numberText(entry.flightTime.sic)
+  mapped.night = numberText(entry.flightTime.night)
+  mapped.crossCountry = numberText(entry.flightTime.crossCountry)
+  mapped.actualInstrument = numberText(entry.flightTime.actualInstrument)
+  mapped.simulatedInstrument = numberText(entry.flightTime.simulatedInstrument)
+  mapped.dayLandings = numberText(entry.performance.dayLandings)
+  mapped.nightLandings = numberText(entry.performance.nightLandings)
+  mapped.dualReceived = numberText(entry.flightTime.dual)
+  mapped.dualGiven = numberText(entry.flightTime.dualGiven)
+  mapped.solo = numberText(entry.flightTime.solo)
+  mapped.nvg = numberText(entry.flightTime.nvg)
+  mapped.approaches = numberText(entry.performance.approachCount)
+  mapped.approachType = entry.performance.approachType || ''
+  mapped.approachesList = entry.performance.approaches ?? []
+  mapped.remarks = entry.remarks || ''
+  mapped.flightConditions = [...(entry.flightConditions ?? [])]
+  const folded = absorbQualificationTags(entry)
+  mapped.tags = [...(folded.tags ?? [])]
+  mapped.isTurbine = folded.isTurbine ?? null
+  mapped.isComplex = folded.isComplex ?? null
+  mapped.trainingElements = entry.trainingElements || ''
+  mapped.trainingInstructor = entry.trainingInstructor || ''
+  mapped.logbookType = entry.logbookType === 'simulator' ? 'simulator' : 'flight'
+  mapped.simulator = cellValue(source, columns, 'simulator')
+  return mapped
 }
 
 export function serializePlatGridLayout(grid: PlatGridHandle, name = 'Pilot layout'): PlatBuilderLayout {
@@ -112,38 +166,14 @@ export function applyPlatOcrToGrid(grid: PlatGridHandle, ocrJson: unknown): void
 
 export function platRowsFromBuilderGrid(grid: PlatGridHandle): PlatEditorRow[] {
   const columns = grid.visibleColumns.value
-  let lastDateIso: string | null = null
-  const spreadYear: DigifiSpreadYearState = { year: null }
-  return grid.rows.value
-    .map((row) => {
-      const mapped = emptyPlatEditorRow()
-      for (const column of columns) {
-        const value = (row.cells[column.id] ?? '').trim()
-        if (!value || !column.fieldKey) continue
-        if (column.fieldKey === 'fromTo') {
-          const split = parseFromTo(value)
-          if (split.departure) mapped.departure = split.departure
-          if (split.destination) mapped.destination = split.destination
-          continue
-        }
-        const target = FIELD_TO_ROW[column.fieldKey]
-        if (!target) continue
-        mapped[target] = value
-      }
-      if (mapped.date) {
-        mapped.date = normalizeDigifiDateCell(
-          mapped.date,
-          grid.defaultYear.value,
-          lastDateIso,
-          spreadYear
-        )
-        if (mapped.date) lastDateIso = mapped.date
-      }
-      return mapped
-    })
-    .filter((row) =>
-      Object.entries(row).some(([key, value]) => key !== 'note' && String(value).trim().length > 0)
-    )
+  const sourceRows = builderRowsWithData(columns, grid.rows.value)
+  const entries = gridToEntries({
+    columns,
+    rows: grid.rows.value,
+    defaultRole: grid.defaultImportRole.value || 'PIC',
+    defaultYear: grid.defaultYear.value,
+  })
+  return entries.map((entry, index) => platEditorRowFromDigifiEntry(entry, sourceRows[index] ?? { cells: {} }, columns))
 }
 
 export function restorePlatRowsToGrid(grid: PlatGridHandle, rows: PlatEditorRow[]): void {
@@ -154,14 +184,21 @@ export function restorePlatRowsToGrid(grid: PlatGridHandle, rows: PlatEditorRow[
     for (const column of columns) {
       if (!column.fieldKey) continue
       if (column.fieldKey === 'fromTo') {
-        const combined = [row.departure, row.destination].filter((part) => part.trim()).join(' → ')
+        const routeParts = (row.route ?? '').trim().split(/\s+/).filter(Boolean)
+        const combined = [row.departure, ...routeParts, row.destination].filter((part) => part.trim()).join(' → ')
         if (combined) grid.setCell(rowIndex, column.id, combined)
+        continue
+      }
+      if (column.fieldKey === 'conditions') {
+        const conditions = (row.flightConditions ?? []).join(', ')
+        if (conditions) grid.setCell(rowIndex, column.id, conditions)
         continue
       }
       const target = FIELD_TO_ROW[column.fieldKey]
       if (!target) continue
-      const value = row[target]?.trim()
-      if (value) grid.setCell(rowIndex, column.id, value)
+      const value = row[target]
+      if (typeof value === 'string' && value.trim()) grid.setCell(rowIndex, column.id, value)
     }
+    if (row.tags?.length) grid.setRowTags(rowIndex, row.tags)
   })
 }

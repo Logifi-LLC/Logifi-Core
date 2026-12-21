@@ -1,4 +1,5 @@
 import type { Database } from '../../app/types/database'
+import { absorbQualificationTags } from '../../app/utils/qualificationTags'
 
 export type PlatFlightRow = Record<string, unknown>
 
@@ -85,6 +86,14 @@ function buildPerformance(row: PlatFlightRow): Record<string, unknown> {
     ['approachCount', 'approach_count', 'approaches', 'approach']
   )
   if (approachCount !== undefined) performance.approachCount = approachCount
+  const approachType = readString(
+    { ...performance, ...row },
+    ['approachType', 'approach_type']
+  )
+  if (approachType) performance.approachType = approachType
+  if (!Array.isArray(performance.approaches) && Array.isArray(row.approachesList)) {
+    performance.approaches = row.approachesList
+  }
   return performance
 }
 
@@ -94,6 +103,17 @@ function readString(row: Record<string, unknown>, keys: string[]): string {
     if (typeof value === 'string' && value.trim()) return value.trim()
   }
   return ''
+}
+
+function readStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+}
+
+function readBool(value: unknown): boolean | null {
+  if (value === true) return true
+  if (value === false) return false
+  return null
 }
 
 export function extractPlatFlightRows(source: unknown): PlatFlightRow[] {
@@ -158,30 +178,43 @@ export function mapPlatRowToLogEntry(input: {
   if (!date || !aircraft || !registration || !departure || !destination) return null
 
   const role = readString(input.row, ['role']) || 'PIC'
-  const category = readString(input.row, ['aircraft_category_class', 'aircraftCategoryClass', 'category']) || 'ASEL'
+  const category =
+    readString(input.row, ['aircraft_category_class', 'aircraftCategoryClass', 'category']) ||
+    'Airplane Single Engine Land'
   const flightTime = buildFlightTime(input.row)
   const performance = buildPerformance(input.row)
-  const conditions = Array.isArray(input.row.flight_conditions)
-    ? input.row.flight_conditions.filter((item): item is string => typeof item === 'string')
-    : Array.isArray(input.row.flightConditions)
-      ? input.row.flightConditions.filter((item): item is string => typeof item === 'string')
-      : []
+  const conditions = readStringList(input.row.flight_conditions ?? input.row.flightConditions)
+  const folded = absorbQualificationTags({
+    aircraftMakeModel: aircraft,
+    tags: readStringList(input.row.tags),
+    isTurbine: readBool(input.row.is_turbine ?? input.row.isTurbine),
+    isComplex: readBool(input.row.is_complex ?? input.row.isComplex),
+  })
+  const categoryClassTime = readNumber(input.row, ['category_class_time', 'categoryClassTime'])
+  const logbookType = readString(input.row, ['logbook_type', 'logbookType']) === 'simulator' ? 'simulator' : 'flight'
 
   return {
     user_id: input.userId,
     date,
     role,
     aircraft_category_class: category,
+    category_class_time: categoryClassTime ?? null,
     aircraft_make_model: aircraft,
     registration,
     departure,
     destination,
     route: readString(input.row, ['route']) || null,
     flight_number: readString(input.row, ['flight_number', 'flightNumber']) || null,
+    training_elements: readString(input.row, ['training_elements', 'trainingElements']) || null,
+    training_instructor: readString(input.row, ['training_instructor', 'trainingInstructor']) || null,
     remarks: readString(input.row, ['remarks']) || null,
     flight_time: flightTime,
     performance,
     flight_conditions: conditions,
+    tags: folded.tags ?? [],
+    logbook_type: logbookType,
+    is_turbine: folded.isTurbine === true ? true : folded.isTurbine === false ? false : null,
+    is_complex: folded.isComplex === true ? true : folded.isComplex === false ? false : null,
     is_imported: true,
     import_source: 'plat',
     import_batch_id: input.batchId,

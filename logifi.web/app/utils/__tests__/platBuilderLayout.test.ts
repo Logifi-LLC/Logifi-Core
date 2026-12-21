@@ -4,8 +4,10 @@ import {
   applyPlatOcrToGrid,
   platRowsFromBuilderGrid,
   restorePlatLayoutToGrid,
+  restorePlatRowsToGrid,
   serializePlatGridLayout,
 } from '../platBuilderLayout'
+import { correctionsFromRows, rowsFromExtracted } from '../platOpsView'
 
 describe('plat builder layout and rows', () => {
   it('serializes the real grid layout and restores it later', () => {
@@ -106,5 +108,147 @@ describe('plat builder layout and rows', () => {
       columns: saved.columns,
     })
     expect(next.defaultYear.value).toBe(2018)
+  })
+
+  it('keeps Digifi route, role, category, conditions, sim, approaches, tags, training, and flight number', () => {
+    const grid = useLogbookBuilderGrid()
+    restorePlatLayoutToGrid(grid, {
+      name: 'Full Digifi layout',
+      layout: 'single',
+      splitIndex: null,
+      defaultRowCount: 8,
+      defaultYear: 2018,
+      columns: [
+        { id: 'col-date', label: 'Date', fieldKey: 'date', order: 0 },
+        { id: 'col-from-to', label: 'From → To', fieldKey: 'fromTo', order: 1 },
+        { id: 'col-route', label: 'Route', fieldKey: 'route', order: 2 },
+        { id: 'col-role', label: 'Role', fieldKey: 'role', order: 3 },
+        { id: 'col-cat', label: 'Cat/Class', fieldKey: 'categoryClass', order: 4 },
+        { id: 'col-aircraft', label: 'Aircraft', fieldKey: 'aircraft', order: 5 },
+        { id: 'col-ident', label: 'Ident', fieldKey: 'identification', order: 6 },
+        { id: 'col-cond', label: 'Conditions', fieldKey: 'conditions', order: 7 },
+        { id: 'col-sim', label: 'Sim', fieldKey: 'simulator', order: 8 },
+        { id: 'col-total', label: 'Total', fieldKey: 'total', order: 9 },
+        { id: 'col-night', label: 'Night', fieldKey: 'night', order: 10 },
+        { id: 'col-xc', label: 'XC', fieldKey: 'xc', order: 11 },
+        { id: 'col-dualr', label: 'Dual R', fieldKey: 'dualR', order: 12 },
+        { id: 'col-dualg', label: 'Dual G', fieldKey: 'dualG', order: 13 },
+        { id: 'col-solo', label: 'Solo', fieldKey: 'solo', order: 14 },
+        { id: 'col-nvg', label: 'NVG', fieldKey: 'nvg', order: 15 },
+        { id: 'col-appr', label: 'Approach', fieldKey: 'approach', order: 16 },
+        { id: 'col-appr-type', label: 'Approach Type', fieldKey: 'approachType', order: 17 },
+        { id: 'col-pilots', label: 'Pilots', fieldKey: 'pilots', order: 18 },
+        { id: 'col-pilot-role', label: 'Pilot Role', fieldKey: 'pilotRole', order: 19 },
+        { id: 'col-flt', label: 'Flt #', fieldKey: 'flightNumber', order: 20 },
+        { id: 'col-day', label: 'Day', fieldKey: null, order: 21, columnKind: 'day' },
+        { id: 'col-complex', label: 'Complex', fieldKey: null, order: 22, columnKind: 'custom' },
+      ],
+    })
+    grid.defaultImportRole.value = 'PIC'
+    grid.setCell(0, 'col-date', '8/23')
+    grid.setCell(0, 'col-from-to', 'KLAF-KIND-KLAF')
+    grid.setCell(0, 'col-role', 'SIC')
+    grid.setCell(0, 'col-cat', 'AMEL')
+    grid.setCell(0, 'col-aircraft', 'PA44')
+    grid.setCell(0, 'col-ident', 'N44FICT')
+    grid.setCell(0, 'col-cond', 'nightVfr')
+    grid.setCell(0, 'col-total', '1.5')
+    grid.setCell(0, 'col-xc', '1.5')
+    grid.setCell(0, 'col-dualr', '1.5')
+    grid.setCell(0, 'col-dualg', '0.2')
+    grid.setCell(0, 'col-solo', '0.4')
+    grid.setCell(0, 'col-nvg', '0.3')
+    grid.setCell(0, 'col-appr', '2')
+    grid.setCell(0, 'col-appr-type', 'ILS')
+    grid.setCell(0, 'col-pilots', 'Jane Doe')
+    grid.setCell(0, 'col-pilot-role', 'Instructor')
+    grid.setCell(0, 'col-flt', 'FICT42')
+    grid.setCell(0, 'col-day', '1.2')
+    grid.setCell(0, 'col-complex', '1')
+    grid.setRowTags(0, ['Checkride', 'Turbine'])
+
+    const row = platRowsFromBuilderGrid(grid)[0]
+    expect(row).toMatchObject({
+      date: '2018-08-23',
+      departure: 'KLAF',
+      destination: 'KIND',
+      route: 'KLAF',
+      role: 'SIC',
+      aircraftCategoryClass: 'AMEL',
+      aircraft: 'PA44',
+      registration: 'N44FICT',
+      dualReceived: '1.5',
+      dualGiven: '0.2',
+      solo: '0.4',
+      nvg: '0.3',
+      approaches: '2',
+      approachType: 'ILS',
+      trainingElements: 'Jane Doe',
+      trainingInstructor: 'Instructor',
+      flightNumber: 'FICT42',
+      night: '0.3',
+    })
+    expect(row?.flightConditions).toEqual(expect.arrayContaining(['nightVfr', 'crossCountry', 'nvg']))
+    expect(row?.tags).toEqual(expect.arrayContaining(['Checkride']))
+    expect(row?.tags).not.toEqual(expect.arrayContaining(['Complex']))
+    expect(row?.isTurbine).toBe(true)
+    expect(row?.isComplex).toBe(true)
+    expect(row?.approachesList).toEqual([{ type: 'ILS', count: 2 }])
+
+    const packed = correctionsFromRows([row!])
+    const restored = rowsFromExtracted(packed)[0]
+    expect(restored).toMatchObject({
+      route: 'KLAF',
+      role: 'SIC',
+      aircraftCategoryClass: 'AMEL',
+      approachType: 'ILS',
+      trainingElements: 'Jane Doe',
+      trainingInstructor: 'Instructor',
+      flightNumber: 'FICT42',
+    })
+
+    const next = useLogbookBuilderGrid()
+    restorePlatLayoutToGrid(next, serializePlatGridLayout(grid, 'Full Digifi layout'))
+    restorePlatRowsToGrid(next, [restored!])
+    expect(next.rows.value[0]?.cells['col-route'] || next.rows.value[0]?.cells['col-from-to']).toBeTruthy()
+    expect(next.rows.value[0]?.cells['col-role']).toBe('SIC')
+    expect(next.rows.value[0]?.cells['col-cat']).toBe('AMEL')
+    expect(next.rows.value[0]?.cells['col-appr-type']).toBe('ILS')
+    expect(next.rows.value[0]?.cells['col-pilots']).toBe('Jane Doe')
+    expect(next.rows.value[0]?.cells['col-pilot-role']).toBe('Instructor')
+    expect(next.rows.value[0]?.cells['col-flt']).toBe('FICT42')
+    expect(next.rows.value[0]?.tags).toEqual(expect.arrayContaining(['Checkride']))
+  })
+
+  it('keeps a dedicated route column and a simulator row', () => {
+    const grid = useLogbookBuilderGrid()
+    restorePlatLayoutToGrid(grid, {
+      name: 'Route and sim',
+      layout: 'single',
+      splitIndex: null,
+      defaultRowCount: 4,
+      columns: [
+        { id: 'col-date', label: 'Date', fieldKey: 'date', order: 0 },
+        { id: 'col-from', label: 'From', fieldKey: 'departure', order: 1 },
+        { id: 'col-to', label: 'To', fieldKey: 'destination', order: 2 },
+        { id: 'col-route', label: 'Route', fieldKey: 'route', order: 3 },
+        { id: 'col-sim', label: 'Sim', fieldKey: 'simulator', order: 4 },
+        { id: 'col-aircraft', label: 'Aircraft', fieldKey: 'aircraft', order: 5 },
+        { id: 'col-ident', label: 'Ident', fieldKey: 'identification', order: 6 },
+        { id: 'col-total', label: 'Total', fieldKey: 'total', order: 7 },
+      ],
+    })
+    grid.setCell(0, 'col-date', '2018-08-23')
+    grid.setCell(0, 'col-from', 'KPAO')
+    grid.setCell(0, 'col-to', 'KSFO')
+    grid.setCell(0, 'col-route', 'SUNOL')
+    grid.setCell(0, 'col-sim', 'FTD')
+    grid.setCell(0, 'col-aircraft', 'PA44')
+    grid.setCell(0, 'col-ident', 'N44FICT')
+    grid.setCell(0, 'col-total', '1.2')
+    expect(platRowsFromBuilderGrid(grid)[0]).toMatchObject({
+      route: 'SUNOL',
+      logbookType: 'simulator',
+    })
   })
 })

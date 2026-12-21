@@ -20,6 +20,21 @@ export type PlatEditorRow = {
   approaches?: string
   remarks: string
   note: string
+  route?: string
+  role?: string
+  aircraftCategoryClass?: string
+  categoryClassTime?: string
+  flightConditions?: string[]
+  logbookType?: 'flight' | 'simulator'
+  simulator?: string
+  approachType?: string
+  approachesList?: Array<{ type: string; count: number }>
+  tags?: string[]
+  isTurbine?: boolean | null
+  isComplex?: boolean | null
+  trainingElements?: string
+  trainingInstructor?: string
+  flightNumber?: string
 }
 
 const ANALYTICS_LABELS: Record<string, string> = {
@@ -53,6 +68,29 @@ function readText(row: Record<string, unknown>, keys: string[]): string {
   return ''
 }
 
+function readStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+}
+
+function readApproaches(value: unknown): Array<{ type: string; count: number }> {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    const record = asRecord(item)
+    if (!record) return []
+    const type = typeof record.type === 'string' ? record.type : ''
+    const count = typeof record.count === 'number' ? record.count : Number(record.count)
+    if (!Number.isFinite(count)) return []
+    return [{ type, count }]
+  })
+}
+
+function readBool(value: unknown): boolean | null {
+  if (value === true) return true
+  if (value === false) return false
+  return null
+}
+
 function numberOrNull(value: string): number | null {
   if (!value.trim()) return null
   const n = Number(value)
@@ -82,6 +120,21 @@ export function emptyPlatEditorRow(): PlatEditorRow {
     approaches: '',
     remarks: '',
     note: '',
+    route: '',
+    role: '',
+    aircraftCategoryClass: '',
+    categoryClassTime: '',
+    flightConditions: [],
+    logbookType: 'flight',
+    simulator: '',
+    approachType: '',
+    approachesList: [],
+    tags: [],
+    isTurbine: null,
+    isComplex: null,
+    trainingElements: '',
+    trainingInstructor: '',
+    flightNumber: '',
   }
 }
 
@@ -143,6 +196,22 @@ export function rowsFromExtracted(value: unknown): PlatEditorRow[] {
         readText(row, ['approaches', 'approach', 'approach_count', 'approachCount']),
       remarks: readText(row, ['remarks']),
       note: readText(row, ['note']),
+      route: readText(row, ['route']),
+      role: readText(row, ['role']),
+      aircraftCategoryClass: readText(row, ['aircraft_category_class', 'aircraftCategoryClass', 'category']),
+      categoryClassTime: readText(row, ['category_class_time', 'categoryClassTime']),
+      flightConditions: readStringList(row.flight_conditions ?? row.flightConditions),
+      logbookType: readText(row, ['logbook_type', 'logbookType']) === 'simulator' ? 'simulator' : 'flight',
+      simulator: readText(row, ['simulator']),
+      approachType:
+        readText(performance, ['approachType']) || readText(row, ['approachType', 'approach_type']),
+      approachesList: readApproaches(performance.approaches ?? row.approachesList),
+      tags: readStringList(row.tags),
+      isTurbine: readBool(row.is_turbine ?? row.isTurbine),
+      isComplex: readBool(row.is_complex ?? row.isComplex),
+      trainingElements: readText(row, ['training_elements', 'trainingElements', 'pilots']),
+      trainingInstructor: readText(row, ['training_instructor', 'trainingInstructor', 'pilotRole']),
+      flightNumber: readText(row, ['flight_number', 'flightNumber']),
     }
   })
 }
@@ -187,7 +256,22 @@ export function correctionsFromRows(rows: PlatEditorRow[]): Array<Record<string,
       dayLandings: numberOrNull(row.dayLandings),
       nightLandings: numberOrNull(row.nightLandings),
       approachCount: numberOrNull(row.approaches ?? ''),
+      approachType: (row.approachType ?? '').trim() || null,
+      approaches: row.approachesList ?? [],
     },
+    route: row.route ?? '',
+    role: row.role ?? '',
+    aircraft_category_class: row.aircraftCategoryClass ?? '',
+    category_class_time: numberOrNull(row.categoryClassTime ?? ''),
+    flight_conditions: row.flightConditions ?? [],
+    logbook_type: row.logbookType ?? 'flight',
+    simulator: row.simulator ?? '',
+    tags: row.tags ?? [],
+    is_turbine: row.isTurbine ?? null,
+    is_complex: row.isComplex ?? null,
+    training_elements: row.trainingElements ?? '',
+    training_instructor: row.trainingInstructor ?? '',
+    flight_number: row.flightNumber ?? '',
   }))
 }
 
