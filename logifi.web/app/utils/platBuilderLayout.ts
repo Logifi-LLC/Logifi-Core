@@ -30,6 +30,11 @@ const FIELD_TO_ROW: Partial<Record<LogbookColumnKey, keyof PlatEditorRow>> = {
   hood: 'simulatedInstrument',
   dayLandings: 'dayLandings',
   nightLandings: 'nightLandings',
+  dualR: 'dualReceived',
+  dualG: 'dualGiven',
+  solo: 'solo',
+  nvg: 'nvg',
+  approach: 'approaches',
   remarks: 'remarks',
 }
 

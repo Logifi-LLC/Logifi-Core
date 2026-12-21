@@ -13,6 +13,11 @@ export type PlatEditorRow = {
   simulatedInstrument: string
   dayLandings: string
   nightLandings: string
+  dualReceived?: string
+  dualGiven?: string
+  solo?: string
+  nvg?: string
+  approaches?: string
   remarks: string
   note: string
 }
@@ -70,6 +75,11 @@ export function emptyPlatEditorRow(): PlatEditorRow {
     simulatedInstrument: '',
     dayLandings: '',
     nightLandings: '',
+    dualReceived: '',
+    dualGiven: '',
+    solo: '',
+    nvg: '',
+    approaches: '',
     remarks: '',
     note: '',
   }
@@ -121,6 +131,16 @@ export function rowsFromExtracted(value: unknown): PlatEditorRow[] {
       dayLandings: readText(performance, ['dayLandings']) || readText(row, ['day_landings', 'dayLandings']),
       nightLandings:
         readText(performance, ['nightLandings']) || readText(row, ['night_landings', 'nightLandings']),
+      dualReceived:
+        readText(flightTime, ['dual', 'dualReceived']) ||
+        readText(row, ['dualReceived', 'dual_received', 'dualR', 'dual']),
+      dualGiven:
+        readText(flightTime, ['dualGiven']) || readText(row, ['dualGiven', 'dual_given', 'dualG']),
+      solo: readText(flightTime, ['solo']) || readText(row, ['solo']),
+      nvg: readText(flightTime, ['nvg']) || readText(row, ['nvg']),
+      approaches:
+        readText(performance, ['approachCount', 'approaches']) ||
+        readText(row, ['approaches', 'approach', 'approach_count', 'approachCount']),
       remarks: readText(row, ['remarks']),
       note: readText(row, ['note']),
     }
@@ -143,6 +163,11 @@ export function correctionsFromRows(rows: PlatEditorRow[]): Array<Record<string,
     simulated_instrument: numberOrNull(row.simulatedInstrument),
     day_landings: numberOrNull(row.dayLandings),
     night_landings: numberOrNull(row.nightLandings),
+    dual: numberOrNull(row.dualReceived ?? ''),
+    dual_given: numberOrNull(row.dualGiven ?? ''),
+    solo: numberOrNull(row.solo ?? ''),
+    nvg: numberOrNull(row.nvg ?? ''),
+    approaches: numberOrNull(row.approaches ?? ''),
     remarks: row.remarks,
     note: row.note,
     flight_time: {
@@ -153,10 +178,15 @@ export function correctionsFromRows(rows: PlatEditorRow[]): Array<Record<string,
       crossCountry: numberOrNull(row.crossCountry),
       actualInstrument: numberOrNull(row.actualInstrument),
       simulatedInstrument: numberOrNull(row.simulatedInstrument),
+      dual: numberOrNull(row.dualReceived ?? ''),
+      dualGiven: numberOrNull(row.dualGiven ?? ''),
+      solo: numberOrNull(row.solo ?? ''),
+      nvg: numberOrNull(row.nvg ?? ''),
     },
     performance: {
       dayLandings: numberOrNull(row.dayLandings),
       nightLandings: numberOrNull(row.nightLandings),
+      approachCount: numberOrNull(row.approaches ?? ''),
     },
   }))
 }

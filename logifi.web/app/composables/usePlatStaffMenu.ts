@@ -11,10 +11,16 @@ export type PlatTrackerPayload = {
   uploadsSubmittedAt: string | null
 }
 
+export type PlatPublishPayload = {
+  sessionId: string
+  importedEntries: number
+}
+
 const role = ref<string | null>(null)
 const hasPlatPortal = ref(false)
 const hasActivePlatSession = ref(false)
 const platTracker = ref<PlatTrackerPayload | null>(null)
+const platPublish = ref<PlatPublishPayload | null>(null)
 const loadFailed = ref(false)
 const loadedForUserId = ref<string | null>(null)
 let inFlight: Promise<void> | null = null
@@ -24,6 +30,7 @@ function resetPlatMenu() {
   hasPlatPortal.value = false
   hasActivePlatSession.value = false
   platTracker.value = null
+  platPublish.value = null
   loadFailed.value = false
   loadedForUserId.value = null
 }
@@ -67,6 +74,7 @@ export function usePlatStaffMenu() {
           hasPlatPortal?: boolean
           hasActivePlatSession?: boolean
           platTracker?: PlatTrackerPayload | null
+          platPublish?: PlatPublishPayload | null
         }>('/api/plat/me', {
           headers: { Authorization: `Bearer ${token}` },
         })
@@ -74,6 +82,7 @@ export function usePlatStaffMenu() {
         hasPlatPortal.value = result.hasPlatPortal === true
         hasActivePlatSession.value = result.hasActivePlatSession === true
         platTracker.value = result.platTracker ?? null
+        platPublish.value = result.platPublish ?? null
         loadFailed.value = false
         loadedForUserId.value = userId
       } catch {
@@ -81,6 +90,7 @@ export function usePlatStaffMenu() {
         hasPlatPortal.value = false
         hasActivePlatSession.value = false
         platTracker.value = null
+        platPublish.value = null
         loadFailed.value = true
         loadedForUserId.value = userId
       } finally {
@@ -99,5 +109,13 @@ export function usePlatStaffMenu() {
     { immediate: true }
   )
 
-  return { staffRootEntry, adminLinks, hasPlatPortal, hasActivePlatSession, platTracker, refresh }
+  return {
+    staffRootEntry,
+    adminLinks,
+    hasPlatPortal,
+    hasActivePlatSession,
+    platTracker,
+    platPublish,
+    refresh,
+  }
 }

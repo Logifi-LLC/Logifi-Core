@@ -55,6 +55,10 @@ function buildFlightTime(row: PlatFlightRow): Record<string, number> {
     ['crossCountry', ['crossCountry', 'cross_country', 'xc']],
     ['actualInstrument', ['actualInstrument', 'actual_instrument', 'instrument']],
     ['simulatedInstrument', ['simulatedInstrument', 'simulated_instrument']],
+    ['dual', ['dual', 'dualReceived', 'dual_received', 'dualR']],
+    ['dualGiven', ['dualGiven', 'dual_given', 'dualG']],
+    ['solo', ['solo']],
+    ['nvg', ['nvg']],
   ]
   for (const [dest, keys] of aliases) {
     if (flightTime[dest] !== undefined) continue
@@ -76,6 +80,11 @@ function buildPerformance(row: PlatFlightRow): Record<string, unknown> {
   )
   if (dayLandings !== undefined) performance.dayLandings = dayLandings
   if (nightLandings !== undefined) performance.nightLandings = nightLandings
+  const approachCount = readNumber(
+    { ...performance, ...row },
+    ['approachCount', 'approach_count', 'approaches', 'approach']
+  )
+  if (approachCount !== undefined) performance.approachCount = approachCount
   return performance
 }
 

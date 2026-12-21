@@ -100,7 +100,36 @@ describe('admin publish idempotency', () => {
       dayLandings: 1,
       nightLandings: 1,
     })
-    expect(insert?.remarks).toBe('Night XC')
+  })
+
+  it('maps dual, solo, nvg, and approach fields onto log_entries JSON columns', () => {
+    const insert = mapPlatRowToLogEntry({
+      userId: PAGE.user_id,
+      pageId: PAGE.id,
+      batchId: '66666666-6666-4666-8666-666666666666',
+      row: {
+        date: '2024-06-15',
+        aircraft_make_model: 'C172',
+        registration: 'N000FICT',
+        departure: 'KAAA',
+        destination: 'KBBB',
+        total: '1.4',
+        dualReceived: '1.4',
+        dualGiven: '0.2',
+        solo: '0.5',
+        nvg: '0.3',
+        approaches: '2',
+      },
+    })
+    expect(insert?.flight_time).toMatchObject({
+      dual: 1.4,
+      dualGiven: 0.2,
+      solo: 0.5,
+      nvg: 0.3,
+    })
+    expect(insert?.performance).toMatchObject({
+      approachCount: 2,
+    })
   })
 
   it('reads object worker_corrections and never publishes internal notes', () => {

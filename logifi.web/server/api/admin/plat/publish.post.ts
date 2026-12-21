@@ -2,6 +2,8 @@ import { createError, defineEventHandler, readBody } from 'h3'
 import { getSupabaseServiceClient } from '../../../utils/supabaseService'
 import { requireLogifiAdmin } from '../../../utils/platAuth'
 import { isUuid } from '../../../utils/platUpload'
+import { loadPlatPeople } from '../../../utils/platPeople'
+import { sendPlatPublishEmail } from '../../../utils/platPublishEmail'
 import {
   mapPlatRowToLogEntry,
   pagesShareOnePilot,
@@ -44,7 +46,7 @@ export default defineEventHandler(async (event) => {
 
   const pages = selectPagesToPublish((data ?? []) as PlatPublishPage[])
   if (pages.length === 0) {
-    return { ok: true as const, importedPages: 0, importedEntries: 0, batchId: null }
+    return { ok: true as const, importedPages: 0, importedEntries: 0, batchId: null, emailSent: false }
   }
 
   const pilotId = pagesShareOnePilot(pages)
@@ -122,10 +124,33 @@ export default defineEventHandler(async (event) => {
     })
     .eq('id', batch.id)
 
+  let emailSent = false
+  if (importedEntries > 0) {
+    try {
+      const people = await loadPlatPeople(service, [pilotId])
+      const person = people[pilotId]
+      const to = person?.email?.trim() ?? ''
+      if (to) {
+        emailSent = await sendPlatPublishEmail({
+          to,
+          name: person?.name ?? null,
+          importedEntries,
+          importedPages: importedPageIds.length,
+        })
+      } else {
+        console.error('[admin-plat] publish email skipped: missing pilot email')
+      }
+    } catch (error) {
+      console.error('[admin-plat] publish email failed:', error)
+      emailSent = false
+    }
+  }
+
   return {
     ok: true as const,
     importedPages: importedPageIds.length,
     importedEntries,
     batchId: batch.id,
+    emailSent,
   }
 })

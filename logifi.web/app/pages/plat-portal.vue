@@ -6,6 +6,7 @@ import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import { platPageListLabel, platPageNumberForSpreadSide } from '~/utils/platSpreadCapture'
+import { platPilotFacingCounts, platPilotPageStatusLabel } from '~/utils/platPilotFacing'
 import { platSpreadCardHeading } from '~/utils/platSpreadCards'
 import { groupPlatPagesIntoSpreads, type PlatSpreadGroup } from '~/utils/platSpreadWorkflow'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
@@ -128,6 +129,7 @@ const sessionFull = computed(
   () => !!portal.value && portal.value.counts.total >= portal.value.session.max_photos
 )
 const portalSpreads = computed(() => groupPlatPagesIntoSpreads(portal.value?.pages ?? []))
+const pilotCounts = computed(() => platPilotFacingCounts(portal.value?.counts ?? {}))
 const canAddMissingSide = computed(
   () => Boolean(portal.value) && !sessionFull.value && !portal.value?.session.uploads_submitted_at
 )
@@ -149,7 +151,7 @@ function mimeForFile(file: File): string {
 }
 
 function statusLabel(status: string): string {
-  return status.replace('_', ' ')
+  return platPilotPageStatusLabel(status)
 }
 
 function putWithProgress(url: string, file: File, mimeType: string, onProgress: (pct: number) => void): Promise<void> {
@@ -408,27 +410,26 @@ onMounted(() => {
       </div>
 
       <template v-else-if="portal">
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <div :class="[cardClass, 'p-3']">
             <p class="text-xs" :class="muted">Uploaded</p>
-            <p class="text-lg font-semibold">{{ portal.counts.uploaded }}</p>
+            <p class="text-lg font-semibold">{{ pilotCounts.uploaded }}</p>
           </div>
           <div :class="[cardClass, 'p-3']">
-            <p class="text-xs" :class="muted">In Review</p>
-            <p class="text-lg font-semibold">{{ portal.counts.in_review }}</p>
+            <p class="text-xs" :class="muted">Digitizing</p>
+            <p class="text-lg font-semibold">{{ pilotCounts.digitizing }}</p>
           </div>
           <div :class="[cardClass, 'p-3']">
-            <p class="text-xs" :class="muted">Approved</p>
-            <p class="text-lg font-semibold">{{ portal.counts.approved }}</p>
-          </div>
-          <div :class="[cardClass, 'p-3']">
-            <p class="text-xs" :class="muted">Imported</p>
-            <p class="text-lg font-semibold">{{ portal.counts.imported }}</p>
+            <p class="text-xs" :class="muted">In your logbook</p>
+            <p class="text-lg font-semibold">{{ pilotCounts.inLogbook }}</p>
           </div>
         </div>
 
         <section :class="[cardClass, 'space-y-3 p-4']">
           <h2 class="text-sm font-semibold">Upload photos</h2>
+          <p class="text-sm" :class="muted">
+            Tips: flat page, good light, turn flash on, fill the frame, avoid glare.
+          </p>
           <p class="text-sm" :class="muted">
             {{ portal.counts.total }} of {{ portal.session.max_photos }} pages uploaded
           </p>

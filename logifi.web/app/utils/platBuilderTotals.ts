@@ -110,11 +110,16 @@ const EDITOR_SUM_FIELDS: Partial<Record<string, keyof PlatEditorRow>> = {
   hood: 'simulatedInstrument',
   dayLandings: 'dayLandings',
   nightLandings: 'nightLandings',
+  dualR: 'dualReceived',
+  dualG: 'dualGiven',
+  solo: 'solo',
+  nvg: 'nvg',
+  approach: 'approaches',
 }
 
 function rowValue(row: PlatEditorRow, fieldKey: string): string {
   const key = EDITOR_SUM_FIELDS[fieldKey]
-  return key ? row[key] : ''
+  return key ? (row[key] ?? '') : ''
 }
 
 export function priorPlatSpreadTotals(

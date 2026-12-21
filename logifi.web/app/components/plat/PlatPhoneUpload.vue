@@ -328,6 +328,10 @@ onMounted(() => {
             </button>
           </div>
 
+          <p class="text-sm" :class="muted">
+            Tips: flat page, good light, turn flash on, fill the frame, avoid glare.
+          </p>
+
           <div v-if="!singleMode" class="grid grid-cols-2 gap-2">
             <button
               type="button"

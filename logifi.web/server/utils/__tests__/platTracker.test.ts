@@ -67,6 +67,23 @@ describe('platTracker stage derivation', () => {
   })
 })
 
+describe('plat publish completion', () => {
+  it('returns the session when imported pages remain and no uploaded, in-review, or approved pages are left', async () => {
+    const { platPublishCompletion } = await import('../platPortal')
+    expect(
+      platPublishCompletion('sess-1', [
+        { status: 'imported' },
+        { status: 'imported' },
+        { status: 'rejected' },
+      ])
+    ).toEqual({ sessionId: 'sess-1', importedPages: 2 })
+    expect(
+      platPublishCompletion('sess-1', [{ status: 'imported' }, { status: 'approved' }])
+    ).toBeNull()
+    expect(platPublishCompletion('sess-1', [{ status: 'uploaded' }])).toBeNull()
+  })
+})
+
 describe('uploads_submitted_at toggle', () => {
   it('sets now when submitted and clears when reopened', () => {
     expect(nextUploadsSubmittedAt(true, '2026-12-21T18:00:00.000Z')).toBe(

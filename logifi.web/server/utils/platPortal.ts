@@ -32,6 +32,13 @@ export function pickPlatPortalSession<T extends PlatPortalSessionRow & { created
   )
 }
 
+export function pickLatestPlatSession<T extends { created_at: string }>(sessions: T[]): T | null {
+  if (sessions.length === 0) return null
+  return [...sessions].sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  )[0] ?? null
+}
+
 export function canPilotDeletePlatPage(status: string): boolean {
   return status === 'uploaded'
 }
@@ -107,6 +114,18 @@ export function nextUploadsSubmittedAt(
   if (uploadsSubmitted === true) return nowIso
   if (uploadsSubmitted === false) return null
   return undefined
+}
+
+export function platPublishCompletion(
+  sessionId: string,
+  pages: Array<{ status: string }>
+): { sessionId: string; importedPages: number } | null {
+  const importedPages = pages.filter((page) => page.status === 'imported').length
+  const remaining = pages.filter(
+    (page) => page.status === 'uploaded' || page.status === 'in_review' || page.status === 'approved'
+  ).length
+  if (importedPages <= 0 || remaining > 0) return null
+  return { sessionId, importedPages }
 }
 
 export function summarizePlatPortalPages(pages: Array<{ status: string }>): {
