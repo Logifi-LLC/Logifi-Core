@@ -130,6 +130,94 @@ describe('admin pilot logbook filters and totals', () => {
     })
   })
 
+  it('maps approved pending rows with the same Digifi fields as publish', () => {
+    const pendingRows = pendingEntriesFromApprovedPages([
+      {
+        id: 'page-1',
+        status: 'approved',
+        spread_number: 2,
+        worker_corrections: {
+          rows: [
+            {
+              date: '2018-08-23',
+              role: 'SIC',
+              aircraft_category_class: 'AMEL',
+              aircraft_make_model: 'PA44',
+              registration: 'N44FICT',
+              departure: 'KLAF',
+              destination: 'KIND',
+              route: 'KLAF',
+              flight_number: 'FICT42',
+              training_elements: 'Jane Doe',
+              training_instructor: 'Instructor',
+              flight_conditions: ['nightVfr', 'crossCountry'],
+              tags: ['Checkride'],
+              logbook_type: 'simulator',
+              is_turbine: true,
+              is_complex: true,
+              flight_time: { total: 1.5, dual: 1.5, dualGiven: 0.2, solo: 0.4, nvg: 0.3 },
+              performance: {
+                approachCount: 2,
+                approachType: 'ILS',
+                approaches: [{ type: 'ILS', count: 2 }],
+                dayLandings: 1,
+                nightLandings: 1,
+              },
+            },
+          ],
+        },
+      },
+    ])
+    expect(pendingRows[0]).toMatchObject({
+      role: 'SIC',
+      aircraftCategoryClass: 'AMEL',
+      route: 'KLAF',
+      flightNumber: 'FICT42',
+      trainingElements: 'Jane Doe',
+      trainingInstructor: 'Instructor',
+      flightConditions: ['nightVfr', 'crossCountry'],
+      tags: ['Checkride'],
+      logbookType: 'simulator',
+      isTurbine: true,
+      isComplex: true,
+    })
+    expect(pendingRows[0]?.flightTime).toMatchObject({ dual: 1.5, dualGiven: 0.2, solo: 0.4, nvg: 0.3 })
+    expect(pendingRows[0]?.performance).toMatchObject({
+      approachCount: 2,
+      approachType: 'ILS',
+      approaches: [{ type: 'ILS', count: 2 }],
+    })
+  })
+
+  it('totals Dual R, Dual G, Solo, NVG, approaches, and landings', () => {
+    const totals = computeAdminPilotLogbookTotals([
+      entry({
+        id: 'full-1',
+        date: '2018-08-23',
+        flightTime: {
+          total: 1.5,
+          pic: 0,
+          dual: 1.5,
+          dualGiven: 0.2,
+          solo: 0.4,
+          nvg: 0.3,
+          actualInstrument: 0.2,
+          simulatedInstrument: 0.1,
+        },
+        performance: { approachCount: 2, dayLandings: 1, nightLandings: 1 },
+      }),
+    ])
+    expect(totals.dualReceived).toBeCloseTo(1.5, 6)
+    expect(totals.dualGiven).toBeCloseTo(0.2, 6)
+    expect(totals.solo).toBeCloseTo(0.4, 6)
+    expect(totals.nvg).toBeCloseTo(0.3, 6)
+    expect(totals.approaches).toBe(2)
+    expect(totals.dayLandings).toBe(1)
+    expect(totals.nightLandings).toBe(1)
+    expect(totals.actualInstrument).toBeCloseTo(0.2, 6)
+    expect(totals.simulatedInstrument).toBeCloseTo(0.1, 6)
+  })
+
   it('totals with real-minute OOOI hours instead of blindly summing stored tenths', () => {
     const oooiEntry = entry({
       id: 'oooi-1',
@@ -182,6 +270,24 @@ describe('plat entry green styling', () => {
     expect(pageSource).toContain('Plat only')
     expect(pageSource).toContain('Include approved (pending publish)')
     expect(pageSource).toContain('Pending publish')
+    expect(pageSource).toContain('Make/Model')
+    expect(pageSource).toContain('Cat/Class')
+    expect(pageSource).toContain('Dual R')
+    expect(pageSource).toContain('Dual G')
+    expect(pageSource).toContain('Solo')
+    expect(pageSource).toContain('NVG')
+    expect(pageSource).toContain('Actual Inst')
+    expect(pageSource).toContain('Sim Inst')
+    expect(pageSource).toContain('Day Ldg')
+    expect(pageSource).toContain('Night Ldg')
+    expect(pageSource).toContain('Approaches')
+    expect(pageSource).toContain('Conditions')
+    expect(pageSource).toContain('Tags')
+    expect(pageSource).toContain('Instructor/Training')
+    expect(pageSource).toContain('Flight #')
+    expect(pageSource).toContain('Remarks')
+    expect(pageSource).toContain('whitespace-nowrap')
+    expect(pageSource).toContain('overflow-x-auto')
     expect(pageSource).toContain('PlatStaffHeader')
     expect(pageSource).not.toContain('indexedDB')
     expect(pageSource).not.toContain('Dexie')

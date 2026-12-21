@@ -183,4 +183,67 @@ describe('admin publish idempotency', () => {
     expect(collectImportedPlatPageIds(pages, [leftId])).toEqual([leftId, rightId])
     expect(verifiedRowsForPage(pages[1]!)).toEqual([])
   })
+
+  it('publishes the full Digifi field set onto log_entries', () => {
+    const insert = mapPlatRowToLogEntry({
+      userId: PAGE.user_id,
+      pageId: PAGE.id,
+      batchId: '66666666-6666-4666-8666-666666666666',
+      row: {
+        date: '2018-08-23',
+        role: 'SIC',
+        aircraft_category_class: 'AMEL',
+        category_class_time: 1.5,
+        aircraft_make_model: 'PA44',
+        registration: 'N44FICT',
+        departure: 'KLAF',
+        destination: 'KIND',
+        route: 'KLAF',
+        flight_number: 'FICT42',
+        training_elements: 'Jane Doe',
+        training_instructor: 'Instructor',
+        flight_conditions: ['nightVfr', 'crossCountry', 'nvg'],
+        tags: ['Checkride'],
+        logbook_type: 'simulator',
+        is_turbine: true,
+        is_complex: true,
+        flight_time: {
+          total: 1.5,
+          dual: 1.5,
+          dualGiven: 0.2,
+          solo: 0.4,
+          nvg: 0.3,
+          night: 0.3,
+          crossCountry: 1.5,
+        },
+        performance: {
+          approachCount: 2,
+          approachType: 'ILS',
+          approaches: [{ type: 'ILS', count: 2 }],
+        },
+      },
+    })
+    expect(insert).toMatchObject({
+      role: 'SIC',
+      aircraft_category_class: 'AMEL',
+      category_class_time: 1.5,
+      route: 'KLAF',
+      flight_number: 'FICT42',
+      training_elements: 'Jane Doe',
+      training_instructor: 'Instructor',
+      flight_conditions: ['nightVfr', 'crossCountry', 'nvg'],
+      tags: ['Checkride'],
+      logbook_type: 'simulator',
+      is_turbine: true,
+      is_complex: true,
+      is_imported: true,
+      import_source: 'plat',
+      is_plat: true,
+    })
+    expect(insert?.performance).toMatchObject({
+      approachCount: 2,
+      approachType: 'ILS',
+      approaches: [{ type: 'ILS', count: 2 }],
+    })
+  })
 })

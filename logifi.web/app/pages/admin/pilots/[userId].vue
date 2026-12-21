@@ -7,7 +7,7 @@ import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import { formatDisplayDate } from '~/utils/entryFieldDisplay'
-import type { LogEntry } from '~/utils/logbookTypes'
+import { getTotalApproachCount, type LogEntry } from '~/utils/logbookTypes'
 import {
   computeAdminPilotLogbookTotals,
   filterAdminPilotLogbookEntries,
@@ -88,17 +88,25 @@ const queueTo = computed(() => {
 })
 
 const totalCards = computed(() => [
-  { key: 'total', label: 'Total Time', value: totals.value.total },
-  { key: 'pic', label: 'PIC', value: totals.value.pic },
-  { key: 'sic', label: 'SIC', value: totals.value.sic },
-  { key: 'xc', label: 'XC', value: totals.value.crossCountry },
-  { key: 'night', label: 'Night', value: totals.value.night },
-  { key: 'instrument', label: 'Instrument', value: totals.value.actualInstrument + totals.value.simulatedInstrument },
-  { key: 'multi', label: 'Multi', value: totals.value.multiEngine },
+  { key: 'total', label: 'Total Time', value: hourLabel(totals.value.total) },
+  { key: 'pic', label: 'PIC', value: hourLabel(totals.value.pic) },
+  { key: 'sic', label: 'SIC', value: hourLabel(totals.value.sic) },
+  { key: 'xc', label: 'XC', value: hourLabel(totals.value.crossCountry) },
+  { key: 'night', label: 'Night', value: hourLabel(totals.value.night) },
+  { key: 'dualR', label: 'Dual R', value: hourLabel(totals.value.dualReceived) },
+  { key: 'dualG', label: 'Dual G', value: hourLabel(totals.value.dualGiven) },
+  { key: 'solo', label: 'Solo', value: hourLabel(totals.value.solo) },
+  { key: 'nvg', label: 'NVG', value: hourLabel(totals.value.nvg) },
+  { key: 'actual', label: 'Actual Inst', value: hourLabel(totals.value.actualInstrument) },
+  { key: 'simInst', label: 'Sim Inst', value: hourLabel(totals.value.simulatedInstrument) },
+  { key: 'approaches', label: 'Approaches', value: String(totals.value.approaches) },
+  { key: 'dayLdg', label: 'Day Ldg', value: String(totals.value.dayLandings) },
+  { key: 'nightLdg', label: 'Night Ldg', value: String(totals.value.nightLandings) },
+  { key: 'multi', label: 'Multi', value: hourLabel(totals.value.multiEngine) },
   {
     key: 'single',
     label: 'Single',
-    value: Math.max(0, totals.value.total - totals.value.multiEngine),
+    value: hourLabel(Math.max(0, totals.value.total - totals.value.multiEngine)),
   },
 ])
 
@@ -115,9 +123,42 @@ function hourLabel(value: number): string {
   return formatHourForStyle(value, 'decimal')
 }
 
-function entryHour(entry: LogEntry, field: 'total' | 'pic' | 'night' | 'crossCountry'): string {
-  return hourLabel(effectiveHours(entry, field) ?? 0)
+function entryHour(
+  entry: LogEntry,
+  field: 'total' | 'pic' | 'sic' | 'dual' | 'dualGiven' | 'solo' | 'crossCountry' | 'night' | 'nvg' | 'actualInstrument' | 'simulatedInstrument'
+): string {
+  return hourLabel(effectiveHours(entry, field) ?? entry.flightTime[field] ?? 0)
 }
+
+function countLabel(value: number | null | undefined): string {
+  return value == null ? '' : String(value)
+}
+
+function typeLabel(entry: LogEntry): string {
+  return entry.logbookType === 'simulator' ? 'Sim' : 'Flight'
+}
+
+function approachesLabel(entry: LogEntry): string {
+  const count = getTotalApproachCount(entry.performance)
+  const type = (entry.performance?.approachType || entry.performance?.approaches?.[0]?.type || '').trim()
+  if (!count && !type) return ''
+  return type ? `${count} ${type}` : String(count)
+}
+
+function listLabel(values: string[] | undefined): string {
+  return (values ?? []).filter(Boolean).join(', ')
+}
+
+function trainingLabel(entry: LogEntry): string {
+  return [entry.trainingInstructor, entry.trainingElements].filter((part) => part.trim()).join(' / ')
+}
+
+const stickyHead = computed(() =>
+  isDarkMode.value ? 'sticky z-10 bg-gray-900' : 'sticky z-10 bg-white'
+)
+const stickyCell = computed(() =>
+  isDarkMode.value ? 'sticky z-10 bg-gray-900' : 'sticky z-10 bg-white'
+)
 
 async function boot() {
   ready.value = false
@@ -158,7 +199,7 @@ onMounted(() => {
     <AuthModal v-if="showAuth" @close="showAuth = false" @success="boot" />
     <PlatStaffHeader :is-dark-mode="isDarkMode" />
 
-    <div class="mx-auto max-w-6xl space-y-4 overflow-x-hidden px-4 py-4">
+    <div class="mx-auto w-full max-w-none space-y-4 px-4 py-4">
       <p v-if="isLoading || loading || (isAuthenticated && !accessError && !ready)" class="text-sm">Loading...</p>
       <p v-else-if="!isAuthenticated" class="text-sm">Sign in required.</p>
       <p v-else-if="accessError" class="text-sm text-rose-600">{{ accessError }}</p>
@@ -199,7 +240,7 @@ onMounted(() => {
           <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
             <div v-for="card in totalCards" :key="card.key">
               <p class="text-xs" :class="muted">{{ card.label }}</p>
-              <p class="text-lg font-semibold">{{ hourLabel(card.value) }}</p>
+              <p class="text-lg font-semibold">{{ card.value }}</p>
             </div>
           </div>
         </section>
@@ -208,17 +249,37 @@ onMounted(() => {
         <p v-if="!visibleEntries.length" class="text-sm" :class="muted">No entries match this filter.</p>
 
         <div class="overflow-x-auto" :class="cardClass">
-          <table class="min-w-full text-left text-sm">
+          <table class="min-w-full text-left text-sm whitespace-nowrap">
             <thead :class="isDarkMode ? 'text-gray-300' : 'text-gray-700'">
               <tr>
-                <th class="px-3 py-2 font-semibold">Date</th>
-                <th class="px-3 py-2 font-semibold">Aircraft</th>
-                <th class="px-3 py-2 font-semibold">Ident</th>
-                <th class="px-3 py-2 font-semibold">From / To</th>
+                <th class="left-0 px-3 py-2 font-semibold" :class="stickyHead">Date</th>
+                <th class="px-3 py-2 font-semibold">Make/Model</th>
+                <th class="left-24 px-3 py-2 font-semibold" :class="stickyHead">Tail</th>
+                <th class="px-3 py-2 font-semibold">Cat/Class</th>
+                <th class="px-3 py-2 font-semibold">Role</th>
+                <th class="px-3 py-2 font-semibold">Type</th>
+                <th class="px-3 py-2 font-semibold">From</th>
+                <th class="px-3 py-2 font-semibold">To</th>
+                <th class="px-3 py-2 font-semibold">Route</th>
                 <th class="px-3 py-2 text-right font-semibold">Total</th>
                 <th class="px-3 py-2 text-right font-semibold">PIC</th>
-                <th class="px-3 py-2 text-right font-semibold">Night</th>
+                <th class="px-3 py-2 text-right font-semibold">SIC</th>
+                <th class="px-3 py-2 text-right font-semibold">Dual R</th>
+                <th class="px-3 py-2 text-right font-semibold">Dual G</th>
+                <th class="px-3 py-2 text-right font-semibold">Solo</th>
                 <th class="px-3 py-2 text-right font-semibold">XC</th>
+                <th class="px-3 py-2 text-right font-semibold">Night</th>
+                <th class="px-3 py-2 text-right font-semibold">NVG</th>
+                <th class="px-3 py-2 text-right font-semibold">Actual Inst</th>
+                <th class="px-3 py-2 text-right font-semibold">Sim Inst</th>
+                <th class="px-3 py-2 text-right font-semibold">Day Ldg</th>
+                <th class="px-3 py-2 text-right font-semibold">Night Ldg</th>
+                <th class="px-3 py-2 font-semibold">Approaches</th>
+                <th class="px-3 py-2 font-semibold">Conditions</th>
+                <th class="px-3 py-2 font-semibold">Tags</th>
+                <th class="px-3 py-2 font-semibold">Instructor/Training</th>
+                <th class="px-3 py-2 font-semibold">Flight #</th>
+                <th class="px-3 py-2 font-semibold">Remarks</th>
               </tr>
             </thead>
             <tbody>
@@ -228,8 +289,8 @@ onMounted(() => {
                 class="border-l-4"
                 :class="platEntryRowClass(entry, isDarkMode)"
               >
-                <td class="px-3 py-3">
-                  <div class="flex flex-wrap items-center gap-2">
+                <td class="left-0 px-3 py-3" :class="stickyCell">
+                  <div class="flex items-center gap-2">
                     <span>{{ formatDisplayDate(entry.date) }}</span>
                     <span
                       v-if="isPending(entry)"
@@ -241,14 +302,34 @@ onMounted(() => {
                   </div>
                 </td>
                 <td class="px-3 py-3">{{ entry.aircraftMakeModel }}</td>
-                <td class="px-3 py-3">{{ entry.registration }}</td>
-                <td class="px-3 py-3">{{ entry.departure }} / {{ entry.destination }}</td>
+                <td class="left-24 px-3 py-3" :class="stickyCell">{{ entry.registration }}</td>
+                <td class="px-3 py-3">{{ entry.aircraftCategoryClass }}</td>
+                <td class="px-3 py-3">{{ entry.role }}</td>
+                <td class="px-3 py-3">{{ typeLabel(entry) }}</td>
+                <td class="px-3 py-3">{{ entry.departure }}</td>
+                <td class="px-3 py-3">{{ entry.destination }}</td>
+                <td class="px-3 py-3">{{ entry.route }}</td>
                 <td class="px-3 py-3 text-right font-semibold" :class="platEntryTotalTimeClass(entry, isDarkMode)">
                   {{ entryHour(entry, 'total') }}
                 </td>
                 <td class="px-3 py-3 text-right">{{ entryHour(entry, 'pic') }}</td>
-                <td class="px-3 py-3 text-right">{{ entryHour(entry, 'night') }}</td>
+                <td class="px-3 py-3 text-right">{{ entryHour(entry, 'sic') }}</td>
+                <td class="px-3 py-3 text-right">{{ entryHour(entry, 'dual') }}</td>
+                <td class="px-3 py-3 text-right">{{ entryHour(entry, 'dualGiven') }}</td>
+                <td class="px-3 py-3 text-right">{{ entryHour(entry, 'solo') }}</td>
                 <td class="px-3 py-3 text-right">{{ entryHour(entry, 'crossCountry') }}</td>
+                <td class="px-3 py-3 text-right">{{ entryHour(entry, 'night') }}</td>
+                <td class="px-3 py-3 text-right">{{ entryHour(entry, 'nvg') }}</td>
+                <td class="px-3 py-3 text-right">{{ entryHour(entry, 'actualInstrument') }}</td>
+                <td class="px-3 py-3 text-right">{{ entryHour(entry, 'simulatedInstrument') }}</td>
+                <td class="px-3 py-3 text-right">{{ countLabel(entry.performance?.dayLandings) }}</td>
+                <td class="px-3 py-3 text-right">{{ countLabel(entry.performance?.nightLandings) }}</td>
+                <td class="px-3 py-3">{{ approachesLabel(entry) }}</td>
+                <td class="px-3 py-3">{{ listLabel(entry.flightConditions) }}</td>
+                <td class="px-3 py-3">{{ listLabel(entry.tags) }}</td>
+                <td class="px-3 py-3">{{ trainingLabel(entry) }}</td>
+                <td class="px-3 py-3">{{ entry.flightNumber }}</td>
+                <td class="px-3 py-3">{{ entry.remarks }}</td>
               </tr>
             </tbody>
           </table>

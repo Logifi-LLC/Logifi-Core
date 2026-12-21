@@ -50,6 +50,7 @@ export type Database = {
           pending_instructor_id: string | null
           amends_entry_id: string | null
           is_void: boolean
+          logbook_type: string | null
         }
         Insert: {
           id?: string
@@ -95,6 +96,7 @@ export type Database = {
           pending_instructor_id?: string | null
           amends_entry_id?: string | null
           is_void?: boolean
+          logbook_type?: string | null
         }
         Update: {
           id?: string
@@ -140,6 +142,7 @@ export type Database = {
           pending_instructor_id?: string | null
           amends_entry_id?: string | null
           is_void?: boolean
+          logbook_type?: string | null
         }
       }
       logbook_transfer_requests: {

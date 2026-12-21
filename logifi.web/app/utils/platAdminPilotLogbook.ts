@@ -1,3 +1,4 @@
+import { mapPlatRowToLogEntry } from '../../server/utils/platPublish'
 import {
   createEmptyFlightTime,
   createEmptyPerformance,
@@ -5,11 +6,17 @@ import {
   type LogEntry,
 } from './logbookTypes'
 import { calculateTotalsReport, type AirplaneTotals } from './totalsReport'
+import { effectiveHours } from './timeDisplay'
 
 export type AdminPilotPendingEntry = LogEntry & {
   pendingPublish: true
   pageId: string
   spreadNumber: number | null
+}
+
+export type AdminPilotLogbookTotals = AirplaneTotals & {
+  solo: number
+  nvg: number
 }
 
 export type AdminPilotApprovedPage = {
@@ -87,26 +94,44 @@ export function pendingEntriesFromApprovedPages(
     if (page.status !== 'approved') continue
     const rows = extractRows(page.worker_corrections)
     rows.forEach((row, index) => {
+      const mapped = mapPlatRowToLogEntry({
+        userId: 'pending',
+        pageId: page.id,
+        batchId: 'pending',
+        row,
+      })
       pending.push({
         id: `pending:${page.id}:${index}`,
-        date: readString(row, ['date']),
-        role: readString(row, ['role']) || 'PIC',
+        date: mapped?.date ?? readString(row, ['date']),
+        role: mapped?.role ?? (readString(row, ['role']) || 'PIC'),
         aircraftCategoryClass:
-          readString(row, ['aircraft_category_class', 'aircraftCategoryClass', 'category']) || 'ASEL',
-        categoryClassTime: null,
-        aircraftMakeModel: readString(row, ['aircraft_make_model', 'aircraftMakeModel', 'aircraft']),
-        registration: readString(row, ['registration', 'tail']),
-        flightNumber: readString(row, ['flight_number', 'flightNumber']) || null,
-        departure: readString(row, ['departure', 'from']),
-        destination: readString(row, ['destination', 'to']),
-        route: readString(row, ['route']),
-        trainingElements: '',
-        trainingInstructor: '',
+          mapped?.aircraft_category_class ??
+          (readString(row, ['aircraft_category_class', 'aircraftCategoryClass', 'category']) ||
+            'Airplane Single Engine Land'),
+        categoryClassTime: mapped?.category_class_time ?? null,
+        aircraftMakeModel:
+          mapped?.aircraft_make_model ?? readString(row, ['aircraft_make_model', 'aircraftMakeModel', 'aircraft']),
+        registration: mapped?.registration ?? readString(row, ['registration', 'tail']),
+        flightNumber: mapped?.flight_number ?? (readString(row, ['flight_number', 'flightNumber']) || null),
+        departure: mapped?.departure ?? readString(row, ['departure', 'from']),
+        destination: mapped?.destination ?? readString(row, ['destination', 'to']),
+        route: mapped?.route ?? readString(row, ['route']),
+        trainingElements: mapped?.training_elements ?? '',
+        trainingInstructor: mapped?.training_instructor ?? '',
         instructorCertificate: '',
-        flightConditions: [],
-        remarks: readString(row, ['remarks']),
-        flightTime: flightTimeFromRow(row),
-        performance: createEmptyPerformance(),
+        flightConditions: mapped?.flight_conditions ?? [],
+        remarks: mapped?.remarks ?? readString(row, ['remarks']),
+        tags: mapped?.tags ?? [],
+        logbookType: mapped?.logbook_type === 'simulator' ? 'simulator' : 'flight',
+        isTurbine: mapped?.is_turbine ?? null,
+        isComplex: mapped?.is_complex ?? null,
+        flightTime: (mapped?.flight_time as FlightTimeBreakdown | undefined) ?? flightTimeFromRow(row),
+        performance: {
+          ...createEmptyPerformance(),
+          ...((mapped?.performance as Record<string, unknown> | undefined) ?? {}),
+        },
+        isImported: true,
+        importSource: 'plat',
         isPlat: true,
         pendingPublish: true,
         pageId: page.id,
@@ -132,6 +157,14 @@ export function filterAdminPilotLogbookEntries(input: {
   return filtered.sort(compareEntries)
 }
 
-export function computeAdminPilotLogbookTotals(entries: readonly LogEntry[]): AirplaneTotals {
-  return calculateTotalsReport(entries, 'all').grandTotal.airplane
+export function computeAdminPilotLogbookTotals(entries: readonly LogEntry[]): AdminPilotLogbookTotals {
+  const airplane = calculateTotalsReport(entries, 'all').grandTotal.airplane
+  let solo = 0
+  let nvg = 0
+  for (const entry of entries) {
+    if (entry.isVoid === true || entry.logbookType === 'simulator') continue
+    solo += effectiveHours(entry, 'solo') ?? entry.flightTime.solo ?? 0
+    nvg += effectiveHours(entry, 'nvg') ?? entry.flightTime.nvg ?? 0
+  }
+  return { ...airplane, solo, nvg }
 }
