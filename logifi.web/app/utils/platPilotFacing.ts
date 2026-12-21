@@ -6,6 +6,14 @@ export function platPilotPageStatusLabel(status: string): string {
   return 'Uploaded'
 }
 
+export function platDeliveryPacketReady(counts: {
+  imported?: number
+  total?: number
+}): boolean {
+  const total = counts.total ?? 0
+  return total > 0 && (counts.imported ?? 0) === total
+}
+
 export function platPilotFacingCounts(counts: {
   uploaded?: number
   in_review?: number

@@ -1,4 +1,5 @@
 import { normalizeCategoryClassLabel } from '../../shared/logbookDataBridge/importMappers'
+import { platDeliveryPacketReady } from './platPilotFacing'
 
 export function normalizePlatCategoryClass(value: string | null | undefined): string {
   const raw = (value ?? '').trim()
@@ -301,6 +302,24 @@ export function isPdfMime(mime: string | null | undefined): boolean {
 
 export function analyticsLabel(key: string): string {
   return ANALYTICS_LABELS[key] ?? key.replaceAll('_', ' ')
+}
+
+export function splitPlatJobs<T extends {
+  sessions: Array<{ counts: { imported?: number; total?: number } }>
+}>(jobs: T[]): { active: T[]; completed: T[]; completedCount: number } {
+  const active: T[] = []
+  const completed: T[] = []
+  let completedCount = 0
+  for (const job of jobs) {
+    const activeSessions = job.sessions.filter((session) => !platDeliveryPacketReady(session.counts))
+    const completedSessions = job.sessions.filter((session) => platDeliveryPacketReady(session.counts))
+    if (activeSessions.length) active.push({ ...job, sessions: activeSessions })
+    if (completedSessions.length) {
+      completed.push({ ...job, sessions: completedSessions })
+      completedCount += completedSessions.length
+    }
+  }
+  return { active, completed, completedCount }
 }
 
 export function platJobProgressPercent(counts: { approved?: number; imported?: number; total?: number }): number {

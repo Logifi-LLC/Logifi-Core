@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   isPlatPublishBannerDismissed,
+  platDeliveryPacketReady,
   platPilotFacingCounts,
   platPilotPageStatusLabel,
   platPublishBannerStorageKey,
@@ -40,6 +41,15 @@ describe('pilot-facing Plat statuses', () => {
     expect(portal).not.toContain('In Review')
     expect(portal).toContain('Tips: flat page, good light, turn flash on, fill the frame, avoid glare.')
     expect(phone).toContain('Tips: flat page, good light, turn flash on, fill the frame, avoid glare.')
+  })
+
+  it('offers the delivery packet only after every page is in the logbook', () => {
+    expect(platDeliveryPacketReady({ imported: 0, total: 0 })).toBe(false)
+    expect(platDeliveryPacketReady({ imported: 1, total: 2 })).toBe(false)
+    expect(platDeliveryPacketReady({ imported: 2, total: 2 })).toBe(true)
+    expect(portal).toContain('platDeliveryPacketReady')
+    expect(portal).toContain('/plat/plat-handoff-packet.pdf')
+    expect(portal).toContain('Plat Delivery Packet (PDF)')
   })
 })
 

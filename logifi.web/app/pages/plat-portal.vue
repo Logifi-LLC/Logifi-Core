@@ -6,7 +6,7 @@ import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import { platPageListLabel, platPageNumberForSpreadSide } from '~/utils/platSpreadCapture'
-import { platPilotFacingCounts, platPilotPageStatusLabel } from '~/utils/platPilotFacing'
+import { platDeliveryPacketReady, platPilotFacingCounts, platPilotPageStatusLabel } from '~/utils/platPilotFacing'
 import { platSpreadCardHeading } from '~/utils/platSpreadCards'
 import { groupPlatPagesIntoSpreads, type PlatSpreadGroup } from '~/utils/platSpreadWorkflow'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
@@ -424,6 +424,14 @@ onMounted(() => {
             <p class="text-lg font-semibold">{{ pilotCounts.inLogbook }}</p>
           </div>
         </div>
+
+        <a
+          v-if="platDeliveryPacketReady(portal.counts)"
+          href="/plat/plat-handoff-packet.pdf"
+          :class="primaryClass"
+        >
+          Plat Delivery Packet (PDF)
+        </a>
 
         <section :class="[cardClass, 'space-y-3 p-4']">
           <h2 class="text-sm font-semibold">Upload photos</h2>

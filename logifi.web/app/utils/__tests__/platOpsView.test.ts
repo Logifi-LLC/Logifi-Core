@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   analyticsLabel,
@@ -11,7 +13,11 @@ import {
   rowsFromExtracted,
   seriesValues,
   sparklinePoints,
+  splitPlatJobs,
 } from '../platOpsView'
+
+const adminPage = readFileSync(resolve(__dirname, '../../pages/admin/index.vue'), 'utf8')
+const jobCard = readFileSync(resolve(__dirname, '../../components/plat/PlatJobCard.vue'), 'utf8')
 
 describe('plat ops view helpers', () => {
   it('round-trips the full flight row into publishable corrections', () => {
@@ -98,5 +104,45 @@ describe('plat ops view helpers', () => {
     expect(seriesValues([{ period: '2026-12-01', total_engaged: 2 }, { period: '2026-12-02', total_engaged: 5 }], 'total_engaged')).toEqual([2, 5])
     expect(sparklinePoints([0, 10], 100, 20)).toContain('0,20')
     expect(periodDeltaLabel([2, 5], 'users')).toBe('+3 users vs prior period')
+  })
+
+  it('splits Plat jobs into active work and fully imported sessions', () => {
+    const pilot = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      pilotName: 'Fictional Pilot',
+      pilotEmail: 'pilot@example.test',
+    }
+    const activeSession = {
+      id: 'active',
+      counts: { uploaded: 1, in_review: 0, approved: 1, imported: 0, total: 2 },
+    }
+    const emptySession = {
+      id: 'empty',
+      counts: { uploaded: 0, in_review: 0, approved: 0, imported: 0, total: 0 },
+    }
+    const doneSession = {
+      id: 'done',
+      counts: { uploaded: 0, in_review: 0, approved: 0, imported: 3, total: 3 },
+    }
+    const split = splitPlatJobs([
+      { ...pilot, sessions: [activeSession, doneSession] },
+      {
+        userId: '22222222-2222-4222-8222-222222222222',
+        pilotName: 'Second Pilot',
+        pilotEmail: 'second@example.test',
+        sessions: [emptySession],
+      },
+    ])
+
+    expect(split.active.map((job) => job.sessions.map((session) => session.id))).toEqual([
+      ['active'],
+      ['empty'],
+    ])
+    expect(split.completed).toEqual([{ ...pilot, sessions: [doneSession] }])
+    expect(split.completedCount).toBe(1)
+    expect(adminPage).toContain('splitPlatJobs')
+    expect(adminPage).toContain('jobSections.completed')
+    expect(adminPage).toContain('Completed (')
+    expect(jobCard).toContain('View Logbook')
   })
 })
