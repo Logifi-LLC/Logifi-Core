@@ -1,21 +1,29 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthModal from '~/components/AuthModal.vue'
-import PlatFlightGrid from '~/components/plat/PlatFlightGrid.vue'
-import PlatLayoutEditor, { type PlatLayoutDraft } from '~/components/plat/PlatLayoutEditor.vue'
+import LogbookBuilderGrid from '~/components/logbook-builder/LogbookBuilderGrid.vue'
+import LogbookBuilderToolbar from '~/components/logbook-builder/LogbookBuilderToolbar.vue'
+import LogbookBuilderValidateBar from '~/components/logbook-builder/LogbookBuilderValidateBar.vue'
 import PlatSpreadPhotoPane from '~/components/plat/PlatSpreadPhotoPane.vue'
 import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
+import { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
+import {
+  applyPlatOcrToGrid,
+  platRowsFromBuilderGrid,
+  restorePlatLayoutToGrid,
+  restorePlatRowsToGrid,
+  serializePlatGridLayout,
+  type PlatBuilderLayout,
+} from '~/utils/platBuilderLayout'
 import { platPageListLabel } from '~/utils/platSpreadCapture'
 import {
   correctionsPayload,
-  emptyPlatEditorRow,
   pageNoteFromCorrections,
   rowsFromExtracted,
-  type PlatEditorRow,
 } from '~/utils/platOpsView'
 import { createPlatSpreadPrefetchCoordinator } from '~/utils/platSpreadPrefetch'
 import {
@@ -62,6 +70,11 @@ const route = useRoute()
 const router = useRouter()
 const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
 const { isDark: isDarkMode } = useTheme()
+const grid = useLogbookBuilderGrid()
+provide('logbookBuilderGrid', grid)
+const builderPilots = ref<string[]>([])
+provide('builderPilots', builderPilots)
+
 const showAuth = ref(false)
 const role = ref<string | null>(null)
 const accessError = ref<string | null>(null)
@@ -71,13 +84,10 @@ const queuePages = ref<QueuePage[]>([])
 const sessionPages = ref<SessionPage[]>([])
 const spreads = ref<PlatSpreadGroup<SessionPage>[]>([])
 const spreadIndex = ref(0)
-const layout = ref<PlatLayoutDraft | null>(null)
-const layoutOpen = ref(true)
-const layoutSaving = ref(false)
+const layout = ref<PlatBuilderLayout | null>(null)
 const photoOpen = ref(false)
 const notesOpen = ref(false)
 const pageNote = ref('')
-const rows = ref<PlatEditorRow[]>([emptyPlatEditorRow()])
 const busy = ref(false)
 const digifiBusy = ref(false)
 const nextStatus = ref('')
@@ -125,9 +135,6 @@ const spreadLabel = computed(() =>
     ? platSpreadStatusLabel(currentSpread.value, spreadIndex.value, spreads.value.length)
     : 'No spreads'
 )
-const layoutSummary = computed(() =>
-  layout.value ? `${layout.value.name} · ${layout.value.columns.length} columns` : 'Layout not set'
-)
 const spreadPilotNotes = computed(() => {
   const notes = (currentSpread.value?.pages ?? [])
     .map((page) => page.pilotNote?.trim())
@@ -136,6 +143,7 @@ const spreadPilotNotes = computed(() => {
 })
 const leftPage = computed(() => currentSpread.value?.left ?? currentSpread.value?.pages[0] ?? null)
 const rightPage = computed(() => currentSpread.value?.right ?? null)
+const currentHasOcr = computed(() => Boolean(primaryPage(currentSpread.value)?.ocrJson))
 const sessions = computed(() => {
   const map = new Map<string, { sessionId: string; userId: string; pilotName: string; count: number }>()
   for (const page of queuePages.value) {
@@ -169,18 +177,34 @@ function hasCachedOcr(index: number): boolean {
   return Boolean(page?.ocrJson)
 }
 
-function applySpreadRows(spread: PlatSpreadGroup<SessionPage>) {
+function applySpreadToGrid(spread: PlatSpreadGroup<SessionPage>) {
   const page = primaryPage(spread)
   const corrections = rowsFromExtracted(page?.workerCorrections)
-  const ocrRows = rowsFromExtracted(
-    page?.ocrJson && Array.isArray((page.ocrJson as { platRows?: unknown }).platRows)
-      ? { rows: (page.ocrJson as { platRows: unknown[] }).platRows }
-      : page?.ocrJson
-  )
-  const extracted = corrections.length ? corrections : ocrRows.length ? ocrRows : rowsFromExtracted(page?.aiExtracted)
-  rows.value = extracted.length ? extracted : [emptyPlatEditorRow()]
   pageNote.value = pageNoteFromCorrections(page?.workerCorrections)
   notesOpen.value = pageNote.value.trim().length > 0
+  if (corrections.length) {
+    restorePlatRowsToGrid(grid, corrections)
+    return
+  }
+  if (page?.ocrJson) {
+    applyPlatOcrToGrid(grid, page.ocrJson)
+    return
+  }
+  grid.clearGrid()
+}
+
+async function saveGridLayout() {
+  if (!sessionFilter.value) return
+  const next = serializePlatGridLayout(grid, layout.value?.name ?? 'Pilot layout')
+  const result = await apiFetch<{ logbookLayout: PlatBuilderLayout }>(
+    `/api/plat/work/sessions/${sessionFilter.value}/layout`,
+    {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: { logbookLayout: next },
+    }
+  )
+  layout.value = result.logbookLayout
 }
 
 async function runSpreadDigifi(index: number, force = false) {
@@ -220,19 +244,10 @@ async function openSpread(index: number) {
   spreadIndex.value = index
   message.value = null
   errorMessage.value = null
-  applySpreadRows(spreads.value[index]!)
   if (!coordinator.value) rebuildCoordinator()
-  try {
-    await coordinator.value?.open(index)
-    applySpreadRows(spreads.value[index]!)
-    nextStatus.value = coordinator.value?.nextStatus() ?? ''
-    void coordinator.value?.flush().then(() => {
-      nextStatus.value = coordinator.value?.nextStatus() ?? ''
-    })
-  } catch (error: unknown) {
-    errorMessage.value =
-      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not run Digifi'
-  }
+  coordinator.value?.select(index)
+  applySpreadToGrid(spreads.value[index]!)
+  nextStatus.value = coordinator.value?.nextStatus() ?? ''
 }
 
 async function loadQueue() {
@@ -256,14 +271,14 @@ async function loadSession() {
     session: {
       pilotName: string
       pilotNotes: string | null
-      logbookLayout: PlatLayoutDraft | null
+      logbookLayout: PlatBuilderLayout | null
     }
     pages: SessionPage[]
   }>(`/api/plat/work/sessions/${sessionFilter.value}`, { headers: authHeaders() })
   pilotName.value = result.session.pilotName
   pilotNotes.value = result.session.pilotNotes ?? ''
   layout.value = result.session.logbookLayout
-  layoutOpen.value = !result.session.logbookLayout
+  if (result.session.logbookLayout) restorePlatLayoutToGrid(grid, result.session.logbookLayout)
   sessionPages.value = result.pages
   spreads.value = groupPlatPagesIntoSpreads(result.pages)
   rebuildCoordinator()
@@ -273,30 +288,6 @@ async function loadSession() {
   await openSpread(firstOpen >= 0 ? firstOpen : 0)
 }
 
-async function saveLayout(next: PlatLayoutDraft) {
-  if (!sessionFilter.value) return
-  layoutSaving.value = true
-  errorMessage.value = null
-  try {
-    const result = await apiFetch<{ logbookLayout: PlatLayoutDraft }>(
-      `/api/plat/work/sessions/${sessionFilter.value}/layout`,
-      {
-        method: 'PATCH',
-        headers: authHeaders(),
-        body: { logbookLayout: next },
-      }
-    )
-    layout.value = result.logbookLayout
-    layoutOpen.value = false
-    message.value = 'Layout saved'
-  } catch (error: unknown) {
-    errorMessage.value =
-      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not save layout'
-  } finally {
-    layoutSaving.value = false
-  }
-}
-
 async function confirmSpread() {
   const spread = currentSpread.value
   if (!spread) return
@@ -304,11 +295,13 @@ async function confirmSpread() {
   message.value = null
   errorMessage.value = null
   try {
+    await saveGridLayout()
+    const rows = platRowsFromBuilderGrid(grid)
     const primary = primaryPage(spread)
     for (const page of spread.pages) {
       const payload =
         page.id === primary?.id
-          ? correctionsPayload(rows.value, pageNote.value)
+          ? correctionsPayload(rows, pageNote.value)
           : { rows: [], pageNote: pageNote.value, linkedPrimaryPageId: primary?.id ?? null }
       await apiFetch(`/api/plat/work/pages/${page.id}`, {
         method: 'PATCH',
@@ -319,10 +312,15 @@ async function confirmSpread() {
         },
       })
       page.status = 'approved'
+      if (page.id === primary?.id) page.workerCorrections = payload
     }
     if (spreadIndex.value + 1 < spreads.value.length) {
       await coordinator.value?.advance()
       await openSpread(spreadIndex.value + 1)
+      void coordinator.value?.flush().then(() => {
+        nextStatus.value = coordinator.value?.nextStatus() ?? ''
+        if (spreads.value[spreadIndex.value]) applySpreadToGrid(spreads.value[spreadIndex.value]!)
+      })
     } else {
       message.value = 'Approved. No more spreads waiting.'
     }
@@ -353,17 +351,23 @@ async function deleteSpreadPage(pageId: string) {
   }
 }
 
-async function rerunDigifi() {
+async function runDigifi(force = false) {
   if (!currentSpread.value) return
   digifiBusy.value = true
   errorMessage.value = null
   try {
-    await runSpreadDigifi(spreadIndex.value, true)
-    applySpreadRows(currentSpread.value)
-    message.value = 'Digifi re-run complete'
+    await saveGridLayout()
+    if (!coordinator.value) rebuildCoordinator()
+    await coordinator.value?.run(spreadIndex.value, force)
+    applyPlatOcrToGrid(grid, primaryPage(currentSpread.value)?.ocrJson)
+    nextStatus.value = coordinator.value?.nextStatus() ?? ''
+    void coordinator.value?.flush().then(() => {
+      nextStatus.value = coordinator.value?.nextStatus() ?? ''
+    })
+    message.value = force ? 'Digifi re-run complete' : 'Digifi scan complete'
   } catch (error: unknown) {
     errorMessage.value =
-      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not re-run Digifi'
+      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not run Digifi'
   } finally {
     digifiBusy.value = false
   }
@@ -463,30 +467,6 @@ onMounted(() => {
         </div>
 
         <template v-else>
-          <section :class="[cardClass, 'space-y-3 p-3']">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-sm font-medium">Pilot Logbook Layout</p>
-              <button
-                v-if="layout && !layoutOpen"
-                type="button"
-                :class="btnClass"
-                @click="layoutOpen = true"
-              >
-                Layout: {{ layoutSummary }} · Edit layout
-              </button>
-              <button v-else-if="layoutOpen && layout" type="button" :class="btnClass" @click="layoutOpen = false">
-                Collapse layout
-              </button>
-            </div>
-            <PlatLayoutEditor
-              v-if="layoutOpen"
-              :model-value="layout"
-              :is-dark-mode="isDarkMode"
-              :saving="layoutSaving"
-              @save="saveLayout"
-            />
-          </section>
-
           <section v-if="currentSpread" class="space-y-4">
             <div :class="[cardClass, 'flex flex-wrap items-center gap-2 p-3']">
               <p class="min-w-0 flex-1 text-sm font-semibold">{{ spreadLabel }}</p>
@@ -497,14 +477,29 @@ onMounted(() => {
               >
                 {{ nextStatus }}
               </span>
-              <button type="button" :class="primaryClass" @click="openPagesTab">
+              <button
+                v-if="!currentHasOcr"
+                type="button"
+                :class="primaryClass"
+                :disabled="digifiBusy"
+                @click="runDigifi(false)"
+              >
+                Run Digifi
+              </button>
+              <button
+                v-else
+                type="button"
+                :class="btnClass"
+                :disabled="digifiBusy"
+                @click="runDigifi(true)"
+              >
+                Re-run Digifi
+              </button>
+              <button type="button" :class="btnClass" @click="openPagesTab">
                 See pages in new tab
               </button>
               <button type="button" :class="btnClass" @click="photoOpen = !photoOpen">
                 {{ photoOpen ? 'Hide photo pane' : 'Show photo pane' }}
-              </button>
-              <button type="button" :class="btnClass" :disabled="digifiBusy" @click="rerunDigifi">
-                Re-run Digifi
               </button>
             </div>
 
@@ -576,13 +571,13 @@ onMounted(() => {
               </label>
             </div>
 
-            <PlatFlightGrid :rows="rows" :confidence="null" :is-dark-mode="isDarkMode" />
-
-            <div class="flex flex-wrap gap-2">
-              <button type="button" :class="primaryClass" :disabled="busy || digifiBusy" @click="confirmSpread">
-                Validate & Confirm Spread
-              </button>
-            </div>
+            <LogbookBuilderToolbar />
+            <LogbookBuilderGrid />
+            <LogbookBuilderValidateBar
+              plat-mode
+              plat-confirm-label="Confirm Spread & Next"
+              @plat-confirm="confirmSpread"
+            />
             <p v-if="message" class="text-sm">{{ message }}</p>
             <p v-if="errorMessage" class="text-sm text-rose-600">{{ errorMessage }}</p>
           </section>

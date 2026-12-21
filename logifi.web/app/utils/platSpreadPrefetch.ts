@@ -16,9 +16,13 @@ export function createPlatSpreadPrefetchCoordinator(input: {
     return index >= 0 && index < input.spreadCount
   }
 
+  function isReady(index: number): boolean {
+    return input.hasCachedOcr(index) || ready.has(index)
+  }
+
   async function ensure(index: number, force: boolean, silent: boolean): Promise<void> {
     if (!inRange(index)) return
-    if (!force && (input.hasCachedOcr(index) || ready.has(index))) return
+    if (!force && isReady(index)) return
     const existing = inflight.get(index)
     if (existing && !force) {
       await existing
@@ -33,17 +37,31 @@ export function createPlatSpreadPrefetchCoordinator(input: {
     await pending
   }
 
-  async function open(index: number): Promise<void> {
+  function select(index: number): void {
+    if (!inRange(index)) return
     current = index
-    await ensure(index, false, false)
+  }
+
+  async function run(index: number, force = false): Promise<void> {
+    if (!inRange(index)) return
+    current = index
+    await ensure(index, force, false)
     const next = index + 1
-    if (inRange(next) && !input.hasCachedOcr(next) && !ready.has(next) && !inflight.has(next)) {
+    if (inRange(next) && !isReady(next) && !inflight.has(next)) {
       void ensure(next, false, true)
     }
   }
 
   async function advance(): Promise<void> {
-    if (current + 1 < input.spreadCount) await open(current + 1)
+    if (current + 1 >= input.spreadCount) return
+    const next = current + 1
+    current = next
+    const pending = inflight.get(next)
+    if (pending) await pending
+    const after = next + 1
+    if (isReady(next) && inRange(after) && !isReady(after) && !inflight.has(after)) {
+      void ensure(after, false, true)
+    }
   }
 
   async function flush(): Promise<void> {
@@ -51,14 +69,17 @@ export function createPlatSpreadPrefetchCoordinator(input: {
   }
 
   function nextStatus(): string {
+    if (!isReady(current) && !inflight.has(current)) return ''
     const next = current + 1
     if (!inRange(next)) return ''
-    if (input.hasCachedOcr(next) || ready.has(next)) return `Next: Spread ${next + 1} ready`
-    return `Next: Spread ${next + 1} digitizing...`
+    if (isReady(next)) return `Next: Spread ${next + 1} ready`
+    if (inflight.has(next)) return `Next: Spread ${next + 1} digitizing...`
+    return ''
   }
 
   return {
-    open,
+    select,
+    run,
     advance,
     flush,
     nextStatus,

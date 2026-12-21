@@ -14,6 +14,17 @@ import { gridToEntries } from '~/composables/useLogbookBuilderImport'
 import { triggerLogTenHandoff, copyToClipboard, buildLogTenPackage } from '~/utils/logtenHandoff'
 import { digifiImportSucceeded } from '~/utils/digifiNextPage'
 
+const props = withDefaults(defineProps<{
+  platMode?: boolean
+  platConfirmLabel?: string
+}>(), {
+  platMode: false,
+  platConfirmLabel: 'Confirm Spread & Next',
+})
+const emit = defineEmits<{
+  'plat-confirm': []
+}>()
+
 const grid = inject<ReturnType<typeof useLogbookBuilderGrid>>('logbookBuilderGrid')
 if (!grid) throw new Error('LogbookBuilderValidateBar must be used inside a page that provides logbookBuilderGrid')
 
@@ -64,7 +75,21 @@ function handleBack() {
   confirmResult.value = null
 }
 
+async function handlePlatConfirm() {
+  if (!confirmResult.value || importing.value) return
+  importing.value = true
+  errorLines.value = []
+  try {
+    emit('plat-confirm')
+    showConfirm.value = false
+    confirmResult.value = null
+  } finally {
+    importing.value = false
+  }
+}
+
 async function handleImport() {
+  if (props.platMode) return
   if (!confirmResult.value) return
   importing.value = true
   errorLines.value = []
@@ -89,6 +114,7 @@ async function handleImport() {
 }
 
 async function handleImportAndScanNext() {
+  if (props.platMode) return
   if (!confirmResult.value || importing.value) return
   importing.value = true
   errorLines.value = []
@@ -119,6 +145,7 @@ async function handleImportAndScanNext() {
 }
 
 async function handleSendToLogTen() {
+  if (props.platMode) return
   if (!confirmResult.value) return
   sendingToLogTen.value = true
   errorLines.value = []
@@ -231,7 +258,7 @@ function downloadLogTenPackage() {
           {{ validating ? 'Validating…' : 'Validate' }}
         </button>
         <button
-          v-if="showSaveTemplate"
+          v-if="showSaveTemplate && !platMode"
           type="button"
           class="min-h-[44px] rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
           @click="grid.openSaveTemplate.value?.()"
@@ -252,7 +279,9 @@ function downloadLogTenPackage() {
     <template v-else>
       <div class="space-y-4">
         <p class="text-sm font-medium text-gray-900 dark:text-white">
-          {{ confirmResult?.validRowCount ?? 0 }} row(s) will be imported.
+          {{ platMode
+            ? `${confirmResult?.validRowCount ?? 0} row(s) will be saved to this spread.`
+            : `${confirmResult?.validRowCount ?? 0} row(s) will be imported.` }}
         </p>
         <div v-if="confirmResult?.columnTotals?.length" class="rounded border border-gray-200 bg-gray-50 p-3 dark:border-white/10 dark:bg-white/5 dark:shadow-sm dark:shadow-black/20">
           <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">Column totals</p>
@@ -263,8 +292,27 @@ function downloadLogTenPackage() {
             </li>
           </ul>
         </div>
+        <div v-if="platMode" class="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            class="rounded border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10 dark:shadow-sm dark:shadow-black/20"
+            @click="handleBack"
+          >
+            Back
+          </button>
+          <button
+            type="button"
+            data-testid="plat-confirm-spread"
+            class="rounded bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+            :disabled="importing"
+            @click="handlePlatConfirm"
+          >
+            {{ importing ? 'Saving…' : platConfirmLabel }}
+          </button>
+        </div>
+
         <!-- Digifi mode: sink choices (emphasize preferred) -->
-        <div v-if="isDigifiMode" class="space-y-3">
+        <div v-else-if="isDigifiMode" class="space-y-3">
           <p class="text-sm font-medium" :class="isDark ? 'text-gray-300' : 'text-gray-700'">
             {{ preferredSink === 'logten' ? 'Send to LogTen Pro' : preferredSink === 'logifi' ? 'Import to Logifi' : 'Where do you want to send these entries?' }}
           </p>
