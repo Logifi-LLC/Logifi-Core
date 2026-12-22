@@ -233,15 +233,45 @@ function extractBlockFlightTokens(text: string): { block: string | null; flight:
   }
 }
 
+const ACARS_FLIGHT_TIMES_PAGE_RE =
+  /\bACARS\s+FLIGHT\s+TIMES\s+\d{1,2}\s*\/\s*\d{1,2}\b/gi
+
+const FLIGHT_DAY_LABELED_RE =
+  /FLT\s*NO\s*\/\s*DAY\s*[:：]?\s*([A-Z]{2,3}\s*\d{1,4})\s*\/\s*(\d{1,2})/i
+
+const FLIGHT_DAY_BARE_RE = /([A-Z]{2,3}\s*\d{1,4})\s*\/\s*(\d{1,2})/g
+
+function isFlightDayTimesPageFalsePositive(text: string, matchIndex: number): boolean {
+  const before = text.slice(0, matchIndex)
+  if (/\bACARS\s+FLIGHT\s+TIMES\s*$/i.test(before)) return true
+  // OCR "TIMES 1/2" page indicator: regex can match from M in TIMES ("MES 1/2").
+  if (/(?:FLIGHT\s+)?TI$/i.test(before)) return true
+  return false
+}
+
+function flightDayFromMatch(match: RegExpMatchArray): {
+  flightNumber: string | null
+  day: number | null
+} {
+  const flightNumber = match[1]!.replace(/\s+/g, '').toUpperCase()
+  const day = parseInt(match[2]!, 10)
+  return { flightNumber, day: Number.isFinite(day) ? day : null }
+}
+
 function parseFlightDayValue(text: string): { flightNumber: string | null; day: number | null } {
   const t = normalizeNoise(text)
-  const match =
-    t.match(/([A-Z]{2,3}\s*\d{1,4})\s*\/\s*(\d{1,2})/) ||
-    t.match(/FLT\s*NO\s*\/\s*DAY\s*[:：]?\s*([A-Z]{2,3}\s*\d{1,4})\s*\/\s*(\d{1,2})/i)
-  if (!match) return { flightNumber: null, day: null }
-  const flightNumber = match[1].replace(/\s+/g, '').toUpperCase()
-  const day = parseInt(match[2], 10)
-  return { flightNumber, day: Number.isFinite(day) ? day : null }
+  const labeled = t.match(FLIGHT_DAY_LABELED_RE)
+  if (labeled) return flightDayFromMatch(labeled)
+
+  for (const match of t.matchAll(FLIGHT_DAY_BARE_RE)) {
+    if (isFlightDayTimesPageFalsePositive(t, match.index ?? 0)) continue
+    return flightDayFromMatch(match)
+  }
+  return { flightNumber: null, day: null }
+}
+
+function stripMcduPageHeaderForInlineScan(text: string): string {
+  return normalizeNoise(text).replace(ACARS_FLIGHT_TIMES_PAGE_RE, ' ')
 }
 
 function parseDepDestValue(text: string): { dep: string | null; arr: string | null } {
@@ -464,7 +494,7 @@ function parseTextGridPairs(lines: AcarsOcrLine[]): GridExtract {
 }
 
 function extractFlightAndDay(text: string): { flightNumber: string | null; day: number | null } {
-  const fromValue = parseFlightDayValue(text)
+  const fromValue = parseFlightDayValue(stripMcduPageHeaderForInlineScan(text))
   if (fromValue.flightNumber) return fromValue
   const match =
     text.match(/FLT\s*NO\s*\/\s*DAY\s*[:：]?\s*([A-Z]{2,3}\s*\d{1,4})\s*\/\s*(\d{1,2})/i) ||
