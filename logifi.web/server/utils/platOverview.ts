@@ -32,12 +32,31 @@ export type PlatOverviewPage = {
   worker_corrections?: unknown
 }
 
+export type PlatOverviewDocument = {
+  id: string
+  session_id: string | null
+  file_name: string
+  mime_type: string | null
+  size_bytes: number
+  pilot_note: string | null
+  created_at: string
+}
+
 export type PlatJobPage = {
   id: string
   pageNumber: number | null
   spreadNumber: number | null
   pageSide: string | null
   status: string
+}
+
+export type PlatJobDocument = {
+  id: string
+  fileName: string
+  mimeType: string | null
+  sizeBytes: number
+  pilotNote: string | null
+  createdAt: string
 }
 
 export type PlatJobSession = {
@@ -56,6 +75,7 @@ export type PlatJobSession = {
   pilotNotes: string | null
   uploadsSubmittedAt: string | null
   pages: PlatJobPage[]
+  documents: PlatJobDocument[]
 }
 
 export type PlatJobGroup = {
@@ -97,6 +117,7 @@ export function displayPlatName(person: PlatPerson | undefined, fallback: string
 export function buildPlatJobGroups(input: {
   sessions: PlatOverviewSession[]
   pages: PlatOverviewPage[]
+  documents?: PlatOverviewDocument[]
   people: Record<string, PlatPerson>
   mobileUrlForToken: (token: string) => string
 }): PlatJobGroup[] {
@@ -107,6 +128,7 @@ export function buildPlatJobGroups(input: {
     const counts = blankPlatCounts()
     const workerVotes = new Map<string, number>()
     const sessionPages: PlatJobPage[] = []
+    const sessionDocuments: PlatJobDocument[] = []
     const billingPages: Array<{
       id: string
       pageNumber: number | null
@@ -137,6 +159,17 @@ export function buildPlatJobGroups(input: {
       if (page.assigned_worker_id) {
         workerVotes.set(page.assigned_worker_id, (workerVotes.get(page.assigned_worker_id) ?? 0) + 1)
       }
+    }
+    for (const doc of input.documents ?? []) {
+      if (doc.session_id !== session.id) continue
+      sessionDocuments.push({
+        id: doc.id,
+        fileName: doc.file_name,
+        mimeType: doc.mime_type,
+        sizeBytes: doc.size_bytes,
+        pilotNote: doc.pilot_note?.trim() ? doc.pilot_note.trim() : null,
+        createdAt: doc.created_at,
+      })
     }
     let assignedWorkerId: string | null = null
     let topVotes = 0
@@ -171,6 +204,7 @@ export function buildPlatJobGroups(input: {
       pilotNotes: session.pilot_notes?.trim() ? session.pilot_notes.trim() : null,
       uploadsSubmittedAt: session.uploads_submitted_at ?? null,
       pages: sessionPages,
+      documents: sessionDocuments,
     })
     groups.set(session.user_id, group)
   }

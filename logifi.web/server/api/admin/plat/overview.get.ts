@@ -62,6 +62,20 @@ export default defineEventHandler(async (event) => {
   })
 
   const pages = pagesResult.data ?? []
+  const documentsResult = sessionIds.length
+    ? await service
+        .from('plat_documents')
+        .select('id, session_id, file_name, mime_type, size_bytes, pilot_note, created_at')
+        .in('session_id', sessionIds)
+        .order('created_at', { ascending: false })
+    : { data: [], error: null }
+
+  if (documentsResult.error) {
+    console.error('[admin-plat] overview documents failed:', documentsResult.error.message)
+    throw createError({ statusCode: 500, statusMessage: 'Could not load Plat documents' })
+  }
+
+  const documents = documentsResult.data ?? []
   const staffRows = staffResult.data ?? []
   const people = await loadPlatPeople(service, [
     ...sessions.map((session) => session.user_id),
@@ -82,6 +96,7 @@ export default defineEventHandler(async (event) => {
       uploads_submitted_at: session.uploads_submitted_at,
     })),
     pages,
+    documents,
     people,
     mobileUrlForToken: (token) => buildPlatUploadUrl(event, token),
   })

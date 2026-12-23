@@ -23,6 +23,13 @@
           {{ session.uploadsSubmittedAt ? 'All pages uploaded' : 'Uploading' }}
         </span>
         <span
+          v-if="(session.documents?.length ?? 0) > 0"
+          class="rounded-full px-2 py-1 text-xs font-medium"
+          :class="isDarkMode ? 'bg-amber-500/20 text-amber-200' : 'bg-amber-100 text-amber-800'"
+        >
+          {{ session.documents?.length }} doc{{ (session.documents?.length ?? 0) === 1 ? '' : 's' }}
+        </span>
+        <span
           class="rounded-full px-2 py-1 text-xs font-medium"
           :class="isDarkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-100 text-blue-700'"
         >
@@ -60,6 +67,14 @@
         {{ showPages ? 'Hide pages' : 'Review Pages' }}
       </button>
       <button
+        v-if="(session.documents?.length ?? 0) > 0"
+        type="button"
+        :class="btnClass"
+        @click="showDocuments = !showDocuments"
+      >
+        {{ showDocuments ? 'Hide documents' : 'Other documents' }}
+      </button>
+      <button
         type="button"
         :class="primaryClass"
         :disabled="session.counts.approved === 0 || publishing"
@@ -88,6 +103,50 @@
         </button>
         <button type="button" :class="btnClass" @click="confirmPublish = false">Cancel</button>
       </div>
+    </div>
+
+    <div v-if="showDocuments" class="space-y-2" @click.stop>
+      <p class="text-sm font-medium">Other documents</p>
+      <ul class="space-y-2">
+        <li
+          v-for="doc in session.documents ?? []"
+          :key="doc.id"
+          class="space-y-2 rounded-lg border p-3"
+          :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="truncate text-sm font-medium">{{ doc.fileName }}</p>
+              <p class="text-xs" :class="muted">
+                {{ formatDocBytes(doc.sizeBytes) }} · {{ formatDate(doc.createdAt) }}
+              </p>
+              <p v-if="doc.pilotNote" class="mt-1 text-sm" :class="muted">{{ doc.pilotNote }}</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" :class="primaryClass" @click="$emit('downloadDocument', doc.id)">
+                Download
+              </button>
+              <button
+                v-if="docDeleteConfirmId !== doc.id"
+                type="button"
+                :class="btnClass"
+                @click="docDeleteConfirmId = doc.id"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+          <div v-if="docDeleteConfirmId === doc.id" class="space-y-2">
+            <p class="text-sm">Delete this document?</p>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" :class="primaryClass" @click="$emit('deleteDocument', doc.id)">
+                Confirm delete
+              </button>
+              <button type="button" :class="btnClass" @click="docDeleteConfirmId = null">Cancel</button>
+            </div>
+          </div>
+        </li>
+      </ul>
     </div>
 
     <div v-if="showPages" class="space-y-2" @click.stop>
@@ -178,6 +237,14 @@ type JobSession = {
   notesCount?: number
   pilotNotes?: string | null
   uploadsSubmittedAt?: string | null
+  documents?: Array<{
+    id: string
+    fileName: string
+    mimeType: string | null
+    sizeBytes: number
+    pilotNote: string | null
+    createdAt: string
+  }>
   pages?: Array<{
     id: string
     pageNumber: number | null
@@ -203,12 +270,16 @@ defineEmits<{
   publish: [sessionId: string]
   assign: [sessionId: string, workerId: string]
   deletePage: [pageId: string]
+  downloadDocument: [documentId: string]
+  deleteDocument: [documentId: string]
 }>()
 
 const showLink = ref(false)
 const confirmPublish = ref(false)
 const showPages = ref(false)
+const showDocuments = ref(false)
 const deleteConfirmId = ref<string | null>(null)
+const docDeleteConfirmId = ref<string | null>(null)
 const qrUrl = computed(() => (showLink.value ? qrSvgDataUrl(props.session.mobileUrl, 180) : ''))
 const reviewTo = computed(() => `/plat-work?userId=${props.job.userId}&sessionId=${props.session.id}`)
 const logbookTo = computed(() => `/admin/pilots/${props.job.userId}`)
@@ -252,5 +323,12 @@ function formatDate(value: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleDateString()
+}
+
+function formatDocBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 </script>

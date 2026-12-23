@@ -1,4 +1,5 @@
 import { createError, defineEventHandler } from 'h3'
+import { signedPlatDocumentDownloadUrl } from '../../../utils/platDocumentOps'
 import {
   PLAT_UPLOAD_BUCKET,
   buildPlatUploadUrl,
@@ -28,6 +29,34 @@ export default defineEventHandler(async (event) => {
   }
 
   const rows = pages ?? []
+
+  const { data: documents, error: documentsError } = await service
+    .from('plat_documents')
+    .select('id, file_name, mime_type, size_bytes, pilot_note, created_at, storage_bucket, storage_path')
+    .eq('user_id', userId)
+    .eq('session_id', session.id)
+    .order('created_at', { ascending: true })
+
+  if (documentsError) {
+    console.error('[plat-portal] document list failed:', documentsError.message)
+    throw createError({ statusCode: 500, statusMessage: 'Could not load documents' })
+  }
+
+  const signedDocuments = await Promise.all(
+    (documents ?? []).map(async (doc) => {
+      const downloadUrl = await signedPlatDocumentDownloadUrl(service, doc)
+      return {
+        id: doc.id,
+        file_name: doc.file_name,
+        mime_type: doc.mime_type,
+        size_bytes: doc.size_bytes,
+        pilot_note: doc.pilot_note,
+        created_at: doc.created_at,
+        downloadUrl,
+      }
+    })
+  )
+
   const signedPages = await Promise.all(
     rows.map(async (page) => {
       const { data: signed } = await service.storage
@@ -60,6 +89,7 @@ export default defineEventHandler(async (event) => {
       expires_at: session.expires_at,
     },
     pages: signedPages,
+    documents: signedDocuments,
     counts: summarizePlatPortalPages(rows),
   }
 })
