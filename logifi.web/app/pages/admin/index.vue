@@ -223,6 +223,33 @@ async function deletePage(pageId: string) {
   }
 }
 
+async function downloadDocument(documentId: string) {
+  errorMessage.value = null
+  try {
+    const result = await apiFetch<{ downloadUrl: string }>(`/api/admin/plat/documents/${documentId}`, {
+      headers: authHeaders(),
+    })
+    if (result.downloadUrl) {
+      window.open(result.downloadUrl, '_blank', 'noopener,noreferrer')
+    }
+  } catch (error) {
+    fail(error, 'Could not download document')
+  }
+}
+
+async function deleteDocument(documentId: string) {
+  errorMessage.value = null
+  try {
+    await apiFetch(`/api/admin/plat/documents/${documentId}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    })
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not delete document')
+  }
+}
+
 async function assignSession(sessionId: string, workerId: string) {
   errorMessage.value = null
   try {
@@ -376,6 +403,8 @@ onMounted(() => {
                   @publish="publishSession"
                   @assign="assignSession"
                   @delete-page="deletePage"
+                  @download-document="downloadDocument"
+                  @delete-document="deleteDocument"
                 />
               </template>
             </div>
@@ -397,6 +426,8 @@ onMounted(() => {
                   @publish="publishSession"
                   @assign="assignSession"
                   @delete-page="deletePage"
+                  @download-document="downloadDocument"
+                  @delete-document="deleteDocument"
                 />
               </template>
             </div>

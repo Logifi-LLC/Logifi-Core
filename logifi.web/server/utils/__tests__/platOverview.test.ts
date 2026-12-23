@@ -130,4 +130,39 @@ describe('plat admin job grouping', () => {
     expect(jobs[0]?.sessions[0]?.counts.total).toBe(2)
     expect(jobs[0]?.sessions[0]?.billableSpreads).toBe(1)
   })
+
+  it('attaches other documents to the active session without affecting page counts', () => {
+    const jobs = buildPlatJobGroups({
+      sessions: [
+        {
+          id: SESSION,
+          user_id: PILOT,
+          status: 'active',
+          created_at: '2026-12-19T00:00:00.000Z',
+          expires_at: '2026-12-26T00:00:00.000Z',
+          token: 'tok_fictional',
+          max_photos: 500,
+        },
+      ],
+      pages: [
+        { user_id: PILOT, session_id: SESSION, assigned_worker_id: null, status: 'uploaded' },
+      ],
+      documents: [
+        {
+          id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+          session_id: SESSION,
+          file_name: 'foreflight.csv',
+          mime_type: 'text/csv',
+          size_bytes: 1200,
+          pilot_note: 'Combine with photos',
+          created_at: '2026-12-22T00:00:00.000Z',
+        },
+      ],
+      people: { [PILOT]: { name: 'Fictional Pilot', email: 'pilot@example.test' } },
+      mobileUrlForToken: (token) => token,
+    })
+    expect(jobs[0]?.sessions[0]?.counts.total).toBe(1)
+    expect(jobs[0]?.sessions[0]?.documents).toHaveLength(1)
+    expect(jobs[0]?.sessions[0]?.documents[0]?.fileName).toBe('foreflight.csv')
+  })
 })

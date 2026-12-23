@@ -29,6 +29,16 @@ type PortalPage = {
   viewUrl: string | null
 }
 
+type PortalDocument = {
+  id: string
+  file_name: string
+  mime_type: string | null
+  size_bytes: number
+  pilot_note: string | null
+  created_at: string
+  downloadUrl: string | null
+}
+
 type PortalResponse = {
   ok: true
   session: {
@@ -42,6 +52,7 @@ type PortalResponse = {
     expires_at: string
   }
   pages: PortalPage[]
+  documents: PortalDocument[]
   counts: {
     uploaded: number
     in_review: number
@@ -68,6 +79,25 @@ const EXT_TO_MIME: Record<string, string> = {
   pdf: 'application/pdf',
 }
 const ALLOWED_MIME = new Set(Object.values(EXT_TO_MIME))
+const DOC_EXT_TO_MIME: Record<string, string> = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  csv: 'text/csv',
+  tsv: 'text/tab-separated-values',
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  json: 'application/json',
+  zip: 'application/zip',
+  numbers: 'application/vnd.apple.numbers',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+}
+const DOC_ALLOWED_EXT = new Set(Object.keys(DOC_EXT_TO_MIME))
+const DOC_ALLOWED_MIME = new Set([...Object.values(DOC_EXT_TO_MIME), 'application/octet-stream'])
+const DOC_MAX_BYTES = 25 * 1024 * 1024
+const DOC_ACCEPT =
+  '.xlsx,.xls,.csv,.tsv,.pdf,.txt,.json,.zip,.numbers,.png,.jpg,.jpeg,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/tab-separated-values,application/pdf,text/plain,application/json,application/zip,application/vnd.apple.numbers,image/jpeg,image/png'
 
 const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
 const { isDark: isDarkMode } = useTheme()
@@ -91,6 +121,11 @@ const pageMessage = ref<string | null>(null)
 const submitBusy = ref(false)
 const missingSideInput = ref<HTMLInputElement | null>(null)
 const pendingMissingSide = ref<{ spreadNumber: number; pageSide: 'left' | 'right' } | null>(null)
+const docNoteDraft = ref('')
+const docJobs = ref<FileJob[]>([])
+const docUploading = ref(false)
+const docDeleteConfirmId = ref<string | null>(null)
+const docMessage = ref<string | null>(null)
 
 const pageClass = computed(() =>
   isDarkMode.value
@@ -148,6 +183,36 @@ function mimeForFile(file: File): string {
   if (ALLOWED_MIME.has(type)) return type
   const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
   return EXT_TO_MIME[ext] ?? type
+}
+
+function mimeForDocument(file: File): string {
+  const type = file.type.trim().toLowerCase()
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+  if (DOC_ALLOWED_EXT.has(ext) && DOC_EXT_TO_MIME[ext]) {
+    if (type && type !== 'application/octet-stream' && DOC_ALLOWED_MIME.has(type)) return type
+    return DOC_EXT_TO_MIME[ext]
+  }
+  return type
+}
+
+function documentFileAllowed(file: File): boolean {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+  if (!DOC_ALLOWED_EXT.has(ext)) return false
+  const mime = mimeForDocument(file)
+  return DOC_ALLOWED_MIME.has(mime) || mime === 'application/octet-stream'
+}
+
+function formatFileBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function formatUploadDate(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString()
 }
 
 function statusLabel(status: string): string {
@@ -350,6 +415,81 @@ async function savePage(page: PortalPage) {
   }
 }
 
+async function uploadDocuments(fileList: FileList | File[] | null) {
+  if (!fileList || !portal.value) return
+  const files = Array.from(fileList)
+  if (!files.length) return
+  docUploading.value = true
+  docMessage.value = null
+  const note = docNoteDraft.value.trim().slice(0, 500) || undefined
+  for (const file of files) {
+    const job: FileJob = { name: file.name, status: 'queued', progress: 0, error: null }
+    docJobs.value = [...docJobs.value, job]
+    const index = docJobs.value.length - 1
+    try {
+      if (file.size > DOC_MAX_BYTES) throw new Error('File too large. Maximum size is 25 MB.')
+      if (!documentFileAllowed(file)) throw new Error('Unsupported file type.')
+      const mimeType = mimeForDocument(file)
+      docJobs.value[index] = { ...job, status: 'uploading' }
+      const signed = await apiFetch<{
+        documentId: string
+        fileName: string
+        storagePath: string
+        mimeType: string
+        signedUrl: string
+      }>('/api/plat/portal/documents/upload-url', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: { mimeType, fileName: file.name, sizeBytes: file.size },
+      })
+      await putWithProgress(signed.signedUrl, file, mimeType, (pct) => {
+        docJobs.value[index] = { ...docJobs.value[index], progress: pct }
+      })
+      await apiFetch('/api/plat/portal/documents/complete', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: {
+          documentId: signed.documentId,
+          storagePath: signed.storagePath,
+          fileName: signed.fileName,
+          mimeType: signed.mimeType,
+          sizeBytes: file.size,
+          pilotNote: note,
+        },
+      })
+      docJobs.value[index] = { ...docJobs.value[index], status: 'done', progress: 100 }
+      await loadPortal()
+    } catch (error: unknown) {
+      docJobs.value[index] = {
+        ...docJobs.value[index],
+        status: 'error',
+        error: error instanceof Error ? error.message : errorMessage(error, 'Could not upload file.'),
+      }
+    }
+  }
+  docUploading.value = false
+}
+
+function onDocumentChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  void uploadDocuments(input.files)
+  input.value = ''
+}
+
+async function deleteDocument(documentId: string) {
+  docMessage.value = null
+  try {
+    await apiFetch(`/api/plat/portal/documents/${documentId}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    })
+    docDeleteConfirmId.value = null
+    await loadPortal()
+  } catch (error: unknown) {
+    docMessage.value = errorMessage(error, 'Could not delete document.')
+  }
+}
+
 async function deletePage(pageId: string) {
   pageMessage.value = null
   try {
@@ -502,6 +642,92 @@ onMounted(() => {
               Need to add more pages?
             </button>
           </div>
+        </section>
+
+        <section :class="[cardClass, 'space-y-3 p-4']">
+          <h2 class="text-sm font-semibold">Other documents</h2>
+          <p class="text-sm" :class="muted">
+            Upload spreadsheets (Excel, CSV), PDFs, or other logbook exports you want reviewed with your digitized book.
+          </p>
+          <label class="block space-y-1">
+            <span class="text-sm">Note for this file (optional)</span>
+            <input
+              v-model="docNoteDraft"
+              :class="inputClass"
+              type="text"
+              maxlength="500"
+              :disabled="docUploading"
+            >
+          </label>
+          <label class="block">
+            <span class="sr-only">Choose supporting documents</span>
+            <input
+              class="block w-full min-h-11 text-sm"
+              type="file"
+              :accept="DOC_ACCEPT"
+              multiple
+              :disabled="docUploading || !!portal.session.uploads_submitted_at"
+              @change="onDocumentChange"
+            >
+          </label>
+          <p class="text-xs" :class="muted">Max 25 MB per file.</p>
+          <ul v-if="docJobs.length" class="space-y-2">
+            <li v-for="(job, idx) in docJobs" :key="`doc-${job.name}-${idx}`" class="text-sm">
+              {{ job.name }} · {{ job.status }} {{ job.progress }}%
+              <span v-if="job.error" class="text-rose-600"> {{ job.error }}</span>
+            </li>
+          </ul>
+          <p v-if="docMessage" class="text-sm">{{ docMessage }}</p>
+          <ul v-if="portal.documents?.length" class="space-y-2">
+            <li
+              v-for="doc in portal.documents"
+              :key="doc.id"
+              class="space-y-2 rounded-lg border p-3"
+              :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+            >
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-medium">{{ doc.file_name }}</p>
+                  <p class="text-xs" :class="muted">
+                    {{ formatFileBytes(doc.size_bytes) }} · {{ formatUploadDate(doc.created_at) }}
+                  </p>
+                  <p v-if="doc.pilot_note" class="mt-1 text-sm" :class="muted">{{ doc.pilot_note }}</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <a
+                    v-if="doc.downloadUrl"
+                    :href="doc.downloadUrl"
+                    class="inline-flex min-h-11 items-center rounded-lg border px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    :class="isDarkMode ? 'border-white/10 text-gray-200' : 'border-gray-200 text-gray-700'"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Download
+                  </a>
+                  <button
+                    v-if="docDeleteConfirmId !== doc.id"
+                    type="button"
+                    :class="btnClass"
+                    @click="docDeleteConfirmId = doc.id"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div v-if="docDeleteConfirmId === doc.id" class="space-y-2">
+                <p class="text-sm">Delete this document?</p>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" :class="primaryClass" @click="deleteDocument(doc.id)">
+                    Confirm delete
+                  </button>
+                  <button type="button" :class="btnClass" @click="docDeleteConfirmId = null">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </li>
+          </ul>
+          <p v-else class="text-sm" :class="muted">No supporting documents yet.</p>
         </section>
 
         <section :class="[cardClass, 'space-y-3 p-4']">
