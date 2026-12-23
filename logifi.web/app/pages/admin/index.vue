@@ -29,6 +29,14 @@ type JobSession = {
   mobileUrl: string
   assignedWorkerId: string | null
   notesCount?: number
+  documents?: Array<{
+    id: string
+    fileName: string
+    mimeType: string | null
+    sizeBytes: number
+    pilotNote: string | null
+    createdAt: string
+  }>
   counts: {
     uploaded: number
     extracted: number
@@ -223,6 +231,34 @@ async function deletePage(pageId: string) {
   }
 }
 
+async function downloadDocument(documentId: string) {
+  errorMessage.value = null
+  try {
+    const result = await apiFetch<{ downloadUrl: string }>(
+      `/api/admin/plat/documents/${documentId}/download`,
+      { headers: authHeaders() }
+    )
+    if (result.downloadUrl && typeof window !== 'undefined') {
+      window.open(result.downloadUrl, '_blank', 'noopener,noreferrer')
+    }
+  } catch (error) {
+    fail(error, 'Could not download document')
+  }
+}
+
+async function deleteDocument(documentId: string) {
+  errorMessage.value = null
+  try {
+    await apiFetch(`/api/admin/plat/documents/${documentId}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    })
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not delete document')
+  }
+}
+
 async function assignSession(sessionId: string, workerId: string) {
   errorMessage.value = null
   try {
@@ -376,6 +412,8 @@ onMounted(() => {
                   @publish="publishSession"
                   @assign="assignSession"
                   @delete-page="deletePage"
+                  @download-document="downloadDocument"
+                  @delete-document="deleteDocument"
                 />
               </template>
             </div>
@@ -397,6 +435,8 @@ onMounted(() => {
                   @publish="publishSession"
                   @assign="assignSession"
                   @delete-page="deletePage"
+                  @download-document="downloadDocument"
+                  @delete-document="deleteDocument"
                 />
               </template>
             </div>

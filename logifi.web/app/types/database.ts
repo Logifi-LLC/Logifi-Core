@@ -594,6 +594,44 @@ export type Database = {
           logbook_layout?: Record<string, any> | null
         }
       }
+      plat_documents: {
+        Row: {
+          id: string
+          user_id: string
+          session_id: string | null
+          storage_bucket: string
+          storage_path: string
+          file_name: string
+          mime_type: string | null
+          size_bytes: number
+          pilot_note: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          session_id?: string | null
+          storage_bucket?: string
+          storage_path: string
+          file_name: string
+          mime_type?: string | null
+          size_bytes: number
+          pilot_note?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          session_id?: string | null
+          storage_bucket?: string
+          storage_path?: string
+          file_name?: string
+          mime_type?: string | null
+          size_bytes?: number
+          pilot_note?: string | null
+          created_at?: string
+        }
+      }
       plat_pages: {
         Row: {
           id: string

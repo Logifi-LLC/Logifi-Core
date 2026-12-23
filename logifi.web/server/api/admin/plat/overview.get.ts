@@ -62,6 +62,25 @@ export default defineEventHandler(async (event) => {
   })
 
   const pages = pagesResult.data ?? []
+  const documentsResult = sessionIds.length
+    ? await service
+        .from('plat_documents')
+        .select('id, session_id, file_name, mime_type, size_bytes, pilot_note, created_at')
+        .in('session_id', sessionIds)
+        .order('created_at', { ascending: false })
+    : { data: [], error: null }
+
+  if (documentsResult.error) {
+    console.error('[admin-plat] overview documents failed:', documentsResult.error.message)
+    throw createError({ statusCode: 500, statusMessage: 'Could not load Plat documents' })
+  }
+  const documentsBySession = new Map<string, NonNullable<typeof documentsResult.data>>()
+  for (const doc of documentsResult.data ?? []) {
+    if (!doc.session_id) continue
+    const list = documentsBySession.get(doc.session_id) ?? []
+    list.push(doc)
+    documentsBySession.set(doc.session_id, list)
+  }
   const staffRows = staffResult.data ?? []
   const people = await loadPlatPeople(service, [
     ...sessions.map((session) => session.user_id),
@@ -70,6 +89,7 @@ export default defineEventHandler(async (event) => {
   ])
 
   const jobs = buildPlatJobGroups({
+    documentsBySession,
     sessions: sessions.map((session) => ({
       id: session.id,
       user_id: session.user_id,
