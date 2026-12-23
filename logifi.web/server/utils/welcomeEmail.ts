@@ -10,6 +10,18 @@ const DIGIFI_URL = 'https://www.logifi.io/digifi'
 
 export const WELCOME_EMAIL_SUBJECT = 'Welcome to Logifi. Skip the typing.'
 
+/** Accounts created on or after this instant are eligible for the one-time welcome email. */
+export const WELCOME_EMAIL_ELIGIBLE_SINCE = '2026-12-14T13:00:00.000Z'
+
+const WELCOME_EMAIL_ELIGIBLE_SINCE_MS = Date.parse(WELCOME_EMAIL_ELIGIBLE_SINCE)
+
+export function isWelcomeEmailEligibleBySignupDate(createdAt: string | null | undefined): boolean {
+  if (!createdAt?.trim()) return false
+  const ms = Date.parse(createdAt)
+  if (Number.isNaN(ms)) return false
+  return ms >= WELCOME_EMAIL_ELIGIBLE_SINCE_MS
+}
+
 export function welcomeEmailEnabled(): boolean {
   if (process.env.WELCOME_EMAIL_ENABLED !== 'true') return false
   if (!process.env.RESEND_API_KEY?.trim()) return false
