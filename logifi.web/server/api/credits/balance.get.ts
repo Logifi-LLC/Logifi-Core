@@ -1,18 +1,23 @@
 import { defineEventHandler, createError } from 'h3'
-import { getSupabaseClient, getUserIdFromEvent } from '../../utils/supabase'
+import { getSupabaseClient } from '../../utils/supabase'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
 import { grantWelcomeCredits, reconcileCreditsBalanceFromLedger } from '../../utils/creditsBalance'
 import { eventWaitUntil } from '../../utils/eventWaitUntil'
-import { sendWelcomeEmail } from '../../utils/welcomeEmail'
+import { isWelcomeEmailEligibleBySignupDate, sendWelcomeEmail } from '../../utils/welcomeEmail'
 
 /**
  * Returns the authenticated user's Digifi page credit balance.
  */
 export default defineEventHandler(async (event) => {
-  const userId = await getUserIdFromEvent(event)
-  if (!userId) {
+  const auth = getSupabaseClient(event)
+  const {
+    data: { user },
+    error: authError,
+  } = await auth.auth.getUser()
+  if (authError || !user) {
     throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
   }
+  const userId = user.id
 
   const service = getSupabaseServiceClient()
   if (!service) {
@@ -23,29 +28,21 @@ export default defineEventHandler(async (event) => {
   }
 
   let credits = await reconcileCreditsBalanceFromLedger(service, userId)
-  let welcomeGranted = false
   if (credits <= 0) {
     const welcome = await grantWelcomeCredits(service, userId)
     credits = welcome.credits
-    welcomeGranted = welcome.granted
   }
 
-  if (welcomeGranted) {
-    const auth = getSupabaseClient(event)
-    const welcomeEmailTask = auth.auth
-      .getUser()
-      .then(({ data: { user } }) => {
-        const email = user?.email?.trim()
-        if (!email) {
-          console.error('[credits/balance] welcome email skipped: no auth email for', userId)
-          return
-        }
-        return sendWelcomeEmail(service, userId, email)
-      })
-      .catch((err) => {
+  if (isWelcomeEmailEligibleBySignupDate(user.created_at)) {
+    const email = user.email?.trim()
+    if (!email) {
+      console.error('[credits/balance] welcome email skipped: no auth email for', userId)
+    } else {
+      const welcomeEmailTask = sendWelcomeEmail(service, userId, email).catch((err) => {
         console.error('[credits/balance] welcome email task failed:', err)
       })
-    eventWaitUntil(event, welcomeEmailTask)
+      eventWaitUntil(event, welcomeEmailTask)
+    }
   }
 
   return { credits }
