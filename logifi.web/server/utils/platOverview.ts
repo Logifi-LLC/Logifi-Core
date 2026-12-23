@@ -40,6 +40,15 @@ export type PlatJobPage = {
   status: string
 }
 
+export type PlatJobDocument = {
+  id: string
+  fileName: string
+  mimeType: string | null
+  sizeBytes: number
+  pilotNote: string | null
+  createdAt: string
+}
+
 export type PlatJobSession = {
   id: string
   status: string
@@ -56,6 +65,7 @@ export type PlatJobSession = {
   pilotNotes: string | null
   uploadsSubmittedAt: string | null
   pages: PlatJobPage[]
+  documents: PlatJobDocument[]
 }
 
 export type PlatJobGroup = {
@@ -99,6 +109,17 @@ export function buildPlatJobGroups(input: {
   pages: PlatOverviewPage[]
   people: Record<string, PlatPerson>
   mobileUrlForToken: (token: string) => string
+  documentsBySession?: Map<
+    string,
+    Array<{
+      id: string
+      file_name: string
+      mime_type: string | null
+      size_bytes: number
+      pilot_note: string | null
+      created_at: string
+    }>
+  >
 }): PlatJobGroup[] {
   const groups = new Map<string, PlatJobGroup>()
 
@@ -153,6 +174,14 @@ export function buildPlatJobGroups(input: {
       pilotEmail: person?.email ?? null,
       sessions: [],
     }
+    const sessionDocuments = (input.documentsBySession?.get(session.id) ?? []).map((doc) => ({
+      id: doc.id,
+      fileName: doc.file_name,
+      mimeType: doc.mime_type,
+      sizeBytes: doc.size_bytes,
+      pilotNote: doc.pilot_note,
+      createdAt: doc.created_at,
+    }))
     group.sessions.push({
       id: session.id,
       status: session.status,
@@ -171,6 +200,7 @@ export function buildPlatJobGroups(input: {
       pilotNotes: session.pilot_notes?.trim() ? session.pilot_notes.trim() : null,
       uploadsSubmittedAt: session.uploads_submitted_at ?? null,
       pages: sessionPages,
+      documents: sessionDocuments,
     })
     groups.set(session.user_id, group)
   }

@@ -40,6 +40,9 @@
     <p v-if="(session.notesCount ?? 0) > 0" class="text-sm" :class="muted">
       Notes ({{ session.notesCount }})
     </p>
+    <p v-if="(session.documents?.length ?? 0) > 0" class="text-sm" :class="muted">
+      Other documents ({{ session.documents?.length }})
+    </p>
     <div
       v-if="session.pilotNotes"
       class="rounded-lg border p-3"
@@ -58,6 +61,14 @@
       <NuxtLink :to="logbookTo" :class="btnClass">View Logbook</NuxtLink>
       <button type="button" :class="btnClass" @click="showPages = !showPages">
         {{ showPages ? 'Hide pages' : 'Review Pages' }}
+      </button>
+      <button
+        v-if="(session.documents?.length ?? 0) > 0"
+        type="button"
+        :class="btnClass"
+        @click="showDocuments = !showDocuments"
+      >
+        {{ showDocuments ? 'Hide documents' : 'Other documents' }}
       </button>
       <button
         type="button"
@@ -88,6 +99,48 @@
         </button>
         <button type="button" :class="btnClass" @click="confirmPublish = false">Cancel</button>
       </div>
+    </div>
+
+    <div v-if="showDocuments" class="space-y-2" @click.stop>
+      <p class="text-sm font-medium">Other documents</p>
+      <ul class="space-y-2">
+        <li
+          v-for="doc in session.documents ?? []"
+          :key="doc.id"
+          class="space-y-2 rounded-lg border p-3"
+          :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+        >
+          <p class="text-sm font-medium break-all">{{ doc.fileName }}</p>
+          <p class="text-sm" :class="muted">
+            {{ formatBytes(doc.sizeBytes) }} · {{ formatDate(doc.createdAt) }}
+          </p>
+          <p v-if="doc.pilotNote" class="text-sm whitespace-pre-wrap" :class="muted">{{ doc.pilotNote }}</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" :class="primaryClass" @click="$emit('downloadDocument', doc.id)">
+              Download
+            </button>
+            <button
+              v-if="documentDeleteConfirmId !== doc.id"
+              type="button"
+              :class="btnClass"
+              @click="documentDeleteConfirmId = doc.id"
+            >
+              Delete
+            </button>
+          </div>
+          <div v-if="documentDeleteConfirmId === doc.id" class="space-y-2">
+            <p class="text-sm">Delete this document?</p>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" :class="primaryClass" @click="$emit('deleteDocument', doc.id)">
+                Confirm delete
+              </button>
+              <button type="button" :class="btnClass" @click="documentDeleteConfirmId = null">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </li>
+      </ul>
     </div>
 
     <div v-if="showPages" class="space-y-2" @click.stop>
@@ -185,6 +238,14 @@ type JobSession = {
     pageSide: string | null
     status: string
   }>
+  documents?: Array<{
+    id: string
+    fileName: string
+    mimeType: string | null
+    sizeBytes: number
+    pilotNote: string | null
+    createdAt: string
+  }>
 }
 
 type JobPage = NonNullable<JobSession['pages']>[number]
@@ -203,12 +264,16 @@ defineEmits<{
   publish: [sessionId: string]
   assign: [sessionId: string, workerId: string]
   deletePage: [pageId: string]
+  downloadDocument: [documentId: string]
+  deleteDocument: [documentId: string]
 }>()
 
 const showLink = ref(false)
 const confirmPublish = ref(false)
 const showPages = ref(false)
+const showDocuments = ref(false)
 const deleteConfirmId = ref<string | null>(null)
+const documentDeleteConfirmId = ref<string | null>(null)
 const qrUrl = computed(() => (showLink.value ? qrSvgDataUrl(props.session.mobileUrl, 180) : ''))
 const reviewTo = computed(() => `/plat-work?userId=${props.job.userId}&sessionId=${props.session.id}`)
 const logbookTo = computed(() => `/admin/pilots/${props.job.userId}`)
@@ -252,5 +317,12 @@ function formatDate(value: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleDateString()
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 </script>
