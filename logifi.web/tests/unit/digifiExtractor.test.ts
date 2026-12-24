@@ -94,6 +94,7 @@ describe('scanLogbookImage factory', () => {
       openrouterApiKey: '',
       digifiProvider: '',
       digifiOpenrouterModel: '',
+      digifiOpenrouterPlatModel: '',
       digifiOpenrouterProviders: '',
       digifiModel: 'gemini-3.6-flash',
       digifiModelFallbacks: '',
@@ -150,8 +151,28 @@ describe('scanLogbookImage factory', () => {
 
     const result = await scanLogbookImage(scanOptions)
     expect(scanLogbookImageWithOpenRouter).toHaveBeenCalledOnce()
+    expect(scanLogbookImageWithOpenRouter).toHaveBeenCalledWith(
+      expect.objectContaining({ imageBase64: 'abc' })
+    )
+    expect(vi.mocked(scanLogbookImageWithOpenRouter).mock.calls[0]?.[0]).not.toHaveProperty(
+      'openrouterModel'
+    )
     expect(scanLogbookImageWithGemini).not.toHaveBeenCalled()
     expect(result.providerUsed).toBe('openrouter')
+  })
+
+  it('forwards openrouterModel override to the OpenRouter adapter (Plat path)', async () => {
+    process.env.NUXT_DIGIFI_MODEL = 'gemini-3.8-flash'
+    process.env.NUXT_DIGIFI_PROVIDER = 'openrouter'
+    process.env.NUXT_OPENROUTER_API_KEY = 'test-openrouter-key'
+
+    await scanLogbookImage({
+      ...scanOptions,
+      openrouterModel: 'google/gemini-4-carbon',
+    })
+    expect(scanLogbookImageWithOpenRouter).toHaveBeenCalledWith(
+      expect.objectContaining({ openrouterModel: 'google/gemini-4-carbon' })
+    )
   })
 
   it('falls back to Gemini when OpenRouter is selected but the key is missing', async () => {

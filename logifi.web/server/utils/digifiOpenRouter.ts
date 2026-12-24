@@ -430,10 +430,11 @@ export async function scanLogbookImageWithOpenRouter(
   }
 
   const { imageBase64, mimeType, meta, chunkImages = [] } = options
+  const openrouterModel = options.openrouterModel?.trim() || env.openrouterModel
   const targetColumns = buildTargetColumns(meta)
   const sendRowBands = chunkImages.length > 0 && !env.disableRowBandsToGemini
   const hasRemarksFocus = targetColumnsIncludeRemarks(targetColumns)
-  const thinkingLevel = resolveDigifiThinkingLevel(env.geminiThinkingLevel, env.openrouterModel)
+  const thinkingLevel = resolveDigifiThinkingLevel(env.geminiThinkingLevel, openrouterModel)
   const generation: OpenRouterExtractOptions = {
     maxOutputTokens: computeDigifiMaxOutputTokens(
       meta.rowCount,
@@ -474,7 +475,7 @@ export async function scanLogbookImageWithOpenRouter(
     logLabel: 'openrouter chat completions',
     fewShotExamples: options.fewShotExamples,
     sessionPriorPages: options.sessionPriorPages,
-    modelChain: [env.openrouterModel],
+    modelChain: [openrouterModel],
     rethrowIfNoModelFallback: true,
     callRows: (models, prompt, overview, chunks, allowedColumnIds, maxRowCount, focusRows, opts) =>
       callOpenRouterRows(models, prompt, overview, chunks, allowedColumnIds, maxRowCount, focusRows, {

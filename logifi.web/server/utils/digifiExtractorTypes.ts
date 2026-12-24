@@ -57,6 +57,8 @@ export interface ScanLogbookImageOptions {
     imageBase64: string
     mimeType: string
   }>
+  /** OpenRouter model id; defaults to NUXT_DIGIFI_OPENROUTER_MODEL (Plat passes NUXT_DIGIFI_OPENROUTER_PLAT_MODEL). */
+  openrouterModel?: string
   /** When set, each Gemini generateContent call is logged to digifi_scan_events. */
   scanEventContext?: {
     userId: string
