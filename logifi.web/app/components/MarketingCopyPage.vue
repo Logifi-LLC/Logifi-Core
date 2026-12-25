@@ -28,6 +28,7 @@
               <MarketingInlines :inlines="item" />
             </li>
           </ul>
+          <MarketingDigifiPlatComparison v-else-if="block.type === 'digifi-plat-comparison'" />
           <ol v-else :class="listClass(index, true)">
             <li v-for="(item, itemIndex) in block.items" :key="itemIndex">
               <MarketingInlines :inlines="item" />
@@ -55,6 +56,7 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
+import MarketingDigifiPlatComparison from '~/components/MarketingDigifiPlatComparison.vue'
 import MarketingInlines from '~/components/MarketingInlines.vue'
 import { getMarketingPage, serializeJsonLd } from '../../shared/marketingPages'
 

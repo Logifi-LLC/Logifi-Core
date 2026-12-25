@@ -28,9 +28,9 @@
             </p>
 
             <p class="max-w-xl mx-auto text-2xl font-bold text-gray-100">
-              $2.50 / spread
+              $2.50 / page
             </p>
-            <p class="mt-2 text-sm text-gray-400">Left and Right together.</p>
+            <p class="mt-2 text-sm text-gray-400">One logbook page (left and right sides).</p>
           </div>
         </section>
 
@@ -236,7 +236,7 @@ const offerPacket = [
   'Done-for-you paper logbook digitization using Digifi: I digitize your paper logbook for you and check it against your page totals.',
   'Logifi digital logbook access.',
   'Guide for connecting your logbook to AI plus a prompt library.',
-  'Structured LogTen data export so you can transfer your logbook cleanly.',
+  'Structured data export so you can transfer your logbook cleanly.',
   'Quick feedback check-in once your book is delivered.',
 ]
 

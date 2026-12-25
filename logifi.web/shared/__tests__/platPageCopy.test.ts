@@ -8,7 +8,7 @@ import { MARKETING_SHELL_SEO, platPageStructuredData } from '../publicSeo'
 const page = readFileSync(resolve(__dirname, '../../app/pages/plat/index.vue'), 'utf8')
 
 describe('/plat handoff copy', () => {
-  it('describes Plat Portal upload and spread pricing', () => {
+  it('describes Plat Portal upload and page pricing', () => {
     const faq = PLAT_PAGE_FAQ.map((item) => `${item.question} ${item.answer}`).join('\n')
     const shell = MARKETING_SHELL_BODIES['/plat']
     const description = MARKETING_SHELL_SEO['/plat'].description
@@ -24,18 +24,18 @@ describe('/plat handoff copy', () => {
       expect(text).not.toMatch(/[—–]/)
     }
 
-    expect(page).toContain('$2.50 / spread')
-    expect(page).toContain('Left and Right together')
+    expect(page).toContain('$2.50 / page')
+    expect(page).toContain('left and right sides')
     expect(page).toContain('Upload photos from your phone or computer in the Plat Portal.')
     expect(page).toContain('digitized and verified')
     expect(page).toContain('Prefer email?')
     expect(page).toContain('info@logifi.io')
     expect(faq).toContain('Plat Portal')
     expect(faq).toContain('digitized and verified')
-    expect(shell).toContain('$2.50 / spread')
+    expect(shell).toContain('$2.50 / page')
     expect(shell).toContain('Plat Portal')
-    expect(description).toContain('$2.50 / spread')
+    expect(description).toContain('$2.50 per page')
     expect(description).toContain('Plat Portal')
-    expect(offerDescription).toContain('Left and Right together')
+    expect(offerDescription).toContain('Per page')
   })
 })

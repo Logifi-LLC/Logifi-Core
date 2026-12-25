@@ -13,12 +13,21 @@
       <p class="mt-6 text-base leading-relaxed text-gray-300">
         Your first 10 pages are free. After that it's 50 cents a page, and you review every entry before it saves.
       </p>
-      <NuxtLink
-        to="/paper-logbook-conversion"
-        class="mt-4 inline-flex min-h-11 items-center text-sm font-bold text-blue-400 transition-colors hover:text-blue-300"
-      >
-        Paper logbook conversion
-      </NuxtLink>
+      <p class="mt-4 text-base leading-relaxed text-gray-300">
+        <NuxtLink
+          to="/paper-logbook-conversion"
+          class="inline-flex min-h-11 items-center text-sm font-bold text-blue-400 transition-colors hover:text-blue-300"
+        >
+          Paper logbook conversion
+        </NuxtLink>
+        <span class="text-gray-500"> · </span>
+        <NuxtLink
+          to="/plat"
+          class="inline-flex min-h-11 items-center text-sm font-bold text-blue-400 transition-colors hover:text-blue-300"
+        >
+          Plat done-for-you digitization
+        </NuxtLink>
+      </p>
     </div>
   </section>
 </template>
