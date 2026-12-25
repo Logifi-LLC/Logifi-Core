@@ -3,10 +3,14 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../app/types/database'
 import { scanLogbookImage } from './digifiExtractor'
 import { DigifiExtractorError } from './digifiExtractorTypes'
-import { isDigifiConfigured } from './digifiEnv'
+import { getDigifiEnv, isDigifiConfigured } from './digifiEnv'
+import { loadDigifiFewShotExamples } from './digifiFewShot'
+import { personalizeDigifiScanRows } from './digifiPersonalization'
 import { buildTargetColumns } from './digifiPrompt'
 import { normalizeScanRows } from './digifiNormalize'
 import { sanitizeDigifiScanRows } from './digifiScanSanitize'
+import type { DigifiSessionPriorPage } from './digifiSessionContext'
+import type { DigifiFewShotPair } from './digifiFewShot'
 import { mimeForPlatStoragePath, PLAT_UPLOAD_BUCKET } from './platUpload'
 import { canAccessPlatPage } from './platWork'
 import type { PlatformRole } from './platAuth'
@@ -64,6 +68,8 @@ async function scanPlatPage(input: {
   sessionId: string
   layout: PlatLogbookLayout
   pageSide: 'left' | 'right'
+  fewShotExamples: DigifiFewShotPair[]
+  sessionPriorPages?: DigifiSessionPriorPage[]
 }): Promise<DigifiScanRow[]> {
   const image = await downloadPageImage(input.service, input.page)
   const splitIndex =
@@ -91,10 +97,26 @@ async function scanPlatPage(input: {
     imageBase64: image.buffer.toString('base64'),
     mimeType: image.mimeType,
     meta,
+    openrouterModel: getDigifiEnv().openrouterPlatModel,
+    fewShotExamples: input.fewShotExamples,
+    sessionPriorPages: input.sessionPriorPages,
   })
   const targetColumns = buildTargetColumns(meta)
   const sanitized = sanitizeDigifiScanRows(scanResult.rows, targetColumns, meta.rowCount)
-  return normalizeScanRows(sanitized.rows, meta.columns, meta.defaultYear)
+  const normalizedRows = normalizeScanRows(sanitized.rows, meta.columns, meta.defaultYear)
+  try {
+    const personalized = await personalizeDigifiScanRows({
+      userId: input.page.user_id,
+      supabase: input.service,
+      rows: sanitized.rows,
+      normalizedRows,
+      columns: meta.columns,
+    })
+    return personalized.rows
+  } catch (error) {
+    console.warn('[plat-digifi] personalization skipped:', error)
+    return normalizedRows
+  }
 }
 
 export async function runPlatSpreadDigifi(input: {
@@ -164,6 +186,13 @@ export async function runPlatSpreadDigifi(input: {
     primary
   const right = spreadPages.find((page) => page.page_side === 'right') ?? null
 
+  let fewShotExamples: DigifiFewShotPair[] = []
+  try {
+    fewShotExamples = await loadDigifiFewShotExamples(input.service, left.user_id)
+  } catch (error) {
+    console.warn('[plat-digifi] few-shot examples skipped:', error)
+  }
+
   try {
     const leftRows = await scanPlatPage({
       service: input.service,
@@ -171,6 +200,7 @@ export async function runPlatSpreadDigifi(input: {
       sessionId: input.sessionId,
       layout,
       pageSide: 'left',
+      fewShotExamples,
     })
     const rightRows = right
       ? await scanPlatPage({
@@ -179,6 +209,8 @@ export async function runPlatSpreadDigifi(input: {
           sessionId: input.sessionId,
           layout,
           pageSide: layout.layout === 'two-page' ? 'right' : 'left',
+          fewShotExamples,
+          sessionPriorPages: [{ pageSide: 'left', rows: leftRows }],
         })
       : []
     const merged = mergePlatSpreadScanRows(leftRows, rightRows)

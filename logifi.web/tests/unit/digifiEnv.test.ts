@@ -4,6 +4,7 @@ import {
   buildDigifiThinkingConfig,
   DEFAULT_GEMINI_DIGIFI_MODEL,
   DEFAULT_OPENROUTER_DIGIFI_MODEL,
+  DEFAULT_OPENROUTER_PLAT_DIGIFI_MODEL,
   DEFAULT_OPENROUTER_PROVIDERS,
   getDigifiEnv,
   inferDigifiProvider,
@@ -231,6 +232,7 @@ describe('openrouter digifi env', () => {
       openrouterApiKey: '',
       digifiProvider: '',
       digifiOpenrouterModel: '',
+      digifiOpenrouterPlatModel: '',
       digifiOpenrouterProviders: '',
       digifiModel: 'gemini-3.8-flash',
       digifiModelFallbacks: '',
@@ -243,6 +245,8 @@ describe('openrouter digifi env', () => {
     delete process.env.OPENROUTER_API_KEY
     delete process.env.NUXT_DIGIFI_OPENROUTER_MODEL
     delete process.env.DIGIFI_OPENROUTER_MODEL
+    delete process.env.NUXT_DIGIFI_OPENROUTER_PLAT_MODEL
+    delete process.env.DIGIFI_OPENROUTER_PLAT_MODEL
     delete process.env.NUXT_DIGIFI_OPENROUTER_PROVIDERS
     delete process.env.DIGIFI_OPENROUTER_PROVIDERS
     delete process.env.NUXT_DIGIFI_GEMINI_THINKING_LEVEL
@@ -260,7 +264,15 @@ describe('openrouter digifi env', () => {
     const env = getDigifiEnv()
     expect(env.transport).toBe('gemini')
     expect(env.openrouterModel).toBe(DEFAULT_OPENROUTER_DIGIFI_MODEL)
+    expect(env.openrouterPlatModel).toBe(DEFAULT_OPENROUTER_PLAT_DIGIFI_MODEL)
     expect(env.openrouterProviders).toEqual([...DEFAULT_OPENROUTER_PROVIDERS])
+  })
+
+  it('keeps self-serve on hydrogen when only the Plat OpenRouter model is overridden', () => {
+    process.env.NUXT_DIGIFI_OPENROUTER_PLAT_MODEL = 'custom/plat-model'
+    const env = getDigifiEnv()
+    expect(env.openrouterPlatModel).toBe('custom/plat-model')
+    expect(env.openrouterModel).toBe(DEFAULT_OPENROUTER_DIGIFI_MODEL)
   })
 
   it('selects openrouter, the model, and a custom provider list', () => {

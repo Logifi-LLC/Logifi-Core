@@ -3,6 +3,8 @@ import { getSupabaseServiceClient } from '../../../../utils/supabaseService'
 import { requirePlatStaff } from '../../../../utils/platAuth'
 import { isUuid } from '../../../../utils/platUpload'
 import { buildPlatPagePatch } from '../../../../utils/platWork'
+import { parsePlatLogbookLayout, defaultPlatLogbookLayout } from '../../../../utils/platSpreadDigifi'
+import { recordPlatDigifiLearningWriteBackSafe } from '../../../../utils/platDigifiLearning'
 
 export default defineEventHandler(async (event) => {
   const staff = await requirePlatStaff(event)
@@ -19,7 +21,7 @@ export default defineEventHandler(async (event) => {
   const body = ((await readBody(event)) ?? {}) as Record<string, unknown>
   const { data: page, error } = await service
     .from('plat_pages')
-    .select('id, user_id, assigned_worker_id, status')
+    .select('id, user_id, session_id, assigned_worker_id, status, ocr_json')
     .eq('id', id)
     .maybeSingle()
 
@@ -62,6 +64,23 @@ export default defineEventHandler(async (event) => {
   if (updateError || !updated) {
     console.error('[plat-work] page update failed:', updateError?.message)
     throw createError({ statusCode: 500, statusMessage: 'Could not update page' })
+  }
+
+  if (result.patch.worker_corrections !== undefined) {
+    const { data: session } = await service
+      .from('plat_upload_sessions')
+      .select('logbook_layout')
+      .eq('id', page.session_id)
+      .maybeSingle()
+    const layout =
+      parsePlatLogbookLayout(session?.logbook_layout) ?? defaultPlatLogbookLayout()
+    await recordPlatDigifiLearningWriteBackSafe({
+      supabase: service,
+      pilotUserId: page.user_id,
+      layout,
+      ocrJson: page.ocr_json,
+      workerCorrections: result.patch.worker_corrections,
+    })
   }
 
   return {
