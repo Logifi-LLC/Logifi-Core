@@ -13,6 +13,10 @@ import {
 import { DIGITIZE_GUIDE_HOW_TO_STEPS } from './digifiPageSeo'
 import { MARKETING_PAGE_SOURCES } from './marketingPagesContent'
 import { MARKETING_SHELL_BODIES } from './marketingShellBodies'
+import {
+  DIGIFI_PLAT_COMPARISON_MARKER,
+  DIGIFI_PLAT_COMPARISON_ROWS,
+} from './digifiPlatComparisonCopy'
 
 export const MARKETING_ARTICLE_DATE = '2026-11-21'
 
@@ -49,6 +53,7 @@ export type Block =
   | { type: 'p'; inlines: Inline[] }
   | { type: 'ul'; items: Inline[][] }
   | { type: 'ol'; items: Inline[][] }
+  | { type: 'digifi-plat-comparison' }
 
 export type MarketingPage = {
   path: string
@@ -100,6 +105,11 @@ export function parseBlocks(markdown: string): Block[] {
   while (i < lines.length) {
     const line = lines[i] ?? ''
     if (!line.trim()) {
+      i += 1
+      continue
+    }
+    if (line.trim() === DIGIFI_PLAT_COMPARISON_MARKER) {
+      blocks.push({ type: 'digifi-plat-comparison' })
       i += 1
       continue
     }
@@ -160,7 +170,11 @@ export function blockPlainLines(blocks: Block[]): string[] {
   for (const block of blocks) {
     if (block.type === 'h1' || block.type === 'h2') lines.push(block.text)
     else if (block.type === 'p') lines.push(inlineText(block.inlines))
-    else for (const item of block.items) lines.push(inlineText(item))
+    else if (block.type === 'digifi-plat-comparison') {
+      for (const row of DIGIFI_PLAT_COMPARISON_ROWS) {
+        lines.push(`${row.label}: Digifi ${row.digifi}. Plat ${row.plat}.`)
+      }
+    } else for (const item of block.items) lines.push(inlineText(item))
   }
   return lines
 }
@@ -212,12 +226,24 @@ function renderInlines(inlines: Inline[]): string {
     .join('')
 }
 
+function renderDigifiPlatComparisonHtml(): string {
+  const head = `<tr><th scope="col"></th><th scope="col">Digifi (DIY)</th><th scope="col">Plat (done-for-you)</th></tr>`
+  const body = DIGIFI_PLAT_COMPARISON_ROWS.map(
+    (row) =>
+      `<tr><th scope="row">${escapeHtml(row.label)}</th><td>${escapeHtml(row.digifi)}</td><td>${escapeHtml(row.plat)}</td></tr>`,
+  ).join('')
+  const links =
+    '<p>Compare <a href="/digifi">Digifi</a> and <a href="/plat">Plat done-for-you digitization</a>.</p>'
+  return `<table>${head}${body}</table>${links}`
+}
+
 export function renderCrawlableHtml(blocks: Block[]): string {
   const html = blocks
     .map((block) => {
       if (block.type === 'h1') return `<h1>${escapeHtml(block.text)}</h1>`
       if (block.type === 'h2') return `<h2>${escapeHtml(block.text)}</h2>`
       if (block.type === 'p') return `<p>${renderInlines(block.inlines)}</p>`
+      if (block.type === 'digifi-plat-comparison') return renderDigifiPlatComparisonHtml()
       const tag = block.type === 'ol' ? 'ol' : 'ul'
       const items = block.items.map((item) => `<li>${renderInlines(item)}</li>`).join('')
       return `<${tag}>${items}</${tag}>`

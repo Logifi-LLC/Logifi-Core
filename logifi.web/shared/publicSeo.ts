@@ -130,7 +130,7 @@ export const MARKETING_SHELL_SEO: Record<
   '/plat': {
     title: 'Plat | Logifi',
     description:
-      'Done-for-you paper logbook digitization at $2.50 / spread (Left and Right together). Upload photos from your phone or computer in the Plat Portal and follow live status as pages are digitized and verified.',
+      'Done-for-you paper logbook digitization at $2.50 per page. Upload photos from your phone or computer in the Plat Portal and follow live status as pages are digitized and verified.',
   },
   '/integrations': {
     title: 'Integrations | Logifi',
@@ -398,7 +398,7 @@ export function platPageStructuredData(pathname: string): Record<string, unknown
           '@type': 'Offer',
           price: '2.50',
           priceCurrency: 'USD',
-          description: 'Per spread, Left and Right together',
+          description: 'Per page',
         },
       },
       faqPageJsonLd(PLAT_PAGE_FAQ),

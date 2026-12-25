@@ -199,7 +199,7 @@ Done-for-you digitization
 
 Plat is done-for-you paper logbook digitization on top of Digifi. I digitize your pages with Digifi, check them against your page totals, and you get a clean Logifi book plus exports.
 
-$2.50 / spread. Left and Right together.
+$2.50 / page. One logbook page (left and right sides).
 
 ## How to send your pages
 
@@ -207,7 +207,7 @@ Upload photos from your phone or computer in the Plat Portal. Follow live status
 
 ## What you get
 
-Done-for-you paper logbook digitization using Digifi with page-total checks, Logifi digital logbook access, a guide for connecting your logbook to AI plus a prompt library, structured LogTen data export, and a quick feedback check-in once your book is delivered.
+Done-for-you paper logbook digitization using Digifi with page-total checks, Logifi digital logbook access, a guide for connecting your logbook to AI plus a prompt library, structured data export, and a quick feedback check-in once your book is delivered.
 
 ## Request Plat
 
