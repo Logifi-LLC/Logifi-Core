@@ -15,6 +15,7 @@ import {
   parseOptionalSpreadNumber,
   parsePlatPageSide,
 } from './platUpload'
+import { reportPilotImpactHttpFailure } from './sentryPilotImpact'
 
 type Service = SupabaseClient<Database>
 
@@ -58,6 +59,9 @@ export async function signPlatUploadForSession(
 
   if (countError) {
     console.error('[plat-upload] page count failed:', countError.message)
+    reportPilotImpactHttpFailure('plat_upload', 'Plat page upload limit check failed', 500, session.user_id, {
+      phase: 'page_count',
+    })
     throw createError({ statusCode: 500, statusMessage: 'Could not validate upload limits' })
   }
   if ((count ?? 0) >= session.max_photos) {
@@ -76,6 +80,9 @@ export async function signPlatUploadForSession(
 
   if (signError || !signed?.signedUrl || !signed.token) {
     console.error('[plat-upload] signed upload URL failed:', signError?.message)
+    reportPilotImpactHttpFailure('plat_upload', 'Plat logbooks signed upload URL failed', 502, session.user_id, {
+      phase: 'sign_upload_url',
+    })
     throw createError({ statusCode: 502, statusMessage: 'Could not create upload URL' })
   }
 
@@ -138,6 +145,9 @@ export async function completePlatUploadForSession(
 
   if (listError) {
     console.error('[plat-upload] storage list failed:', listError.message)
+    reportPilotImpactHttpFailure('plat_upload', 'Plat logbooks upload verify failed', 502, session.user_id, {
+      phase: 'storage_verify',
+    })
     throw createError({ statusCode: 502, statusMessage: 'Could not verify uploaded file' })
   }
   if (!(listed ?? []).some((item) => item.name === fileName)) {
@@ -170,6 +180,9 @@ export async function completePlatUploadForSession(
 
   if (insertError || !page) {
     console.error('[plat-upload] page insert failed:', insertError?.message)
+    reportPilotImpactHttpFailure('plat_upload', 'Plat page metadata insert failed', 500, session.user_id, {
+      phase: 'page_insert',
+    })
     throw createError({ statusCode: 500, statusMessage: 'Could not store page metadata' })
   }
 
@@ -195,6 +208,9 @@ export async function loadPlatSessionByToken(service: Service, token: string) {
 
   if (error) {
     console.error('[plat-upload] session lookup failed:', error.message)
+    reportPilotImpactHttpFailure('plat_upload', 'Plat upload session lookup failed', 500, undefined, {
+      phase: 'session_lookup',
+    })
     throw createError({ statusCode: 500, statusMessage: 'Could not validate session token' })
   }
   return session

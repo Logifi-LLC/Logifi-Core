@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
+import { reportPlatUploadClientFailure } from '~/utils/platUploadPilotImpact'
 import {
   nextPlatCaptureTarget,
   platCaptureHeading,
@@ -225,6 +226,9 @@ async function uploadOne(file: File, target: { spreadNumber: number; pageSide: P
     jobs.value[index] = { ...jobs.value[index], status: 'done', progress: 100 }
     session.value = await apiFetch<SessionResponse>(`/api/plat/upload/session/${props.token}`)
   } catch (error: unknown) {
+    const phase =
+      error instanceof Error && error.message === 'Upload failed' ? 'storage_put' : 'photo'
+    reportPlatUploadClientFailure(phase, error)
     jobs.value[index] = {
       ...jobs.value[index],
       status: 'error',

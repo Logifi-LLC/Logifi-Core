@@ -5,6 +5,7 @@ import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
+import { reportPlatUploadClientFailure } from '~/utils/platUploadPilotImpact'
 import { platPageListLabel, platPageNumberForSpreadSide } from '~/utils/platSpreadCapture'
 import { platDeliveryPacketReady, platPilotFacingCounts, platPilotPageStatusLabel } from '~/utils/platPilotFacing'
 import { platSpreadCardHeading } from '~/utils/platSpreadCards'
@@ -99,7 +100,7 @@ const DOC_MAX_BYTES = 25 * 1024 * 1024
 const DOC_ACCEPT =
   '.xlsx,.xls,.csv,.tsv,.pdf,.txt,.json,.zip,.numbers,.png,.jpg,.jpeg,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/tab-separated-values,application/pdf,text/plain,application/json,application/zip,image/png,image/jpeg'
 
-const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
+const { initAuth, isAuthenticated, getAccessToken, isLoading, user } = useAuth()
 const { isDark: isDarkMode } = useTheme()
 const showAuth = ref(false)
 const ready = ref(false)
@@ -341,6 +342,9 @@ async function uploadFiles(
       jobs.value[index] = { ...jobs.value[index], status: 'done', progress: 100 }
       await loadPortal()
     } catch (error: unknown) {
+      const phase =
+        error instanceof Error && error.message === 'Upload failed' ? 'storage_put' : 'photo'
+      reportPlatUploadClientFailure(phase, error, user.value?.id)
       jobs.value[index] = {
         ...jobs.value[index],
         status: 'error',
@@ -420,6 +424,9 @@ async function uploadDocuments(fileList: FileList | File[] | null) {
       documentJobs.value[index] = { ...documentJobs.value[index], status: 'done', progress: 100 }
       await loadPortal()
     } catch (error: unknown) {
+      const phase =
+        error instanceof Error && error.message === 'Upload failed' ? 'storage_put' : 'document'
+      reportPlatUploadClientFailure(phase, error, user.value?.id)
       documentJobs.value[index] = {
         ...documentJobs.value[index],
         status: 'error',

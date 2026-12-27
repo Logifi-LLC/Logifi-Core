@@ -17,6 +17,7 @@ import {
 } from './platDocuments'
 import { gatePlatUploadSession, isUuid } from './platUpload'
 import type { PlatUploadSessionRow } from './platUploadOps'
+import { reportPilotImpactHttpFailure } from './sentryPilotImpact'
 
 type Service = SupabaseClient<Database>
 
@@ -66,6 +67,9 @@ export async function signPlatDocumentUploadForSession(
 
   if (signError || !signed?.signedUrl || !signed.token) {
     console.error('[plat-documents] signed upload URL failed:', signError?.message)
+    reportPilotImpactHttpFailure('plat_upload', 'Plat document signed upload URL failed', 502, session.user_id, {
+      phase: 'document_sign_upload_url',
+    })
     throw createError({ statusCode: 502, statusMessage: 'Could not create upload URL' })
   }
 
@@ -131,6 +135,9 @@ export async function completePlatDocumentUploadForSession(
 
   if (listError) {
     console.error('[plat-documents] storage list failed:', listError.message)
+    reportPilotImpactHttpFailure('plat_upload', 'Plat document upload verify failed', 502, session.user_id, {
+      phase: 'document_storage_verify',
+    })
     throw createError({ statusCode: 502, statusMessage: 'Could not verify uploaded file' })
   }
   if (!(listed ?? []).some((item) => item.name === objectName)) {
@@ -155,6 +162,9 @@ export async function completePlatDocumentUploadForSession(
 
   if (insertError || !row) {
     console.error('[plat-documents] insert failed:', insertError?.message)
+    reportPilotImpactHttpFailure('plat_upload', 'Plat document metadata insert failed', 500, session.user_id, {
+      phase: 'document_insert',
+    })
     throw createError({ statusCode: 500, statusMessage: 'Could not store document metadata' })
   }
 

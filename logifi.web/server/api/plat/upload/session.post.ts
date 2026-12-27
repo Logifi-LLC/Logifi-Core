@@ -10,6 +10,7 @@ import {
   isUuid,
   parseMaxPhotos,
 } from '../../../utils/platUpload'
+import { reportPilotImpactHttpFailure } from '../../../utils/sentryPilotImpact'
 
 export default defineEventHandler(async (event) => {
   const userId = await getUserIdFromEvent(event)
@@ -62,6 +63,7 @@ export default defineEventHandler(async (event) => {
 
   if (error || !data) {
     console.error('[plat-upload] failed to create session:', error?.message)
+    reportPilotImpactHttpFailure('plat_upload', 'Plat upload session create failed', 500, ownerId)
     throw createError({ statusCode: 500, statusMessage: 'Could not create upload session' })
   }
 
