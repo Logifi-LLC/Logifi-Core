@@ -227,7 +227,7 @@ export const useSyncQueue = () => {
         if (!isTransientSyncError(error)) {
           reportPilotImpact('sync_queue', 'Logbook sync failed permanently', {
             userId: item.userId ?? activeUserId.value ?? undefined,
-            fingerprint: ['sync_queue', 'permanent', item.operation, item.entryId],
+            fingerprint: ['sync_queue', 'permanent', item.operation],
             extra: {
               operation: item.operation,
               entryId: item.entryId,

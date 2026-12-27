@@ -10,6 +10,7 @@ export type PilotImpactDomain =
   | 'flica_autofi'
   | 'fcv'
   | 'payments'
+  | 'plat_upload'
 
 export const PILOT_IMPACT_DEDUPE_MS = 60 * 60 * 1000
 
