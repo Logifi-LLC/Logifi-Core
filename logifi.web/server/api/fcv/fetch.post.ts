@@ -4,6 +4,7 @@ import { getValidFcvAccessToken } from '../../utils/fcvToken'
 import { mapFcvFlightToEntry, type FcvFlight, type FcvMappedEntry } from '../../utils/fcvMap'
 import { fetchFcvWithRetry } from '../../utils/fcvRetryFetch'
 import { getFcvIntegrationEnv } from '../../utils/fcvEnv'
+import { reportPilotImpactHttpFailure } from '../../utils/sentryPilotImpact'
 
 interface FetchBody {
   dateFrom: string
@@ -45,6 +46,7 @@ export default defineEventHandler(async (event) => {
 
   const accessToken = await getValidFcvAccessToken(event)
   if (!accessToken) {
+    reportPilotImpactHttpFailure('fcv', 'FC View access token refresh failed', 502, userId)
     throw createError({
       statusCode: 502,
       statusMessage: 'Could not obtain FC View access token',
@@ -90,6 +92,9 @@ export default defineEventHandler(async (event) => {
   if (!res.ok) {
     const errText = await res.text()
     console.error('FC View flights fetch failed:', res.status, errText)
+    reportPilotImpactHttpFailure('fcv', 'FC View flights fetch failed', 502, userId, {
+      httpStatus: res.status,
+    })
     throw createError({
       statusCode: 502,
       statusMessage: 'Failed to fetch flights from FC View',
