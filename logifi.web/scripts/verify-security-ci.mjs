@@ -48,15 +48,119 @@ function b64urlJson(value) {
 
 /** Synthetic unsigned JWT shapes for scanner verification only (not valid Supabase keys). */
 function syntheticServiceRoleEnvLine() {
-  const header = b64urlJson({ alg: 'none' })
-  const payload = b64urlJson({ role: 'service' + '_role' })
+  const header = b64urlJson({ alg: 'HS256', typ: 'JWT' })
+  const payload = b64urlJson({
+    iss: 'supabase',
+    ref: 'xxx',
+    role: 'service' + '_role',
+    iat: 1,
+  })
   return `${'SUPABASE'}_${'SERVICE'}_${'ROLE'}_${'KEY'}=${header}.${payload}.c3ludGhldGlj`
 }
 
 function syntheticAnonPublicEnvLine() {
-  const header = b64urlJson({ alg: 'none' })
-  const payload = b64urlJson({ role: 'anon' })
+  const header = b64urlJson({ alg: 'HS256', typ: 'JWT' })
+  // Shape includes the base64 role:anon marker used in .gitleaks.toml for public keys.
+  const payload = b64urlJson({
+    iss: 'supabase',
+    ref: 'xxx',
+    role: 'anon',
+    iat: 1_616_239_022,
+  })
   return `${'NUXT'}_${'PUBLIC'}_${'SUPABASE'}_${'ANON'}_${'KEY'}=${header}.${payload}.c3ludGhldGlj`
+}
+
+/** Service_role-shaped JWT on a public client env var name (must not be allowlisted). */
+function syntheticServiceRoleOnPublicAnonVarLine() {
+  const header = b64urlJson({ alg: 'HS256', typ: 'JWT' })
+  const payload = b64urlJson({
+    iss: 'supabase',
+    ref: 'xxx',
+    role: 'service' + '_role',
+    iat: 1,
+  })
+  return `${'NUXT'}_${'PUBLIC'}_${'SUPABASE'}_${'ANON'}_${'KEY'}=${header}.${payload}.c3ludGhldGlj`
+}
+
+const SENTRY_SCRUB_FAKE_JWT = `${b64urlJson({ alg: 'none' })}.${b64urlJson({ sub: 'test' })}.c2lnbmF0dXJl`
+
+function gitleaksDetectDir(sourceDir, expectPass) {
+  const result = run(gitleaksBin, [
+    'detect',
+    '--no-git',
+    '--source',
+    sourceDir,
+    '--config',
+    gitleaksConfig,
+    '--redact',
+    '--exit-code',
+    '1',
+  ])
+  if (expectPass && !result.ok) {
+    return {
+      ok: false,
+      message: `expected gitleaks to pass on ${sourceDir}`,
+      detail: result.stderr || result.stdout,
+    }
+  }
+  if (!expectPass && result.ok) {
+    return { ok: false, message: `expected gitleaks to fail on ${sourceDir}` }
+  }
+  return { ok: true }
+}
+
+function gitleaksGitFixture(repoDir, expectPass) {
+  run('git', ['init'], { cwd: repoDir })
+  run('git', ['config', 'user.email', 'security-ci@example.com'], { cwd: repoDir })
+  run('git', ['config', 'user.name', 'security-ci'], { cwd: repoDir })
+  run('git', ['add', '-A'], { cwd: repoDir })
+  const commit = run('git', ['commit', '-m', 'security-ci fixture'], { cwd: repoDir })
+  if (!commit.ok) {
+    return {
+      ok: false,
+      message: `failed to commit gitleaks fixture in ${repoDir}`,
+      detail: commit.stderr || commit.stdout,
+    }
+  }
+  const result = run(
+    gitleaksBin,
+    [
+      'git',
+      '--config',
+      gitleaksConfig,
+      '--redact',
+      '--exit-code',
+      '1',
+      '--log-opts',
+      '-n 1',
+    ],
+    { cwd: repoDir },
+  )
+  if (expectPass && !result.ok) {
+    return {
+      ok: false,
+      message: `expected gitleaks git to pass in ${repoDir}`,
+      detail: result.stderr || result.stdout,
+    }
+  }
+  if (!expectPass && result.ok) {
+    return { ok: false, message: `expected gitleaks git to fail in ${repoDir}` }
+  }
+  return { ok: true }
+}
+
+function writeEnvExampleTree(root, contents) {
+  const dir = join(root, 'logifi.web')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'env.example'), contents, 'utf8')
+  return join(root)
+}
+
+function writeSentryScrubTestTree(root, contents) {
+  const dir = join(root, 'logifi.web', 'shared', '__tests__')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'sentryScrub.test.ts'), contents, 'utf8')
+  return join(root)
 }
 
 const tmp = mkdtempSync(join(tmpdir(), 'logifi-security-verify-'))
@@ -107,6 +211,76 @@ try {
     process.exit(1)
   }
   console.log('OK gitleaks passes on synthetic anon public key fixture')
+
+  const envPlaceholderRoot = join(tmp, 'env-placeholder-ok')
+  writeEnvExampleTree(
+    envPlaceholderRoot,
+    [
+      'NUXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co',
+      'NUXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key',
+      '',
+    ].join('\n'),
+  )
+  let check = gitleaksGitFixture(envPlaceholderRoot, true /* pass */)
+  if (!check.ok) {
+    console.error(check.message, check.detail ?? '')
+    process.exit(1)
+  }
+  console.log('OK gitleaks passes on env.example placeholder lines only')
+
+  const envBadRoot = join(tmp, 'env-placeholder-bad')
+  writeEnvExampleTree(
+    envBadRoot,
+    [
+      'NUXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key',
+      syntheticServiceRoleEnvLine(),
+      '',
+    ].join('\n'),
+  )
+  check = gitleaksGitFixture(envBadRoot, false /* fail */)
+  if (!check.ok) {
+    console.error(check.message, check.detail ?? '')
+    process.exit(1)
+  }
+  console.log('OK gitleaks fails on realistic secret in env.example')
+
+  const publicVarBad = join(tmp, 'public-var-bad')
+  mkdirSync(publicVarBad)
+  writeFileSync(join(publicVarBad, 'leak.env'), `${syntheticServiceRoleOnPublicAnonVarLine()}\n`, 'utf8')
+  check = gitleaksDetectDir(publicVarBad, false /* fail */)
+  if (!check.ok) {
+    console.error(check.message, check.detail ?? '')
+    process.exit(1)
+  }
+  console.log('OK gitleaks fails on service_role JWT under public anon env var name')
+
+  const sentryOkRoot = join(tmp, 'sentry-ok')
+  writeSentryScrubTestTree(
+    sentryOkRoot,
+    `const FAKE_JWT = '${SENTRY_SCRUB_FAKE_JWT}'\n`,
+  )
+  check = gitleaksGitFixture(sentryOkRoot, true /* pass */)
+  if (!check.ok) {
+    console.error(check.message, check.detail ?? '')
+    process.exit(1)
+  }
+  console.log('OK gitleaks passes on sentry scrub FAKE_JWT constant only')
+
+  const sentryBadRoot = join(tmp, 'sentry-bad')
+  writeSentryScrubTestTree(
+    sentryBadRoot,
+    [
+      `const FAKE_JWT = '${SENTRY_SCRUB_FAKE_JWT}'`,
+      syntheticServiceRoleEnvLine(),
+      '',
+    ].join('\n'),
+  )
+  check = gitleaksGitFixture(sentryBadRoot, false /* fail */)
+  if (!check.ok) {
+    console.error(check.message, check.detail ?? '')
+    process.exit(1)
+  }
+  console.log('OK gitleaks fails on realistic secret in sentryScrub.test.ts path')
 
   const vulnDir = join(tmp, 'vuln')
   mkdirSync(vulnDir)
