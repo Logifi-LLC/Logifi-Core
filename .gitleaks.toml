@@ -3,36 +3,30 @@ title = "Logifi-Core"
 [extend]
 useDefault = true
 
-# Placeholder docs/examples only (no real secrets).
+# Documented placeholder lines in env.example only (not the whole file).
 [[allowlists]]
-description = "documented env placeholders"
-paths = [
-  '''(^|/)logifi\.web/env\.example$''',
-]
+description = "env.example placeholder lines"
+condition = "AND"
+paths = ['''(^|/)logifi\.web/env\.example$''']
 regexTarget = "line"
 regexes = [
-  '''your-anon-key''',
-  '''your-project\.supabase\.co''',
-  '''your-url''',
+  '''NUXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key''',
+  '''NUXT_PUBLIC_SUPABASE_URL=https://your-project\.supabase\.co''',
 ]
 
-# Supabase anon / publishable JWTs are public-by-design when committed intentionally.
+# Intentional public anon JWTs (payload contains base64 "role":"anon").
 [[allowlists]]
-description = "supabase public anon JWT payload (base64 role anon)"
+description = "supabase public anon JWT payload marker"
 regexTarget = "match"
 regexes = ['''InJvbGUiOiJhbm9uI''']
 
+# Single committed Sentry scrub test constant (unsigned test token, not Supabase).
 [[allowlists]]
-description = "explicit public supabase client env lines"
-regexTarget = "line"
-regexes = [
-  '''NUXT_PUBLIC_SUPABASE_(ANON|PUBLISHABLE)_KEY''',
-]
-
-# Synthetic JWT used only to test Sentry scrubbing (no signing key).
-[[allowlists]]
-description = "sentry scrub unit test fixture"
-paths = ['''logifi\.web/shared/__tests__/sentryScrub\.test\.ts''']
+description = "sentryScrub.test.ts FAKE_JWT constant only"
+condition = "AND"
+paths = ['''(^|/)logifi\.web/shared/__tests__/sentryScrub\.test\.ts$''']
+regexTarget = "match"
+regexes = ['''eyJhbGciOiJub25lIn0\.eyJzdWIiOiJ0ZXN0In0\.c2lnbmF0dXJl''']
 
 [[rules]]
 id = "supabase-service-role-env"
