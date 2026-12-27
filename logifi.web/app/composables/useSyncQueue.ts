@@ -13,7 +13,8 @@ import {
 } from '~/utils/indexedDB'
 import { insertLogEntryTombstone } from '~/utils/logEntryInboundSync'
 import { SYNC_QUEUE_ITEM_TIMEOUT_MS, withTimeout } from '~/utils/promiseTimeout'
-import { isTransientSyncErrorMessage } from '~/utils/syncTransientErrors'
+import { isTransientSyncError, isTransientSyncErrorMessage } from '~/utils/syncTransientErrors'
+import { reportPilotImpact } from '~/utils/sentryPilotImpact'
 import { useOffline } from './useOffline'
 
 const MAX_RETRIES = 3
@@ -223,6 +224,19 @@ export const useSyncQueue = () => {
 
       if (newRetryCount >= MAX_RETRIES) {
         syncError.value = `Sync failed after ${MAX_RETRIES} retries: ${error.message || String(error)}`
+        if (!isTransientSyncError(error)) {
+          reportPilotImpact('sync_queue', 'Logbook sync failed permanently', {
+            userId: item.userId ?? activeUserId.value ?? undefined,
+            fingerprint: ['sync_queue', 'permanent', item.operation, item.entryId],
+            extra: {
+              operation: item.operation,
+              entryId: item.entryId,
+              queueItemId: item.id,
+              reason: 'max_retries',
+            },
+            cause: error instanceof Error ? error : undefined,
+          })
+        }
         return false
       }
 
