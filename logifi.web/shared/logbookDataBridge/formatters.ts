@@ -355,7 +355,7 @@ function finalizeImportHours(
   options?: { exactMinutes?: boolean }
 ): number | null {
   if (!Number.isFinite(value) || value < 0) return null
-  if (options?.exactMinutes) return Math.round(value * 10_000) / 10_000
+  if (options?.exactMinutes) return value
   return roundImportHours(value)
 }
 
@@ -380,7 +380,7 @@ export function parseImportDuration(
     const minutes = Number(hms[2])
     const seconds = Number(hms[3])
     if (minutes >= 60 || seconds >= 60) return null
-    return roundImportHours(hours + minutes / 60 + seconds / 3600)
+    return finalizeImportHours(hours + minutes / 60 + seconds / 3600, options)
   }
 
   const clock = trimmed.match(IMPORT_CLOCK_DURATION_RE)
