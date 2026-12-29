@@ -6250,6 +6250,12 @@
                       >
                         Duplicate
                       </span>
+                      <span
+                        v-else-if="item.status === 'error'"
+                        :class="['inline-block rounded px-1.5 py-0.5 text-xs font-quicksand', isDarkMode ? 'bg-red-900/50 text-red-300' : 'bg-red-100 text-red-800']"
+                      >
+                        Rejected
+                      </span>
                     </div>
                     <div class="flex items-center gap-2 mt-1">
                       <div :class="['text-xs font-quicksand', isDarkMode ? 'text-gray-400' : 'text-gray-500']">
@@ -7200,6 +7206,10 @@ import {
   EXPORT_DESTINATION_LABELS,
 } from '../../shared/logbookDataBridge/types'
 import { findFieldValue } from '../../shared/logbookDataBridge/importMappers'
+import {
+  buildRejectedImportPreviewEntry,
+  rejectedImportRowLabel,
+} from '../utils/importPreviewRejectedRows'
 import {
   clockDurationTruncationWarning,
   detectImportDurationFormat,
@@ -11582,9 +11592,17 @@ const importPreviewToImportCount = computed(() => {
 const importPreviewListItems = computed(() => {
   const stats = importPreviewStatistics.value
   if (!stats) return []
-  const items: { entry: LogEntry; status: 'new' | 'duplicate' }[] = importPreviewEntries.value.map(
-    entry => ({ entry, status: 'new' as const })
-  )
+  const items: { entry: LogEntry; status: 'new' | 'duplicate' | 'error' }[] = []
+  const duplicateIds = new Set(stats.duplicateEntries.map((d) => d.entry.id))
+  const validationErrors = importPreviewValidationErrors.value
+  for (const entry of importPreviewEntries.value) {
+    if (duplicateIds.has(entry.id)) continue
+    if (validationErrors.has(entry.id) || entry.id.startsWith('import-rejected-')) {
+      items.push({ entry, status: 'error' })
+    } else {
+      items.push({ entry, status: 'new' })
+    }
+  }
   for (const dup of stats.duplicateEntries) {
     items.push({ entry: dup.entry, status: 'duplicate' })
   }
@@ -12405,8 +12423,6 @@ async function calculateImportStatistics(entries: LogEntry[]): Promise<{ statist
   
   const dates: string[] = []
   const errorMessages: string[] = []
-  /** Entries accepted in this import batch so far — mirrors importEntries growing logEntries. */
-  const batchAccepted: LogEntry[] = []
   const previewErrors = new Map<string, string>()
   
   for (let i = 0; i < entries.length; i++) {
@@ -12455,9 +12471,7 @@ async function calculateImportStatistics(entries: LogEntry[]): Promise<{ statist
     const aircraftKey = `${entry.aircraftMakeModel} (${entry.registration})`
     aircraftBreakdown[aircraftKey] = (aircraftBreakdown[aircraftKey] || 0) + 1
     
-    const logbookMatches = findDuplicateEntries(entry, logEntries.value).filter((m) => !isAmendmentPair(entry, m))
-    const batchMatches = findDuplicateEntries(entry, batchAccepted).filter((m) => !isAmendmentPair(entry, m))
-    const matches = [...logbookMatches, ...batchMatches]
+    const matches = findDuplicateEntries(entry, logEntries.value).filter((m) => !isAmendmentPair(entry, m))
     if (matches.length > 0) {
       duplicates.push(entry)
       duplicateEntries.push({ entry, matches })
@@ -12469,7 +12483,6 @@ async function calculateImportStatistics(entries: LogEntry[]): Promise<{ statist
     }
     
     validEntries.push(entry)
-    batchAccepted.push(entry)
 
     if ((i + 1) % IMPORT_UI_YIELD_EVERY === 0) {
       setImportBusy(`Checking ${i + 1} / ${entries.length}`)
@@ -12516,6 +12529,23 @@ async function calculateImportStatistics(entries: LogEntry[]): Promise<{ statist
   
   importPreviewValidationErrors.value = previewErrors
   return { statistics, validEntries, duplicates, errors }
+}
+
+function appendRejectedRowsToImportPreview(
+  statistics: ImportStatistics,
+  rejectedRows: { row: Record<string, string>; reason: string }[]
+): LogEntry[] {
+  const rejectedEntries: LogEntry[] = []
+  if (rejectedRows.length === 0) return rejectedEntries
+  for (let i = 0; i < rejectedRows.length; i++) {
+    const { row, reason } = rejectedRows[i]!
+    const entry = buildRejectedImportPreviewEntry(row, reason, i)
+    rejectedEntries.push(entry)
+    statistics.errorMessages.push(rejectedImportRowLabel(entry))
+    statistics.errors += 1
+  }
+  statistics.totalEntries += rejectedRows.length
+  return rejectedEntries
 }
 
 async function persistImportedEntryTags(entry: LogEntry, tags: string[]): Promise<void> {
@@ -12652,10 +12682,9 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
       }
     }
 
-    const matches = [
-      ...findDuplicateEntries(entry, logEntries.value),
-      ...findDuplicateEntries(entry, toInsert),
-    ].filter((match) => !isAmendmentPair(entry, match))
+    const matches = findDuplicateEntries(entry, logEntries.value).filter(
+      (match) => !isAmendmentPair(entry, match)
+    )
     if (matches.length > 0 && !importDuplicates) {
       const incomingTags = Array.isArray(entry.tags) ? entry.tags : []
       if (incomingTags.length > 0) {
@@ -13135,23 +13164,73 @@ async function processCSVFile(file: File, provider?: ImportProviderKey): Promise
 
     console.log(`Processed ${parsed.rows.length} rows: ${entries.length} valid, ${rejectedRows.length} rejected`)
 
-    if (entries.length === 0) {
-      let errorMsg = 'No valid entries found in import file.\n\n'
-      if (rejectedRows.length > 0) {
-        errorMsg += `Reasons:\n${rejectedRows.slice(0, 3).map((r) => `- ${r.reason}`).join('\n')}`
-        if (rejectedRows.length > 3) {
-          errorMsg += `\n... and ${rejectedRows.length - 3} more`
-        }
-        errorMsg += '\n\nCheck console for details.'
+    if (entries.length === 0 && rejectedRows.length === 0) {
+      showToast('No valid entries found in import file.', { type: 'error' })
+      return
+    }
+
+    if (entries.length === 0 && rejectedRows.length > 0) {
+      importPreviewValidationErrors.value = new Map()
+      const statistics: ImportStatistics = {
+        totalEntries: 0,
+        duplicates: 0,
+        errors: 0,
+        totalFlightTime: 0,
+        picTime: 0,
+        sicTime: 0,
+        nightTime: 0,
+        nvgTime: 0,
+        crossCountryTime: 0,
+        actualInstrumentTime: 0,
+        simulatedInstrumentTime: 0,
+        dualReceivedTime: 0,
+        dualGivenTime: 0,
+        soloTime: 0,
+        ffsTime: 0,
+        ftdTime: 0,
+        atdTime: 0,
+        totalLandings: 0,
+        dayLandings: 0,
+        nightLandings: 0,
+        totalApproaches: 0,
+        aircraftBreakdown: {},
+        dateRange: { earliest: null, latest: null },
+        errorMessages: [],
+        duplicateEntries: [],
       }
-      showToast(errorMsg, { type: 'error' })
+      const rejectedEntries = appendRejectedRowsToImportPreview(statistics, rejectedRows)
+      for (const entry of rejectedEntries) {
+        importPreviewValidationErrors.value.set(entry.id, entry.remarks || 'Unreadable row')
+      }
+      importPreviewAllEntries.value = []
+      importPreviewEntries.value = rejectedEntries
+      importPreviewStatistics.value = statistics
+      importPreviewMetadata.value = {
+        fileName: file.name,
+        fileType: parsed.delimiter === '\t' ? 'TSV' : 'CSV',
+        importedAt: new Date().toISOString(),
+        detectedSource: parsed.source,
+        selectedProvider: provider ?? null,
+        durationFormat: null,
+        bridgeWarnings: provider ? [`Provider forced: ${provider}`] : [],
+      }
+      showImportPreview.value = true
       return
     }
 
     setImportBusy(`Checking 0 / ${entries.length}`)
+    importPreviewValidationErrors.value = new Map()
     const { statistics, validEntries, errors } = await calculateImportStatistics(entries)
+    const rejectedEntries = appendRejectedRowsToImportPreview(statistics, rejectedRows)
+    for (const entry of rejectedEntries) {
+      importPreviewValidationErrors.value.set(entry.id, entry.remarks || 'Unreadable row')
+    }
     importPreviewAllEntries.value = entries
-    importPreviewEntries.value = [...validEntries, ...errors.map((e) => e.entry)]
+    importPreviewEntries.value = [
+      ...validEntries,
+      ...errors.map((e) => e.entry),
+      ...rejectedEntries,
+    ]
     importPreviewStatistics.value = statistics
     const durationFormat = detectImportDurationFormat(parsed.rows)
     const truncationWarning = clockDurationTruncationWarning(
@@ -13215,11 +13294,22 @@ async function processJSONImportText(text: string, fileName: string, fileType: '
   }
 
   const normalizedEntries: LogEntry[] = []
+  const rejectedRows: { row: Record<string, string>; reason: string }[] = []
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i] as Record<string, unknown>
     const normalized = await normalizeImportedEntry(entry)
     if (normalized) {
       normalizedEntries.push(normalized)
+    } else {
+      const rowRecord: Record<string, string> = {}
+      for (const [key, value] of Object.entries(entry)) {
+        if (typeof value === 'string') rowRecord[key] = value
+        else if (value != null) rowRecord[key] = String(value)
+      }
+      rejectedRows.push({
+        row: rowRecord,
+        reason: 'Missing date, registration, or invalid entry shape',
+      })
     }
     if ((i + 1) % IMPORT_UI_YIELD_EVERY === 0) {
       setImportBusy(`Reading ${i + 1} / ${entries.length}`)
@@ -13227,8 +13317,57 @@ async function processJSONImportText(text: string, fileName: string, fileType: '
     }
   }
 
-  if (normalizedEntries.length === 0) {
+  if (normalizedEntries.length === 0 && rejectedRows.length === 0) {
     showToast('No valid entries found in JSON file.', { type: 'error' })
+    return
+  }
+
+  if (normalizedEntries.length === 0) {
+    importPreviewValidationErrors.value = new Map()
+    const statistics: ImportStatistics = {
+      totalEntries: 0,
+      duplicates: 0,
+      errors: 0,
+      totalFlightTime: 0,
+      picTime: 0,
+      sicTime: 0,
+      nightTime: 0,
+      nvgTime: 0,
+      crossCountryTime: 0,
+      actualInstrumentTime: 0,
+      simulatedInstrumentTime: 0,
+      dualReceivedTime: 0,
+      dualGivenTime: 0,
+      soloTime: 0,
+      ffsTime: 0,
+      ftdTime: 0,
+      atdTime: 0,
+      totalLandings: 0,
+      dayLandings: 0,
+      nightLandings: 0,
+      totalApproaches: 0,
+      aircraftBreakdown: {},
+      dateRange: { earliest: null, latest: null },
+      errorMessages: [],
+      duplicateEntries: [],
+    }
+    const rejectedEntries = appendRejectedRowsToImportPreview(statistics, rejectedRows)
+    for (const entry of rejectedEntries) {
+      importPreviewValidationErrors.value.set(entry.id, entry.remarks || 'Unreadable row')
+    }
+    importPreviewAllEntries.value = []
+    importPreviewEntries.value = rejectedEntries
+    importPreviewStatistics.value = statistics
+    importPreviewMetadata.value = {
+      fileName,
+      fileType: fileType,
+      importedAt: new Date().toISOString(),
+      bridgeWarnings: [],
+    }
+    showImportPreview.value = true
+  }
+
+  if (normalizedEntries.length === 0) {
     return
   }
 
@@ -13240,9 +13379,18 @@ async function processJSONImportText(text: string, fileName: string, fileType: '
   )
 
   setImportBusy(`Checking 0 / ${restoredEntries.length}`)
+  importPreviewValidationErrors.value = new Map()
   const { statistics, validEntries, errors } = await calculateImportStatistics(restoredEntries)
+  const rejectedEntries = appendRejectedRowsToImportPreview(statistics, rejectedRows)
+  for (const entry of rejectedEntries) {
+    importPreviewValidationErrors.value.set(entry.id, entry.remarks || 'Unreadable row')
+  }
   importPreviewAllEntries.value = restoredEntries
-  importPreviewEntries.value = [...validEntries, ...errors.map((e) => e.entry)]
+  importPreviewEntries.value = [
+    ...validEntries,
+    ...errors.map((e) => e.entry),
+    ...rejectedEntries,
+  ]
   importPreviewStatistics.value = statistics
   const durationFormat = detectImportDurationFormat(entries)
   const truncationWarning = clockDurationTruncationWarning(entries, parsedEntryDurations(normalizedEntries))
