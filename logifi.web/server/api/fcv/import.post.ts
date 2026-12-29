@@ -409,6 +409,7 @@ export default defineEventHandler(async (event) => {
   let inserted = 0
   let linked = 0
   let skipped = 0
+  let failed = 0
 
   const importDates = [
     ...new Set(
@@ -495,7 +496,7 @@ export default defineEventHandler(async (event) => {
             }
           }
         } else {
-          skipped++
+          failed++
         }
         continue
       }
@@ -518,7 +519,7 @@ export default defineEventHandler(async (event) => {
     const { error: insertErr } = await supabase.from('log_entries').insert(entry)
     if (insertErr) {
       console.error('log_entries insert failed for fcv_flight_id', fcvId, insertErr)
-      skipped++
+      failed++
       continue
     }
     inserted++
@@ -538,15 +539,16 @@ export default defineEventHandler(async (event) => {
     .update({
       successful_imports: inserted + linked,
       duplicates_skipped: skipped,
-      errors: flights.length - inserted - linked - skipped,
+      errors: failed,
     })
     .eq('id', batchId)
 
   return {
-    success: true,
+    success: failed === 0,
     import_batch_id: batchId,
     imported: inserted,
     linked,
     skipped,
+    failed,
   }
 })
