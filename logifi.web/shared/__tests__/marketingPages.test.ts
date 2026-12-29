@@ -19,25 +19,35 @@ import {
   type Block,
 } from '../marketingPages'
 import { MARKETING_SHELL_BODIES } from '../marketingShellBodies'
+import {
+  DIGIFI_PLAT_COMPARISON_MARKER,
+  DIGIFI_PLAT_COMPARISON_ROWS,
+} from '../digifiPlatComparisonCopy'
 import { rateDollarsForMethod } from '../../app/utils/creditsPricing'
 import { canonicalHrefForPath, MARKETING_SHELL_SEO, PUBLIC_MARKETING_PATHS } from '../publicSeo'
 
 const root = path.resolve(process.cwd())
 
 function markdownPlainLines(markdown: string): string[] {
+  const comparisonLines = DIGIFI_PLAT_COMPARISON_ROWS.map(
+    (row) => `${row.label}: Digifi ${row.digifi}. Plat ${row.plat}.`,
+  )
   return markdown
     .replace(/\r\n/g, '\n')
     .split('\n')
-    .map((line) =>
-      line
-        .replace(/^#{1,3}\s+/, '')
-        .replace(/^-\s+/, '')
-        .replace(/^\d+\.\s+/, '')
-        .replace(/\*\*([^*]+)\*\*/g, '$1')
-        .replace(/`([^`]+)`/g, '$1')
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-        .trim(),
-    )
+    .flatMap((line) => {
+      if (line.trim() === DIGIFI_PLAT_COMPARISON_MARKER) return comparisonLines
+      return [
+        line
+          .replace(/^#{1,3}\s+/, '')
+          .replace(/^-\s+/, '')
+          .replace(/^\d+\.\s+/, '')
+          .replace(/\*\*([^*]+)\*\*/g, '$1')
+          .replace(/`([^`]+)`/g, '$1')
+          .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+          .trim(),
+      ]
+    })
     .filter(Boolean)
 }
 

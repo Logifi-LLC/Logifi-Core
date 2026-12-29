@@ -41,6 +41,44 @@
       />
     </SettingsListGroup>
 
+    <SettingsListGroup
+      v-if="hasPlatPortal"
+      :is-dark-mode="isDarkMode"
+    >
+      <SettingsListRow
+        label="Plat Portal"
+        subtitle="Upload logbook photos and notes"
+        icon="ri:image-add-line"
+        :is-dark-mode="isDarkMode"
+        tag="NuxtLink"
+        to="/plat-portal"
+        @click="$emit('close')"
+      />
+    </SettingsListGroup>
+
+    <SettingsListGroup
+      v-if="staffRootEntry"
+      :is-dark-mode="isDarkMode"
+    >
+      <SettingsListRow
+        v-if="staffRootEntry.kind === 'admin'"
+        label="Admin"
+        subtitle="Plat jobs, queue, roles, analytics"
+        :icon="staffRootEntry.icon"
+        :is-dark-mode="isDarkMode"
+        @click="$emit('navigate', 'plat-admin')"
+      />
+      <SettingsListRow
+        v-else
+        :label="staffRootEntry.label"
+        :icon="staffRootEntry.icon"
+        :is-dark-mode="isDarkMode"
+        tag="NuxtLink"
+        :to="staffRootEntry.to"
+        @click="$emit('close')"
+      />
+    </SettingsListGroup>
+
     <SettingsListGroup :is-dark-mode="isDarkMode">
       <SettingsListRow
         label="Developer docs"
@@ -76,12 +114,13 @@ import SettingsListRow from './SettingsListRow.vue'
 import { useAppVersion } from '~/composables/useAppVersion'
 import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { useEndorsements } from '~/composables/useEndorsements'
+import { usePlatStaffMenu } from '~/composables/usePlatStaffMenu'
 import { resolveDigifiAppRoute } from '~/utils/digifiMobileReview'
 import {
   SETTINGS_NAV_GROUPS,
   navItemsByGroup,
   type SettingsNavItem,
-  type SettingsTabId,
+  type SettingsRootNavigateTarget,
 } from './settingsNav'
 
 const props = defineProps<{
@@ -92,7 +131,7 @@ const props = defineProps<{
 }>()
 
 defineEmits<{
-  navigate: [tab: SettingsTabId]
+  navigate: [tab: SettingsRootNavigateTarget]
   close: []
   logout: []
 }>()
@@ -105,6 +144,7 @@ const {
   fetchInstructorEndorsements,
 } = useEndorsements()
 const navGroups = SETTINGS_NAV_GROUPS
+const { staffRootEntry, hasPlatPortal } = usePlatStaffMenu()
 
 onMounted(() => {
   void Promise.all([fetchMyEndorsements(), fetchInstructorEndorsements()])

@@ -16,6 +16,8 @@ export const FULL_BACKUP_STORAGE_BUCKETS = [
   'digifi-capture',
   'digifi-scans',
   'flight-signatures',
+  'logbooks',
+  'plat-documents',
 ] as const
 
 export type FullBackupStorageBucket = (typeof FULL_BACKUP_STORAGE_BUCKETS)[number]

@@ -23,6 +23,9 @@ export const DEFAULT_CLAUDE_DIGIFI_MODEL = 'claude-sonnet-4-6'
 /** OpenRouter model when NUXT_DIGIFI_PROVIDER=openrouter. Direct Gemini stays the default. */
 export const DEFAULT_OPENROUTER_DIGIFI_MODEL = 'google/gemini-4-hydrogen'
 
+/** OpenRouter model for Plat logbook scans (staff digitization). Self-serve uses hydrogen. */
+export const DEFAULT_OPENROUTER_PLAT_DIGIFI_MODEL = 'google/gemini-4-carbon'
+
 /** Pin google/* OpenRouter models to Google AI Studio unless env overrides the list. */
 export const DEFAULT_OPENROUTER_PROVIDERS = ['google-ai-studio']
 
@@ -182,6 +185,12 @@ export function getDigifiEnv() {
         process.env.DIGIFI_OPENROUTER_MODEL,
         config.digifiOpenrouterModel
       ) || DEFAULT_OPENROUTER_DIGIFI_MODEL,
+    openrouterPlatModel:
+      pick(
+        process.env.NUXT_DIGIFI_OPENROUTER_PLAT_MODEL,
+        process.env.DIGIFI_OPENROUTER_PLAT_MODEL,
+        config.digifiOpenrouterPlatModel
+      ) || DEFAULT_OPENROUTER_PLAT_DIGIFI_MODEL,
     openrouterProviders: parseOpenRouterProviders(
       pick(
         process.env.NUXT_DIGIFI_OPENROUTER_PROVIDERS,
