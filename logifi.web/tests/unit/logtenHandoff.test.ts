@@ -263,6 +263,7 @@ describe('buildLogTenFlightEntity', () => {
 
     expect(entity.flight_simulator).toBe('1.5')
     expect(entity.flight_type).toBe(3)
+    expect(entity.flight_totalTime).toBeUndefined()
   })
 
   it('falls back to total for simulator entries without sim buckets', () => {
@@ -274,6 +275,31 @@ describe('buildLogTenFlightEntity', () => {
 
     expect(entity.flight_simulator).toBe('2.0')
     expect(entity.flight_type).toBe(3)
+    expect(entity.flight_totalTime).toBeUndefined()
+  })
+
+  it('keeps flight_totalTime on mixed flight rows with sim bucket time', () => {
+    const entry = createBaseEntry()
+    entry.logbookType = 'flight'
+    entry.flightTime.total = 2.0
+    entry.flightTime.ffs = 1.0
+
+    const entity = buildLogTenFlightEntity(entry)
+
+    expect(entity.flight_totalTime).toBe('2.0')
+    expect(entity.flight_simulator).toBe('1.0')
+    expect(entity.flight_type).toBeUndefined()
+  })
+
+  it('keeps flight_totalTime on normal flight entries', () => {
+    const entry = createBaseEntry()
+    entry.logbookType = 'flight'
+    entry.flightTime.total = 1.5
+
+    const entity = buildLogTenFlightEntity(entry)
+
+    expect(entity.flight_totalTime).toBe('1.5')
+    expect(entity.flight_type).toBeUndefined()
   })
 
   it('maps day landings', () => {
@@ -459,6 +485,7 @@ describe('buildLogTenFlightEntity', () => {
 
     expect(entity.flight_simulator).toBe('2.0')
     expect(entity.flight_type).toBe(3)
+    expect(entity.flight_totalTime).toBeUndefined()
   })
 
   it('omits optional fields when values are null', () => {

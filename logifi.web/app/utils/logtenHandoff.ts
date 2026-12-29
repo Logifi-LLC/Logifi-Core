@@ -63,7 +63,10 @@ export function buildLogTenFlightEntity(entry: LogEntry, flightKey?: string): Lo
     flight_flightDate: formatExportDate(entry.date, 'mdy'),
     flight_from: formatAirportCode(entry.departure),
     flight_to: formatAirportCode(entry.destination),
-    flight_totalTime: formatDecimalHours(entry.flightTime.total),
+  }
+
+  if (entry.logbookType !== 'simulator') {
+    entity.flight_totalTime = formatDecimalHours(entry.flightTime.total)
   }
 
   // Aircraft information
