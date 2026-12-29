@@ -1,7 +1,7 @@
 import { type H3Event, defineEventHandler, getQuery, getRequestURL, setResponseHeader } from 'h3'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../../../app/types/database'
-import { verifyFcvState } from '../../utils/fcvState'
+import { consumeFcvOauthState, verifyFcvState } from '../../utils/fcvState'
 import { fetchFcvWithRetry } from '../../utils/fcvRetryFetch'
 import { getFcvIntegrationEnv } from '../../utils/fcvEnv'
 import { sealFcvToken } from '../../utils/fcvToken'
@@ -148,7 +148,28 @@ export default defineEventHandler(async (event) => {
       native
     )
   }
-  const userId = verifiedState.userId
+
+  if (!serviceRoleKey) {
+    return redirectWithFcvError(
+      event,
+      'Server configuration is incomplete for FC View integration.',
+      native
+    )
+  }
+
+  const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false },
+  })
+
+  const bound = await consumeFcvOauthState(supabase as never, verifiedState.nonce)
+  if (!bound || bound.userId !== verifiedState.userId) {
+    return redirectWithFcvError(
+      event,
+      'Invalid FC View callback state. Please try connecting again.',
+      native
+    )
+  }
+  const userId = bound.userId
 
   const tokenRes = await fetchFcvWithRetry(tokenUrl, {
     logLabel: 'FC View token exchange',
@@ -198,18 +219,6 @@ export default defineEventHandler(async (event) => {
       native
     )
   }
-
-  if (!serviceRoleKey) {
-    return redirectWithFcvError(
-      event,
-      'Server configuration is incomplete for FC View integration.',
-      native
-    )
-  }
-
-  const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false },
-  })
 
   const { error: upsertError } = await supabase.from('fcv_integrations').upsert(
     {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPartnerUniqueViolation } from '../flightDb'
+import { isPartnerPilotEdited, isPartnerUniqueViolation } from '../flightDb'
 
 describe('partner commit unique violations', () => {
   it('recognizes the flight-id unique index whether or not the code is attached', () => {
@@ -11,5 +11,11 @@ describe('partner commit unique violations', () => {
     ).toBe(true)
     expect(isPartnerUniqueViolation({ code: 'P0001', message: 'partner_hash_unread' })).toBe(false)
     expect(isPartnerUniqueViolation(null)).toBe(false)
+  })
+
+  it('recognizes a partner_pilot_edited abort', () => {
+    expect(isPartnerPilotEdited({ message: 'partner_pilot_edited' })).toBe(true)
+    expect(isPartnerPilotEdited({ message: 'partner_hash_unread' })).toBe(false)
+    expect(isPartnerPilotEdited(null)).toBe(false)
   })
 })

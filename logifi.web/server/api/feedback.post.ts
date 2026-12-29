@@ -1,4 +1,5 @@
 import { defineEventHandler, readBody, createError } from 'h3'
+import { discordFeedbackPayload } from '../utils/feedbackDiscord'
 
 interface FeedbackPayload {
   type: 'bug' | 'feature' | 'other'
@@ -6,18 +7,6 @@ interface FeedbackPayload {
   message: string
   email?: string
   website?: string
-}
-
-function discordPayload(type: string, subject: string, message: string, email: string) {
-  const lines = [
-    `**Type:** ${type}`,
-    `**Subject:** ${subject}`,
-    email ? `**Email:** ${email}` : '',
-    '',
-    message,
-  ].filter(Boolean)
-
-  return { content: lines.join('\n') }
 }
 
 function slackPayload(type: string, subject: string, message: string, email: string) {
@@ -65,7 +54,7 @@ export default defineEventHandler(async (event) => {
   const payload =
     type === 'bug'
       ? slackPayload(type, subject, message, email)
-      : discordPayload(type, subject, message, email)
+      : discordFeedbackPayload(type, subject, message, email)
 
   try {
     const res = await fetch(webhookUrl, {

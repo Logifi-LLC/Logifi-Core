@@ -1,7 +1,8 @@
 import { defineEventHandler, createError, getQuery } from 'h3'
 import { getUserIdFromEvent } from '../../utils/supabase'
-import { createFcvState } from '../../utils/fcvState'
+import { createFcvState, persistFcvOauthState, verifyFcvState } from '../../utils/fcvState'
 import { getFcvIntegrationEnv } from '../../utils/fcvEnv'
+import { getSupabaseServiceClient } from '../../utils/supabaseService'
 
 /**
  * Start FC View OAuth: validate user, return redirect URL to FC View authorize endpoint.
@@ -49,7 +50,35 @@ export default defineEventHandler(async (event) => {
   const platform = typeof query.platform === 'string' ? query.platform.toLowerCase() : ''
   const isNative = platform === 'ios' || platform === 'android' || query.native === '1'
 
+  const admin = getSupabaseServiceClient()
+  if (!admin) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'FC View integration is not configured',
+    })
+  }
+
   const state = createFcvState(userId, secret, { native: isNative })
+  const verified = verifyFcvState(state, secret)
+  if (!verified) {
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'Could not start FC View connection.',
+    })
+  }
+  try {
+    await persistFcvOauthState(admin as never, {
+      nonce: verified.nonce,
+      userId,
+      native: isNative,
+      expiresAt: new Date(verified.exp * 1000).toISOString(),
+    })
+  } catch {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Could not start FC View connection.',
+    })
+  }
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,

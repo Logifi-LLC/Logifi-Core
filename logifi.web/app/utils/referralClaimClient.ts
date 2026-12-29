@@ -29,6 +29,7 @@ const CLAIM_MESSAGES: Record<AttributionBlock, string> = {
   unknown_code: 'Code not found',
   self: "That's your code",
   already_referred: 'Referral already applied',
+  rate_limited: 'Try again in a bit',
 }
 
 const attempts = new Map<string, ClaimAttempt>()
@@ -115,11 +116,13 @@ export async function claimStoredReferral(input: {
     if (shouldClearStoredReferral(result)) clearStoredReferralCode()
     rememberClaimAttempt(
       input.userId,
-      nextClaimAttempt({
-        emailVerified: input.emailVerified,
-        attributed: result.attributed,
-        friendCreditsGranted: Boolean(result.friendCreditsGranted),
-      })
+      result.reason === 'rate_limited'
+        ? previous
+        : nextClaimAttempt({
+            emailVerified: input.emailVerified,
+            attributed: result.attributed,
+            friendCreditsGranted: Boolean(result.friendCreditsGranted),
+          })
     )
     message = claimResultMessage(result, {
       emailVerified: input.emailVerified,

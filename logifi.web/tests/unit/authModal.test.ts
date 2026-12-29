@@ -64,7 +64,7 @@ describe('AuthModal signup validation and focus', () => {
     document.body.innerHTML = ''
   })
 
-  it('surfaces email and 6-character password errors on submit without calling signUp', async () => {
+  it('surfaces email and 8-character password errors on submit without calling signUp', async () => {
     const wrapper = mountModal()
     const email = wrapper.get('#email')
     const password = wrapper.get('#password')
@@ -77,7 +77,7 @@ describe('AuthModal signup validation and focus', () => {
 
     expect(wrapper.get('#auth-email-error').text()).toBe('Enter a valid email address')
     expect(wrapper.get('#auth-password-error').text()).toBe(
-      'Password must be at least 6 characters'
+      'Password must be at least 8 characters'
     )
     expect(email.attributes('aria-describedby')).toBe('auth-email-error')
     expect(password.attributes('aria-describedby')).toBe('auth-password-error')
@@ -95,7 +95,7 @@ describe('AuthModal signup validation and focus', () => {
     await nextTick()
 
     expect(wrapper.get('#auth-password-error').text()).toBe(
-      'Password must be at least 6 characters'
+      'Password must be at least 8 characters'
     )
     expect(signUp).not.toHaveBeenCalled()
     wrapper.unmount()
@@ -142,12 +142,12 @@ describe('AuthModal signup validation and focus', () => {
     signUp.mockResolvedValue({ success: true, requiresEmailConfirmation: true })
     const wrapper = mountModal()
     await wrapper.get('#email').setValue('you@example.com')
-    await wrapper.get('#password').setValue('secret1')
+    await wrapper.get('#password').setValue('secret12')
     await wrapper.get('button.w-full.py-4').trigger('click')
     await flushPromises()
     await nextTick()
 
-    expect(signUp).toHaveBeenCalledWith('you@example.com', 'secret1')
+    expect(signUp).toHaveBeenCalledWith('you@example.com', 'secret12')
     expect(wrapper.find('[data-testid="auth-check-inbox"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('you@example.com')
     wrapper.unmount()

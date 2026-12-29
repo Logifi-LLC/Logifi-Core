@@ -56,7 +56,7 @@ describe('POST /api/referrals/claim', () => {
     expect(result.reason).toBe('invalid_code')
   })
 
-  it('returns invalid_code when rate limited', async () => {
+  it('returns rate_limited when rate limited', async () => {
     vi.mocked(referralsUtils.claimReferralForUser).mockResolvedValue({
       ok: true,
       attributed: false,
@@ -69,7 +69,7 @@ describe('POST /api/referrals/claim', () => {
     const limited = await handler(event)
     expect(limited).toMatchObject({
       ok: false,
-      reason: 'invalid_code',
+      reason: 'rate_limited',
       friendCreditsGranted: false,
     })
     expect(referralsUtils.claimReferralForUser).toHaveBeenCalledTimes(10)
