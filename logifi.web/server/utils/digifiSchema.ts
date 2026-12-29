@@ -18,6 +18,7 @@ const logbookColumnKeySchema = z.enum([
   'dualR',
   'solo',
   'night',
+  'nvg',
   'actual',
   'hood',
   'dualG',

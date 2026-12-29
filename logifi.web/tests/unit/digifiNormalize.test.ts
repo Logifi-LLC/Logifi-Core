@@ -9,6 +9,7 @@ describe('digifiNormalize', () => {
   it('normalizes decimal times', () => {
     expect(normalizeCellValue('1.5', 'pic', 2024)).toBe('1.5')
     expect(normalizeCellValue('$2.3', 'total', 2024)).toBe('2.3')
+    expect(normalizeCellValue('1,5', 'pic', 2024)).toBe('1.5')
   })
 
   it('converts H:MM and H+MM times instead of truncating to whole hours', () => {

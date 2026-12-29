@@ -149,6 +149,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
     let registration = ''
     let aircraftCategoryClass = ''
     let remarks = ''
+    let flightNumber: string | null = null
     let flightConditions: string[] = []
     let isSimulator = false
     let simulatorCellValue = ''
@@ -219,6 +220,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
           if (val) registration = val
           break
         case 'flightNumber':
+          if (val) flightNumber = val
           break
         case 'conditions':
           if (val) {
@@ -349,7 +351,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
       categoryClassTime: null,
       aircraftMakeModel: aircraftMakeModel || 'Unknown',
       registration: registration || 'N00000',
-      flightNumber: null,
+      flightNumber,
       departure,
       destination,
       route,
@@ -455,7 +457,7 @@ export async function validateOnly(
 ): Promise<ValidateOnlyResult> {
   const result: ValidateOnlyResult = { valid: false, errors: [] }
   const { validateEntry } = useValidation()
-  const { isAuthenticated, user } = useAuth()
+  const { isAuthenticated, user, getAccessToken } = useAuth()
 
   const tailIndex =
     isAuthenticated.value && user.value
@@ -646,6 +648,7 @@ export async function persistDigifiCorrectionFeedback(
           last_corrected_at: new Date().toISOString(),
         })
         .eq('id', existing.id)
+        .eq('user_id', userId)
       if (updateError) throw updateError
       continue
     }
@@ -773,7 +776,8 @@ function runLogbookBuilderImportBatchSideEffects(
 
 function runLogbookBuilderDigifiLearningSideEffects(
   grid: ReturnType<typeof useLogbookBuilderGrid>,
-  userId: string
+  userId: string,
+  getAccessToken: () => string | null
 ): void {
   void persistDigifiCorrectionFeedback(grid, userId).catch((error) => {
     console.warn('[digifi] failed to persist correction feedback', error)
@@ -789,8 +793,11 @@ function runLogbookBuilderDigifiLearningSideEffects(
     grid.columns.value
   )
   if (Object.keys(columnCorrections).length > 0) {
+    const token = getAccessToken()
+    if (!token) return
     void apiFetch('/api/digifi/scan-events/import-corrections', {
       method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
       body: {
         spreadId: grid.spreadId.value,
         columnCorrections,
@@ -828,7 +835,7 @@ export async function runValidateAndImport(
 ): Promise<ValidateAndImportResult> {
   const result: ValidateAndImportResult = { imported: 0, errors: [] }
   const { validateEntry } = useValidation()
-  const { isAuthenticated, user } = useAuth()
+  const { isAuthenticated, user, getAccessToken } = useAuth()
 
   const tailIndex =
     isAuthenticated.value && user.value
@@ -851,6 +858,28 @@ export async function runValidateAndImport(
   if (!isAuthenticated.value || !user.value) {
     result.errors.push({ rowIndex: -1, message: 'Please sign in to import entries.' })
     return result
+  }
+
+  const spreadId = grid.spreadId.value
+  if (spreadId) {
+    await initIndexedDB()
+    const priorEntries = await getAllEntriesFromIndexedDB(user.value.id)
+    const alreadyImportedSpread = priorEntries.some((e) => {
+      const meta = e.importMetadata as { spreadId?: string } | null | undefined
+      return (
+        e.importSource === 'logbook_builder' &&
+        typeof meta?.spreadId === 'string' &&
+        meta.spreadId === spreadId
+      )
+    })
+    if (alreadyImportedSpread) {
+      result.errors.push({
+        rowIndex: -1,
+        message:
+          'This spread was already imported. Start a new spread before importing these rows again.',
+      })
+      return result
+    }
   }
 
   const digifiBlockers = grid.getDigifiImportBlockers?.() ?? []
@@ -881,16 +910,15 @@ export async function runValidateAndImport(
   const savedRows = new Set<BuilderRow>()
 
   for (const [index, entry] of entries.entries()) {
-    const entryToStore: LogEntry = {
-      ...entry,
-      isImported: true,
-      importSource: 'logbook_builder',
-      originalEntryDate: entry.date,
-      importMetadata: { importedAt },
-    }
-    const dbEntry = buildLogbookBuilderDbRow(entry, userId, null, importedAt)
-
     try {
+      const entryToStore: LogEntry = {
+        ...entry,
+        isImported: true,
+        importSource: 'logbook_builder',
+        originalEntryDate: entry.date,
+        importMetadata: { importedAt, spreadId: grid.spreadId.value },
+      }
+      const dbEntry = buildLogbookBuilderDbRow(entry, userId, null, importedAt)
       await saveEntryToIndexedDB(entryToStore, userId)
       await addToQueue('insert', entry.id, dbEntry, userId)
       queuedEntryIds.push(entry.id)
@@ -907,7 +935,7 @@ export async function runValidateAndImport(
     await ensureCustomColumnTagPresets(userId, grid.columns.value, grid.rows.value)
     runLogbookBuilderImportBatchSideEffects(userId, queuedEntryIds, result.imported)
     if (result.errors.length === 0) {
-      runLogbookBuilderDigifiLearningSideEffects(grid, userId)
+      runLogbookBuilderDigifiLearningSideEffects(grid, userId, getAccessToken)
       grid.clearGrid()
       clearBuilderDraft(userId)
     } else {
