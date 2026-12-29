@@ -30,6 +30,7 @@ export async function loadOwnedPlatPortalSessions(
     .select('id, user_id, token, status, max_photos, expires_at, created_at, pilot_notes, uploads_submitted_at')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
 
   if (error) {
     console.error('[plat-portal] session lookup failed:', error.message)

@@ -9,7 +9,6 @@ export const PLAT_UPLOAD_ALLOWED_MIME = new Set([
   'image/webp',
   'image/heic',
   'image/heif',
-  'application/pdf',
 ])
 export const PLAT_UPLOAD_MAX_BYTES = 50 * 1024 * 1024
 export const PLAT_UPLOAD_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -38,6 +37,18 @@ export function extForPlatMime(mime: string): string | null {
 
 export function isAllowedPlatMime(mime: string): boolean {
   return PLAT_UPLOAD_ALLOWED_MIME.has(mime)
+}
+
+export function isPlatHeicMime(mime: string): boolean {
+  const normalized = mime.trim().toLowerCase()
+  return normalized === 'image/heic' || normalized === 'image/heif'
+}
+
+export function platUploadMimeRejectMessage(mime: string): string {
+  if (mime.trim().toLowerCase() === 'application/pdf') {
+    return 'PDF is not supported. Photograph or scan each page as JPEG, PNG, WebP, or HEIC.'
+  }
+  return 'Use JPEG, PNG, WebP, or HEIC photos. PDF is not supported.'
 }
 
 const EXT_TO_MIME: Record<string, string> = {

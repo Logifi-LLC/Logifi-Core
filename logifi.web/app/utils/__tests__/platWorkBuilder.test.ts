@@ -63,4 +63,13 @@ describe('plat-work real Digifi builder', () => {
     expect(platWork).toContain(':disabled="busy || !canGoNext"')
     expect(platWork).toContain('Leave this spread without saving?')
   })
+
+  it('lets staff assign spread number and side on unpaired pages', () => {
+    expect(platWork).toContain('savePagePairing')
+    expect(platWork).toContain('Save pair')
+    expect(platWork).toContain('Unpaired')
+    expect(platWork).toContain('Set spread number and side')
+    expect(platWork).toContain('spread_number: page.spreadNumber')
+    expect(platWork).toContain('page_side: page.pageSide')
+  })
 })

@@ -45,6 +45,8 @@ export default defineEventHandler(async (event) => {
       claim: body.claim,
       worker_corrections: body.worker_corrections ?? body.workerCorrections,
       page_number: body.page_number ?? body.pageNumber,
+      spread_number: body.spread_number ?? body.spreadNumber,
+      page_side: body.page_side ?? body.pageSide,
       status: body.status,
       user_id: body.user_id ?? body.userId,
     },
@@ -58,7 +60,7 @@ export default defineEventHandler(async (event) => {
     .from('plat_pages')
     .update(result.patch)
     .eq('id', id)
-    .select('id, user_id, session_id, assigned_worker_id, page_number, status, worker_corrections, updated_at')
+    .select('id, user_id, session_id, assigned_worker_id, page_number, spread_number, page_side, status, worker_corrections, updated_at')
     .single()
 
   if (updateError || !updated) {
@@ -91,6 +93,8 @@ export default defineEventHandler(async (event) => {
       sessionId: updated.session_id,
       assignedWorkerId: updated.assigned_worker_id,
       pageNumber: updated.page_number,
+      spreadNumber: updated.spread_number,
+      pageSide: updated.page_side,
       status: updated.status,
       workerCorrections: updated.worker_corrections,
       updatedAt: updated.updated_at,

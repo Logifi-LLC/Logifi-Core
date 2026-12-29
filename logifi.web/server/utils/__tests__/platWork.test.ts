@@ -119,5 +119,45 @@ describe('plat worker update guardrails', () => {
   it('excludes imported pages from the default worker queue', () => {
     const source = readFileSync(resolve(__dirname, '../../api/plat/work/pages.get.ts'), 'utf8')
     expect(source).toContain(".neq('status', 'imported')")
+    expect(source).toContain(".order('created_at', { ascending: true })")
+    expect(source).toContain(".order('id', { ascending: true })")
+  })
+
+  it('orders session pages with a created_at, id tiebreaker', () => {
+    const source = readFileSync(resolve(__dirname, '../../api/plat/work/sessions/[id].get.ts'), 'utf8')
+    expect(source).toContain(".order('created_at', { ascending: true })")
+    expect(source).toContain(".order('id', { ascending: true })")
+  })
+
+  it('lets staff assign spread_number and page_side, and derives page_number', () => {
+    const result = buildPlatPagePatch({
+      role: 'plat_worker',
+      staffUserId: WORKER,
+      page: { assigned_worker_id: WORKER, status: 'uploaded', user_id: PILOT },
+      body: { spread_number: 3, page_side: 'left' },
+    })
+    expect(result).toEqual({
+      ok: true,
+      patch: { spread_number: 3, page_side: 'left', page_number: 5 },
+    })
+  })
+
+  it('rejects invalid pairing fields', () => {
+    expect(
+      buildPlatPagePatch({
+        role: 'plat_worker',
+        staffUserId: WORKER,
+        page: { assigned_worker_id: WORKER, status: 'uploaded', user_id: PILOT },
+        body: { spread_number: 0 },
+      })
+    ).toMatchObject({ ok: false, statusCode: 400 })
+    expect(
+      buildPlatPagePatch({
+        role: 'plat_worker',
+        staffUserId: WORKER,
+        page: { assigned_worker_id: WORKER, status: 'uploaded', user_id: PILOT },
+        body: { page_side: 'middle' },
+      })
+    ).toMatchObject({ ok: false, statusCode: 400 })
   })
 })

@@ -50,6 +50,16 @@ describe('pilot-facing Plat statuses', () => {
     expect(phone).toContain('Retry')
   })
 
+  it('rejects PDF page photos and keeps HEIC in the picker', () => {
+    const pdfMessage = 'PDF is not supported. Photograph or scan each page as JPEG, PNG, WebP, or HEIC.'
+    expect(portal).toContain(pdfMessage)
+    expect(phone).toContain(pdfMessage)
+    expect(portal).toContain('image/heic')
+    expect(phone).toContain('image/heic')
+    expect(portal).not.toContain('Drop photos or PDFs')
+    expect(phone).not.toMatch(/accept="[^"]*application\/pdf/)
+  })
+
   it('offers the delivery packet only after every page is in the logbook', () => {
     expect(platDeliveryPacketReady({ imported: 0, total: 0 })).toBe(false)
     expect(platDeliveryPacketReady({ imported: 1, total: 2 })).toBe(false)

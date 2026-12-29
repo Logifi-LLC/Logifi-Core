@@ -41,6 +41,8 @@ export default defineEventHandler(async (event) => {
     .eq('session_id', id)
     .order('spread_number', { ascending: true, nullsFirst: false })
     .order('page_number', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
   if (pagesError) {
     console.error('[plat-work] session pages failed:', pagesError.message)
     throw createError({ statusCode: 500, statusMessage: 'Could not load session pages' })

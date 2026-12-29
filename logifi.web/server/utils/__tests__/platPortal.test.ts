@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import {
   PILOT_NOTE_MAX,
   PILOT_NOTES_MAX,
   canPilotDeletePlatPage,
   canPilotEditPlatPage,
+  pickPlatPortalSession,
+  pickPlatSessionToReissue,
   platPortalFlagsFromSessions,
+  platSessionReissuePatch,
   sanitizePilotNote,
   summarizePlatPortalPages,
 } from '../platPortal'
+import { PLAT_UPLOAD_SESSION_TTL_MS } from '../platUpload'
 import { mapPlatRowToLogEntry, verifiedRowsForPage } from '../platPublish'
 
 const NOW = Date.parse('2026-12-21T12:00:00.000Z')
@@ -119,5 +125,60 @@ describe('plat publish isolation for pilot notes', () => {
     expect(serialized).not.toContain('Internal page note')
     expect(insert).not.toHaveProperty('pilot_note')
     expect(insert).not.toHaveProperty('pilot_notes')
+  })
+})
+
+describe('plat upload session reissue', () => {
+  it('prefers the newest session that already has pages', () => {
+    const emptyNewer = {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      created_at: '2026-12-28T00:00:00.000Z',
+      page_count: 0,
+    }
+    const withPages = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      created_at: '2026-12-20T00:00:00.000Z',
+      page_count: 3,
+    }
+    expect(pickPlatSessionToReissue([emptyNewer, withPages])).toEqual(withPages)
+  })
+
+  it('breaks created_at ties with id and keeps a 7-day TTL', () => {
+    const a = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      created_at: '2026-12-21T00:00:00.000Z',
+      page_count: 1,
+    }
+    const b = {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      created_at: '2026-12-21T00:00:00.000Z',
+      page_count: 1,
+    }
+    expect(pickPlatSessionToReissue([a, b])).toEqual(b)
+    expect(
+      pickPlatPortalSession(
+        [
+          { ...a, status: 'active', expires_at: '2099-01-01T00:00:00.000Z' },
+          { ...b, status: 'active', expires_at: '2099-01-01T00:00:00.000Z' },
+        ],
+        NOW
+      )?.id
+    ).toBe(b.id)
+    const now = Date.parse('2026-12-21T12:00:00.000Z')
+    expect(platSessionReissuePatch(now, 'token-1')).toEqual({
+      token: 'token-1',
+      status: 'active',
+      expires_at: new Date(now + PLAT_UPLOAD_SESSION_TTL_MS).toISOString(),
+    })
+    expect(PLAT_UPLOAD_SESSION_TTL_MS).toBe(7 * 24 * 60 * 60 * 1000)
+  })
+
+  it('extends an existing session instead of inserting a new empty one', () => {
+    const source = readFileSync(resolve(__dirname, '../../api/plat/upload/session.post.ts'), 'utf8')
+    const admin = readFileSync(resolve(__dirname, '../../../app/pages/admin/index.vue'), 'utf8')
+    expect(source).toContain('pickPlatSessionToReissue')
+    expect(source).toContain('platSessionReissuePatch')
+    expect(source).toContain('extended: true')
+    expect(admin).toContain('Upload link extended for')
   })
 })

@@ -21,6 +21,7 @@ export default defineEventHandler(async (event) => {
     .from('plat_pages')
     .select('id, user_id, session_id, assigned_worker_id, page_number, spread_number, page_side, status, created_at, updated_at')
     .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
     .limit(200)
 
   if (filters.status) request = request.eq('status', filters.status)

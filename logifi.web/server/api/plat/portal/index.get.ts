@@ -23,6 +23,7 @@ export default defineEventHandler(async (event) => {
     .eq('user_id', userId)
     .eq('session_id', session.id)
     .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
 
   if (error) {
     console.error('[plat-portal] page list failed:', error.message)
@@ -36,6 +37,7 @@ export default defineEventHandler(async (event) => {
     .eq('user_id', userId)
     .eq('session_id', session.id)
     .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
 
   if (documentsError) {
     console.error('[plat-portal] document list failed:', documentsError.message)

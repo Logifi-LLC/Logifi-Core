@@ -7,7 +7,9 @@ import {
   mimeForPlatStoragePath,
   isAllowedPlatMime,
   isAllowedPlatSize,
+  isPlatHeicMime,
   isSafePlatStoragePath,
+  platUploadMimeRejectMessage,
 } from '../platUpload'
 
 const USER = '11111111-1111-4111-8111-111111111111'
@@ -17,8 +19,16 @@ const PAGE = '33333333-3333-4333-8333-333333333333'
 describe('platUpload validation and path safety', () => {
   it('accepts the logbooks MIME set and 50 MB cap', () => {
     expect(isAllowedPlatMime('image/jpeg')).toBe(true)
-    expect(isAllowedPlatMime('application/pdf')).toBe(true)
+    expect(isAllowedPlatMime('image/heic')).toBe(true)
+    expect(isAllowedPlatMime('application/pdf')).toBe(false)
     expect(isAllowedPlatMime('image/gif')).toBe(false)
+    expect(isPlatHeicMime('image/heic')).toBe(true)
+    expect(platUploadMimeRejectMessage('application/pdf')).toBe(
+      'PDF is not supported. Photograph or scan each page as JPEG, PNG, WebP, or HEIC.'
+    )
+    expect(platUploadMimeRejectMessage('image/gif')).toBe(
+      'Use JPEG, PNG, WebP, or HEIC photos. PDF is not supported.'
+    )
     expect(inferPlatMime('', 'page.HEIC')).toBe('image/heic')
     expect(inferPlatMime('image/jpeg', 'page.heic')).toBe('image/jpeg')
     expect(mimeForPlatStoragePath(`${USER}/plat/${SESSION}/${PAGE}.pdf`)).toBe('application/pdf')

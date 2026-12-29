@@ -433,6 +433,34 @@ async function confirmSpread() {
   }
 }
 
+async function savePagePairing(page: SessionPage) {
+  if (page.status === 'imported') return
+  if (!page.spreadNumber || !page.pageSide) {
+    errorMessage.value = 'Set spread number and side'
+    return
+  }
+  busy.value = true
+  errorMessage.value = null
+  message.value = null
+  try {
+    await apiFetch(`/api/plat/work/pages/${page.id}`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: {
+        spread_number: page.spreadNumber,
+        page_side: page.pageSide,
+      },
+    })
+    await loadSession()
+    message.value = 'Pairing saved'
+  } catch (error: unknown) {
+    errorMessage.value =
+      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not save pairing'
+  } finally {
+    busy.value = false
+  }
+}
+
 async function deleteSpreadPage(pageId: string) {
   busy.value = true
   errorMessage.value = null
@@ -780,6 +808,40 @@ onUnmounted(() => {
                 class="space-y-2"
               >
                 <p class="text-sm">{{ platPageListLabel(page) }} · {{ page.status.replace('_', ' ') }}</p>
+                <div
+                  v-if="page.status !== 'imported'"
+                  class="flex flex-wrap items-end gap-2"
+                >
+                  <label class="block text-xs" :class="muted">
+                    Spread
+                    <input
+                      type="number"
+                      min="1"
+                      :class="inputClass"
+                      :value="page.spreadNumber ?? ''"
+                      :disabled="busy"
+                      @change="page.spreadNumber = Number(($event.target as HTMLInputElement).value) || null"
+                    >
+                  </label>
+                  <label class="block text-xs" :class="muted">
+                    Side
+                    <select
+                      :class="inputClass"
+                      :value="page.pageSide ?? ''"
+                      :disabled="busy"
+                      @change="page.pageSide = ($event.target as HTMLSelectElement).value || null"
+                    >
+                      <option value="">Select</option>
+                      <option value="left">Left</option>
+                      <option value="right">Right</option>
+                      <option value="single">Single</option>
+                    </select>
+                  </label>
+                  <button type="button" :class="btnClass" :disabled="busy" @click="savePagePairing(page)">
+                    Save pair
+                  </button>
+                  <span v-if="!page.spreadNumber || !page.pageSide" class="text-xs" :class="muted">Unpaired</span>
+                </div>
                 <button
                   v-if="page.status !== 'imported' && deleteConfirmId !== page.id"
                   type="button"

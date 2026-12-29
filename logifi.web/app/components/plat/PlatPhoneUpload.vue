@@ -58,7 +58,6 @@ const EXT_TO_MIME: Record<string, string> = {
   webp: 'image/webp',
   heic: 'image/heic',
   heif: 'image/heif',
-  pdf: 'application/pdf',
 }
 
 const ALLOWED_MIME = new Set(Object.values(EXT_TO_MIME))
@@ -213,8 +212,11 @@ async function uploadOneAt(
       throw new Error('This session is full.')
     }
     const mimeType = mimeForFile(file)
+    if (mimeType === 'application/pdf') {
+      throw new Error('PDF is not supported. Photograph or scan each page as JPEG, PNG, WebP, or HEIC.')
+    }
     if (!ALLOWED_MIME.has(mimeType)) {
-      throw new Error('Unsupported file type.')
+      throw new Error('Use JPEG, PNG, WebP, or HEIC photos. PDF is not supported.')
     }
     jobs.value[index] = { ...current, file, status: 'uploading', error: null }
     const signed = await apiFetch<SignResponse>('/api/plat/upload/sign', {
@@ -416,7 +418,7 @@ onMounted(() => {
           ref="filesInput"
           class="sr-only"
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
           multiple
           :disabled="uploading || sessionFull"
           @change="onFileChange"

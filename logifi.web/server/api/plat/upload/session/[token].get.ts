@@ -37,6 +37,7 @@ export default defineEventHandler(async (event) => {
     .select('id, page_number, spread_number, page_side, status, created_at')
     .eq('session_id', session.id)
     .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
 
   if (pagesError) {
     console.error('[plat-upload] page list failed:', pagesError.message)
