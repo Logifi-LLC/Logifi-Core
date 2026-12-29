@@ -298,7 +298,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_totalTime).toBe('1.5')
+    expect(entity.flight_totalTime).toBe('1:30')
     expect(entity.flight_type).toBeUndefined()
   })
 
