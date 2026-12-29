@@ -90,13 +90,19 @@ export function remoteHeadUnchanged(
 export function applyTombstoneDeletions(
   entries: LogEntry[],
   tombstoneEntryIds: string[],
-  syncQueue: SyncQueueItemLike[]
+  syncQueue: SyncQueueItemLike[],
+  options?: { remoteEntryIds?: Iterable<string> }
 ): { mergedEntries: LogEntry[]; removedEntryIds: string[] } {
   if (tombstoneEntryIds.length === 0) {
     return { mergedEntries: entries, removedEntryIds: [] }
   }
 
-  const tombstoneSet = new Set(tombstoneEntryIds)
+  const remoteEntryIds = options?.remoteEntryIds
+    ? new Set(options.remoteEntryIds)
+    : null
+  const tombstoneSet = new Set(
+    tombstoneEntryIds.filter((id) => !remoteEntryIds?.has(id))
+  )
   const pendingInsertIds = new Set(
     syncQueue.filter((item) => item.operation === 'insert').map((item) => item.entryId)
   )

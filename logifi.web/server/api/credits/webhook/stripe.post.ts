@@ -4,6 +4,7 @@ import { getStripeEnv } from '../../../utils/stripeEnv'
 import { getSupabaseServiceClient } from '../../../utils/supabaseService'
 import { grantCreditsIdempotent } from '../../../utils/creditsPayment'
 import { rewardReferrerForPaidPurchase } from '../../../utils/referrals'
+import { reportPilotImpactHttpFailure } from '../../../utils/sentryPilotImpact'
 
 export default defineEventHandler(async (event) => {
   const stripe = getStripeClient()
@@ -42,11 +43,18 @@ export default defineEventHandler(async (event) => {
     const purpose = session.metadata?.purpose
 
     if (purpose === 'digifi_credits' && userId && Number.isInteger(numberOfCredits) && numberOfCredits > 0) {
-      const result = await grantCreditsIdempotent(service, userId, numberOfCredits, {
-        referenceId: `stripe:${session.id}`,
-        paymentMethod: 'stripe',
-        description: `Purchased ${numberOfCredits} credits (Stripe)`,
-      })
+      let result
+      try {
+        result = await grantCreditsIdempotent(service, userId, numberOfCredits, {
+          referenceId: `stripe:${session.id}`,
+          paymentMethod: 'stripe',
+          description: `Purchased ${numberOfCredits} credits (Stripe)`,
+        })
+      } catch (err) {
+        console.error('[stripe] credit grant failed:', err)
+        reportPilotImpactHttpFailure('payments', 'Stripe webhook credit grant failed', 500, userId)
+        throw createError({ statusCode: 500, statusMessage: 'Could not grant credits' })
+      }
       if (result.granted) {
         try {
           await rewardReferrerForPaidPurchase(service, userId, 'stripe')

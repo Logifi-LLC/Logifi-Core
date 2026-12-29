@@ -17828,6 +17828,7 @@ async function fetchSupabaseLogEntriesRange(
     .select('*')
     .eq('user_id', userId)
     .order('date', { ascending: false })
+    .order('id', { ascending: true })
     .range(from, to)
   if (error) {
     console.error('[LoadEntries] Error loading entries from Supabase:', error)
@@ -17953,7 +17954,9 @@ async function applyRemoteSync(
   })
 
   const tombstoneIds = (options.tombstones ?? []).map((t) => t.entryId)
-  const afterTombstones = applyTombstoneDeletions(mergedEntries, tombstoneIds, syncQueue)
+  const afterTombstones = applyTombstoneDeletions(mergedEntries, tombstoneIds, syncQueue, {
+    remoteEntryIds: supabaseEntries.map((entry) => entry.id),
+  })
   const allRemovedIds = [...new Set([...removedEntryIds, ...afterTombstones.removedEntryIds])]
 
   if (allRemovedIds.length > 0) {
