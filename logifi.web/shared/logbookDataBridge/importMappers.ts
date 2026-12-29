@@ -425,6 +425,54 @@ function parseRouteFields(rawEntry: Record<string, unknown>): {
   }
 }
 
+function applyImportedInstructorAndCrew(entry: LogEntry, rawEntry: Record<string, unknown>): void {
+  const instructorName = findFieldValue(rawEntry, [
+    'InstructorName',
+    'Instructor Name',
+    'Instructor',
+  ])
+  if (instructorName) {
+    if (!entry.trainingElements.trim()) entry.trainingElements = instructorName
+    if (!entry.trainingInstructor.trim()) entry.trainingInstructor = 'Instructor'
+  }
+
+  for (let i = 1; i <= 6; i++) {
+    const person = findFieldValue(rawEntry, [`Person${i}`, `Person ${i}`])
+    if (!person) continue
+    const role = findFieldValue(rawEntry, [
+      `Person${i}Role`,
+      `Person ${i} Role`,
+      `Person${i} Role`,
+    ]).toLowerCase()
+    if (role.includes('instructor') || role.includes('cfi')) {
+      if (!entry.trainingElements.trim()) entry.trainingElements = person
+      if (!entry.trainingInstructor.trim()) entry.trainingInstructor = 'Instructor'
+      continue
+    }
+    if (
+      !entry.picName &&
+      (role.includes('pic') || role.includes('captain') || role === '')
+    ) {
+      entry.picName = person
+      continue
+    }
+    if (
+      !entry.sicName &&
+      (role.includes('sic') || role.includes('first officer') || role.includes('fo'))
+    ) {
+      entry.sicName = person
+      continue
+    }
+    if (!entry.picName) {
+      entry.picName = person
+    } else if (!entry.sicName) {
+      entry.sicName = person
+    } else if (!entry.trainingElements.trim()) {
+      entry.trainingElements = person
+    }
+  }
+}
+
 const PIC_NAME_FIELDS = [
   'PIC Name',
   'pic_name',
@@ -629,7 +677,7 @@ function collectApproachRecords(rawEntry: Record<string, unknown>): {
 } {
   const collected: ApproachRecord[] = []
 
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= 10; i++) {
     const raw = findFieldValue(rawEntry, [
       `Approach${i}`,
       `Approach ${i}`,
@@ -703,8 +751,22 @@ const NATIVE_METER_COLUMNS: ReadonlyArray<{
   { key: 'tachIn', names: ['Tach In', 'tachIn', 'tach_in'] },
 ]
 
+const FOREFLIGHT_METER_COLUMNS: ReadonlyArray<{
+  key: keyof MeterReadings
+  names: readonly string[]
+}> = [
+  { key: 'hobbsOut', names: ['HobbsStart', 'Hobbs Start'] },
+  { key: 'hobbsIn', names: ['HobbsEnd', 'Hobbs End'] },
+  { key: 'tachOut', names: ['TachStart', 'Tach Start'] },
+  { key: 'tachIn', names: ['TachEnd', 'Tach End'] },
+]
+
 /** Native CSV meter columns. Blank or omitted cells stay null. Absent when none are present. */
-function readNativeMeters(rawEntry: Record<string, unknown>): MeterReadings | undefined {
+function readMeterColumns(
+  rawEntry: Record<string, unknown>,
+  columns: ReadonlyArray<{ key: keyof MeterReadings; names: readonly string[] }>,
+  exactMinutes: boolean
+): MeterReadings | undefined {
   const meters: MeterReadings = {
     hobbsOut: null,
     hobbsIn: null,
@@ -712,16 +774,26 @@ function readNativeMeters(rawEntry: Record<string, unknown>): MeterReadings | un
     tachIn: null,
   }
   let seen = false
-  for (const column of NATIVE_METER_COLUMNS) {
+  for (const column of columns) {
     if (!hasField(rawEntry, [...column.names])) continue
     seen = true
     meters[column.key] = parseImportDuration(
       findFieldValue(rawEntry, [...column.names]),
-      LOGIFI_NATIVE_EXACT_DURATION
+      exactMinutes ? LOGIFI_NATIVE_EXACT_DURATION : undefined
     )
   }
   if (!seen || !metersHasValue(meters)) return undefined
   return meters
+}
+
+function readImportedMeters(
+  rawEntry: Record<string, unknown>,
+  source?: BridgeSource
+): MeterReadings | undefined {
+  if (source === 'logifi-native') {
+    return readMeterColumns(rawEntry, NATIVE_METER_COLUMNS, true)
+  }
+  return readMeterColumns(rawEntry, FOREFLIGHT_METER_COLUMNS, false)
 }
 
 const DANGEROUS_METADATA_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -791,9 +863,6 @@ function applyLogifiNativeCsvFields(
       LOGIFI_NATIVE_EXACT_DURATION
     )
   }
-
-  const meters = readNativeMeters(rawEntry)
-  if (meters) entry.meters = meters
 
   if (hasField(rawEntry, ['Turbine', 'isTurbine', 'is_turbine'])) {
     entry.isTurbine = parseImportBoolean(
@@ -1045,7 +1114,16 @@ export function mapRawRowToLogEntry(
           'Night Time',
         ])
       ),
-      nvg: dur(findFieldValue(rawEntry, ['NVG', 'nvg', 'Night Vision Goggle'])),
+      nvg: dur(
+        findFieldValue(rawEntry, [
+          'NVG',
+          'nvg',
+          'Night Vision Goggle',
+          'Night Vision',
+          'Night Vision Goggles',
+          'flight_nightVisionGoggle',
+        ])
+      ),
       actualInstrument: dur(
         findFieldValue(rawEntry, [
           'flight_actualInstrument',
@@ -1053,6 +1131,7 @@ export function mapRawRowToLogEntry(
           'Actual Instrument',
           'Actual Inst',
           'actual inst',
+          'Actual',
           'IMC',
           'imc',
         ])
@@ -1063,8 +1142,10 @@ export function mapRawRowToLogEntry(
           'flight_crossCountry',
           'CrossCountry',
           'Cross Country',
+          'Cross-Country',
           'X-Country',
           'X-C',
+          'XC',
         ])
       ),
       simulatedInstrument: dur(
@@ -1072,6 +1153,8 @@ export function mapRawRowToLogEntry(
           'flight_simulatedInstrument',
           'SimulatedInstrument',
           'Simulated Instrument',
+          'Hood',
+          'hood',
         ])
       ),
     },
@@ -1102,7 +1185,13 @@ export function mapRawRowToLogEntry(
       approachType,
       approaches,
       holdingProcedures: normalizeImportHoldCount(
-        findFieldValue(rawEntry, ['Holding Procedures', 'Holds', 'Hold', 'hold'])
+        findFieldValue(rawEntry, [
+          'Holding Procedures',
+          'Holds',
+          'Hold',
+          'hold',
+          'flight_holds',
+        ])
       ),
     },
     isImported: true,
@@ -1118,6 +1207,8 @@ export function mapRawRowToLogEntry(
       : resolveCrewNamesFromRawRow(rawEntry, entry.role, entry.remarks)
   entry.picName = crewNames.picName
   entry.sicName = crewNames.sicName
+
+  applyImportedInstructorAndCrew(entry, rawEntry)
 
   const trainingRaw = entry.trainingElements.trim()
   const hasRealPicOrSic =
@@ -1135,6 +1226,11 @@ export function mapRawRowToLogEntry(
   }
 
   applyNestedDurationFields(entry, rawEntry, importSource)
+
+  if (!entry.meters) {
+    const meters = readImportedMeters(rawEntry, options?.source)
+    if (meters) entry.meters = meters
+  }
 
   const isVoid = parseImportBoolean(
     findFieldValue(rawEntry, ['Is Void', 'isVoid', 'is_void'])

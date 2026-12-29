@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
   }
 
-  let airlineCode = 'RJET'
+  let airlineCode: string | null = null
   try {
     const body = (await readBody(event)) as DisconnectBody | null
     if (typeof body?.airlineCode === 'string' && body.airlineCode.trim()) {
@@ -25,12 +25,14 @@ export default defineEventHandler(async (event) => {
   }
 
   const supabase = getSupabaseClient(event)
-  const { data, error } = await supabase
+  let query = supabase
     .from('flica_integrations')
     .delete()
     .eq('user_id', userId)
-    .eq('airline_code', airlineCode)
-    .select('user_id')
+  if (airlineCode) {
+    query = query.eq('airline_code', airlineCode)
+  }
+  const { data, error } = await query.select('user_id')
 
   if (error) {
     console.error('Failed to disconnect FLICA:', error)

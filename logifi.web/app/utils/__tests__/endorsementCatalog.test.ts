@@ -3,6 +3,7 @@ import { LEGACY_ENDORSEMENT_CATALOG } from '../endorsementCatalogLegacy'
 import {
   ENDORSEMENT_CATALOG,
   computeEndorsementExpiresAt,
+  recomputeEndorsementExpiresAtOnSign,
   endorsementBodyHasScrapeArtifacts,
   endorsementRouteReusesAirportPlaceholder,
   getEndorsementTemplate,
@@ -48,6 +49,24 @@ describe('endorsementCatalog', () => {
     const expires = computeEndorsementExpiresAt({ validityDays: 90 }, from)
     expect(expires).toBe('2026-04-01T00:00:00.000Z')
     expect(computeEndorsementExpiresAt({}, from)).toBeNull()
+  })
+
+  it('shifts a 90-day expiry from request time onto the signing instant', () => {
+    const createdAt = '2026-01-01T00:00:00.000Z'
+    const expiresAt = computeEndorsementExpiresAt(
+      { validityDays: 90 },
+      new Date(createdAt)
+    )
+    expect(
+      recomputeEndorsementExpiresAtOnSign(
+        createdAt,
+        expiresAt,
+        '2026-01-21T12:00:00.000Z'
+      )
+    ).toBe('2026-04-21T12:00:00.000Z')
+    expect(
+      recomputeEndorsementExpiresAtOnSign(createdAt, null, '2026-01-21T12:00:00.000Z')
+    ).toBeNull()
   })
 
   it('detects scrape leftovers and duplicated route airports', () => {

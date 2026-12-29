@@ -69,11 +69,11 @@ export const EXPORT_DESTINATION_HINTS: Record<
   generic:
     'Clean universal CSV with standard column names. ISO dates and decimal hours. Does not include NVG, OOOI clocks, holds, flight number, approaches, or Logifi metadata.',
   foreflight:
-    'ForeFlight template with Aircraft Table and Flights Table. Add matching aircraft to your ForeFlight hangar before import. Does not include NVG, OOOI clocks, flight number, role, or approach slots.',
+    'ForeFlight template with Aircraft Table and Flights Table. Add matching aircraft to your ForeFlight hangar before import. Does not include NVG, OOOI clocks, flight number, or role.',
   myflightbook:
     'UTF-8 CSV with exact MyFlightbook headers, including Role, Flight Number, Solo Time, and crew name columns. Ensure tail numbers exist in your MyFlightbook hangar. Does not include NVG, OOOI clocks, or Logifi metadata.',
   logten:
-    'LogTen Pro export: internal keys (flight_*, aircraft_*) or Dynamic Export tab-delimited files. Does not include NVG, OOOI clocks, holds, or approach slots.',
+    'LogTen Pro export: internal keys (flight_*, aircraft_*) or Dynamic Export tab-delimited files. Does not include OOOI clocks or Logifi metadata.',
 }
 
 export type ExportDateFormat = 'iso' | 'mdy' | 'logten'

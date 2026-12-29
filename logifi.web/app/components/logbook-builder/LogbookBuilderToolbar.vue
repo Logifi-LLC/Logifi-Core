@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { inject, ref, watch, onMounted, onUnmounted } from 'vue'
 import type { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
 import { useAuth } from '~/composables/useAuth'
 import { supabase } from '~/lib/supabase'
@@ -23,7 +23,7 @@ const grid = inject<ReturnType<typeof useLogbookBuilderGrid>>('logbookBuilderGri
 if (!grid) throw new Error('LogbookBuilderToolbar must be used inside a page that provides logbookBuilderGrid')
 
 const { user, isAuthenticated } = useAuth()
-const { rowCount, trySetRowCount, addColumn, layout, columns, removeColumn, loadTemplate, deleteTemplate, visibleColumns, setTwoPageSplitIndex, effectiveSplitIndex, defaultImportRole, defaultYear } = grid
+const { rowCount, trySetRowCount, addColumn, layout, columns, removeColumn, loadTemplate, deleteTemplate, visibleColumns, setTwoPageSplitIndex, effectiveSplitIndex, defaultImportRole, defaultYear, gridHasFilledCells } = grid
 
 const rowCountDraft = ref(String(rowCount.value))
 watch(rowCount, (next) => {
@@ -74,13 +74,40 @@ function onDefaultRoleChange(e: Event) {
   } catch (_) {}
 }
 
-const defaultYearValue = computed({
-  get: () => defaultYear.value ?? new Date().getFullYear(),
-  set: (v: number) => {
-    const n = typeof v === 'number' && Number.isFinite(v) ? v : new Date().getFullYear()
-    defaultYear.value = Math.min(2100, Math.max(1900, n))
+const defaultYearDraft = ref('')
+const defaultYearFocused = ref(false)
+
+function syncDefaultYearDraftFromGrid() {
+  defaultYearDraft.value = String(defaultYear.value ?? new Date().getFullYear())
+}
+
+function commitDefaultYearDraft() {
+  const trimmed = defaultYearDraft.value.trim()
+  const parsed = Number.parseInt(trimmed, 10)
+  const fallback = new Date().getFullYear()
+  const n = Number.isFinite(parsed) ? parsed : fallback
+  const clamped = Math.min(2100, Math.max(1900, n))
+  defaultYear.value = clamped
+  defaultYearDraft.value = String(clamped)
+}
+
+function onDefaultYearFocus() {
+  defaultYearFocused.value = true
+  syncDefaultYearDraftFromGrid()
+}
+
+function onDefaultYearBlur() {
+  defaultYearFocused.value = false
+  commitDefaultYearDraft()
+}
+
+watch(
+  () => defaultYear.value,
+  () => {
+    if (!defaultYearFocused.value) syncDefaultYearDraftFromGrid()
   },
-})
+  { immediate: true }
+)
 
 const showToolbarMore = ref(false)
 const showSaveModal = ref(false)
@@ -134,6 +161,9 @@ async function handleLoadTemplate() {
 }
 
 function selectTemplate(t: (typeof savedTemplates.value)[0]) {
+  if (gridHasFilledCells() && !window.confirm('Load this template? It will replace the current grid.')) {
+    return
+  }
   loadTemplate({
     columns: t.columns,
     layout: t.layout as 'single' | 'two-page',
@@ -261,10 +291,12 @@ function onRowCountKeydown(e: KeyboardEvent) {
       <label for="builder-year" class="text-sm font-medium transition-colors shrink-0" :class="isDark ? 'text-gray-300' : 'text-gray-900'">Year:</label>
       <input
         id="builder-year"
-        v-model.number="defaultYearValue"
+        v-model="defaultYearDraft"
         type="number"
         min="1900"
         max="2100"
+        @focus="onDefaultYearFocus"
+        @blur="onDefaultYearBlur"
         :class="[
           'h-11 w-20 min-h-[44px] rounded border px-2 text-sm shadow-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
           isDark

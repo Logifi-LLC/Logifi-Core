@@ -49,9 +49,15 @@ export function shouldApplyHobbsDerivedTimes(opts: {
   inputsUnchangedFromOpen: boolean
   /** Hobbs Out/In did not change from the previous watcher tick. */
   hobbsUnchangedFromPrevious: boolean
+  /**
+   * True after this form has already written derived times.
+   * Retyping back to the opening Hobbs pair must re-derive so an in-between
+   * total does not stick.
+   */
+  derivedTimesHaveBeenApplied?: boolean
 }): boolean {
-  if (opts.inputsUnchangedFromOpen) return false
   if (opts.hobbsUnchangedFromPrevious) return false
+  if (opts.inputsUnchangedFromOpen && !opts.derivedTimesHaveBeenApplied) return false
   return true
 }
 

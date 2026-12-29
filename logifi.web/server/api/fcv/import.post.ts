@@ -25,6 +25,10 @@ import {
   SKYWEST_SKEDPLUS_IMPORT_SOURCE,
 } from '../../utils/airlineLeg'
 import { reportPilotImpactHttpFailure } from '../../utils/sentryPilotImpact'
+import {
+  isLogEntryYmdWithinDbLimit,
+  scheduledLegsLeftOutMessage,
+} from '../../../shared/logEntryDateLimit'
 
 type CrewOverrideMode = 'pick' | 'rename' | 'asis'
 type FcvFlightAction = 'import' | 'link' | 'skip'
@@ -410,6 +414,7 @@ export default defineEventHandler(async (event) => {
   let linked = 0
   let skipped = 0
   let failed = 0
+  let omittedFuture = 0
 
   const importDates = [
     ...new Set(
@@ -437,6 +442,10 @@ export default defineEventHandler(async (event) => {
   }
 
   for (const f of flights) {
+    if (!isLogEntryYmdWithinDbLimit(f.date)) {
+      omittedFuture++
+      continue
+    }
     const fcvId = f.fcv_flight_id
     if (!fcvId) {
       skipped++
@@ -550,5 +559,7 @@ export default defineEventHandler(async (event) => {
     linked,
     skipped,
     failed,
+    omittedFuture,
+    omittedFutureMessage: scheduledLegsLeftOutMessage(omittedFuture) ?? undefined,
   }
 })

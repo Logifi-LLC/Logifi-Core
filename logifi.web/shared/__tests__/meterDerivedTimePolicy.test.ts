@@ -33,6 +33,7 @@ function simulateHobbsWatcher(opts: {
   role: string
   flightTime: MeterDerivedFlightTime & { crossCountry: number | null }
   categoryClassTime: number | null
+  derivedTimesHaveBeenApplied?: boolean
 }): {
   applied: boolean
   flightTime: MeterDerivedFlightTime & { crossCountry: number | null }
@@ -45,6 +46,7 @@ function simulateHobbsWatcher(opts: {
     hobbsUnchangedFromPrevious:
       opts.previousHobbs != null &&
       hobbsMeterInputKey(opts.previousHobbs) === currentKey,
+    derivedTimesHaveBeenApplied: opts.derivedTimesHaveBeenApplied,
   })
   if (!applied) {
     return {
@@ -192,6 +194,34 @@ describe('meterDerivedTimePolicy', () => {
     expect(result.flightTime.total).toBe(1.2)
     expect(result.flightTime.solo).toBe(1.2)
     expect(result.flightTime.pic).toBe(1.2)
+  })
+
+  it('re-derives when Hobbs is retyped back to the opening pair after an intermediate apply', () => {
+    const baseline = hobbsMeterInputKey(SAVED_HOBBS)
+    const flightTime = savedFlightTime()
+    const mid = simulateHobbsWatcher({
+      baseline,
+      previousHobbs: { ...SAVED_HOBBS },
+      currentHobbs: { hobbsOut: 412.3, hobbsIn: 413.0 },
+      role: 'PIC',
+      flightTime,
+      categoryClassTime: 1.0,
+    })
+    expect(mid.applied).toBe(true)
+    expect(mid.flightTime.total).toBe(0.7)
+
+    const restored = simulateHobbsWatcher({
+      baseline,
+      previousHobbs: { hobbsOut: 412.3, hobbsIn: 413.0 },
+      currentHobbs: { ...SAVED_HOBBS },
+      role: 'PIC',
+      flightTime,
+      categoryClassTime: 0.7,
+      derivedTimesHaveBeenApplied: true,
+    })
+    expect(restored.applied).toBe(true)
+    expect(restored.flightTime.total).toBe(1.3)
+    expect(restored.flightTime.pic).toBe(1.3)
   })
 
   it('does not apply when Hobbs In is less than Hobbs Out', () => {

@@ -36,7 +36,7 @@ describe('useLogbookBuilderGrid applyScanResults', () => {
     expect(grid.rows.value[1].cells[col]).toBe('B')
   })
 
-  it('blocks import when Digifi-missing rows are still empty', () => {
+  it('does not block import when Digifi-missing rows are fully blank', () => {
     const col = grid.visibleColumns.value[0].id
 
     const leftResult = grid.applyScanResults('left', [{ rowIndex: 0, cells: { [col]: 'A' } }])
@@ -57,10 +57,25 @@ describe('useLogbookBuilderGrid applyScanResults', () => {
       rescueRecoveredCount: 0,
     })
 
-    expect(grid.getDigifiImportBlockers()).toHaveLength(1)
-    grid.setCell(1, col, 'B')
-    grid.setCell(2, col, 'C')
     expect(grid.getDigifiImportBlockers()).toEqual([])
+  })
+
+  it('grows the grid so right-page scan rows past the current length are kept', () => {
+    grid.layout.value = 'single'
+    const col = grid.visibleColumns.value[0].id
+    grid.setRowCount(3)
+    grid.applyScanResults('left', [
+      { rowIndex: 0, cells: { [col]: 'L1' } },
+      { rowIndex: 1, cells: { [col]: 'L2' } },
+      { rowIndex: 2, cells: { [col]: 'L3' } },
+    ])
+    grid.applyScanResults('right', [
+      { rowIndex: 0, cells: { [col]: 'R1' } },
+      { rowIndex: 4, cells: { [col]: 'R5' } },
+    ])
+    expect(grid.rows.value.length).toBeGreaterThanOrEqual(8)
+    expect(grid.rows.value[3]?.cells[col]).toBe('R1')
+    expect(grid.rows.value[7]?.cells[col]).toBe('R5')
   })
 
   it('stores Digifi cell metadata and clears review state after manual edit', () => {

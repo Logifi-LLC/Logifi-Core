@@ -287,7 +287,7 @@ const disconnectSchedule = async () => {
         headers: {
           Authorization: `Bearer ${session.value?.access_token}`,
         },
-        body: { airlineCode: 'RJET' },
+        body: {},
       }
     )
     if (result.deleted === 0) {

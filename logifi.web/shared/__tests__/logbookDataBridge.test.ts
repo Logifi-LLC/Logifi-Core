@@ -540,6 +540,40 @@ describe('logbookDataBridge importMappers', () => {
     expect(entry?.performance.approachCount).toBe(2)
   })
 
+  it('exports approaches to ForeFlight and LogTen approach columns', () => {
+    const entry = createTestEntry({
+      performance: {
+        dayTakeoffs: null,
+        dayLandings: 1,
+        nightTakeoffs: null,
+        nightLandings: 0,
+        approachCount: 2,
+        approachType: 'ILS',
+        approaches: [
+          { type: 'ILS', count: 1 },
+          { type: 'RNAV', count: 1 },
+        ],
+        holdingProcedures: 1,
+      },
+      flightTime: {
+        ...createTestEntry().flightTime,
+        nvg: 0.4,
+      },
+    })
+    const ff = buildHeaderRowObject(
+      FOREFLIGHT_FLIGHT_HEADERS,
+      mapEntryToForeFlightFlightRow(entry)
+    )
+    expect(ff.Approach1).toBe('1;ILS')
+    expect(ff.Approach2).toBe('1;RNAV')
+    expect(ff.Approach3).toBe('')
+    const lt = buildHeaderRowObject(LOGTEN_HEADERS, mapEntryToLogTenRow(entry))
+    expect(lt.flight_selectedApproach1).toBe('1;ILS')
+    expect(lt.flight_selectedApproach2).toBe('1;RNAV')
+    expect(lt.flight_holds).toBe('1')
+    expect(lt.flight_nightVisionGoggle).toBe('0.4')
+  })
+
   it('maps numeric Holds from ForeFlight-style exports', () => {
     const entry = mapRawRowToLogEntry(
       {
@@ -553,6 +587,67 @@ describe('logbookDataBridge importMappers', () => {
       { source: 'foreflight' }
     )
     expect(entry?.performance.holdingProcedures).toBe(2)
+  })
+
+  it('maps LogTen holds, NVG, and approaches 7-10', () => {
+    const entry = mapRawRowToLogEntry(
+      {
+        flight_flightDate: '2025-11-11',
+        aircraft_aircraftID: 'N900SY',
+        flight_from: 'KORD',
+        flight_to: 'KMDW',
+        flight_totalTime: '1.2',
+        flight_holds: '2',
+        flight_nightVisionGoggle: '0.4',
+        flight_selectedApproach7: '1;ILS',
+        flight_selectedApproach10: '1;RNAV',
+      },
+      { source: 'logten' }
+    )
+    expect(entry?.performance.holdingProcedures).toBe(2)
+    expect(entry?.flightTime.nvg).toBe(0.4)
+    expect(entry?.performance.approaches).toEqual([
+      { type: 'ILS', count: 1 },
+      { type: 'RNAV', count: 1 },
+    ])
+  })
+
+  it('maps ForeFlight instructor, crew, Hobbs/Tach, Actual, Hood, and XC', () => {
+    const entry = mapRawRowToLogEntry(
+      {
+        Date: '2024-06-13',
+        AircraftID: 'N172P',
+        From: 'KIND',
+        To: 'KORD',
+        TotalTime: '1.5',
+        InstructorName: 'Pat Instructor',
+        Person1: 'Alex Pilot',
+        Person1Role: 'PIC',
+        Person2: 'Riley Officer',
+        Person2Role: 'SIC',
+        HobbsStart: '412.3',
+        HobbsEnd: '413.8',
+        TachStart: '900.1',
+        TachEnd: '901.6',
+        Actual: '0.5',
+        Hood: '0.3',
+        XC: '1.5',
+      },
+      { source: 'foreflight' }
+    )
+    expect(entry?.trainingElements).toBe('Pat Instructor')
+    expect(entry?.trainingInstructor).toBe('Instructor')
+    expect(entry?.picName).toBe('Alex Pilot')
+    expect(entry?.sicName).toBe('Riley Officer')
+    expect(entry?.meters).toEqual({
+      hobbsOut: 412.3,
+      hobbsIn: 413.8,
+      tachOut: 900.1,
+      tachIn: 901.6,
+    })
+    expect(entry?.flightTime.actualInstrument).toBe(0.5)
+    expect(entry?.flightTime.simulatedInstrument).toBe(0.3)
+    expect(entry?.flightTime.crossCountry).toBe(1.5)
   })
 
   it('maps LogTen Dynamic Export row with Flight # and Aircraft Type', () => {
