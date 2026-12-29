@@ -8,6 +8,7 @@ import {
   extForCaptureMime,
   parseDigifiCapturePageSide,
 } from '../../../utils/digifiCapture'
+import { reportPilotImpactHttpFailure } from '../../../utils/sentryPilotImpact'
 
 export default defineEventHandler(async (event) => {
   const service = getSupabaseServiceClient()
@@ -60,6 +61,13 @@ export default defineEventHandler(async (event) => {
 
   if (sessionError) {
     console.error('[digifi-capture] session lookup failed:', sessionError.message)
+    reportPilotImpactHttpFailure(
+      'digifi_capture',
+      'Digifi capture session lookup failed',
+      500,
+      undefined,
+      { phase: 'session_lookup' }
+    )
     throw createError({ statusCode: 500, statusMessage: 'Could not validate capture session' })
   }
   if (!session) {
@@ -96,6 +104,9 @@ export default defineEventHandler(async (event) => {
     })
   if (uploadError) {
     console.error('[digifi-capture] upload failed:', uploadError.message)
+    reportPilotImpactHttpFailure('digifi_capture', 'Digifi capture image upload failed', 502, session.user_id, {
+      phase: 'storage_upload',
+    })
     throw createError({ statusCode: 502, statusMessage: 'Could not upload image' })
   }
 
@@ -112,6 +123,9 @@ export default defineEventHandler(async (event) => {
 
   if (insertError) {
     console.error('[digifi-capture] photo insert failed:', insertError.message)
+    reportPilotImpactHttpFailure('digifi_capture', 'Digifi capture photo metadata insert failed', 500, session.user_id, {
+      phase: 'photo_insert',
+    })
     throw createError({ statusCode: 500, statusMessage: 'Could not store capture metadata' })
   }
 

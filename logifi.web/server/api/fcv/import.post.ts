@@ -19,7 +19,11 @@ import {
   findHeuristicMatchForFcvFlight,
   logEntryRowToExistingForDedup,
 } from '../../utils/fcvPreviewDuplicates'
-import { FLICA_IMPORT_SOURCE, SKYWEST_SKEDPLUS_IMPORT_SOURCE } from '../../utils/airlineLeg'
+import {
+  FLICA_IMPORT_SOURCE,
+  SKYWEST_SKEDPLUS_IMPORT_SOURCE,
+} from '../../utils/airlineLeg'
+import { reportPilotImpactHttpFailure } from '../../utils/sentryPilotImpact'
 
 type CrewOverrideMode = 'pick' | 'rename' | 'asis'
 type FcvFlightAction = 'import' | 'link' | 'skip'
@@ -391,6 +395,9 @@ export default defineEventHandler(async (event) => {
 
   if (batchError || !batch) {
     console.error('import_batches insert failed:', batchError)
+    reportPilotImpactHttpFailure('fcv', 'Schedule import batch create failed', 500, userId, {
+      reason: batchImportSource,
+    })
     throw createError({
       statusCode: 500,
       statusMessage: 'Failed to create import batch',
