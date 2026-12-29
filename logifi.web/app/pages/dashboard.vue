@@ -9981,6 +9981,46 @@ async function fetchRemoteAmendmentForOriginal(originalId: string): Promise<LogE
   return mapSupabaseRowToLogEntry(data)
 }
 
+function isSignedOrImmutableMutationError(error: {
+  code?: string | null
+  message?: string | null
+  details?: string | null
+} | null): boolean {
+  if (!error) return false
+  const msg = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase()
+  return (
+    error.code === 'P0001' ||
+    msg.includes('signed') ||
+    msg.includes('immutable') ||
+    msg.includes('cannot be updated') ||
+    msg.includes('cannot be deleted')
+  )
+}
+
+async function restoreServerEntryIntoInlineEdit(
+  entryId: string,
+  replaceDraftId?: string
+): Promise<boolean> {
+  if (!user.value?.id) return false
+  const { data, error } = await (supabase.from('log_entries') as any)
+    .select('*')
+    .eq('id', entryId)
+    .eq('user_id', user.value.id)
+    .maybeSingle()
+  if (error || !data) return false
+  const savedEntry = mapSupabaseRowToLogEntry(data)
+  await adoptEntryIntoLocalState(savedEntry, replaceDraftId)
+  expandedEntryId.value = savedEntry.id
+  captureInlineOooiDerivedTimeBaseline(savedEntry.oooi)
+  inlineEditEntry.value = savedEntry
+  afterInlineSaveSuccess(savedEntry)
+  showToast('This entry is signed. Restored the cloud copy on this device.', {
+    type: 'info',
+    duration: 6000,
+  })
+  return true
+}
+
 async function adoptEntryIntoLocalState(entry: LogEntry, replaceDraftId?: string): Promise<void> {
   if (user.value) {
     try {
@@ -10585,6 +10625,10 @@ async function saveInlineEdit(): Promise<boolean> {
       if (error) {
         if (isTransientSyncError(error)) {
           return queueInlineEditForSync(targetId, updatedEntry, dbEntry, true)
+        }
+        if (isSignedOrImmutableMutationError(error)) {
+          const cloudId = oldEntryData?.id ?? targetId
+          if (await restoreServerEntryIntoInlineEdit(cloudId, targetId)) return true
         }
         console.error('[SaveInlineEdit] Update error:', error)
         throw error
