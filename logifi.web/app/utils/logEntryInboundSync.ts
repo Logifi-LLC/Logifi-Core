@@ -41,6 +41,7 @@ export async function fetchDeltaLogEntries(
       .eq('user_id', userId)
       .gt('updated_at', sinceIso)
       .order('updated_at', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, to)
 
     if (error) {
