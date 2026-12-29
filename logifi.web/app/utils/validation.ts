@@ -670,6 +670,9 @@ function isSimulatorOnlyEntry(entry: LogEntry): boolean {
  */
 export function validatePart61RequiredFields(entry: LogEntry): ValidationResult[] {
   const results: ValidationResult[] = []
+  if (entry.isVoid === true) {
+    return results
+  }
   const flightTime = entry.flightTime || { total: null, pic: null, sic: null, dual: null, solo: null, night: null, actualInstrument: null, simulatedInstrument: null, crossCountry: null, dualGiven: null, ffs: null, ftd: null, atd: null }
 
   // 1. Date (required per Part 61.51(b))
