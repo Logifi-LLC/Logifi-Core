@@ -7193,10 +7193,13 @@ import { isTransientSyncError } from '../utils/syncTransientErrors'
 import {
   INLINE_STALE_OVERWRITE_CONFIRM,
   INLINE_STALE_OVERWRITE_TOAST,
+  LOG_ENTRY_WRITE_META_COLUMNS,
   applyWriteMetaToEntry,
   classifyInlineVersionMiss,
-  pickLoadedVersion,
+  patchIndexedDbWriteMeta,
+  rowsFromWriteResponse,
   shouldMatchInlineLoadedVersion,
+  writeMetaFromRow,
 } from '../utils/inlineEditVersionGuard'
 import { apiFetch } from '../utils/apiFetch'
 import { useSyncQueue } from '../composables/useSyncQueue'
@@ -8311,18 +8314,22 @@ async function removeEntityTagFromEntries(entityType: EntityType, entityId: stri
       let ok = true
       try {
         for (const entry of changed) {
-          const { error } = await (supabase.from('log_entries') as any)
+          const { data, error } = await (supabase.from('log_entries') as any)
             .update({ tags: entry.tags })
             .eq('id', entry.id)
             .eq('user_id', userId)
+            .select(LOG_ENTRY_WRITE_META_COLUMNS)
+            .maybeSingle()
           if (error) {
             console.error('[removeEntityTagFromEntries]', entry.id, error)
             ok = false
+          } else {
+            await applyOwnWriteMetaFromResponse(data, entry.id)
           }
         }
         if (ok) {
           ok = await markEntriesSyncedInIndexedDB(
-            changed,
+            stampedLocalEntries(changed),
             userId,
             saveSyncedEntryToIndexedDB,
             'removeEntityTagFromEntries'
@@ -8403,18 +8410,22 @@ async function backfillEntityTagToEntries(entityType: EntityType, entityId: stri
       let ok = true
       try {
         for (const entry of changed) {
-          const { error } = await (supabase.from('log_entries') as any)
+          const { data, error } = await (supabase.from('log_entries') as any)
             .update({ tags: entry.tags })
             .eq('id', entry.id)
             .eq('user_id', userId)
+            .select(LOG_ENTRY_WRITE_META_COLUMNS)
+            .maybeSingle()
           if (error) {
             console.error('[backfillEntityTagToEntries] update entry', entry.id, error)
             ok = false
+          } else {
+            await applyOwnWriteMetaFromResponse(data, entry.id)
           }
         }
         if (ok) {
           ok = await markEntriesSyncedInIndexedDB(
-            changed,
+            stampedLocalEntries(changed),
             userId,
             saveSyncedEntryToIndexedDB,
             'backfillEntityTagToEntries'
@@ -9268,6 +9279,24 @@ function applyWriteMetaToLocalEntries(
   }
 }
 
+async function applyOwnWriteMetaFromResponse(
+  data: unknown,
+  fallbackId?: string
+): Promise<void> {
+  for (const row of rowsFromWriteResponse(data)) {
+    const meta = writeMetaFromRow(row, fallbackId)
+    if (!meta) continue
+    applyWriteMetaToLocalEntries(meta.entryId, meta)
+    await patchIndexedDbWriteMeta(meta.entryId, meta)
+  }
+}
+
+function stampedLocalEntries(entries: LogEntry[]): LogEntry[] {
+  const ids = new Set(entries.map((entry) => entry.id))
+  const fromState = logEntries.value.filter((entry) => ids.has(entry.id))
+  return fromState.length ? fromState : entries
+}
+
 watch(lastWriteMeta, (meta) => {
   if (!meta?.entryId) return
   applyWriteMetaToLocalEntries(meta.entryId, {
@@ -9277,26 +9306,18 @@ watch(lastWriteMeta, (meta) => {
 })
 
 async function refreshLocalEntryWriteMeta(entryId: string): Promise<void> {
-  const { data } = await (supabase.from('log_entries') as any)
-    .select('version, data_hash')
-    .eq('id', entryId)
-    .maybeSingle()
-  if (!data) return
-  const meta = {
-    version: data.version as number | undefined,
-    dataHash: (data.data_hash as string | undefined) || undefined,
-  }
-  applyWriteMetaToLocalEntries(entryId, meta)
-  const userId = user.value?.id
-  if (!userId) return
-  const local =
-    logEntries.value.find((entry) => entry.id === entryId) ??
-    (await getEntryFromIndexedDB(entryId).catch(() => null))
-  if (!local) return
   try {
-    await updateEntryInIndexedDB(applyWriteMetaToEntry(local, meta), { userId })
+    const { data, error } = await (supabase.from('log_entries') as any)
+      .select(LOG_ENTRY_WRITE_META_COLUMNS)
+      .eq('id', entryId)
+      .maybeSingle()
+    if (error || !data) return
+    const meta = writeMetaFromRow(data as Record<string, unknown>, entryId)
+    if (!meta) return
+    applyWriteMetaToLocalEntries(entryId, meta)
+    await patchIndexedDbWriteMeta(entryId, meta)
   } catch {
-    // non-fatal
+    // Signing must not fail because version refresh failed.
   }
 }
 
@@ -10341,12 +10362,8 @@ async function saveInlineEdit(): Promise<boolean> {
   }
 
   const targetId = inlineEditEntry.value.id
-  const idbForVersion = await getEntryFromIndexedDB(targetId).catch(() => null)
-  const loadedVersion = pickLoadedVersion(
-    inlineEditEntry.value.version,
-    logEntries.value.find((entry) => entry.id === targetId)?.version,
-    idbForVersion?.version
-  )
+  const loadedVersion =
+    typeof inlineEditEntry.value.version === 'number' ? inlineEditEntry.value.version : undefined
 
   // Save to Supabase if authenticated, otherwise save to localStorage
   if (isAuthenticated.value && user.value) {
@@ -10599,10 +10616,7 @@ async function saveInlineEdit(): Promise<boolean> {
 
       console.log('[SaveInlineEdit] Updating entry in database:', targetId)
 
-      const matchVersion = shouldMatchInlineLoadedVersion({
-        loadedVersion,
-        hasPendingQueuedWrite: false,
-      })
+      const matchVersion = shouldMatchInlineLoadedVersion(loadedVersion)
 
       let updateResult: any = null
       let error: any = null
@@ -10907,7 +10921,18 @@ async function ensureCloudPendingSignature(
   if (!markResult.success) {
     return { ok: false, error: markResult.error }
   }
-  await refreshLocalEntryWriteMeta(entryId)
+  if (markResult.data && (typeof markResult.data.version === 'number' || markResult.data.dataHash)) {
+    applyWriteMetaToLocalEntries(entryId, {
+      version: markResult.data.version,
+      dataHash: markResult.data.dataHash,
+    })
+    await patchIndexedDbWriteMeta(entryId, {
+      version: markResult.data.version,
+      dataHash: markResult.data.dataHash,
+    })
+  } else {
+    await refreshLocalEntryWriteMeta(entryId)
+  }
 
   const confirmResult = await confirmEntryPendingInCloud(entryId, instructorId)
   if (!confirmResult.success) {
@@ -12660,16 +12685,19 @@ async function persistImportedEntryTags(entry: LogEntry, tags: string[]): Promis
     tryRemoteSync: async () => {
       if (!userId) return false
       try {
-        const { error } = await (supabase.from('log_entries') as any)
+        const { data, error } = await (supabase.from('log_entries') as any)
           .update({ tags })
           .eq('id', entry.id)
           .eq('user_id', userId)
+          .select(LOG_ENTRY_WRITE_META_COLUMNS)
+          .maybeSingle()
         if (error) {
           console.error('[importEntries] Failed to persist tags:', entry.id, error)
           return false
         }
+        await applyOwnWriteMetaFromResponse(data, entry.id)
         return await markEntriesSyncedInIndexedDB(
-          [entry],
+          stampedLocalEntries([entry]),
           userId,
           saveSyncedEntryToIndexedDB,
           'persistImportedEntryTags'
@@ -14336,18 +14364,21 @@ async function renameCrewMember(oldName: string, newName: string): Promise<void>
         const BATCH_SIZE = 100
         for (let i = 0; i < entryIdList.length; i += BATCH_SIZE) {
           const batchIds = entryIdList.slice(i, i + BATCH_SIZE)
-          const { error } = await (supabase.from('log_entries') as any)
+          const { data, error } = await (supabase.from('log_entries') as any)
             .update({ training_elements: trimmedNewName })
             .eq('user_id', userId)
             .in('id', batchIds)
+            .select(LOG_ENTRY_WRITE_META_COLUMNS)
           if (error) {
             console.error('[renameCrewMember] log_entries', error)
             ok = false
+          } else {
+            await applyOwnWriteMetaFromResponse(data)
           }
         }
         if (ok) {
           ok = await markEntriesSyncedInIndexedDB(
-            entriesToSync,
+            stampedLocalEntries(entriesToSync),
             userId,
             saveSyncedEntryToIndexedDB,
             'renameCrewMember'
@@ -15997,7 +16028,7 @@ async function backfillFamilySimType(familyName: string, type: SimTypeKey | null
       let ok = true
       try {
         for (const entry of entriesToUpdate) {
-          const { error } = await (supabase.from('log_entries') as any)
+          const { data, error } = await (supabase.from('log_entries') as any)
             .update({
               aircraft_category_class: entry.aircraftCategoryClass,
               flight_time: entry.flightTime,
@@ -16005,14 +16036,18 @@ async function backfillFamilySimType(familyName: string, type: SimTypeKey | null
             })
             .eq('id', entry.id)
             .eq('user_id', userId)
+            .select(LOG_ENTRY_WRITE_META_COLUMNS)
+            .maybeSingle()
           if (error) {
             console.warn('[backfillFamilySimType] update failed for', entry.id, error)
             ok = false
+          } else {
+            await applyOwnWriteMetaFromResponse(data, entry.id)
           }
         }
         if (ok) {
           ok = await markEntriesSyncedInIndexedDB(
-            entriesToUpdate,
+            stampedLocalEntries(entriesToUpdate),
             userId,
             saveSyncedEntryToIndexedDB,
             'backfillFamilySimType'
@@ -16118,13 +16153,16 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
       const BATCH_SIZE = 100
       for (let i = 0; i < entryIdList.length; i += BATCH_SIZE) {
         const batchIds = entryIdList.slice(i, i + BATCH_SIZE)
-        const { error } = await (supabase.from('log_entries') as any)
+        const { data: updatedMeta, error } = await (supabase.from('log_entries') as any)
           .update({ aircraft_make_model: trimmedNewName })
           .eq('user_id', userId)
           .in('id', batchIds)
+          .select(LOG_ENTRY_WRITE_META_COLUMNS)
         if (error) {
           console.error('[renameAircraftFamily] log_entries', error)
           ok = false
+        } else {
+          await applyOwnWriteMetaFromResponse(updatedMeta)
         }
       }
 
@@ -16142,7 +16180,7 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
         logEntries.value = logEntries.value.map((entry) => {
           if (!entryIds.has(entry.id)) return entry
           const row = rowById.get(entry.id)
-          return {
+          const next = {
             ...entry,
             aircraftMakeModel: trimmedNewName,
             version: (row?.version as number | undefined) ?? entry.version,
@@ -16150,6 +16188,13 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
             updatedAt: (row?.updated_at as string | undefined) ?? entry.updatedAt,
             createdAt: (row?.created_at as string | undefined) ?? entry.createdAt,
           }
+          if (inlineEditEntry.value?.id === entry.id) {
+            inlineEditEntry.value = applyWriteMetaToEntry(
+              { ...inlineEditEntry.value, aircraftMakeModel: trimmedNewName },
+              { version: next.version, dataHash: next.dataHash }
+            )
+          }
+          return next
         })
         for (const entry of logEntries.value) {
           if (entryIds.has(entry.id)) {
@@ -16563,16 +16608,19 @@ async function toggleEntryFlag(entry: LogEntry): Promise<void> {
     tryRemoteSync: async () => {
       if (!userId) return false
       try {
-        const { error } = await (supabase.from('log_entries') as any)
+        const { data, error } = await (supabase.from('log_entries') as any)
           .update({ flagged: newFlaggedValue })
           .eq('id', entry.id)
           .eq('user_id', userId)
+          .select(LOG_ENTRY_WRITE_META_COLUMNS)
+          .maybeSingle()
         if (error) {
           console.error('[toggleEntryFlag]', error)
           return false
         }
+        await applyOwnWriteMetaFromResponse(data, entry.id)
         return await markEntriesSyncedInIndexedDB(
-          [entry],
+          stampedLocalEntries([entry]),
           userId,
           saveSyncedEntryToIndexedDB,
           'toggleEntryFlag'
@@ -17942,10 +17990,7 @@ async function handlePartnerEntryApplied(entry: LogEntry): Promise<void> {
       ? logEntries.value.map((row) => (row.id === normalized.id ? normalized : row))
       : [...logEntries.value, normalized]
   )
-  if (expandedEntryId.value === normalized.id) {
-    captureInlineOooiDerivedTimeBaseline(normalized.oooi)
-    inlineEditEntry.value = { ...normalized }
-  }
+  // Inbound partner rows must not replace an open form or advance its version.
 }
 
 async function handleEntryRestored(entryId: string) {
@@ -18756,18 +18801,22 @@ async function maybeConsolidateAircraftByTail(): Promise<void> {
   for (const entry of changedEntries) {
     try {
       if (isAuthenticated.value && user.value) {
-        const { error } = await (supabase.from('log_entries') as any)
+        const { data, error } = await (supabase.from('log_entries') as any)
           .update({
             aircraft_make_model: entry.aircraftMakeModel,
             aircraft_category_class: entry.aircraftCategoryClass || null,
           })
           .eq('user_id', user.value.id)
           .eq('id', entry.id)
+          .select(LOG_ENTRY_WRITE_META_COLUMNS)
+          .maybeSingle()
         if (error) {
           console.warn('[ConsolidateAircraft] Supabase update failed for', entry.id, error)
           continue
         }
-        await saveSyncedEntryToIndexedDB(entry, user.value.id)
+        await applyOwnWriteMetaFromResponse(data, entry.id)
+        const stamped = stampedLocalEntries([entry])[0] ?? entry
+        await saveSyncedEntryToIndexedDB(stamped, user.value.id)
       } else {
         await updateEntryInIndexedDB(entry, { userId })
       }
@@ -19211,13 +19260,17 @@ if (typeof window !== 'undefined') {
       
       // Update each entry
       for (const entry of entriesToUpdate) {
-        const { error: updateError } = await (supabase
+        const { data: updated, error: updateError } = await (supabase
           .from('log_entries') as any)
           .update({ training_elements: newName })
           .eq('id', entry.id)
+          .select(LOG_ENTRY_WRITE_META_COLUMNS)
+          .maybeSingle()
         
         if (updateError) {
           console.error(`Error updating entry ${entry.id}:`, updateError)
+        } else {
+          await applyOwnWriteMetaFromResponse(updated, entry.id)
         }
       }
       

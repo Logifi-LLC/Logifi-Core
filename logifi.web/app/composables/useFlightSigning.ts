@@ -309,7 +309,7 @@ export const useFlightSigning = () => {
     entryId: string,
     pending = true,
     instructorId?: string | null
-  ): Promise<SigningResult<true>> => {
+  ): Promise<SigningResult<{ version?: number; dataHash?: string }>> => {
     try {
       isLoading.value = true
       error.value = null
@@ -339,14 +339,20 @@ export const useFlightSigning = () => {
         .update(payload)
         .eq('id', entryId)
         .eq('user_id', userId)
-        .select('id')
+        .select('id, version, data_hash')
         .maybeSingle()
 
       if (updateError) throw updateError
       if (!data) {
         throw new Error('Entry is not synced yet. Wait a moment and try again, or stay on the entry.')
       }
-      return { success: true, data: true }
+      return {
+        success: true,
+        data: {
+          version: typeof data.version === 'number' ? data.version : undefined,
+          dataHash: data.data_hash || undefined,
+        },
+      }
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'Failed to update signature pending state'

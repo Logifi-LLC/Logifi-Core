@@ -1,5 +1,9 @@
+import { getEntryFromIndexedDB, updateEntryInIndexedDB } from './indexedDB'
+
 /** Meta columns the server owns; never used to decide whether our write already landed. */
 const SERVER_META_KEYS = new Set(['version', 'data_hash', 'updated_at', 'created_at', 'id', 'user_id'])
+
+export const LOG_ENTRY_WRITE_META_COLUMNS = 'id, version, data_hash'
 
 export const INLINE_STALE_OVERWRITE_TOAST =
   'This flight was changed on another device. Your edits are still in the form.'
@@ -14,7 +18,9 @@ export type EntryWriteMeta = {
   dataHash?: string | null
 }
 
-/** Highest numeric version among local copies of the same row. */
+export type EntryWriteMetaWithId = EntryWriteMeta & { entryId: string }
+
+/** Highest numeric version among this device's own write results. */
 export function pickLoadedVersion(
   ...candidates: Array<number | null | undefined>
 ): number | undefined {
@@ -27,14 +33,22 @@ export function pickLoadedVersion(
 }
 
 /**
- * Direct inline save may match `version` only when this device has one and nothing
- * else for the same entry is still queued. Older clients with no version stay unfiltered.
+ * Direct inline save may match `version` when this device has one.
+ * Callers must not reach this while a queued write for the same entry is still pending.
+ * Older clients with no version stay unfiltered.
  */
-export function shouldMatchInlineLoadedVersion(opts: {
+export function shouldMatchInlineLoadedVersion(
   loadedVersion?: number | null
-  hasPendingQueuedWrite: boolean
-}): boolean {
-  return typeof opts.loadedVersion === 'number' && !opts.hasPendingQueuedWrite
+): boolean {
+  return typeof loadedVersion === 'number'
+}
+
+/** Inbound sync from another device must not move the open form's version. */
+export function inboundVersionForOpenForm(
+  openFormVersion: number | undefined,
+  _inboundVersion: number | undefined
+): number | undefined {
+  return openFormVersion
 }
 
 export function applyWriteMetaToEntry<T extends { version?: number; dataHash?: string }>(
@@ -45,6 +59,52 @@ export function applyWriteMetaToEntry<T extends { version?: number; dataHash?: s
     ...entry,
     ...(typeof meta.version === 'number' ? { version: meta.version } : {}),
     ...(typeof meta.dataHash === 'string' && meta.dataHash ? { dataHash: meta.dataHash } : {}),
+  }
+}
+
+export function rowsFromWriteResponse(data: unknown): Record<string, unknown>[] {
+  if (!data) return []
+  if (Array.isArray(data)) {
+    return data.filter((row): row is Record<string, unknown> => !!row && typeof row === 'object')
+  }
+  if (typeof data === 'object') return [data as Record<string, unknown>]
+  return []
+}
+
+export function writeMetaFromRow(
+  row: Record<string, unknown> | null | undefined,
+  fallbackId?: string
+): EntryWriteMetaWithId | null {
+  const entryId =
+    (typeof row?.id === 'string' && row.id) ||
+    (typeof fallbackId === 'string' && fallbackId) ||
+    ''
+  if (!entryId) return null
+  const version = row?.version
+  const hash = row?.data_hash
+  return {
+    entryId,
+    version: typeof version === 'number' ? version : undefined,
+    dataHash: typeof hash === 'string' && hash ? hash : undefined,
+  }
+}
+
+/**
+ * Patch only version/dataHash on an existing IndexedDB row.
+ * Does not create a row or copy in-memory fields. Never throws.
+ */
+export async function patchIndexedDbWriteMeta(
+  entryId: string,
+  meta: EntryWriteMeta
+): Promise<void> {
+  try {
+    const existing = await getEntryFromIndexedDB(entryId)
+    if (!existing) return
+    await updateEntryInIndexedDB(applyWriteMetaToEntry(existing, meta), {
+      userId: existing._userId,
+    })
+  } catch {
+    // Callers (signing) must not fail because version refresh failed.
   }
 }
 

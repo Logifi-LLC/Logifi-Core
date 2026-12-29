@@ -354,4 +354,33 @@ describe('useSyncQueue coalescing and ordering', () => {
     expect((await idb.getEntryFromIndexedDB(ENTRY_ID))?.version).toBe(3)
     expect(await idb.getSyncQueue(userId)).toHaveLength(0)
   })
+
+  it('does not re-key a local entry when an update matches a different existing row', async () => {
+    const { userId, idb, queue } = await setup()
+    const localId = '00000000-0000-4000-8000-0000000000b1'
+    server.rows.set(ENTRY_ID, { ...row(userId, 2.0), version: 4, data_hash: 'h4' })
+    await idb.saveEntryToIndexedDB({ ...localEntry(1.0, 1), id: localId }, userId)
+
+    await queue.addToQueue(
+      'update',
+      localId,
+      {
+        id: ENTRY_ID,
+        date: '2026-03-14',
+        registration: 'N100AA',
+        departure: 'KAAA',
+        destination: 'KBBB',
+        flight_time: { total: 1.5 },
+      },
+      userId
+    )
+    offlineState.isOnline = true
+    await queue.processQueue({ silent: true })
+
+    const local = await idb.getEntryFromIndexedDB(localId)
+    expect(local?.id).toBe(localId)
+    expect(local?.flightTime.total).toBe(1)
+    expect(server.rows.get(ENTRY_ID)?.flight_time).toEqual({ total: 2.0 })
+    expect(await idb.getSyncQueue(userId)).toHaveLength(0)
+  })
 })

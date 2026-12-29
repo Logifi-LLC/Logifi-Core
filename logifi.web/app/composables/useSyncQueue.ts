@@ -146,10 +146,17 @@ export const useSyncQueue = () => {
             insertedData = await syncInsert(item)
             success = !!insertedData
             break
-          case 'update':
-            insertedData = await syncUpdate(item)
-            success = !!insertedData
+          case 'update': {
+            const updated = await syncUpdate(item)
+            if (updated === true) {
+              success = true
+              insertedData = null
+            } else {
+              insertedData = updated
+              success = !!insertedData
+            }
             break
+          }
           case 'delete':
             success = await syncDelete(item)
             break
@@ -182,9 +189,10 @@ export const useSyncQueue = () => {
               typeof insertedData.id === 'string' && insertedData.id
                 ? insertedData.id
                 : item.entryId
+            const allowRekey = item.operation === 'insert' && nextId !== item.entryId
 
             if (localEntry) {
-              if (nextId !== item.entryId) {
+              if (allowRekey) {
                 await updateEntryInIndexedDB(
                   {
                     ...localEntry,
@@ -212,7 +220,7 @@ export const useSyncQueue = () => {
             }
             if (typeof insertedData.version === 'number' || insertedData.data_hash) {
               lastWriteMeta.value = {
-                entryId: nextId,
+                entryId: allowRekey ? nextId : item.entryId,
                 version: insertedData.version,
                 dataHash: insertedData.data_hash || undefined,
               }
@@ -467,7 +475,7 @@ export const useSyncQueue = () => {
       )
       if (existing) {
         console.warn('[SyncQueue] Update target missing — row already exists elsewhere:', item.entryId)
-        return existing
+        return true
       }
       throw new Error('Update returned no row (possible RLS or row not found)')
     }
