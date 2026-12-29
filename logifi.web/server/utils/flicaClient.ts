@@ -13,6 +13,7 @@ import {
   parseFlicaLastUpdatedMs,
   parseFlicaSchedule,
   summarizeFlicaHtml,
+  type FlicaScheduleMonthPage,
 } from './flicaParse'
 import { FLICA_TRIP_ID_PATTERN } from '../../shared/flicaTripId'
 
@@ -540,6 +541,7 @@ export async function fetchFlicaPairingOverlays(
 
   const monthLegs = parseFlicaSchedule(monthHtml, {
     defaultYear: opts.defaultYear,
+    scheduleYear: opts.defaultYear,
     tripIdPattern: opts.tripIdPattern,
   })
   const dateFrom = normalizeCalendarYmd(opts.dateFrom) ?? opts.dateFrom
@@ -582,6 +584,7 @@ export async function fetchFlicaPairingOverlays(
       }
       const legs = parseFlicaSchedule(page.html, {
         defaultYear: opts.defaultYear,
+        scheduleYear: opts.defaultYear,
         tripIdPattern: opts.tripIdPattern,
       })
       overlays.push(...legs)
@@ -862,10 +865,10 @@ export function extractFlicaToken(html: string): string | null {
  * fixture. Do not guess the URL. A calendar-file fallback stays unimplemented
  * until a volunteer provides the request and a synthetic file.
  */
-export async function fetchScheduleHtml(
+export async function fetchFlicaScheduleMonthPages(
   session: FlicaSession,
   opts: { dateFrom: string; dateTo: string; tripIdPattern?: string }
-): Promise<string> {
+): Promise<FlicaScheduleMonthPage[]> {
   const dateFrom =
     normalizeCalendarYmd(opts.dateFrom) || opts.dateFrom || new Date().toISOString().slice(0, 10)
   const dateTo = normalizeCalendarYmd(opts.dateTo) || opts.dateTo || dateFrom
@@ -934,7 +937,7 @@ export async function fetchScheduleHtml(
    * September (etc.) when Autofi asked for Aug 29–Sep 2, so a full August
    * refrigerator (39 legs) was parsed and then all filtered as outside the range.
    */
-  const collected: string[] = []
+  const collected: FlicaScheduleMonthPage[] = []
   monthLoop: for (const t of targets) {
     const block = flicaBlockDate(t.year, t.month)
 
@@ -1017,7 +1020,7 @@ export async function fetchScheduleHtml(
           /404\s*-\s*file or directory not found/i.test(go.html)
         if (go404) continue
         if (isImportableScheduleHtml(go.html, opts.tripIdPattern)) {
-          collected.push(go.html)
+          collected.push({ html: go.html, year: t.year })
           continue monthLoop
         }
 
@@ -1030,7 +1033,7 @@ export async function fetchScheduleHtml(
           /404\s*-\s*file or directory not found/i.test(go.html)
         if (retry404) continue
         if (isImportableScheduleHtml(go.html, opts.tripIdPattern)) {
-          collected.push(go.html)
+          collected.push({ html: go.html, year: t.year })
           continue monthLoop
         }
       } catch {
@@ -1040,7 +1043,7 @@ export async function fetchScheduleHtml(
   }
 
   if (collected.length > 0) {
-    return collected.join('\n')
+    return collected
   }
 
   const attemptHint = lastAttempt
@@ -1058,6 +1061,14 @@ export async function fetchScheduleHtml(
     'schedule_not_found',
     `Logged into FLICA but could not read a monthly schedule for that date (scanned ${pagesScanned} pages).${attemptHint} Nothing was imported.`
   )
+}
+
+export async function fetchScheduleHtml(
+  session: FlicaSession,
+  opts: { dateFrom: string; dateTo: string; tripIdPattern?: string }
+): Promise<string> {
+  const pages = await fetchFlicaScheduleMonthPages(session, opts)
+  return pages.map((page) => page.html).join('\n')
 }
 
 export interface FlicaMenuProbeResult {

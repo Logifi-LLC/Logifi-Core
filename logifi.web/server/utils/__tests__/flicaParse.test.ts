@@ -9,6 +9,7 @@ import {
   parseFlicaLastUpdatedMs,
   flicaHtmlHasTripHeader,
   parseFlicaSchedule,
+  parseFlicaScheduleMonthPages,
   parseFlicaScheduleOrThrow,
   FlicaScheduleParseError,
   pickFlicaGateHhmm,
@@ -349,6 +350,46 @@ WE 12  4442 LGA-RIC 1059 1226 0127
 `
     const legs = parseFlicaSchedule(text, { defaultYear: 2026 })
     expect(legs[0]?.scheduled_out_local?.startsWith('2026-08-12')).toBe(true)
+  })
+
+  it('prefers schedule month year over a January Last Updated stamp on a December page', () => {
+    const text = `
+December Schedule
+PILOT SAMPLE
+(900101)
+Last Updated Jan 02, 2027 08:00:00 EST
+Z9A01 : 28DEC
+SU 28  6101 ORD-MKE0815 0945 0130
+`
+    const legs = parseFlicaSchedule(text, { scheduleYear: 2026, defaultYear: 2026 })
+    expect(legs).toHaveLength(1)
+    expect(legs[0]?.scheduled_out_local?.startsWith('2026-12-28')).toBe(true)
+  })
+
+  it('parses Dec/Jan month pages with each requested calendar year', () => {
+    const decPage = `
+December Schedule
+Last Updated Jan 02, 2027 08:00:00 EST
+Z9A01 : 28DEC
+SU 28  6101 ORD-MKE0815 0945 0130
+`
+    const janPage = `
+January Schedule
+Last Updated Jan 02, 2027 08:00:00 EST
+Z9B02 : 02JAN
+FR 02  6102 MKE-ORD0710 0825 0115
+`
+    const legs = parseFlicaScheduleMonthPages(
+      [
+        { html: decPage, year: 2026 },
+        { html: janPage, year: 2027 },
+      ],
+      {}
+    )
+    expect(legs.map((leg) => leg.scheduled_out_local?.slice(0, 10))).toEqual([
+      '2026-12-28',
+      '2027-01-02',
+    ])
   })
 
   it('parses a 3-day pairing with AC-swap stars and crew at the end', () => {
