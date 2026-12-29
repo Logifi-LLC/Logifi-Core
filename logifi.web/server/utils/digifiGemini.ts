@@ -273,7 +273,9 @@ async function callGeminiRowsOnModel(
         throw new Error('no rows parsed')
       }
       if (!focusRows && isScanResponseIncomplete(rows, maxRowCount)) {
-        throw new Error('too few rows parsed')
+        console.warn(
+          `[digifi] gemini returned sparse rows (${rows.filter((r) => Object.keys(r.cells ?? {}).length > 0).length}/${maxRowCount}); keeping partial read`
+        )
       }
       if (scanEventContext) {
         logDigifiGeminiCallEventSafe({

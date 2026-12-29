@@ -242,43 +242,48 @@ export async function runDigifiScanOrchestration(
     rescueAttempted = true
     const focusRows = primaryDiagnostics.missingRowIndices
     const rescueStartedAt = Date.now()
-    const rescueResult = await callRows(
-      [modelChain[0]],
-      buildPromptForScan(focusRows),
-      overviewImage,
-      sendRowBands
-        ? labeledChunks
-            .filter((chunk) =>
-              focusRows.some((row) => row >= chunk.rowStart && row <= chunk.rowEnd)
-            )
-            .map((chunk) => ({
-              label: chunk.label,
-              imageBase64: chunk.imageBase64,
-              mimeType: chunk.mimeType,
-            }))
-        : [],
-      allowedColumnIds,
-      meta.rowCount,
-      new Set(focusRows),
-      { callStats }
-    )
-    modelsAttempted.add(rescueResult.modelUsed)
-    if (rescueResult.modelUsed !== modelChain[0]) fallbackUsed = true
-    if (rescueResult.modelUsed !== modelUsed) {
-      console.info(
-        `[digifi] rescue scan used ${rescueResult.modelUsed} (primary used ${modelUsed})`
+    try {
+      const rescueResult = await callRows(
+        [modelChain[0]],
+        buildPromptForScan(focusRows),
+        overviewImage,
+        sendRowBands
+          ? labeledChunks
+              .filter((chunk) =>
+                focusRows.some((row) => row >= chunk.rowStart && row <= chunk.rowEnd)
+              )
+              .map((chunk) => ({
+                label: chunk.label,
+                imageBase64: chunk.imageBase64,
+                mimeType: chunk.mimeType,
+              }))
+          : [],
+        allowedColumnIds,
+        meta.rowCount,
+        new Set(focusRows),
+        { callStats }
       )
+      modelsAttempted.add(rescueResult.modelUsed)
+      if (rescueResult.modelUsed !== modelChain[0]) fallbackUsed = true
+      if (rescueResult.modelUsed !== modelUsed) {
+        console.info(
+          `[digifi] rescue scan used ${rescueResult.modelUsed} (primary used ${modelUsed})`
+        )
+      }
+      const rescueMerged = mergeRowsByIndex(rescueResult.rows)
+      finalRows = mergePrimaryAndRescueRows(finalRows, rescueMerged.rows)
+      for (const rowIndex of rescueMerged.duplicateRowIndices) {
+        duplicateRowIndices.add(rowIndex)
+      }
+      const finalDiagnostics = analyzeDigifiScanRows(finalRows, meta.rowCount)
+      rescueRecoveredCount = focusRows.filter(
+        (rowIndex) => !finalDiagnostics.missingRowIndices.includes(rowIndex)
+      ).length
+    } catch (rescueError) {
+      console.warn('[digifi] rescue scan failed; keeping primary read', rescueError)
+    } finally {
+      rescueMs += Date.now() - rescueStartedAt
     }
-    const rescueMerged = mergeRowsByIndex(rescueResult.rows)
-    finalRows = mergePrimaryAndRescueRows(finalRows, rescueMerged.rows)
-    for (const rowIndex of rescueMerged.duplicateRowIndices) {
-      duplicateRowIndices.add(rowIndex)
-    }
-    const finalDiagnostics = analyzeDigifiScanRows(finalRows, meta.rowCount)
-    rescueRecoveredCount = focusRows.filter(
-      (rowIndex) => !finalDiagnostics.missingRowIndices.includes(rowIndex)
-    ).length
-    rescueMs += Date.now() - rescueStartedAt
   } else if (primaryDiagnostics.missingRowIndices.length > 0) {
     console.warn(
       `[digifi] ${primaryDiagnostics.missingRowIndices.length} missing row(s); rescue scan disabled (one API call per page)`
