@@ -9174,6 +9174,8 @@ const isCommercialMode = ref(false)
 const isMetersMode = ref(false)
 const addHobbsDerivedTimeBaseline = ref<string | null>(null)
 const inlineHobbsDerivedTimeBaseline = ref<string | null>(null)
+const addHobbsDerivedTimesApplied = ref(false)
+const inlineHobbsDerivedTimesApplied = ref(false)
 
 function parseMeterReadingInput(raw: string): number | null {
   const trimmed = raw.trim()
@@ -9677,22 +9679,26 @@ function captureAddOooiDerivedTimeBaseline(): void {
 
 function captureInlineHobbsDerivedTimeBaseline(meters: MeterReadings | null | undefined): void {
   inlineHobbsDerivedTimeBaseline.value = hobbsSnapshot(meters)
+  inlineHobbsDerivedTimesApplied.value = false
 }
 
 function captureAddHobbsDerivedTimeBaseline(): void {
   addHobbsDerivedTimeBaseline.value = hobbsSnapshot(newEntry.meters)
+  addHobbsDerivedTimesApplied.value = false
 }
 
 function shouldAutofillHobbsDerivedTimes(
   baseline: string | null,
   current: { hobbsOut: number | null | undefined; hobbsIn: number | null | undefined },
-  previous: { hobbsOut: number | null | undefined; hobbsIn: number | null | undefined } | null
+  previous: { hobbsOut: number | null | undefined; hobbsIn: number | null | undefined } | null,
+  derivedTimesHaveBeenApplied: boolean
 ): boolean {
   const currentKey = hobbsMeterInputKey(current)
   return shouldApplyHobbsDerivedTimes({
     inputsUnchangedFromOpen: baseline != null && currentKey === baseline,
     hobbsUnchangedFromPrevious:
       previous != null && hobbsMeterInputKey(previous) === currentKey,
+    derivedTimesHaveBeenApplied,
   })
 }
 
@@ -9758,6 +9764,7 @@ function closeInlineEditDrawer(): void {
   inlineNightAutoCalcBaseline.value = null
   inlineOooiDerivedTimeBaseline.value = null
   inlineHobbsDerivedTimeBaseline.value = null
+  inlineHobbsDerivedTimesApplied.value = false
   clearInlineOooiFieldTouched()
   showInlineCustomTagInput.value = false
   customTagInputInline.value = ''
@@ -17126,13 +17133,21 @@ watch(
     const previous = prev
       ? { hobbsOut: prev[0], hobbsIn: prev[1] }
       : null
-    if (!shouldAutofillHobbsDerivedTimes(addHobbsDerivedTimeBaseline.value, current, previous)) {
+    if (
+      !shouldAutofillHobbsDerivedTimes(
+        addHobbsDerivedTimeBaseline.value,
+        current,
+        previous,
+        addHobbsDerivedTimesApplied.value
+      )
+    ) {
       return
     }
     const delta = hobbsDeltaHours(newEntry.meters.hobbsOut, newEntry.meters.hobbsIn)
     if (delta == null) return
     if (hobbsDeltaMatchesExistingTotal(delta, newEntry.flightTime.total)) return
     applyHobbsDerivedFlightTimes(newEntry.flightTime, newEntry.role, delta)
+    addHobbsDerivedTimesApplied.value = true
   }
 )
 
@@ -17153,7 +17168,8 @@ watch(
       !shouldAutofillHobbsDerivedTimes(
         inlineHobbsDerivedTimeBaseline.value,
         current,
-        previous
+        previous,
+        inlineHobbsDerivedTimesApplied.value
       )
     ) {
       return
@@ -17169,6 +17185,7 @@ watch(
       inlineEditEntry.value.role,
       delta
     )
+    inlineHobbsDerivedTimesApplied.value = true
     syncCrossCountryWithCommercialOooiTotal(inlineEditEntry.value, delta)
   }
 )
@@ -19240,6 +19257,8 @@ async function handleFcvImported(payload: {
   linked: number
   skipped: number
   importBatchId?: string
+  omittedFuture?: number
+  omittedFutureMessage?: string
 }): Promise<void> {
   closeFcvFetchUi()
   await nextTick()
@@ -19254,6 +19273,9 @@ async function handleFcvImported(payload: {
   }
   if (payload.skipped > 0) {
     parts.push(`${payload.skipped} ${payload.skipped === 1 ? 'entry' : 'entries'} skipped`)
+  }
+  if ((payload.omittedFuture ?? 0) > 0 && payload.omittedFutureMessage) {
+    parts.push(payload.omittedFutureMessage.replace(/\.$/, ''))
   }
   const summary =
     parts.length > 0

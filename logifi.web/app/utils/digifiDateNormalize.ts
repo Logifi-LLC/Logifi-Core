@@ -30,11 +30,6 @@ export function normalizeDigifiDateCell(
   if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)) {
     const parts = parseDigifiIsoDateParts(s)
     if (!parts) return s
-    if (lockedYear != null && parts.y !== lockedYear) {
-      if (parts.y === lockedYear + 1 || parts.y > lockedYear + 1) {
-        return formatDigifiIsoDate(resolveYear(parts.m, parts.d, lockedYear), parts.m, parts.d)
-      }
-    }
     return formatDigifiIsoDate(parts.y, parts.m, parts.d)
   }
 
@@ -64,14 +59,7 @@ export function normalizeDigifiDateCell(
           y = candidate
         }
       } else if (parsedY >= 1000) {
-        if (
-          lockedYear != null &&
-          (parsedY === lockedYear || parsedY === lockedYear + 1 || parsedY > lockedYear + 1)
-        ) {
-          y = resolveYear(m, d, lockedYear)
-        } else {
-          y = parsedY
-        }
+        y = parsedY
       } else if (lockedYear != null) {
         y = resolveYear(m, d, lockedYear)
       } else {

@@ -4,6 +4,7 @@ import type { BuilderColumn, BuilderColumnKind, BuilderRow, BuilderLayout, Build
 import { supabase } from '~/lib/supabase'
 import {
   DEFAULT_BUILDER_ROW_COUNT,
+  MAX_BUILDER_ROW_COUNT,
   DEFAULT_BUILDER_COLUMNS,
   DEFAULT_COLUMN_WIDTH,
   DEFAULT_TAGS_COLUMN_WIDTH,
@@ -274,7 +275,7 @@ export function useLogbookBuilderGrid() {
   }
 
   function trySetRowCount(n: number, confirmDrop: (message: string) => boolean): boolean {
-    const clamped = Math.min(100, Math.max(1, Math.trunc(n)))
+    const clamped = Math.min(MAX_BUILDER_ROW_COUNT, Math.max(1, Math.trunc(n)))
     const prev = rows.value.length
     if (clamped === prev) {
       rowCount.value = clamped
@@ -497,6 +498,15 @@ export function useLogbookBuilderGrid() {
         : findFirstEmptyRow([...allowedColIds])
     }
 
+    let maxGridRowIdx = -1
+    for (const scanRow of scanRows) {
+      const idx = baseRow + scanRow.rowIndex
+      if (idx > maxGridRowIdx) maxGridRowIdx = idx
+    }
+    if (maxGridRowIdx >= rows.value.length) {
+      setRowCount(Math.min(MAX_BUILDER_ROW_COUNT, maxGridRowIdx + 1))
+    }
+
     for (const scanRow of scanRows) {
       const gridRowIdx = baseRow + scanRow.rowIndex
       if (gridRowIdx < 0 || gridRowIdx >= rows.value.length) continue
@@ -556,30 +566,16 @@ export function useLogbookBuilderGrid() {
     digifiScanStatusByPage.value = next
   }
 
-  function getDigifiImportBlockers(): string[] {
-    const issues: string[] = []
-    for (const status of Object.values(digifiScanStatusByPage.value)) {
-      if (!status) continue
-      const unresolved = new Set<number>()
-      for (const rowIndex of status.missingRowIndices) {
-        const gridRowIdx = status.baseRow + rowIndex
-        if (gridRowIdx < 0 || gridRowIdx >= rows.value.length) continue
-        if (!rowHasAnyCell(gridRowIdx, status.allowedColumnIds)) {
-          unresolved.add(gridRowIdx)
-        }
-      }
-      if (unresolved.size === 0) continue
-      const preview = [...unresolved]
-        .sort((a, b) => a - b)
-        .slice(0, 5)
-        .map((i) => i + 1)
-        .join(', ')
-      const suffix = unresolved.size > 5 ? '…' : ''
-      issues.push(
-        `${status.pageSide === 'left' ? 'Left' : 'Right'} page still has unresolved Digifi rows at grid line(s) ${preview}${suffix}. Fill those rows manually before importing.`
-      )
+  function gridHasFilledCells(): boolean {
+    for (let i = 0; i < rows.value.length; i++) {
+      if (rowHasAnyCell(i)) return true
     }
-    return issues
+    return false
+  }
+
+  function getDigifiImportBlockers(): string[] {
+    // Fully blank Digifi scan rows are skipped at import; they do not block.
+    return []
   }
 
   function resetDigifiPageState() {
@@ -623,6 +619,7 @@ export function useLogbookBuilderGrid() {
     setRowCount,
     trySetRowCount,
     rowHasAnyCell,
+    gridHasFilledCells,
     addRow,
     addColumn,
     removeColumn,

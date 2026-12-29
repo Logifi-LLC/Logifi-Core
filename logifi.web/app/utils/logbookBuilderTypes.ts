@@ -56,6 +56,7 @@ export interface BuilderTemplateColumn {
 
 /** Default number of rows when creating a new grid. */
 export const DEFAULT_BUILDER_ROW_COUNT = 10
+export const MAX_BUILDER_ROW_COUNT = 100
 
 /** Default width for data columns (px); wide enough so headers like "IDENTIFICATION" don't overlap. */
 export const DEFAULT_COLUMN_WIDTH = 120

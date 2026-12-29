@@ -10,6 +10,7 @@ import { LOGTEN_DYNAMIC_EXPORT_HEADERS } from './logtenDynamicExport'
 
 /** Extra names `mapRawRowToLogEntry` / enrichers actually read. */
 const EXTRA_MAPPED_IMPORT_HEADERS = [
+  'Actual',
   'ActualInstrument',
   'Aircraft',
   'Aircraft ID',
@@ -48,8 +49,13 @@ const EXTRA_MAPPED_IMPORT_HEADERS = [
   'Ground Simulator',
   'Hobbs In',
   'Hobbs Out',
+  'Hobbs End',
+  'HobbsEnd',
+  'Hobbs Start',
+  'HobbsStart',
   'Hold',
   'Holds',
+  'Hood',
   'IDENT',
   'IMC',
   'Ident',
@@ -57,7 +63,9 @@ const EXTRA_MAPPED_IMPORT_HEADERS = [
   'Import Metadata',
   'Import Source',
   'In',
+  'Instructor',
   'Instructor Name',
+  'InstructorName',
   'Instrument Approaches',
   'Is Imported',
   'Is Zulu',
@@ -104,8 +112,14 @@ const EXTRA_MAPPED_IMPORT_HEADERS = [
   'Total Time',
   'TotalTime',
   'Updated At',
+  'Tach End',
+  'TachEnd',
+  'Tach Start',
+  'TachStart',
   'X-C',
   'X-Country',
+  'XC',
+  'Cross-Country',
   'aircraft_aircraftID',
   'aircraft_aircraftType',
   'aircraft_registration',
@@ -144,7 +158,18 @@ const EXTRA_MAPPED_IMPORT_HEADERS = [
   'flight_route',
   'flight_selectedAircraftID',
   'flight_selectedAircraftType',
+  'flight_holds',
+  'flight_nightVisionGoggle',
   'flight_selectedApproach1',
+  'flight_selectedApproach2',
+  'flight_selectedApproach3',
+  'flight_selectedApproach4',
+  'flight_selectedApproach5',
+  'flight_selectedApproach6',
+  'flight_selectedApproach7',
+  'flight_selectedApproach8',
+  'flight_selectedApproach9',
+  'flight_selectedApproach10',
   'flight_selectedCrewPIC',
   'flight_selectedCrewSIC',
   'flight_sic',
@@ -208,6 +233,8 @@ function isKnownImportHeader(header: string): boolean {
   if (KNOWN_IMPORT_HEADERS.has(key)) return true
   if (key.startsWith('[hours]')) return true
   if (/^approach\s*\d+$/.test(key)) return true
+  if (/^person\s*\d+$/.test(key)) return true
+  if (/^person\s*\d+\s*role$/.test(key)) return true
   return false
 }
 

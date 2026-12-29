@@ -32,13 +32,10 @@ describe('unmappedImportColumns', () => {
     ]
 
     expect(listUnmappedImportColumns(headers, rows)).toEqual([
-      'Actual',
-      'Hood',
-      'XC',
       'InstructorComments',
     ])
     expect(unmappedImportColumnsWarning(headers, rows)).toBe(
-      'Not imported (no mapping): Actual, Hood, XC, InstructorComments'
+      'Not imported (no mapping): InstructorComments'
     )
   })
 
@@ -81,7 +78,7 @@ describe('unmappedImportColumns', () => {
     ].join('\n')
     const result = ingestBridgeFile(csv)
     expect(result.entries).toHaveLength(1)
-    expect(result.warnings.some((w) => w.includes('Hood') && w.includes('SecretField'))).toBe(
+    expect(result.warnings.some((w) => w.includes('SecretField') && !w.includes('Hood'))).toBe(
       true
     )
   })
@@ -90,7 +87,7 @@ describe('unmappedImportColumns', () => {
     expect(EXPORT_DESTINATION_HINTS.generic).toMatch(/Does not include NVG/)
     expect(EXPORT_DESTINATION_HINTS.foreflight).toMatch(/Does not include NVG/)
     expect(EXPORT_DESTINATION_HINTS.myflightbook).toMatch(/Does not include NVG/)
-    expect(EXPORT_DESTINATION_HINTS.logten).toMatch(/Does not include NVG/)
+    expect(EXPORT_DESTINATION_HINTS.logten).toMatch(/Does not include OOOI/)
     expect(EXPORT_DESTINATION_HINTS['logifi-native']).not.toMatch(/Does not include/)
   })
 })

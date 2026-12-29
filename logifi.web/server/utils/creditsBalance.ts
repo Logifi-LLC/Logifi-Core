@@ -128,40 +128,27 @@ export async function getCreditsBalance(
 }
 
 /**
- * Repair profile credits from the ledger sum of amounts.
- * Do not use latest balance_after by created_at: overlapping inserts can stamp a stale value.
+ * Repair profile credits from SUM(amount) under the same FOR UPDATE lock as
+ * service_apply_credit_delta. Do not fetch the ledger in JS (PostgREST caps at
+ * 1000 rows) or write user_profiles.credits unlocked.
  */
 export async function reconcileCreditsBalanceFromLedger(
   service: ServiceClient,
   userId: string
 ): Promise<number> {
-  const { data: rows, error: txError } = await service
-    .from('credit_transactions')
-    .select('amount')
-    .eq('user_id', userId)
-
-  if (txError) {
-    throw new Error(`Failed to read credit ledger: ${txError.message}`)
-  }
-
-  const summed = creditsBalanceFromLedgerAmounts((rows ?? []).map((row) => row.amount))
-  const current = await getCreditsBalance(service, userId)
-  if (current === summed) {
-    return current
-  }
-
-  const { data, error } = await service
-    .from('user_profiles')
-    .update({ credits: summed, updated_at: new Date().toISOString() })
-    .eq('id', userId)
-    .select('credits')
-    .single()
+  const { data, error } = await service.rpc('service_reconcile_credits_from_ledger', {
+    p_user_id: userId,
+  })
 
   if (error) {
     throw new Error(`Failed to reconcile credits balance: ${error.message}`)
   }
 
-  return data?.credits ?? summed
+  if (typeof data !== 'number') {
+    throw new Error('Failed to reconcile credits balance: unexpected RPC response')
+  }
+
+  return data
 }
 
 export async function listCreditTransactions(

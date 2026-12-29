@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   creditsBalanceFromLedgerAmounts,
@@ -136,48 +138,34 @@ describe('creditsBalanceFromLedgerAmounts', () => {
 })
 
 describe('reconcileCreditsBalanceFromLedger', () => {
-  it('syncs profile credits to SUM(amount), not latest created_at balance_after', async () => {
-    const state = { credits: 9 }
-    const service = {
-      from: vi.fn((table: string) => {
-        if (table === 'credit_transactions') {
-          return {
-            select: vi.fn(() => ({
-              eq: vi.fn(async () => ({
-                data: [
-                  { amount: 10 },
-                  { amount: 25 },
-                  { amount: -1 },
-                ],
-                error: null,
-              })),
-            })),
-          }
-        }
-        if (table === 'user_profiles') {
-          return {
-            select: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                maybeSingle: vi.fn(async () => ({ data: { credits: state.credits }, error: null })),
-              })),
-            })),
-            update: vi.fn((payload: { credits: number }) => ({
-              eq: vi.fn(() => ({
-                select: vi.fn(() => ({
-                  single: vi.fn(async () => {
-                    state.credits = payload.credits
-                    return { data: { credits: state.credits }, error: null }
-                  }),
-                })),
-              })),
-            })),
-          }
-        }
-        throw new Error(`Unexpected table: ${table}`)
-      }),
-    }
+  it('repairs via the locked SUM RPC, not a JS ledger fetch and unlocked profile write', async () => {
+    const rpc = vi.fn(async (name: string, args: { p_user_id: string }) => {
+      expect(name).toBe('service_reconcile_credits_from_ledger')
+      expect(args.p_user_id).toBe('user-1')
+      return { data: 34, error: null }
+    })
+    const from = vi.fn(() => {
+      throw new Error('reconcile must not select or update through PostgREST')
+    })
 
-    await expect(reconcileCreditsBalanceFromLedger(service as never, 'user-1')).resolves.toBe(34)
-    expect(state.credits).toBe(34)
+    await expect(
+      reconcileCreditsBalanceFromLedger({ rpc, from } as never, 'user-1')
+    ).resolves.toBe(34)
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(from).not.toHaveBeenCalled()
+  })
+})
+
+describe('service_reconcile_credits_from_ledger.sql', () => {
+  it('locks the profile and sums amount in SQL', () => {
+    const sql = readFileSync(
+      join(process.cwd(), 'supabase/migrations/20261229170000_credit_reconcile_from_ledger.sql'),
+      'utf8'
+    )
+    expect(sql).toContain('FOR UPDATE')
+    expect(sql).toContain('SUM(amount)')
+    expect(sql).toContain('GRANT EXECUTE ON FUNCTION service_reconcile_credits_from_ledger(UUID) TO service_role')
+    expect(sql).toContain('REVOKE ALL ON FUNCTION service_reconcile_credits_from_ledger(UUID) FROM PUBLIC')
+    expect(sql).not.toContain('GRANT EXECUTE ON FUNCTION service_reconcile_credits_from_ledger(UUID) TO authenticated')
   })
 })

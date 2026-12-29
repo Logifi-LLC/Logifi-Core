@@ -1658,6 +1658,12 @@ export type Database = {
         }
         Returns: number
       }
+      service_reconcile_credits_from_ledger: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: number
+      }
       purge_user_data_for_account_deletion: {
         Args: {
           p_user_id: string

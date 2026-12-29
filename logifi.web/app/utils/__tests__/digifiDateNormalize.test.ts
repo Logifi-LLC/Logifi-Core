@@ -11,8 +11,13 @@ describe('normalizeDigifiDateCell', () => {
     expect(normalizeDigifiDateCell('06/15/2024', 2026, null)).toBe('2024-06-15')
   })
 
-  it('remaps ISO OCR year noise onto a locked spread year', () => {
-    expect(normalizeDigifiDateCell('2024-01-31', 2023, '2023-01-28')).toBe('2023-01-31')
+  it('keeps an explicit ISO year even when the toolbar year differs', () => {
+    expect(normalizeDigifiDateCell('2024-01-31', 2023, '2023-01-28')).toBe('2024-01-31')
+    expect(normalizeDigifiDateCell('2020-02-03', 2019, '2019-11-20')).toBe('2020-02-03')
+  })
+
+  it('keeps an explicit four-digit slash year even when the toolbar year differs', () => {
+    expect(normalizeDigifiDateCell('02/03/2020', 2019, '2019-11-20')).toBe('2020-02-03')
   })
 
   it('uses a typed four-digit year on MM/DD/YYYY instead of toolbar year', () => {

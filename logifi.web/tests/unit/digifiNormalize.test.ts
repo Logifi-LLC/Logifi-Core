@@ -158,7 +158,7 @@ describe('normalizeScanRows year rollover', () => {
     expect(rows[1].cells.dt).toBe('2023-01-05')
   })
 
-  it('keeps locked defaultYear when OCR returns a later year mid-page', () => {
+  it('keeps explicit ISO years when OCR returns a later year mid-page', () => {
     const rows = normalizeScanRows(
       [
         { rowIndex: 0, cells: { dt: '2023-01-28' } },
@@ -173,8 +173,8 @@ describe('normalizeScanRows year rollover', () => {
     expect(rows.map((row) => row.cells.dt)).toEqual([
       '2023-01-28',
       '2023-01-31',
-      '2023-01-31',
-      '2023-02-01',
+      '2024-01-31',
+      '2024-02-01',
       '2023-02-02',
     ])
   })
@@ -207,7 +207,7 @@ describe('normalizeScanRows year rollover', () => {
     expect(rows.map((row) => row.cells.dt)).toEqual([
       '2023-01-28',
       '2023-01-31',
-      '2023-01-31',
+      '2024-01-31',
       '2023-02-01',
       '2023-02-02',
     ])
@@ -234,6 +234,6 @@ describe('normalizeScanRows year rollover', () => {
     }))
     rows.push({ rowIndex: 4, cells: { d: '3/2/2026' } })
     const out = normalizeScanRows(rows, [date], 2023).map((r) => r.cells.d)
-    expect(out).toEqual(['2023-12-28', '2024-01-31', '2024-02-01', '2024-02-05', '2024-03-02'])
+    expect(out).toEqual(['2023-12-28', '2024-01-31', '2024-02-01', '2024-02-05', '2026-03-02'])
   })
 })
