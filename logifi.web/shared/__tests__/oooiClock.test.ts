@@ -67,6 +67,19 @@ describe('oooiClock', () => {
     ).toBe(1.5)
   })
 
+  it('DST spring-forward red-eye uses the arrival calendar day, not a blind +24h wrap', () => {
+    const hours = oooiPairDurationHoursExact({
+      start: '22:00',
+      end: '06:30',
+      date: '2027-03-13',
+      isZulu: false,
+      startTimezone: 'America/Los_Angeles',
+      endTimezone: 'America/New_York',
+    })
+    expect(hours).not.toBeNull()
+    expect(hours!).toBeCloseTo(4.5, 1)
+  })
+
   it('IND→ORD local clocks duration is 1.0h not a midnight wrap', () => {
     expect(
       oooiPairDurationHours({

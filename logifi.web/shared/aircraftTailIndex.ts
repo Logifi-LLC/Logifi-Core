@@ -127,8 +127,7 @@ export function shouldApplyTailCanonicalMakeModel(
   if (scanned === canonical || isMakeModelSpellingVariant(scanned, canonical)) {
     return scanned !== canonical
   }
-  // Known tail: history/catalog type wins over conflicting OCR on the same spread.
-  return true
+  return false
 }
 
 export interface ResolveAircraftByTailResult {

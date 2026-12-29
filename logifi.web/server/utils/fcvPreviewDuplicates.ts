@@ -162,19 +162,35 @@ function scheduleLegMatch(
   return flightNumbersCompatible(preview.flightNumber, existing.flightNumber)
 }
 
+function blocksHeuristicAcrossFlightIds(
+  preview: FcvMappedEntry,
+  existing: ExistingLogEntryForDedup
+): boolean {
+  const previewId = String(preview.fcv_flight_id ?? '').trim()
+  const existingId = (existing.fcvFlightId ?? '').trim()
+  if (!previewId || !existingId || previewId === existingId) return false
+  const previewSource = String(preview.import_source ?? '').trim()
+  const existingSource = (existing.importSource ?? '').trim()
+  if (!previewSource || !existingSource) return false
+  return previewSource === existingSource
+}
+
 export function findHeuristicMatchForFcvFlight(
   f: FcvMappedEntry,
   existing: ExistingLogEntryForDedup[]
 ): ExistingLogEntryForDedup | null {
   const previewShape = fcvMappedToMatchShape(f)
   const acceptablePreviewDates = importDedupDatesForMappedFlight(f)
-  const scheduleHit = existing.find((ex) =>
-    scheduleLegMatch(previewShape, ex.shape, acceptablePreviewDates)
+  const scheduleHit = existing.find(
+    (ex) =>
+      !blocksHeuristicAcrossFlightIds(f, ex) &&
+      scheduleLegMatch(previewShape, ex.shape, acceptablePreviewDates)
   )
   if (scheduleHit) return scheduleHit
 
   return (
     existing.find((ex) => {
+      if (blocksHeuristicAcrossFlightIds(f, ex)) return false
       if (hasFlightNumber(previewShape) || hasFlightNumber(ex.shape)) return false
       return acceptablePreviewDates.some((date) =>
         entriesDuplicateMatch({ ...previewShape, date }, ex.shape, 'importLeg')

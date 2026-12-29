@@ -400,6 +400,31 @@ FR 02  6102 MKE-ORD0710 0825 0115
     expectThreeDayPairing(parseFlicaSchedule(THREE_DAY_SPLIT_CREW_HTML, { defaultYear: 2026 }))
   })
 
+  it('does not apply a later pairing crew block to an earlier trip with the same id', () => {
+    const text = `
+August Schedule
+JANE EXAMPLE
+(900001)
+Last Updated Aug 18, 2026 09:00:00 EDT
+Z7A01 : 03AUG
+Base/Equip: LGA/EM7 CA01
+MO 03  1001 LGA-BOS 0800 0910 0110
+Crew:
+CA 900001 EXAMPLE, JANE
+Z7A01 : 18AUG
+Base/Equip: LGA/EM7 CA01FO01
+MO 18  2001 LGA-ORD 0700 0900 0200
+Crew:
+CA 900001 EXAMPLE, JANE FO 900002 DOE, RICHARD
+`
+    const legs = parseFlicaSchedule(text, { defaultYear: 2026 })
+    expect(legs).toHaveLength(2)
+    const early = legs.find((l) => l.flight_number === '1001')
+    const late = legs.find((l) => l.flight_number === '2001')
+    expect(early?.crew.some((c) => c.name.includes('DOE'))).toBe(false)
+    expect(late?.crew.some((c) => c.name.includes('DOE'))).toBe(true)
+  })
+
   it('parses every trip in a month dump regardless of pairing length', () => {
     const text = `
 August Schedule
@@ -1177,5 +1202,15 @@ describe('detectOwnRole', () => {
   it('still falls back to a partial name match', () => {
     expect(detectOwnRole([{ position: 'FO', name: 'SMITHJ' }], { selfLastName: 'SMITH' })).toBe('SIC')
     expect(detectOwnRole(crew, { selfLastName: 'NOBODY' })).toBeNull()
+  })
+
+  it('prefers a full-name match before captain surname substring', () => {
+    const sharedSurname = [
+      { position: 'CA', name: 'SMITH, ROBERT', employeeId: '90001' },
+      { position: 'FO', name: 'SMITH, JORDAN', employeeId: '90002' },
+    ]
+    expect(
+      detectOwnRole(sharedSurname, { selfFullName: 'Jordan Smith', selfLastName: 'SMITH' })
+    ).toBe('SIC')
   })
 })
