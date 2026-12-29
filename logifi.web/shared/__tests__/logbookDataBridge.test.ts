@@ -298,6 +298,9 @@ describe('logbookDataBridge formatters', () => {
     expect(parseImportDate('2026-15-04')).toBeNull()
     expect(parseImportDate('Nov 14, 2026')).toBe('2026-11-14')
     expect(parseImportDate('4/5/26')).toBe('2026-04-05')
+    expect(parseImportDate('13/02/2025')).toBe('2025-02-13')
+    expect(parseImportDate('05/02/2025', { slashOrder: 'dmy' })).toBe('2025-02-05')
+    expect(parseImportDuration('1:30:00')).toBe(1.5)
   })
 
   it('keeps the written calendar day for ISO timestamps with a zone', () => {

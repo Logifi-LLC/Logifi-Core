@@ -7219,7 +7219,7 @@ import {
   parseImportDuration,
 } from '../../shared/logbookDataBridge/formatters'
 import { normalizeImportedEntry as normalizeImportedLogEntry } from '../utils/normalizeImportedEntry'
-import { parseBridgeFile } from '../../shared/logbookDataBridge/fileParser'
+import { decodeImportTextBuffer, parseBridgeFile } from '../../shared/logbookDataBridge/fileParser'
 import {
   enrichForeFlightEntries,
   mergeIncomingTags,
@@ -13140,7 +13140,8 @@ async function handleCSVImport(event: Event): Promise<void> {
 async function processCSVFile(file: File, provider?: ImportProviderKey): Promise<void> {
   setImportBusy('Reading file…')
   try {
-    const text = await file.text()
+    const bytes = await file.arrayBuffer()
+    const text = decodeImportTextBuffer(bytes)
     const sourceOverride = provider ? providerKeyToBridgeSource(provider) : undefined
     const parsed = parseBridgeFile(text, sourceOverride)
 

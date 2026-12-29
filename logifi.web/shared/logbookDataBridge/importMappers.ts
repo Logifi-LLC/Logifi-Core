@@ -10,12 +10,14 @@ import { absorbQualificationTags } from '../../app/utils/qualificationTags'
 import type { BridgeSource } from './types'
 import {
   formatRegistrationForExport,
+  inferSlashDateOrder,
   normalizeImportHoldCount,
   normalizeImportNumber,
   parseImportBoolean,
   parseImportDate,
   parseImportDuration,
   splitAirportCodes,
+  type SlashDateOrder,
 } from './formatters'
 import { parseLogtenApproach1 } from './logtenDynamicExport'
 import { looksLikePersonName } from '../looksLikePersonName'
@@ -111,18 +113,33 @@ function findRegistration(rawEntry: Record<string, unknown>): string {
   return formatRegistrationForExport(registration)
 }
 
+const DATE_FIELD_KEYS = [
+  'flight_flightDate',
+  'Flight_Date',
+  'Flight Date',
+  'FlightDate',
+  'Date',
+  'date',
+  'DATE',
+  'flight date',
+] as const
+
+let importSlashDateOrder: SlashDateOrder | null = null
+
+export function prepareImportDateParsing(rows: readonly Record<string, unknown>[]): void {
+  const samples = rows
+    .map((row) => findFieldValue(row, [...DATE_FIELD_KEYS]))
+    .filter((value) => value.trim().length > 0)
+  importSlashDateOrder = inferSlashDateOrder(samples)
+}
+
+export function clearImportDateParsing(): void {
+  importSlashDateOrder = null
+}
+
 function findDate(rawEntry: Record<string, unknown>): string | null {
-  const dateValue = findFieldValue(rawEntry, [
-    'flight_flightDate',
-    'Flight_Date',
-    'Flight Date',
-    'FlightDate',
-    'Date',
-    'date',
-    'DATE',
-    'flight date',
-  ])
-  return parseImportDate(dateValue)
+  const dateValue = findFieldValue(rawEntry, [...DATE_FIELD_KEYS])
+  return parseImportDate(dateValue, { slashOrder: importSlashDateOrder })
 }
 
 /** ForeFlight flights with a blank AircraftID keep hours under this placeholder. */
@@ -317,6 +334,11 @@ function applyNestedDurationFields(
 function extractBaseModelName(model: string): string {
   if (!model?.trim()) return ''
   const trimmed = model.trim()
+  const variantPattern = /^([A-Z]{1,3}-\d{2,4}(?:[A-Z]|-[A-Z0-9]+)*)/i
+  const variantMatch = trimmed.match(variantPattern)
+  if (variantMatch?.[1] && /[A-Z]-\d|[A-Z]{2,}/i.test(variantMatch[1])) {
+    return variantMatch[1].toUpperCase()
+  }
   const modelPattern = /^([A-Z]{1,3})-(\d{2,4})/i
   const match = trimmed.match(modelPattern)
   if (match?.[1] && match[2]) return `${match[1].toUpperCase()}-${match[2]}`
@@ -354,14 +376,25 @@ function parseRouteFields(rawEntry: Record<string, unknown>): {
   ])
 
   if ((!departure || departure === 'UNKNOWN') && route) {
-    const routeParts = route.trim().split(/\s+/).filter((part) => part.length >= 3)
-    const firstAirport = routeParts[0]
-    const lastAirport = routeParts.length > 1 ? routeParts[routeParts.length - 1] : null
+    const dashed = route
+      .trim()
+      .split(/[-–]/)
+      .map((part) => part.trim().toUpperCase())
+      .filter((part) => part.length >= 3)
+    if (dashed.length >= 2) {
+      departure = dashed[0]!
+      destination = dashed[dashed.length - 1]!
+      route = dashed.length > 2 ? dashed.slice(1, -1).join('-') : ''
+    } else {
+      const routeParts = route.trim().split(/\s+/).filter((part) => part.length >= 3)
+      const firstAirport = routeParts[0]
+      const lastAirport = routeParts.length > 1 ? routeParts[routeParts.length - 1] : null
 
-    if (firstAirport) departure = firstAirport.toUpperCase()
-    if (lastAirport) {
-      destination = lastAirport.toUpperCase()
-      route = routeParts.length > 2 ? routeParts.slice(1, -1).join(' ') : ''
+      if (firstAirport) departure = firstAirport.toUpperCase()
+      if (lastAirport) {
+        destination = lastAirport.toUpperCase()
+        route = routeParts.length > 2 ? routeParts.slice(1, -1).join(' ') : ''
+      }
     }
   }
 
@@ -1123,10 +1156,15 @@ export function mapRawRowsToLogEntries(
   const entries: LogEntry[] = []
   let skipped = 0
 
-  for (const row of rows) {
-    const entry = mapRawRowToLogEntry(row, options)
-    if (entry) entries.push(entry)
-    else skipped++
+  try {
+    prepareImportDateParsing(rows)
+    for (const row of rows) {
+      const entry = mapRawRowToLogEntry(row, options)
+      if (entry) entries.push(entry)
+      else skipped++
+    }
+  } finally {
+    clearImportDateParsing()
   }
 
   return { entries, skipped }
