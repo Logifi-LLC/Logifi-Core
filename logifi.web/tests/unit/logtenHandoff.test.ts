@@ -63,7 +63,7 @@ describe('buildLogTenFlightEntity', () => {
     expect(entity.flight_flightDate).toBe('01/15/2024')
     expect(entity.flight_from).toBe('KPHX')
     expect(entity.flight_to).toBe('KSDL')
-    expect(entity.flight_totalTime).toBe('1.5')
+    expect(entity.flight_totalTime).toBe('1:30')
   })
 
   it('sets the IFR flag from the stored ifr condition', () => {
@@ -152,8 +152,8 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_pic).toBe('1.5')
-    expect(entity.flight_sic).toBe('0.5')
+    expect(entity.flight_pic).toBe('1:30')
+    expect(entity.flight_sic).toBe('0:30')
   })
 
   it('maps night time', () => {
@@ -162,7 +162,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_night).toBe('0.8')
+    expect(entity.flight_night).toBe('0:48')
   })
 
   it('maps cross country time', () => {
@@ -171,7 +171,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_crossCountry).toBe('1.3')
+    expect(entity.flight_crossCountry).toBe('1:18')
   })
 
   it('maps dual received time', () => {
@@ -180,7 +180,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_dualReceived).toBe('1.2')
+    expect(entity.flight_dualReceived).toBe('1:12')
   })
 
   it('maps solo time', () => {
@@ -189,7 +189,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_solo).toBe('1.5')
+    expect(entity.flight_solo).toBe('1:30')
   })
 
   it('maps actual instrument time', () => {
@@ -198,7 +198,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_actualInstrument).toBe('0.7')
+    expect(entity.flight_actualInstrument).toBe('0:42')
   })
 
   it('maps simulated instrument (hood) time', () => {
@@ -207,7 +207,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_simulatedInstrument).toBe('0.5')
+    expect(entity.flight_simulatedInstrument).toBe('0:30')
   })
 
   it('maps dual given time', () => {
@@ -216,7 +216,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_dualGiven).toBe('1.8')
+    expect(entity.flight_dualGiven).toBe('1:48')
   })
 
   it('maps NVG time', () => {
@@ -225,7 +225,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_nightVisionGoggle).toBe('2.3')
+    expect(entity.flight_nightVisionGoggle).toBe('2:18')
   })
 
   it('combines FFS, FTD, and ATD into flight_simulator time', () => {
@@ -236,7 +236,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_simulator).toBe('1.8')
+    expect(entity.flight_simulator).toBe('1:48')
     expect(entity.flight_ground).toBeUndefined()
     expect(entity.flight_type).toBeUndefined()
   })
@@ -248,9 +248,9 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_simulator).toBe('1.0')
+    expect(entity.flight_simulator).toBe('1:00')
     expect(entity.flight_type).toBeUndefined()
-    expect(entity.flight_totalTime).toBe('2.0')
+    expect(entity.flight_totalTime).toBe('2:00')
   })
 
   it('uses sim buckets for simulator entries with zero total', () => {
@@ -261,7 +261,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_simulator).toBe('1.5')
+    expect(entity.flight_simulator).toBe('1:30')
     expect(entity.flight_type).toBe(3)
     expect(entity.flight_totalTime).toBeUndefined()
   })
@@ -273,7 +273,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_simulator).toBe('2.0')
+    expect(entity.flight_simulator).toBe('2:00')
     expect(entity.flight_type).toBe(3)
     expect(entity.flight_totalTime).toBeUndefined()
   })
@@ -286,8 +286,8 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_totalTime).toBe('2.0')
-    expect(entity.flight_simulator).toBe('1.0')
+    expect(entity.flight_totalTime).toBe('2:00')
+    expect(entity.flight_simulator).toBe('1:00')
     expect(entity.flight_type).toBeUndefined()
   })
 
@@ -483,7 +483,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_simulator).toBe('2.0')
+    expect(entity.flight_simulator).toBe('2:00')
     expect(entity.flight_type).toBe(3)
     expect(entity.flight_totalTime).toBeUndefined()
   })
@@ -574,11 +574,11 @@ describe('buildLogTenFlightEntity', () => {
     expect(entity.flight_route).toBe('KAUS-ACT-KDFW')
     
     // Verify times
-    expect(entity.flight_totalTime).toBe('2.5')
-    expect(entity.flight_pic).toBe('2.5')
-    expect(entity.flight_night).toBe('1.2')
-    expect(entity.flight_actualInstrument).toBe('0.8')
-    expect(entity.flight_crossCountry).toBe('2.5')
+    expect(entity.flight_totalTime).toBe('2:30')
+    expect(entity.flight_pic).toBe('2:30')
+    expect(entity.flight_night).toBe('1:12')
+    expect(entity.flight_actualInstrument).toBe('0:48')
+    expect(entity.flight_crossCountry).toBe('2:30')
     
     // Verify performance
     expect(entity.flight_dayTakeoffs).toBe(1)
@@ -645,15 +645,15 @@ describe('buildLogTenFlightKeys', () => {
     entry.flightTime.total = 0
     entry.flightTime.ffs = 1.2
     expect(timeForLogTenFlightKey(entry)).toBe(1.2)
-    expect(buildLogTenFlightKeys([entry])[0]).toContain('1.2')
+    expect(buildLogTenFlightKeys([entry])[0]).toContain('1:12')
   })
 
   it('adds occurrence suffix for duplicate legs in one send', () => {
     const first = createBaseEntry()
     const second = { ...createBaseEntry(), id: 'row-2' }
     const keys = buildLogTenFlightKeys([first, second])
-    expect(keys[0]).toBe('digifi-2024-01-15|N12345|KPHX|KSDL|1.5')
-    expect(keys[1]).toBe('digifi-2024-01-15|N12345|KPHX|KSDL|1.5-2')
+    expect(keys[0]).toBe('digifi-2024-01-15|N12345|KPHX|KSDL|1:30')
+    expect(keys[1]).toBe('digifi-2024-01-15|N12345|KPHX|KSDL|1:30-2')
   })
 })
 

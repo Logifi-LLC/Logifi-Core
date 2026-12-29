@@ -1,6 +1,15 @@
 import type { LogEntry } from '~/utils/logbookTypes'
-import { formatExportDate, formatDecimalHours, formatAirportCode } from '../../shared/logbookDataBridge/formatters'
+import { formatExportDate, formatAirportCode } from '../../shared/logbookDataBridge/formatters'
 import { getApproachesFromPerformance } from '~/utils/logbookTypes'
+import { formatClockHours } from '~/utils/timeDisplay'
+
+/** LogTen accepts H:MM; use exact minutes from grid values (not import tenths). */
+function formatLogTenDuration(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return '0:00'
+  }
+  return formatClockHours(Number(value))
+}
 
 export interface LogTenEntity {
   entity_name: string
@@ -40,7 +49,7 @@ function buildLogTenFlightKeyBase(entry: LogEntry): string {
   const tail = (entry.registration ?? '').trim()
   const from = formatAirportCode(entry.departure)
   const to = formatAirportCode(entry.destination)
-  const time = formatDecimalHours(timeForLogTenFlightKey(entry))
+  const time = formatLogTenDuration(timeForLogTenFlightKey(entry))
   return [entry.date, tail, from, to, time].join('|')
 }
 
@@ -66,7 +75,7 @@ export function buildLogTenFlightEntity(entry: LogEntry, flightKey?: string): Lo
   }
 
   if (entry.logbookType !== 'simulator') {
-    entity.flight_totalTime = formatDecimalHours(entry.flightTime.total)
+    entity.flight_totalTime = formatLogTenDuration(entry.flightTime.total)
   }
 
   // Aircraft information
@@ -97,55 +106,55 @@ export function buildLogTenFlightEntity(entry: LogEntry, flightKey?: string): Lo
 
   // Flight times - PIC/SIC
   if (entry.flightTime.pic) {
-    entity.flight_pic = formatDecimalHours(entry.flightTime.pic)
+    entity.flight_pic = formatLogTenDuration(entry.flightTime.pic)
   }
   if (entry.flightTime.sic) {
-    entity.flight_sic = formatDecimalHours(entry.flightTime.sic)
+    entity.flight_sic = formatLogTenDuration(entry.flightTime.sic)
   }
 
   // Flight times - Night
   if (entry.flightTime.night) {
-    entity.flight_night = formatDecimalHours(entry.flightTime.night)
+    entity.flight_night = formatLogTenDuration(entry.flightTime.night)
   }
 
   // Flight times - Cross Country
   if (entry.flightTime.crossCountry) {
-    entity.flight_crossCountry = formatDecimalHours(entry.flightTime.crossCountry)
+    entity.flight_crossCountry = formatLogTenDuration(entry.flightTime.crossCountry)
   }
 
   // Flight times - Dual Received
   if (entry.flightTime.dual) {
-    entity.flight_dualReceived = formatDecimalHours(entry.flightTime.dual)
+    entity.flight_dualReceived = formatLogTenDuration(entry.flightTime.dual)
   }
 
   // Flight times - Solo
   if (entry.flightTime.solo) {
-    entity.flight_solo = formatDecimalHours(entry.flightTime.solo)
+    entity.flight_solo = formatLogTenDuration(entry.flightTime.solo)
   }
 
   // Flight times - Actual Instrument
   if (entry.flightTime.actualInstrument) {
-    entity.flight_actualInstrument = formatDecimalHours(entry.flightTime.actualInstrument)
+    entity.flight_actualInstrument = formatLogTenDuration(entry.flightTime.actualInstrument)
   }
 
   // Flight times - Simulated Instrument (hood)
   if (entry.flightTime.simulatedInstrument) {
-    entity.flight_simulatedInstrument = formatDecimalHours(entry.flightTime.simulatedInstrument)
+    entity.flight_simulatedInstrument = formatLogTenDuration(entry.flightTime.simulatedInstrument)
   }
 
   // Flight times - Dual Given
   if (entry.flightTime.dualGiven) {
-    entity.flight_dualGiven = formatDecimalHours(entry.flightTime.dualGiven)
+    entity.flight_dualGiven = formatLogTenDuration(entry.flightTime.dualGiven)
   }
 
   const simulatorBucketTime = getSimulatorBucketTime(entry)
   if (simulatorBucketTime > 0) {
-    entity.flight_simulator = formatDecimalHours(simulatorBucketTime)
+    entity.flight_simulator = formatLogTenDuration(simulatorBucketTime)
   }
 
   // Flight times - Night Vision Goggles
   if (entry.flightTime.nvg) {
-    entity.flight_nightVisionGoggle = formatDecimalHours(entry.flightTime.nvg)
+    entity.flight_nightVisionGoggle = formatLogTenDuration(entry.flightTime.nvg)
   }
 
   // Performance - Landings
@@ -231,7 +240,7 @@ export function buildLogTenFlightEntity(entry: LogEntry, flightKey?: string): Lo
   if (entry.logbookType === 'simulator') {
     entity.flight_type = 3 // Simulator type per LogTen API
     if (!entity.flight_simulator && entry.flightTime.total) {
-      entity.flight_simulator = formatDecimalHours(entry.flightTime.total)
+      entity.flight_simulator = formatLogTenDuration(entry.flightTime.total)
     }
   }
 

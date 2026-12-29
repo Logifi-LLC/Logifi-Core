@@ -136,6 +136,7 @@ async function handleSendToLogTen() {
       defaultRole: grid!.defaultImportRole?.value ?? 'PIC',
       defaultYear: unref((grid as any).defaultYear) ?? null,
       tailIndex: undefined,
+      exactImportDurations: true,
     })
 
     if (entries.length === 0) {
@@ -211,6 +212,7 @@ function downloadLogTenPackage() {
       defaultRole: grid!.defaultImportRole?.value ?? 'PIC',
       defaultYear: unref((grid as any).defaultYear) ?? null,
       tailIndex: undefined,
+      exactImportDurations: true,
     })
 
     const flightKeys = buildLogTenFlightKeys(entries)

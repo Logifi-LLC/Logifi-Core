@@ -182,6 +182,7 @@ async function handleSendToLogTen() {
       defaultRole: grid!.defaultImportRole?.value ?? 'PIC',
       defaultYear: unref(grid.defaultYear) ?? null,
       tailIndex: undefined,
+      exactImportDurations: true,
     })
     if (entries.length === 0) throw new Error('No entries to send')
 

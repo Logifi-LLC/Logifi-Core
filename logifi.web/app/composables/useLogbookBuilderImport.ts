@@ -61,8 +61,11 @@ function generateEntryId(): string {
   return crypto.randomUUID?.() ?? `entry-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 }
 
-function parseDurationCell(val: string | undefined): number | null {
-  return parseImportDuration(val)
+function parseDurationCell(
+  val: string | undefined,
+  exactImportDurations?: boolean
+): number | null {
+  return parseImportDuration(val, exactImportDurations ? { exactMinutes: true } : undefined)
 }
 
 function parseCountCell(val: string | undefined): number | null {
@@ -94,6 +97,8 @@ export interface GridToEntriesOptions {
   defaultYear?: number | null
   /** Known tail → make/model index from existing logbook entries. */
   tailIndex?: AircraftTailIndex
+  /** Preserve H:MM minutes for LogTen handoff (default import still rounds to tenths). */
+  exactImportDurations?: boolean
 }
 
 async function loadTailIndexForImport(userId: string): Promise<AircraftTailIndex> {
@@ -130,7 +135,16 @@ export function builderRowsWithData(columns: BuilderColumn[], rows: BuilderRow[]
 
 /** Build LogEntry[] from grid rows using column mapping. Only includes rows that have at least one non-empty cell. */
 export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
-  const { columns, rows, defaultRole = 'PIC', defaultYear, tailIndex } = options
+  const {
+    columns,
+    rows,
+    defaultRole = 'PIC',
+    defaultYear,
+    tailIndex,
+    exactImportDurations,
+  } = options
+  const parseDuration = (val: string | undefined) =>
+    parseDurationCell(val, exactImportDurations)
   const sortedCols = [...columns].sort((a, b) => a.order - b.order)
   const entries: LogEntry[] = []
   let lastDateIso: string | null = null
@@ -201,7 +215,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
           const ccVal = (col as { categoryClassValue?: string }).categoryClassValue
           if (ccVal && val) {
             aircraftCategoryClass = ccVal
-            flightTime.total = parseDurationCell(val) ?? flightTime.total
+            flightTime.total = parseDuration(val) ?? flightTime.total
           } else if (val) {
             aircraftCategoryClass = val.trim()
           }
@@ -230,35 +244,35 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
           if (val) remarks = val
           break
         case 'pic':
-          flightTime.pic = parseDurationCell(val) ?? flightTime.pic
+          flightTime.pic = parseDuration(val) ?? flightTime.pic
           break
         case 'sic':
-          flightTime.sic = parseDurationCell(val) ?? flightTime.sic
+          flightTime.sic = parseDuration(val) ?? flightTime.sic
           break
         case 'dualR':
-          flightTime.dual = parseDurationCell(val) ?? flightTime.dual
+          flightTime.dual = parseDuration(val) ?? flightTime.dual
           break
         case 'solo':
-          flightTime.solo = parseDurationCell(val) ?? flightTime.solo
+          flightTime.solo = parseDuration(val) ?? flightTime.solo
           break
         case 'night':
           if (val) nightBlank = false
-          flightTime.night = parseDurationCell(val) ?? flightTime.night
+          flightTime.night = parseDuration(val) ?? flightTime.night
           break
         case 'nvg':
-          flightTime.nvg = parseDurationCell(val) ?? flightTime.nvg
+          flightTime.nvg = parseDuration(val) ?? flightTime.nvg
           break
         case 'actual':
-          flightTime.actualInstrument = parseDurationCell(val) ?? flightTime.actualInstrument
+          flightTime.actualInstrument = parseDuration(val) ?? flightTime.actualInstrument
           break
         case 'hood':
-          flightTime.simulatedInstrument = parseDurationCell(val) ?? flightTime.simulatedInstrument
+          flightTime.simulatedInstrument = parseDuration(val) ?? flightTime.simulatedInstrument
           break
         case 'dualG':
-          flightTime.dualGiven = parseDurationCell(val) ?? flightTime.dualGiven
+          flightTime.dualGiven = parseDuration(val) ?? flightTime.dualGiven
           break
         case 'xc':
-          flightTime.crossCountry = parseDurationCell(val) ?? flightTime.crossCountry
+          flightTime.crossCountry = parseDuration(val) ?? flightTime.crossCountry
           break
         case 'dayLandings':
           performance.dayLandings = parseCountCell(val) ?? performance.dayLandings
@@ -279,7 +293,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
           if (val) trainingInstructor = val
           break
         case 'total':
-          flightTime.total = parseDurationCell(val) ?? flightTime.total
+          flightTime.total = parseDuration(val) ?? flightTime.total
           break
         default:
           break
