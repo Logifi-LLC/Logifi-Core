@@ -6999,8 +6999,10 @@ import {
 import {
   entryMatchesTotalsDateRange,
   normalizeSavedTotalsMetricKeys,
+  rollingTotalsWindowYmd,
   type TotalsDateRange,
 } from '../utils/totalsLandingCounts'
+import { localCalendarYmd, normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import { markAppReady } from '../utils/appReady'
 import {
   FULL_SYNC_HOLD_CAP_MS,
@@ -11878,31 +11880,19 @@ const totalsCustomEnd = ref<string>('')
 /** Date window from Totals Overview controls; null means no date filter (all time). */
 function getTotalsDateRange(): TotalsDateRange | null {
   const mode = totalsTimeMode.value
-  const nowDate = new Date()
   if (mode === '30') {
-    return {
-      start: new Date(nowDate.getTime() - 30 * 24 * 60 * 60 * 1000),
-      end: nowDate,
-    }
+    return rollingTotalsWindowYmd(30, localCalendarYmd())
   }
   if (mode === '60') {
-    return {
-      start: new Date(nowDate.getTime() - 60 * 24 * 60 * 60 * 1000),
-      end: nowDate,
-    }
+    return rollingTotalsWindowYmd(60, localCalendarYmd())
   }
   if (mode === 'custom') {
-    let start: Date | null = null
-    let end: Date | null = null
-    if (totalsCustomStart.value) {
-      start = new Date(totalsCustomStart.value)
-    }
-    if (totalsCustomEnd.value) {
-      end = new Date(totalsCustomEnd.value)
-      end.setHours(23, 59, 59, 999)
-    }
-    if (!start && !end) return null
-    return { start, end }
+    const startYmd = totalsCustomStart.value
+      ? normalizeCalendarYmd(totalsCustomStart.value)
+      : null
+    const endYmd = totalsCustomEnd.value ? normalizeCalendarYmd(totalsCustomEnd.value) : null
+    if (!startYmd && !endYmd) return null
+    return { startYmd, endYmd }
   }
   return null
 }

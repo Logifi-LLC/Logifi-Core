@@ -28,6 +28,12 @@ export function formatRegistrationForExport(
     return trimmed.replace(/[^#A-Z0-9]/g, '')
   }
 
+  const compact = trimmed.replace(/\s+/g, '')
+  const foreignHyphen = compact.match(/^([A-Z])-([A-Z0-9].*)$/)
+  if (foreignHyphen) {
+    return `${foreignHyphen[1]}-${foreignHyphen[2]}`
+  }
+
   const normalized = normalizeRegistrationKey(value)
   if (!normalized) return ''
 
