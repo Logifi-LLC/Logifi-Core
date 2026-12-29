@@ -21,8 +21,8 @@ const REPO_LOCKFILES = [
 
 function run(cmd, args, opts = {}) {
   try {
-    execFileSync(cmd, args, { stdio: 'pipe', encoding: 'utf8', ...opts })
-    return { ok: true, code: 0, stdout: '', stderr: '' }
+    const stdout = execFileSync(cmd, args, { encoding: 'utf8', ...opts })
+    return { ok: true, code: 0, stdout: stdout ?? '', stderr: '' }
   } catch (err) {
     return {
       ok: false,
