@@ -273,4 +273,59 @@ describe('POST /api/credits/iap/verify', () => {
     })
     expect(referralUtils.rewardReferrerForPaidPurchase).not.toHaveBeenCalled()
   })
+
+  it('retries the same Apple transaction id without granting or rewarding twice', async () => {
+    const mockVerifiedPayload = {
+      transactionId: mockTransactionId,
+      productId: mockProductId,
+      bundleId: 'io.logifi.app',
+      originalTransactionId: mockTransactionId,
+    }
+
+    vi.mocked(appleIapUtils.verifyTransaction).mockResolvedValue(mockVerifiedPayload as any)
+    let alreadyGranted = false
+    vi.mocked(creditsPaymentUtils.grantCreditsIdempotent).mockImplementation(async () => {
+      if (alreadyGranted) return { credits: 25, granted: false }
+      alreadyGranted = true
+      return { credits: 25, granted: true }
+    })
+
+    mockReadBody.mockResolvedValue({
+      productId: mockProductId,
+      transactionId: mockTransactionId,
+      jwsRepresentation: mockJwsRepresentation,
+    })
+
+    const first = await handler(mockEvent as H3Event)
+    const retry = await handler(mockEvent as H3Event)
+
+    expect(first).toEqual({
+      ok: true,
+      credits: 25,
+      granted: true,
+      outcome: 'credited',
+    })
+    expect(retry).toEqual({
+      ok: true,
+      credits: 25,
+      granted: false,
+      outcome: 'already_granted',
+    })
+    expect(creditsPaymentUtils.grantCreditsIdempotent).toHaveBeenCalledTimes(2)
+    expect(creditsPaymentUtils.grantCreditsIdempotent).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      mockUserId,
+      25,
+      expect.objectContaining({ referenceId: `apple:${mockTransactionId}` })
+    )
+    expect(creditsPaymentUtils.grantCreditsIdempotent).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      mockUserId,
+      25,
+      expect.objectContaining({ referenceId: `apple:${mockTransactionId}` })
+    )
+    expect(referralUtils.rewardReferrerForPaidPurchase).toHaveBeenCalledTimes(1)
+  })
 })

@@ -99,6 +99,40 @@ describe('grantCreditsIdempotent', () => {
     expect(result.credits).toBe(35)
     expect(getCreditsBalance).toHaveBeenCalled()
   })
+
+  it('retries of the same Apple transaction id never add credits twice', async () => {
+    let existing: { id: string } | null = null
+    const service = {
+      from: vi.fn(() => ({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn(async () => ({ data: existing, error: null })),
+            })),
+          })),
+        })),
+      })),
+    }
+    const options = {
+      referenceId: 'apple:1000000123456789',
+      paymentMethod: 'apple_iap',
+      description: 'Purchased 25 credits (Apple IAP)',
+    }
+
+    const first = await grantCreditsIdempotent(service as never, 'user-1', 25, options)
+    existing = { id: 'tx-apple-1' }
+    const retry = await grantCreditsIdempotent(service as never, 'user-1', 25, options)
+
+    expect(first.granted).toBe(true)
+    expect(retry.granted).toBe(false)
+    expect(addCredits).toHaveBeenCalledTimes(1)
+    expect(addCredits).toHaveBeenCalledWith(
+      service,
+      'user-1',
+      25,
+      expect.objectContaining({ referenceId: 'apple:1000000123456789' })
+    )
+  })
 })
 
 describe('hasPurchaseForReference', () => {
