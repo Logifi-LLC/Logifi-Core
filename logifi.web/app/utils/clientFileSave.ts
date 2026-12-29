@@ -44,6 +44,14 @@ export async function saveClientFile(file: ClientFileSave): Promise<void> {
   }
 
   triggerAnchorDownload(blob, file.filename)
+
+  if (isCapacitorNative() && typeof window !== 'undefined') {
+    const url = URL.createObjectURL(blob)
+    const opened = window.open(url, '_blank')
+    if (opened) {
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    }
+  }
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {

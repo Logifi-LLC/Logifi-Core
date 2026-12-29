@@ -227,6 +227,7 @@ import AuthModal from '~/components/AuthModal.vue'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import { goBackInApp } from '~/utils/inAppBack'
+import { apiFetch } from '~/utils/apiFetch'
 import { MARKETING_SHELL_SEO } from '../../shared/publicSeo'
 
 const route = useRoute()
@@ -279,12 +280,19 @@ const disconnectSchedule = async () => {
   disconnectError.value = false
   
   try {
-    await $fetch('/api/flica/disconnect', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${session.value?.access_token}`
+    const result = await apiFetch<{ success: boolean; deleted?: number }>(
+      '/api/flica/disconnect',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.value?.access_token}`,
+        },
+        body: { airlineCode: 'RJET' },
       }
-    })
+    )
+    if (result.deleted === 0) {
+      throw new Error('No stored FLICA login was removed.')
+    }
     disconnectMessage.value = 'Successfully disconnected.'
   } catch (err) {
     disconnectError.value = true
