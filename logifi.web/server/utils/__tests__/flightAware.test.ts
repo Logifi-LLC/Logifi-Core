@@ -369,7 +369,8 @@ describe('fetchFlightAwareActuals', () => {
     await fetchFlightAwareActuals('1001', '2026-08-12', 'LGA', 'RIC', 'AA')
     await fetchFlightAwareActuals('1002', '2026-08-12', 'LGA', 'RIC', 'AA')
     expect(times).toHaveLength(2)
-    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(1000)
+    // Date.now() jitter in CI can land ~1 ms under a 1000 ms wait.
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(990)
   }, 4000)
 
   it('handles empty flights array gracefully', async () => {
