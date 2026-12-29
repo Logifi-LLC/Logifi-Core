@@ -10,7 +10,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { getLightningEnv } from '../../../utils/lightningEnv'
 import { getSupabaseServiceClient } from '../../../utils/supabaseService'
 import { grantCreditsIdempotent } from '../../../utils/creditsPayment'
-import { fetchBtcpayInvoice } from '../../../utils/lightningBtcpay'
+import { fetchBtcpayInvoice, shouldGrantBtcpayInvoiceCredits } from '../../../utils/lightningBtcpay'
 import {
   parseDigifiOrderId,
   verifyOpennodeWebhookSignature,
@@ -80,8 +80,7 @@ async function handleBtcpayWebhook(event: H3Event) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid webhook JSON' })
   }
 
-  const settledTypes = new Set(['InvoiceSettled', 'InvoicePaymentSettled'])
-  if (!payload.type || !settledTypes.has(payload.type)) {
+  if (payload.type !== 'InvoiceSettled') {
     return { received: true, ignored: true }
   }
 
@@ -91,6 +90,9 @@ async function handleBtcpayWebhook(event: H3Event) {
   }
 
   const invoice = await fetchBtcpayInvoice(invoiceId)
+  if (!shouldGrantBtcpayInvoiceCredits(payload.type, invoice.status)) {
+    return { received: true, ignored: true }
+  }
   const metadata = payload.metadata ?? invoice.metadata ?? {}
   const userId = metadata.userId
   const numberOfCredits = Number.parseInt(metadata.numberOfCredits ?? '', 10)

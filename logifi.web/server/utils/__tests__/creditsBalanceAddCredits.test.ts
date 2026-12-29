@@ -3,9 +3,8 @@ import { addCredits } from '../creditsBalance'
 import { CreditReferenceDuplicateError } from '../creditsReference'
 
 describe('addCredits', () => {
-  it('uses atomic RPC increment and records the ledger row', async () => {
+  it('uses atomic apply-delta RPC for balance and ledger', async () => {
     const rpc = vi.fn(async () => ({ data: 42, error: null }))
-    const insert = vi.fn(async () => ({ error: null }))
     const service = {
       rpc,
       from: vi.fn((table: string) => {
@@ -13,9 +12,6 @@ describe('addCredits', () => {
           return {
             upsert: vi.fn(async () => ({ error: null })),
           }
-        }
-        if (table === 'credit_transactions') {
-          return { insert }
         }
         throw new Error(`unexpected table ${table}`)
       }),
@@ -27,24 +23,22 @@ describe('addCredits', () => {
     })
 
     expect(balance).toBe(42)
-    expect(rpc).toHaveBeenCalledWith('service_increment_user_credits', {
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(rpc).toHaveBeenCalledWith('service_apply_credit_delta', {
       p_user_id: 'user-1',
       p_delta: 5,
+      p_type: 'purchase',
+      p_description: 'Added 5 credits',
+      p_spread_id: null,
+      p_payment_method: 'stripe',
+      p_reference_id: 'stripe:cs_1',
     })
-    expect(insert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        user_id: 'user-1',
-        amount: 5,
-        balance_after: 42,
-        reference_id: 'stripe:cs_1',
-      })
-    )
   })
 
-  it('rolls back balance and throws when reference_id collides', async () => {
-    const rpc = vi.fn(async (_fn: string, args: { p_delta: number }) => ({
-      data: args.p_delta > 0 ? 50 : 45,
-      error: null,
+  it('throws CreditReferenceDuplicateError on unique_violation without a compensating debit', async () => {
+    const rpc = vi.fn(async () => ({
+      data: null,
+      error: { code: '23505', message: 'Credit reference already granted' },
     }))
     const service = {
       rpc,
@@ -52,11 +46,6 @@ describe('addCredits', () => {
         if (table === 'user_profiles') {
           return {
             upsert: vi.fn(async () => ({ error: null })),
-          }
-        }
-        if (table === 'credit_transactions') {
-          return {
-            insert: vi.fn(async () => ({ error: { code: '23505', message: 'duplicate' } })),
           }
         }
         throw new Error(`unexpected table ${table}`)
@@ -67,9 +56,6 @@ describe('addCredits', () => {
       addCredits(service as never, 'user-1', 5, { referenceId: 'apple:txn-1' })
     ).rejects.toBeInstanceOf(CreditReferenceDuplicateError)
 
-    expect(rpc).toHaveBeenNthCalledWith(2, 'service_increment_user_credits', {
-      p_user_id: 'user-1',
-      p_delta: -5,
-    })
+    expect(rpc).toHaveBeenCalledTimes(1)
   })
 })
