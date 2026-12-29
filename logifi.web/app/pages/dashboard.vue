@@ -6995,6 +6995,8 @@ import {
   normalizeSavedTotalsMetricKeys,
   type TotalsDateRange,
 } from '../utils/totalsLandingCounts'
+import { addCalendarDays } from '../utils/totalsReport'
+import { localCalendarYmd } from '../../shared/localCalendarDate'
 import { markAppReady } from '../utils/appReady'
 import {
   FULL_SYNC_HOLD_CAP_MS,
@@ -11861,17 +11863,16 @@ const totalsCustomEnd = ref<string>('')
 function getTotalsDateRange(): TotalsDateRange | null {
   const mode = totalsTimeMode.value
   const nowDate = new Date()
-  if (mode === '30') {
-    return {
-      start: new Date(nowDate.getTime() - 30 * 24 * 60 * 60 * 1000),
-      end: nowDate,
-    }
-  }
-  if (mode === '60') {
-    return {
-      start: new Date(nowDate.getTime() - 60 * 24 * 60 * 60 * 1000),
-      end: nowDate,
-    }
+  if (mode === '30' || mode === '60') {
+    const endYmd = localCalendarYmd()
+    const daySpan = mode === '30' ? 30 : 60
+    const startYmd = addCalendarDays(endYmd, -(daySpan - 1))
+    const [y, m, d] = startYmd.split('-').map((part) => parseInt(part, 10))
+    const start =
+      Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)
+        ? new Date(y, m - 1, d)
+        : new Date(nowDate.getTime() - (daySpan - 1) * 24 * 60 * 60 * 1000)
+    return { start, end: nowDate }
   }
   if (mode === 'custom') {
     let start: Date | null = null

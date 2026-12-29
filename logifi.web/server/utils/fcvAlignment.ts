@@ -1,3 +1,4 @@
+import { formatRegistrationForExport } from '../../shared/logbookDataBridge/formatters'
 import type { FcvMappedEntry } from './fcvMap'
 import { buildTailCatalogFamilyMap } from '../../shared/aircraftTailIndex'
 import {
@@ -116,6 +117,8 @@ export function normalizeRegistrationKey(value: unknown): string {
 }
 
 export function normalizeRegistrationDisplay(value: unknown): string {
+  const formatted = formatRegistrationForExport(value)
+  if (formatted) return formatted
   return normalizeRegistrationKey(value)
 }
 
