@@ -9,6 +9,7 @@ import {
   formatWholeNumber,
   splitMakeModel,
 } from './formatters'
+import { formatExactLogifiHours } from '../../app/utils/logifiHourPrecision'
 import type { LogEntry } from '../../app/utils/logbookTypes'
 import { absorbQualificationTags } from '../../app/utils/qualificationTags'
 import {
@@ -238,7 +239,7 @@ function formatLogifiBoolean(value: boolean | null | undefined): string {
 }
 
 function formatLogifiHours(value: number | null | undefined): string {
-  return formatDecimalHours(value, { emptyWhenNull: true })
+  return formatExactLogifiHours(value)
 }
 
 function formatLogifiCount(value: number | null | undefined): string {
