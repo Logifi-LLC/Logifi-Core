@@ -4,11 +4,8 @@ import {
   createEmptyFlightTime,
   createEmptyPerformance,
 } from '~/utils/logbookTypes'
-import {
-  parseImportBoolean,
-  parseImportDate,
-  parseImportDuration,
-} from '../../shared/logbookDataBridge/formatters'
+import { parseImportBoolean, parseImportDate } from '../../shared/logbookDataBridge/formatters'
+import { parseExactLogifiHours, resolveRestoredTotalHours } from '~/utils/logifiHourPrecision'
 import { normalizePerformanceForDisplay } from '~/utils/logEntryPerformance'
 import { formatOooiTimesForStorage } from '../../shared/oooiClock'
 import { absorbQualificationTags } from '~/utils/qualificationTags'
@@ -71,7 +68,7 @@ function asBoolean(value: unknown): boolean | undefined {
 }
 
 function asDuration(value: unknown): number | null {
-  return parseImportDuration(value as number | string | null | undefined)
+  return parseExactLogifiHours(value)
 }
 
 function asStringList(value: unknown, maxItems: number, maxItemLength: number): string[] {
@@ -232,6 +229,13 @@ export function restoreLogifiNativeJsonEntry(
     meters: restoreMeters(obj.meters),
     flagged: flagged ?? false,
   }
+
+  entry.flightTime.total = resolveRestoredTotalHours(entry.flightTime.total, {
+    out: entry.oooi?.out,
+    in: entry.oooi?.in,
+    date: entry.date,
+    isZulu: entry.oooi?.isZulu,
+  })
 
   const turbineOverride = asBoolean(obj.isTurbine)
   if (turbineOverride != null) entry.isTurbine = turbineOverride
