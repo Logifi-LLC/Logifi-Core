@@ -94,6 +94,15 @@ describe('logEntrySync utilities', () => {
     expect(result.mergedEntries.map((entry) => entry.id)).toEqual(['pending'])
   })
 
+  it('applyTombstoneDeletions keeps entries when the server row still exists (restore)', () => {
+    const restored = buildEntry('restored', '2026-06-02T00:00:00.000Z')
+    const result = applyTombstoneDeletions([restored], ['restored'], [], {
+      remoteEntryIds: ['restored'],
+    })
+    expect(result.removedEntryIds).toEqual([])
+    expect(result.mergedEntries.map((entry) => entry.id)).toEqual(['restored'])
+  })
+
   it('applyTombstoneDeletions is a no-op without tombstones', () => {
     const entries = [buildEntry('keep')]
     const result = applyTombstoneDeletions(entries, [], [])
