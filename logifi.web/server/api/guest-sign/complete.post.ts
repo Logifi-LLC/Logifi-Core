@@ -6,6 +6,7 @@ import {
   GUEST_SIGN_BUCKET,
   GUEST_SIGN_MAX_IMAGE_BYTES,
 } from '../../utils/guestSign'
+import { flightSignatureInkObjectPath } from '../../../app/utils/flightSignatureInk'
 import {
   cfiCertificateNumberError,
   cfiExpirationError,
@@ -27,6 +28,7 @@ export default defineEventHandler(async (event) => {
   let guestName = ''
   let guestCertificate = ''
   let guestCertificateExpiration = ''
+  let expectedDataHash = ''
   let imageBuffer: Buffer | null = null
   let imageMime = 'image/png'
 
@@ -42,6 +44,9 @@ export default defineEventHandler(async (event) => {
     }
     if (part.name === 'guestCertificateExpiration' && part.data) {
       guestCertificateExpiration = Buffer.from(part.data).toString('utf8').trim()
+    }
+    if (part.name === 'expectedDataHash' && part.data) {
+      expectedDataHash = Buffer.from(part.data).toString('utf8').trim()
     }
     if (part.name === 'signature' && part.data) {
       imageBuffer = Buffer.from(part.data)
@@ -96,13 +101,18 @@ export default defineEventHandler(async (event) => {
   }
 
   const ext = extForGuestSignMime(imageMime)
-  const storagePath = `${session.user_id}/${session.log_entry_id}.${ext}`
+  const storagePath = flightSignatureInkObjectPath(
+    session.user_id,
+    session.log_entry_id,
+    session.id,
+    ext
+  )
 
   const { error: uploadError } = await service.storage
     .from(GUEST_SIGN_BUCKET)
     .upload(storagePath, imageBuffer, {
       contentType: imageMime,
-      upsert: true,
+      upsert: false,
     })
 
   if (uploadError) {
@@ -118,6 +128,7 @@ export default defineEventHandler(async (event) => {
       p_guest_certificate_number: guestCertificate,
       p_guest_certificate_expiration: guestCertificateExpiration,
       p_drawn_signature_url: storagePath,
+      p_expected_data_hash: expectedDataHash || null,
     }
   )
 

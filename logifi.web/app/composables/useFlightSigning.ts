@@ -12,6 +12,7 @@ import {
   canAuthenticatedInstructorSign,
   ownerCannotSignAsInstructorError,
 } from '~/utils/flightSigningAuth'
+import { flightSignatureInkObjectPath } from '~/utils/flightSignatureInk'
 import { apiFetch } from '~/utils/apiFetch'
 import {
   FLIGHT_SIGNATURE_LIST_COLUMNS,
@@ -218,7 +219,8 @@ export const useFlightSigning = () => {
   const signLogEntry = async (
     entryId: string,
     instructorId: string,
-    pin: string
+    pin: string,
+    expectedDataHash?: string | null
   ): Promise<SigningResult<{ signatureId: string }>> => {
     try {
       isLoading.value = true
@@ -245,7 +247,8 @@ export const useFlightSigning = () => {
       const { data, error: rpcError } = await supabase.rpc('sign_log_entry', {
         p_entry_id: entryId,
         p_instructor_id: instructorId,
-        p_pin: trimmed
+        p_pin: trimmed,
+        p_expected_data_hash: expectedDataHash || null,
       })
 
       if (rpcError) throw rpcError
@@ -513,7 +516,8 @@ export const useFlightSigning = () => {
     guestName: string,
     guestCertificateNumber: string | null,
     signatureBlob: Blob,
-    guestCertificateExpiration?: string | null
+    guestCertificateExpiration?: string | null,
+    expectedDataHash?: string | null
   ): Promise<SigningResult<{ signatureId: string; drawnSignatureUrl: string }>> => {
     try {
       isLoading.value = true
@@ -544,13 +548,18 @@ export const useFlightSigning = () => {
       }
 
       const ext = signatureBlob.type === 'image/webp' ? 'webp' : 'png'
-      const storagePath = `${userId}/${entryId}.${ext}`
+      const storagePath = flightSignatureInkObjectPath(
+        userId,
+        entryId,
+        crypto.randomUUID(),
+        ext
+      )
 
       const { error: uploadError } = await supabase.storage
         .from('flight-signatures')
         .upload(storagePath, signatureBlob, {
           contentType: signatureBlob.type || 'image/png',
-          upsert: true,
+          upsert: false,
         })
 
       if (uploadError) throw uploadError
@@ -563,6 +572,7 @@ export const useFlightSigning = () => {
         p_guest_certificate_number: cert,
         p_guest_certificate_expiration: expiration,
         p_drawn_signature_url: drawnSignatureUrl,
+        p_expected_data_hash: expectedDataHash || null,
       })
 
       if (rpcError) throw rpcError

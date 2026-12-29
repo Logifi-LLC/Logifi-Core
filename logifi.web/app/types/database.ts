@@ -1540,6 +1540,7 @@ export type Database = {
           p_entry_id: string
           p_instructor_id: string
           p_pin: string
+          p_expected_data_hash?: string | null
         }
         Returns: string
       }
@@ -1647,6 +1648,7 @@ export type Database = {
           p_guest_certificate_number: string
           p_guest_certificate_expiration: string
           p_drawn_signature_url: string
+          p_expected_data_hash?: string | null
         }
         Returns: string
       }
@@ -1657,6 +1659,7 @@ export type Database = {
           p_guest_certificate_number: string
           p_guest_certificate_expiration: string
           p_drawn_signature_url: string
+          p_expected_data_hash?: string | null
         }
         Returns: string
       }
