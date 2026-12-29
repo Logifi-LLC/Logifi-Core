@@ -315,15 +315,25 @@ function roundImportHours(value: number): number | null {
   return Math.round(value * 10) / 10
 }
 
+function finalizeImportHours(
+  value: number,
+  options?: { exactMinutes?: boolean }
+): number | null {
+  if (!Number.isFinite(value) || value < 0) return null
+  if (options?.exactMinutes) return value
+  return roundImportHours(value)
+}
+
 /**
  * Shared duration reader for every import path.
  * Accepts H:MM, HH:MM, H+MM, and decimals. Minutes >= 60 are rejected.
- * Empty is null. Rounded to 0.1 like other imported hours.
+ * Empty is null. Rounded to 0.1 like other imported hours unless exactMinutes is set.
  */
 export function parseImportDuration(
-  value: number | null | string | undefined
+  value: number | null | string | undefined,
+  options?: { exactMinutes?: boolean }
 ): number | null {
-  if (typeof value === 'number') return roundImportHours(value)
+  if (typeof value === 'number') return finalizeImportHours(value, options)
   if (value === null || value === undefined) return null
 
   const trimmed = String(value).trim()
@@ -334,12 +344,12 @@ export function parseImportDuration(
     const hours = Number(clock[1])
     const minutes = Number(clock[3])
     if (minutes >= 60) return null
-    return roundImportHours(hours + minutes / 60)
+    return finalizeImportHours(hours + minutes / 60, options)
   }
 
   const numeric = normalizeNumericInput(trimmed)
   if (!/^(\d+(\.\d*)?|\.\d+)$/.test(numeric)) return null
-  return roundImportHours(parseFloat(numeric))
+  return finalizeImportHours(parseFloat(numeric), options)
 }
 
 export function isRawClockDurationCell(value: unknown): boolean {

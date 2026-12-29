@@ -200,6 +200,13 @@ describe('parseImportDuration', () => {
     expect(parseImportDuration('1,5')).toBe(1.5)
     expect(parseImportDuration('0,8')).toBe(0.8)
   })
+
+  it('exactMinutes skips tenths rounding when requested', () => {
+    expect(parseImportDuration('1:23', { exactMinutes: true })).toBeCloseTo(1 + 23 / 60, 8)
+    expect(parseImportDuration('0:20', { exactMinutes: true })).toBeCloseTo(20 / 60, 8)
+    expect(parseImportDuration('1.5', { exactMinutes: true })).toBe(1.5)
+    expect(parseImportDuration('0.8', { exactMinutes: true })).toBe(0.8)
+  })
 })
 
 describe('parseImportBoolean', () => {
