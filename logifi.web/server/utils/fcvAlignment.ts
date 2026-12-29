@@ -122,6 +122,33 @@ export function normalizeRegistrationDisplay(value: unknown): string {
   return normalizeRegistrationKey(value)
 }
 
+function hasPreservedJsonValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value === 'string') return value.trim() !== ''
+  if (Array.isArray(value)) return value.length > 0
+  if (typeof value === 'object') return Object.keys(value as object).length > 0
+  return true
+}
+
+/** Keep hand-entered flight_time / performance fields when FCV import leaves them empty. */
+export function mergePreservingExistingJsonFields<T extends Record<string, unknown>>(
+  existing: unknown,
+  incoming: T
+): T {
+  const merged = { ...incoming }
+  const prev =
+    existing && typeof existing === 'object' && !Array.isArray(existing)
+      ? (existing as Record<string, unknown>)
+      : {}
+  for (const [key, value] of Object.entries(prev)) {
+    if (hasPreservedJsonValue(value) && !hasPreservedJsonValue(merged[key])) {
+      merged[key as keyof T] = value as T[keyof T]
+    }
+  }
+  return merged
+}
+
 export function normalizeFcvAircraftType(value: unknown): string {
   if (typeof value !== 'string') return 'Unknown'
   const raw = value.trim()
