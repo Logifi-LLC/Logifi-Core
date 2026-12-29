@@ -17828,6 +17828,7 @@ async function fetchSupabaseLogEntriesRange(
     .select('*')
     .eq('user_id', userId)
     .order('date', { ascending: false })
+    .order('id', { ascending: true })
     .range(from, to)
   if (error) {
     console.error('[LoadEntries] Error loading entries from Supabase:', error)

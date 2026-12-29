@@ -39,6 +39,10 @@ vi.mock('~/utils/logEntryInboundSync', () => ({
   insertLogEntryTombstone: vi.fn(),
 }))
 
+vi.mock('~/utils/sentryPilotImpact', () => ({
+  reportPilotImpact: vi.fn(),
+}))
+
 describe('useSyncQueue online gating', () => {
   beforeEach(() => {
     offlineState.isOnline = false
