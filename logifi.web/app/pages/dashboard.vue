@@ -9709,7 +9709,12 @@ async function submitSignEntry(): Promise<void> {
   if (!entryId || !signInstructorId.value) return
   isSubmittingSign.value = true
   try {
-    const result = await signLogEntry(entryId, signInstructorId.value, signPin.value)
+    const result = await signLogEntry(
+      entryId,
+      signInstructorId.value,
+      signPin.value,
+      logEntries.value.find((e) => e.id === entryId)?.dataHash
+    )
     if (!result.success) {
       showToast(result.error, { type: 'error' })
       return
@@ -10849,7 +10854,7 @@ async function finalizeSaveWithSigningIntent(
         // Brief wait for insert sync / data_hash when entry was just created
         await new Promise((r) => setTimeout(r, 400))
       }
-      const result = await signLogEntry(savedEntry.id, instructorId, pin)
+      const result = await signLogEntry(savedEntry.id, instructorId, pin, savedEntry.dataHash)
       if (!result.success) {
         showToast(result.error, { type: 'error' })
         prepareInlineEditFromEntry(savedEntry)
@@ -10921,7 +10926,8 @@ async function finalizeSaveWithSigningIntent(
         name,
         guestCertificateNumber.value.trim() || null,
         blob,
-        guestCertificateExpiration.value.trim()
+        guestCertificateExpiration.value.trim(),
+        savedEntry.dataHash
       )
       if (!result.success) {
         showToast(result.error, { type: 'error', duration: 6000 })
