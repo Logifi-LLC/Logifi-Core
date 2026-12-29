@@ -7232,6 +7232,7 @@ import {
 } from '../../shared/logbookDataBridge/formatters'
 import { normalizeImportedEntry as normalizeImportedLogEntry } from '../utils/normalizeImportedEntry'
 import { decodeImportTextBuffer, parseBridgeFile } from '../../shared/logbookDataBridge/fileParser'
+import { unmappedImportColumnsWarning } from '../../shared/logbookDataBridge/unmappedImportColumns'
 import {
   enrichForeFlightEntries,
   mergeIncomingTags,
@@ -13380,6 +13381,7 @@ async function processCSVFile(file: File, provider?: ImportProviderKey): Promise
       importPreviewAllEntries.value = []
       importPreviewEntries.value = rejectedEntries
       importPreviewStatistics.value = statistics
+      const unmappedWarning = unmappedImportColumnsWarning(parsed.headers, parsed.rows)
       importPreviewMetadata.value = {
         fileName: file.name,
         fileType: parsed.delimiter === '\t' ? 'TSV' : 'CSV',
@@ -13387,7 +13389,10 @@ async function processCSVFile(file: File, provider?: ImportProviderKey): Promise
         detectedSource: parsed.source,
         selectedProvider: provider ?? null,
         durationFormat: null,
-        bridgeWarnings: provider ? [`Provider forced: ${provider}`] : [],
+        bridgeWarnings: [
+          ...(unmappedWarning ? [unmappedWarning] : []),
+          ...(provider ? [`Provider forced: ${provider}`] : []),
+        ],
       }
       showImportPreview.value = true
       return
@@ -13412,6 +13417,7 @@ async function processCSVFile(file: File, provider?: ImportProviderKey): Promise
       parsed.rows,
       parsedEntryDurations(entries)
     )
+    const unmappedWarning = unmappedImportColumnsWarning(parsed.headers, parsed.rows)
     importPreviewMetadata.value = {
       fileName: file.name,
       fileType: parsed.delimiter === '\t' ? 'TSV' : 'CSV',
@@ -13421,6 +13427,7 @@ async function processCSVFile(file: File, provider?: ImportProviderKey): Promise
       durationFormat,
       bridgeWarnings: [
         ...(truncationWarning ? [truncationWarning] : []),
+        ...(unmappedWarning ? [unmappedWarning] : []),
         ...(parsed.skippedAircraftRows > 0
           ? [`Skipped ${parsed.skippedAircraftRows} aircraft table row(s)`]
           : []),

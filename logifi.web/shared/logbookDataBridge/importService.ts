@@ -1,6 +1,7 @@
 import type { BridgeImportOptions, BridgeParseResult } from './types'
 import { parseBridgeFile } from './fileParser'
 import { mapRawRowsToLogEntries } from './importMappers'
+import { unmappedImportColumnsWarning } from './unmappedImportColumns'
 
 export function ingestBridgeFile(
   content: string,
@@ -33,6 +34,9 @@ export function ingestBridgeFile(
   if (skipped > 0) {
     warnings.push(`${skipped} row(s) skipped due to missing date or registration.`)
   }
+
+  const unmappedWarning = unmappedImportColumnsWarning(parsed.headers, parsed.rows)
+  if (unmappedWarning) warnings.push(unmappedWarning)
 
   return {
     source: parsed.source,
