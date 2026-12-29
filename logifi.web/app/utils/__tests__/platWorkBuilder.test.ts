@@ -72,4 +72,11 @@ describe('plat-work real Digifi builder', () => {
     expect(platWork).toContain('spread_number: page.spreadNumber')
     expect(platWork).toContain('page_side: page.pageSide')
   })
+
+  it('reopens an approved spread from the saved grid snapshot', () => {
+    expect(platWork).toContain('capturePlatGridSnapshot')
+    expect(platWork).toContain('platGridSnapshotFromCorrections')
+    expect(platWork).toContain('restorePlatGridSnapshot')
+    expect(platWork).toContain('correctionsPayload(rows, pageNote.value, capturePlatGridSnapshot(grid))')
+  })
 })

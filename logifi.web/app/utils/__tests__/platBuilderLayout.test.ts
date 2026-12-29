@@ -3,8 +3,11 @@ import { useLogbookBuilderGrid } from '../../composables/useLogbookBuilderGrid'
 import {
   applyExplicitPlatDateYear,
   applyPlatOcrToGrid,
+  capturePlatGridSnapshot,
   platGridCellFingerprint,
+  platGridSnapshotFromCorrections,
   platRowsFromBuilderGrid,
+  restorePlatGridSnapshot,
   restorePlatLayoutToGrid,
   restorePlatRowsToGrid,
   serializePlatGridLayout,
@@ -321,5 +324,45 @@ describe('plat builder layout and rows', () => {
         currentFingerprint: fingerprint,
       })
     ).toBe(true)
+  })
+
+  it('restores an approved spread from raw grid cells, layout, and year', () => {
+    const grid = useLogbookBuilderGrid()
+    restorePlatLayoutToGrid(grid, {
+      name: 'Paper 14',
+      layout: 'single',
+      splitIndex: null,
+      defaultRowCount: 14,
+      defaultYear: 2019,
+      columns: [
+        { id: 'col-date', label: 'Date', fieldKey: 'date', order: 0 },
+        { id: 'col-from-to', label: 'From To', fieldKey: 'fromTo', order: 1 },
+        { id: 'col-asel', label: 'ASEL', fieldKey: 'categoryClass', order: 2, categoryClassValue: 'ASEL' },
+      ],
+    })
+    grid.defaultYear.value = 2019
+    grid.setCell(0, 'col-date', '8/23')
+    grid.setCell(0, 'col-from-to', 'KDFW KIAH KAUS')
+    grid.setCell(0, 'col-asel', '1.2')
+    grid.setRowTags(0, ['Checkride'])
+    const snapshot = capturePlatGridSnapshot(grid)
+    expect(snapshot.cells).toHaveLength(14)
+    expect(snapshot.year).toBe(2019)
+    expect(snapshot.layout.defaultRowCount).toBe(14)
+    expect(snapshot.cells[0]?.['col-from-to']).toBe('KDFW KIAH KAUS')
+
+    const packed = { rows: [{ date: '2019-08-23' }], pageNote: '', grid: snapshot }
+    expect(platGridSnapshotFromCorrections(packed)?.cells[0]?.['col-from-to']).toBe('KDFW KIAH KAUS')
+    expect(platGridSnapshotFromCorrections([{ date: '2019-08-23' }])).toBeNull()
+    expect(platGridSnapshotFromCorrections({ rows: [{ date: '2019-08-23' }] })).toBeNull()
+
+    const next = useLogbookBuilderGrid()
+    next.defaultYear.value = 2026
+    restorePlatGridSnapshot(next, snapshot)
+    expect(next.rowCount.value).toBe(14)
+    expect(next.defaultYear.value).toBe(2019)
+    expect(next.rows.value[0]?.cells['col-from-to']).toBe('KDFW KIAH KAUS')
+    expect(next.rows.value[0]?.cells['col-asel']).toBe('1.2')
+    expect(next.rows.value[0]?.tags).toEqual(['Checkride'])
   })
 })

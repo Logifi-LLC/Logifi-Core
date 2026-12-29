@@ -144,6 +144,112 @@ export function serializePlatGridLayout(grid: PlatGridHandle, name = 'Pilot layo
   }
 }
 
+export type PlatGridSnapshot = {
+  cells: Array<Record<string, string>>
+  tags: string[][]
+  layout: PlatBuilderLayout
+  year: number | null
+}
+
+function asStringRecord(value: unknown): Record<string, string> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const cells: Record<string, string> = {}
+  for (const [key, cell] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof cell === 'string') cells[key] = cell
+  }
+  return cells
+}
+
+function asPlatBuilderLayout(value: unknown): PlatBuilderLayout | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
+  if (!Array.isArray(record.columns)) return null
+  const layout = record.layout === 'two-page' ? 'two-page' : record.layout === 'single' ? 'single' : null
+  if (!layout) return null
+  const defaultRowCount =
+    typeof record.defaultRowCount === 'number' && Number.isFinite(record.defaultRowCount)
+      ? record.defaultRowCount
+      : null
+  if (defaultRowCount == null || defaultRowCount <= 0) return null
+  const columns = record.columns.flatMap((column, index) => {
+    if (!column || typeof column !== 'object' || Array.isArray(column)) return []
+    const item = column as Record<string, unknown>
+    if (typeof item.id !== 'string' || typeof item.label !== 'string') return []
+    return [
+      {
+        id: item.id,
+        label: item.label,
+        fieldKey: typeof item.fieldKey === 'string' ? (item.fieldKey as BuilderTemplateColumn['fieldKey']) : null,
+        order: typeof item.order === 'number' ? item.order : index,
+        width: typeof item.width === 'number' ? item.width : undefined,
+        categoryClassValue: typeof item.categoryClassValue === 'string' ? item.categoryClassValue : undefined,
+        columnKind:
+          item.columnKind === 'day' || item.columnKind === 'custom' ? item.columnKind : undefined,
+      },
+    ]
+  })
+  if (!columns.length) return null
+  return {
+    name: typeof record.name === 'string' && record.name.trim() ? record.name : 'Pilot layout',
+    layout,
+    splitIndex: typeof record.splitIndex === 'number' ? record.splitIndex : null,
+    defaultRowCount,
+    defaultYear: typeof record.defaultYear === 'number' && Number.isFinite(record.defaultYear) ? record.defaultYear : null,
+    columns,
+  }
+}
+
+export function capturePlatGridSnapshot(grid: PlatGridHandle): PlatGridSnapshot {
+  return {
+    cells: grid.rows.value.map((row) => ({ ...(row.cells ?? {}) })),
+    tags: grid.rows.value.map((row) => [...(row.tags ?? [])]),
+    layout: serializePlatGridLayout(grid),
+    year: grid.defaultYear.value ?? null,
+  }
+}
+
+export function restorePlatGridSnapshot(grid: PlatGridHandle, snapshot: PlatGridSnapshot): void {
+  restorePlatLayoutToGrid(grid, snapshot.layout)
+  if (typeof snapshot.year === 'number' && Number.isFinite(snapshot.year)) {
+    grid.defaultYear.value = snapshot.year
+  } else {
+    grid.defaultYear.value = null
+  }
+  const rowCount = Math.max(1, snapshot.cells.length, snapshot.layout.defaultRowCount)
+  if (grid.rows.value.length !== rowCount) grid.setRowCount(rowCount)
+  snapshot.cells.forEach((cells, rowIndex) => {
+    for (const [columnId, value] of Object.entries(cells)) {
+      if (value) grid.setCell(rowIndex, columnId, value)
+    }
+  })
+  snapshot.tags.forEach((tags, rowIndex) => {
+    if (tags.length) grid.setRowTags(rowIndex, tags)
+  })
+}
+
+export function platGridSnapshotFromCorrections(value: unknown): PlatGridSnapshot | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const grid = (value as { grid?: unknown }).grid
+  if (!grid || typeof grid !== 'object' || Array.isArray(grid)) return null
+  const record = grid as Record<string, unknown>
+  if (!Array.isArray(record.cells)) return null
+  const layout = asPlatBuilderLayout(record.layout)
+  if (!layout) return null
+  const cells = record.cells.map((row) => asStringRecord(row) ?? {})
+  const tags = Array.isArray(record.tags)
+    ? record.tags.map((row) =>
+        Array.isArray(row) ? row.filter((tag): tag is string => typeof tag === 'string') : []
+      )
+    : cells.map(() => [])
+  const year =
+    typeof record.year === 'number' && Number.isFinite(record.year)
+      ? record.year
+      : record.year === null
+        ? null
+        : layout.defaultYear ?? null
+  return { cells, tags, layout, year }
+}
+
 export function restorePlatLayoutToGrid(grid: PlatGridHandle, layout: PlatBuilderLayout): void {
   grid.loadTemplate({
     columns: layout.columns,

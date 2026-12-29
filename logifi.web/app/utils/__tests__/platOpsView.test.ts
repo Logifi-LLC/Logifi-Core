@@ -92,6 +92,14 @@ describe('plat ops view helpers', () => {
     })
     expect(rowsFromExtracted(packed)[0]?.note).toBe('Check tail number')
     expect(pageNoteFromCorrections(packed)).toBe('Blurry date column')
+
+    const withGrid = correctionsPayload(
+      [{ ...legacy[0]!, note: 'Check tail number' }],
+      'Blurry date column',
+      { cells: [{ 'col-date': '06/15' }], tags: [[]], layout: { name: 'Paper' }, year: 2024 }
+    )
+    expect(withGrid.grid?.cells[0]?.['col-date']).toBe('06/15')
+    expect(rowsFromExtracted(withGrid)[0]?.note).toBe('Check tail number')
   })
 
   it('builds analytics range dates, sparkline points, and period deltas', () => {

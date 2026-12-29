@@ -158,14 +158,25 @@ export function pageNoteFromCorrections(value: unknown): string {
   return record ? readText(record, ['pageNote', 'page_note']) : ''
 }
 
-export function correctionsPayload(rows: PlatEditorRow[], pageNote: string): {
+export function correctionsPayload(
+  rows: PlatEditorRow[],
+  pageNote: string,
+  grid?: { cells: Array<Record<string, string>>; tags?: string[][]; layout: unknown; year: number | null } | null
+): {
   rows: Array<Record<string, unknown>>
   pageNote: string
+  grid?: { cells: Array<Record<string, string>>; tags?: string[][]; layout: unknown; year: number | null }
 } {
-  return {
+  const payload: {
+    rows: Array<Record<string, unknown>>
+    pageNote: string
+    grid?: { cells: Array<Record<string, string>>; tags?: string[][]; layout: unknown; year: number | null }
+  } = {
     rows: correctionsFromRows(rows),
     pageNote: pageNote.trim(),
   }
+  if (grid) payload.grid = grid
+  return payload
 }
 
 export function rowsFromExtracted(value: unknown): PlatEditorRow[] {

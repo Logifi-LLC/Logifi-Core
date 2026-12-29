@@ -13,8 +13,11 @@ import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import {
   applyPlatOcrToGrid,
+  capturePlatGridSnapshot,
   platGridCellFingerprint,
+  platGridSnapshotFromCorrections,
   platRowsFromBuilderGrid,
+  restorePlatGridSnapshot,
   restorePlatLayoutToGrid,
   restorePlatRowsToGrid,
   serializePlatGridLayout,
@@ -212,11 +215,14 @@ function hasCachedOcr(index: number): boolean {
 
 function applySpreadToGrid(spread: PlatSpreadGroup<SessionPage>) {
   const page = primaryPage(spread)
+  const snapshot = platGridSnapshotFromCorrections(page?.workerCorrections)
   const corrections = rowsFromExtracted(page?.workerCorrections)
   pageNote.value = pageNoteFromCorrections(page?.workerCorrections)
   notesOpen.value = pageNote.value.trim().length > 0
   openedSpreadHadOcr.value = Boolean(page?.ocrJson)
-  if (corrections.length) {
+  if (snapshot) {
+    restorePlatGridSnapshot(grid, snapshot)
+  } else if (corrections.length) {
     restorePlatRowsToGrid(grid, corrections)
   } else if (page?.ocrJson) {
     applyPlatOcrToGrid(grid, page.ocrJson)
@@ -384,7 +390,7 @@ async function confirmSpread() {
     for (const page of spread.pages) {
       const payload =
         page.id === primary?.id
-          ? correctionsPayload(rows, pageNote.value)
+          ? correctionsPayload(rows, pageNote.value, capturePlatGridSnapshot(grid))
           : { rows: [], pageNote: pageNote.value, linkedPrimaryPageId: primary?.id ?? null }
       await apiFetch(`/api/plat/work/pages/${page.id}`, {
         method: 'PATCH',
