@@ -5,6 +5,7 @@ import { grantCreditsIdempotent } from '../../../utils/creditsPayment'
 import { rewardReferrerForPaidPurchase } from '../../../utils/referrals'
 import { verifyTransaction, isAppleIapConfigured } from '../../../utils/appleIapVerification'
 import { getIapProduct } from '../../../../app/utils/iapProducts'
+import { reportPilotImpactHttpFailure } from '../../../utils/sentryPilotImpact'
 
 export default defineEventHandler(async (event) => {
   const userId = await getUserIdFromEvent(event)
@@ -101,12 +102,21 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Grant credits idempotently using the transaction ID as reference
-  const result = await grantCreditsIdempotent(service, userId, product.credits, {
-    referenceId: `apple:${transactionId}`,
-    paymentMethod: 'apple_iap',
-    description: `Purchased ${product.credits} credits (Apple IAP)`,
-  })
+  let result
+  try {
+    result = await grantCreditsIdempotent(service, userId, product.credits, {
+      referenceId: `apple:${transactionId}`,
+      paymentMethod: 'apple_iap',
+      description: `Purchased ${product.credits} credits (Apple IAP)`,
+    })
+  } catch (err) {
+    console.error('[iap] credit grant failed:', err)
+    reportPilotImpactHttpFailure('payments', 'Apple IAP credit grant failed', 500, userId)
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'Could not grant credits for this purchase',
+    })
+  }
 
   if (result.granted) {
     try {

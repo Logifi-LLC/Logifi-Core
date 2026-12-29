@@ -8,6 +8,7 @@ import {
   calculatePurchaseTotal,
   validatePurchase,
 } from '../../../utils/creditsPricing'
+import { reportPilotImpactHttpFailure } from '../../../utils/sentryPilotImpact'
 
 export default defineEventHandler(async (event) => {
   const userId = await getUserIdFromEvent(event)
@@ -66,6 +67,12 @@ export default defineEventHandler(async (event) => {
   })
 
   if (!session.url) {
+    reportPilotImpactHttpFailure(
+      'payments',
+      'Stripe checkout session creation failed',
+      500,
+      userId
+    )
     throw createError({ statusCode: 500, statusMessage: 'Could not create Stripe checkout session' })
   }
 

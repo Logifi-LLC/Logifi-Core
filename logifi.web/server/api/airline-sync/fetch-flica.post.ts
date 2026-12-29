@@ -38,6 +38,7 @@ import {
 import { unsealSecret, SecretBoxError } from '../../utils/secretBox'
 import type { FcvMappedEntry } from '../../utils/fcvMap'
 import { normalizeCalendarYmd } from '../../../shared/localCalendarDate'
+import { reportPilotImpactHttpFailure } from '../../utils/sentryPilotImpact'
 
 interface FetchFlicaBody {
   dateFrom?: string
@@ -305,6 +306,7 @@ export default defineEventHandler(async (event) => {
 
   if (loadErr) {
     console.error('flica_integrations load failed:', loadErr)
+    reportPilotImpactHttpFailure('flica_autofi', 'Autofi FLICA integration load failed', 500, userId)
     throw createError({ statusCode: 500, statusMessage: 'Failed to load FLICA connection' })
   }
   if (!integration) {
@@ -319,11 +321,23 @@ export default defineEventHandler(async (event) => {
     password = unsealSecret(integration.password_ciphertext, integration.password_nonce)
   } catch (e) {
     if (e instanceof SecretBoxError) {
+      reportPilotImpactHttpFailure(
+        'flica_autofi',
+        'Autofi FLICA credential encryption not configured',
+        503,
+        userId
+      )
       throw createError({
         statusCode: 503,
         statusMessage: 'FLICA credential encryption is not configured (FLICA_CREDENTIALS_KEY)',
       })
     }
+    reportPilotImpactHttpFailure(
+      'flica_autofi',
+      'Autofi could not decrypt stored FLICA password',
+      500,
+      userId
+    )
     throw createError({
       statusCode: 500,
       statusMessage: 'Could not decrypt stored FLICA password. Disconnect and reconnect.',
@@ -379,8 +393,12 @@ export default defineEventHandler(async (event) => {
             : 502
       const statusMessage =
         e.code === 'airline_sso' ? flicaAirlineSsoUserMessage(portal.label) : message
+      reportPilotImpactHttpFailure('flica_autofi', 'Autofi FLICA schedule fetch failed', status, userId, {
+        reason: e.code,
+      })
       throw createError({ statusCode: status, statusMessage })
     }
+    reportPilotImpactHttpFailure('flica_autofi', 'Autofi FLICA schedule fetch failed', 502, userId)
     throw createError({ statusCode: 502, statusMessage: message })
   }
 
