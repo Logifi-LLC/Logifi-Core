@@ -47,10 +47,21 @@ function normalizePersonName(name: string): string {
   return name.trim().toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ')
 }
 
-/** Case-insensitive match with last-name, first-initial, and first-name-only tolerance. */
+/** "Last, First" / "Last, First M" -> "first last". Other names unchanged. */
+function personNameInFirstLastOrder(name: string): string {
+  const trimmed = name.trim()
+  const comma = trimmed.indexOf(',')
+  if (comma <= 0) return trimmed
+  const last = trimmed.slice(0, comma).trim()
+  const first = trimmed.slice(comma + 1).trim()
+  if (!last || !first) return trimmed
+  return `${first} ${last}`
+}
+
+/** Case-insensitive match with last-name, first-initial, first-name-only, and Last, First. */
 export function namesMatchFlexible(a: string, b: string): boolean {
-  const na = normalizePersonName(a)
-  const nb = normalizePersonName(b)
+  const na = normalizePersonName(personNameInFirstLastOrder(a))
+  const nb = normalizePersonName(personNameInFirstLastOrder(b))
   if (!na || !nb) return false
   if (na === nb) return true
 
@@ -180,12 +191,7 @@ export function applyLogtenDynamicRoleAndTime(
 
   const picCrew = findFieldValue(rawEntry, ['PIC/P1 Crew', 'pic/p1 crew'])
   const sicCrew = findFieldValue(rawEntry, ['SIC/P2 Crew', 'sic/p2 crew'])
-  const pilotFlying = findFieldValue(rawEntry, ['Pilot Flying', 'pilot flying'])
   const userName = (pilotName || '').trim()
-
-  const sicTimeFromExport = parseImportDuration(
-    findFieldValue(rawEntry, ['SIC', 'sic', 'flight_sic'])
-  )
 
   if (userName) {
     if (picCrew && namesMatchFlexible(picCrew, userName)) {
@@ -200,22 +206,6 @@ export function applyLogtenDynamicRoleAndTime(
     }
   }
 
-  if (pilotFlying === '1') {
-    entry.role = 'PIC'
-    entry.flightTime.pic = total
-    return
-  }
-
-  if ((sicTimeFromExport ?? 0) > 0) {
-    entry.role = 'SIC'
-    entry.flightTime.sic = sicTimeFromExport
-    return
-  }
-
-  // Own-logbook airline export: no profile name or no match — assume PIC seat
-  // when listed as PIC/P1 Crew (importer can correct SIC rows in preview).
-  if (picCrew) {
-    entry.role = 'PIC'
-    entry.flightTime.pic = total
-  }
+  // Unknown seat: keep PIC/SIC hours from the file. Do not infer PIC from
+  // Pilot Flying or from a listed captain name.
 }

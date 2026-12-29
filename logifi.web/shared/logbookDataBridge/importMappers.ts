@@ -864,11 +864,6 @@ export function mapRawRowToLogEntry(
     ])
   )
 
-  const hasLogtenOOOI = !!(
-    findFieldValue(rawEntry, ['flight_actualDepartureTime']) ||
-    findFieldValue(rawEntry, ['flight_actualArrivalTime'])
-  )
-
   const aircraftMakeModel = resolveAircraftMakeModel(rawEntry)
   const aircraftTypeCode = findFieldValue(rawEntry, AIRCRAFT_TYPE_CODE_FIELDS)
 
@@ -970,17 +965,15 @@ export function mapRawRowToLogEntry(
     logbookType,
     flightTime: {
       ...createEmptyFlightTime(),
-      total: hasLogtenOOOI
-        ? null
-        : parseImportDuration(
-            findFieldValue(rawEntry, [
-              'flight_totalTime',
-              'Total Flight Time',
-              'TotalTime',
-              'Total Time',
-              'total',
-            ])
-          ),
+      total: parseImportDuration(
+        findFieldValue(rawEntry, [
+          'flight_totalTime',
+          'Total Flight Time',
+          'TotalTime',
+          'Total Time',
+          'total',
+        ])
+      ),
       pic: parseImportDuration(
         findFieldValue(rawEntry, ['flight_pic', 'PIC', 'pic', 'PilotInCommand'])
       ),

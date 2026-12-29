@@ -583,23 +583,40 @@ describe('logbookDataBridge importMappers', () => {
     expect(entry?.aircraftMakeModel).toBe('EMBRAER (Brazil) EMB-170/175')
   })
 
-  it('assigns PIC time for LogTen Dynamic Export without pilot profile name', () => {
-    const rowWithoutPilotFlying = {
+  it('does not guess PIC from Pilot Flying or a listed captain when the profile name is unknown', () => {
+    const row = {
       ...LOGTEN_DYNAMIC_SAMPLE_ROW,
-      'Pilot Flying': '',
+      SIC: '1.2',
     }
-    const entry = mapRawRowToLogEntry(rowWithoutPilotFlying, { source: 'logten' })
+    const entry = mapRawRowToLogEntry(row, { source: 'logten' })
     expect(entry).not.toBeNull()
-    enrichLogtenDynamicExportRow(entry!, rowWithoutPilotFlying, '')
-    applyLogtenDynamicRoleAndTime(entry!, rowWithoutPilotFlying, '')
+    const mappedPic = entry!.flightTime.pic
+    const mappedSic = entry!.flightTime.sic
+    applyLogtenDynamicRoleAndTime(entry!, row, '')
 
-    expect(entry?.role).toBe('PIC')
-    expect(entry?.flightTime.pic).toBe(1.1)
+    expect(entry?.flightTime.pic).toBe(mappedPic)
+    expect(entry?.flightTime.sic).toBe(mappedSic)
+    expect(entry?.role).not.toBe('PIC')
   })
 
-  it('matches crew names flexibly by last name and first initial', () => {
+  it('matches Last, First crew names to First Last profile names', () => {
+    const row = {
+      ...LOGTEN_DYNAMIC_SAMPLE_ROW,
+      'PIC/P1 Crew': 'Smith, Pat',
+      'SIC/P2 Crew': 'Officer, Robin',
+      'Pilot Flying': '1',
+    }
+    const entry = mapRawRowToLogEntry(row, { source: 'logten' })
+    expect(entry).not.toBeNull()
+    applyLogtenDynamicRoleAndTime(entry!, row, 'Robin Officer')
+    expect(entry?.role).toBe('SIC')
+    expect(entry?.flightTime.sic).toBe(entry?.flightTime.total)
+    expect(entry?.flightTime.pic).toBeNull()
+  })
+
+  it('matches crew names flexibly by last name, first initial, and Last, First', () => {
     expect(namesMatchFlexible('Jane Example', 'JANE EXAMPLE')).toBe(true)
-    expect(namesMatchFlexible('Jane Example', 'Example, Jane')).toBe(false)
+    expect(namesMatchFlexible('Jane Example', 'Example, Jane')).toBe(true)
     expect(namesMatchFlexible('J Example', 'Jane Example')).toBe(true)
     expect(namesMatchFlexible('Jane', 'Jane Example')).toBe(true)
     expect(namesMatchFlexible('Jane Example', 'Jane')).toBe(true)
@@ -689,7 +706,7 @@ describe('logbookDataBridge importMappers', () => {
     expect(entry?.picName).toBe('Jane Example')
     expect(entry?.sicName).toBe('Alex Pilot')
     expect(entry?.flightTime.pic).toBe(1.1)
-    expect(entry?.flightTime.total).toBeNull()
+    expect(entry?.flightTime.total).toBe(1.1)
     expect(entry?.aircraftCategoryClass).toBe('AMEL')
     expect(entry?.performance.approaches).toEqual([{ type: '01', count: 1 }])
   })
