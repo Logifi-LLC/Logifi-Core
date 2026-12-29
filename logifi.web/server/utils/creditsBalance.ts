@@ -35,6 +35,12 @@ export interface ConsumeCreditForSpreadResult {
   balance: number
 }
 
+export interface RefundSpreadScanCreditResult {
+  ok: true
+  refunded: boolean
+  balance: number
+}
+
 export interface AssertCanScanSpreadResult {
   allowed: boolean
   willCharge: boolean
@@ -48,6 +54,14 @@ export interface AddCreditsOptions {
   type?: CreditTransactionType
 }
 
+export interface ApplyCreditDeltaOptions {
+  type: CreditTransactionType
+  description?: string
+  spreadId?: string
+  paymentMethod?: string
+  referenceId?: string
+}
+
 async function ensureUserProfile(service: ServiceClient, userId: string): Promise<void> {
   const { error } = await service.from('user_profiles').upsert(
     { id: userId },
@@ -58,51 +72,39 @@ async function ensureUserProfile(service: ServiceClient, userId: string): Promis
   }
 }
 
-async function insertCreditTransaction(
-  service: ServiceClient,
-  row: {
-    userId: string
-    amount: number
-    balanceAfter: number
-    type: CreditTransactionType
-    description?: string
-    spreadId?: string
-    paymentMethod?: string
-    referenceId?: string
-  }
-): Promise<void> {
-  const { error } = await service.from('credit_transactions').insert({
-    user_id: row.userId,
-    amount: row.amount,
-    balance_after: row.balanceAfter,
-    type: row.type,
-    description: row.description ?? null,
-    spread_id: row.spreadId ?? null,
-    payment_method: row.paymentMethod ?? null,
-    reference_id: row.referenceId ?? null,
-  })
-  if (error) {
-    console.error('[credits] failed to insert transaction:', error.message)
-    throw error
-  }
+export function creditsBalanceFromLedgerAmounts(amounts: number[]): number {
+  return amounts.reduce((sum, amount) => sum + amount, 0)
 }
 
-async function incrementCreditsBalance(
+export async function applyCreditDelta(
   service: ServiceClient,
   userId: string,
-  delta: number
+  delta: number,
+  options: ApplyCreditDeltaOptions
 ): Promise<number> {
-  const { data, error } = await service.rpc('service_increment_user_credits', {
+  if (!Number.isInteger(delta) || delta === 0) {
+    throw new Error('delta must be a non-zero integer')
+  }
+
+  const { data, error } = await service.rpc('service_apply_credit_delta', {
     p_user_id: userId,
     p_delta: delta,
+    p_type: options.type,
+    p_description: options.description ?? null,
+    p_spread_id: options.spreadId ?? null,
+    p_payment_method: options.paymentMethod ?? null,
+    p_reference_id: options.referenceId ?? null,
   })
 
   if (error) {
-    throw new Error(`Failed to adjust credits: ${error.message}`)
+    if (isPostgresUniqueViolation(error)) {
+      throw new CreditReferenceDuplicateError()
+    }
+    throw new Error(`Failed to apply credit delta: ${error.message}`)
   }
 
   if (typeof data !== 'number') {
-    throw new Error('Failed to adjust credits: unexpected RPC response')
+    throw new Error('Failed to apply credit delta: unexpected RPC response')
   }
 
   return data
@@ -126,37 +128,31 @@ export async function getCreditsBalance(
 }
 
 /**
- * Sync user_profiles.credits to the latest ledger balance_after when they diverge.
- * Fixes welcome-credit migrations run via SQL Editor (protect_user_profile_credits blocks non-service_role updates).
+ * Repair profile credits from the ledger sum of amounts.
+ * Do not use latest balance_after by created_at: overlapping inserts can stamp a stale value.
  */
 export async function reconcileCreditsBalanceFromLedger(
   service: ServiceClient,
   userId: string
 ): Promise<number> {
-  const { data: latestTx, error: txError } = await service
+  const { data: rows, error: txError } = await service
     .from('credit_transactions')
-    .select('balance_after')
+    .select('amount')
     .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
 
   if (txError) {
     throw new Error(`Failed to read credit ledger: ${txError.message}`)
   }
 
-  if (!latestTx) {
-    return getCreditsBalance(service, userId)
-  }
-
+  const summed = creditsBalanceFromLedgerAmounts((rows ?? []).map((row) => row.amount))
   const current = await getCreditsBalance(service, userId)
-  if (current === latestTx.balance_after) {
+  if (current === summed) {
     return current
   }
 
   const { data, error } = await service
     .from('user_profiles')
-    .update({ credits: latestTx.balance_after, updated_at: new Date().toISOString() })
+    .update({ credits: summed, updated_at: new Date().toISOString() })
     .eq('id', userId)
     .select('credits')
     .single()
@@ -165,7 +161,7 @@ export async function reconcileCreditsBalanceFromLedger(
     throw new Error(`Failed to reconcile credits balance: ${error.message}`)
   }
 
-  return data?.credits ?? latestTx.balance_after ?? 0
+  return data?.credits ?? summed
 }
 
 export async function listCreditTransactions(
@@ -200,36 +196,12 @@ export async function addCredits(
 
   await ensureUserProfile(service, userId)
 
-  let newBalance: number
-  try {
-    newBalance = await incrementCreditsBalance(service, userId, amount)
-  } catch (err) {
-    throw err instanceof Error ? err : new Error('Failed to add credits')
-  }
-
-  try {
-    await insertCreditTransaction(service, {
-      userId,
-      amount,
-      balanceAfter: newBalance,
-      type: options.type ?? 'purchase',
-      description: options.description ?? `Added ${amount} credits`,
-      paymentMethod: options.paymentMethod,
-      referenceId: options.referenceId,
-    })
-  } catch (err) {
-    if (options.referenceId && isPostgresUniqueViolation(err)) {
-      try {
-        await incrementCreditsBalance(service, userId, -amount)
-      } catch (rollbackErr) {
-        console.error('[credits] failed to roll back duplicate reference grant:', rollbackErr)
-      }
-      throw new CreditReferenceDuplicateError()
-    }
-    throw err instanceof Error ? err : new Error('Failed to record credit transaction')
-  }
-
-  return newBalance
+  return applyCreditDelta(service, userId, amount, {
+    type: options.type ?? 'purchase',
+    description: options.description ?? `Added ${amount} credits`,
+    paymentMethod: options.paymentMethod,
+    referenceId: options.referenceId,
+  })
 }
 
 export async function hasWelcomeCreditsGrant(
@@ -330,9 +302,8 @@ export async function consumeCreditForSpread(
     return { ok: false, charged: false, balance }
   }
 
-  // Claim the spread first: its UNIQUE (user_id, spread_id) stops a concurrent retry from
-  // charging twice. Then decrement atomically so a purchase landing mid-scan is never
-  // overwritten by a stale balance.
+  // Claim the spread first: UNIQUE (user_id, spread_id) stops a concurrent retry from
+  // charging twice. The debit+ledger insert is one RPC so a purchase cannot be overwritten.
   const { error: chargeError } = await service.from('digifi_spread_charges').insert({
     user_id: userId,
     spread_id: input.spreadId,
@@ -350,7 +321,11 @@ export async function consumeCreditForSpread(
 
   let newBalance: number
   try {
-    newBalance = await incrementCreditsBalance(service, userId, -1)
+    newBalance = await applyCreditDelta(service, userId, -1, {
+      type: 'scan',
+      description: 'Digifi spread scan',
+      spreadId: input.spreadId,
+    })
   } catch (err) {
     const { error: releaseError } = await service
       .from('digifi_spread_charges')
@@ -366,16 +341,64 @@ export async function consumeCreditForSpread(
     throw err instanceof Error ? err : new Error('Failed to consume credit')
   }
 
-  await insertCreditTransaction(service, {
-    userId,
-    amount: -1,
-    balanceAfter: newBalance,
-    type: 'scan',
-    description: 'Digifi spread scan',
-    spreadId: input.spreadId,
-  })
-
   return { ok: true, charged: true, balance: newBalance }
+}
+
+export async function refundSpreadScanCredit(
+  service: ServiceClient,
+  userId: string,
+  spreadId: string
+): Promise<RefundSpreadScanCreditResult> {
+  await ensureUserProfile(service, userId)
+
+  const { data: existing, error: existingError } = await service
+    .from('digifi_spread_charges')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('spread_id', spreadId)
+    .maybeSingle()
+
+  if (existingError) {
+    throw new Error(`Failed to check spread charge: ${existingError.message}`)
+  }
+
+  if (!existing) {
+    return { ok: true, refunded: false, balance: await getCreditsBalance(service, userId) }
+  }
+
+  let newBalance: number
+  try {
+    newBalance = await applyCreditDelta(service, userId, 1, {
+      type: 'refund',
+      description: 'Digifi scan refund',
+      spreadId,
+      referenceId: `scan_refund:${userId}:${spreadId}`,
+    })
+  } catch (err) {
+    if (err instanceof CreditReferenceDuplicateError) {
+      await deleteSpreadCharge(service, userId, spreadId)
+      return { ok: true, refunded: false, balance: await getCreditsBalance(service, userId) }
+    }
+    throw err instanceof Error ? err : new Error('Failed to refund scan credit')
+  }
+
+  await deleteSpreadCharge(service, userId, spreadId)
+  return { ok: true, refunded: true, balance: newBalance }
+}
+
+async function deleteSpreadCharge(
+  service: ServiceClient,
+  userId: string,
+  spreadId: string
+): Promise<void> {
+  const { error } = await service
+    .from('digifi_spread_charges')
+    .delete()
+    .eq('user_id', userId)
+    .eq('spread_id', spreadId)
+  if (error) {
+    console.error('[credits] failed to release spread charge after refund:', error.message)
+  }
 }
 
 export async function linkSpreadChargeToScanSession(

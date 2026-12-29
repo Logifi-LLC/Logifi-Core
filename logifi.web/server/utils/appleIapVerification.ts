@@ -76,13 +76,22 @@ UKqK1drk/NAJBzewdXUh
   return [appleRootCAG3, appleIncRootCertificate]
 }
 
+export function resolveAppleIapEnvironment(
+  env: string | undefined
+): 'production' | 'sandbox' {
+  const normalized = env?.trim().toLowerCase()
+  if (normalized === 'production' || normalized === 'sandbox') {
+    return normalized
+  }
+  throw new Error(
+    'APPLE_IAP_ENVIRONMENT must be exactly "production" or "sandbox"'
+  )
+}
+
 async function getEnvironment(): Promise<Environment> {
   const lib = await loadAppleLibrary()
-  const env = process.env.APPLE_IAP_ENVIRONMENT
-  if (env === 'production') {
-    return lib.Environment.PRODUCTION
-  }
-  return lib.Environment.SANDBOX
+  const resolved = resolveAppleIapEnvironment(process.env.APPLE_IAP_ENVIRONMENT)
+  return resolved === 'production' ? lib.Environment.PRODUCTION : lib.Environment.SANDBOX
 }
 
 function getBundleId(): string {

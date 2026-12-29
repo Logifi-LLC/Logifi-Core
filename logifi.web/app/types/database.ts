@@ -1414,6 +1414,18 @@ export type Database = {
         }
         Returns: number
       }
+      service_apply_credit_delta: {
+        Args: {
+          p_user_id: string
+          p_delta: number
+          p_type: string
+          p_description?: string | null
+          p_spread_id?: string | null
+          p_payment_method?: string | null
+          p_reference_id?: string | null
+        }
+        Returns: number
+      }
       purge_user_data_for_account_deletion: {
         Args: {
           p_user_id: string

@@ -17,7 +17,7 @@ import {
   findRemarksMergeSuspects,
   formatPageFooterDropMessage,
 } from '../../../app/utils/digifiScanRowReview'
-import { assertCanScanSpread } from '../../utils/creditsBalance'
+import { assertCanScanSpread, consumeCreditForSpread, refundSpreadScanCredit } from '../../utils/creditsBalance'
 import { buildDigifiScanSessionPayload } from '../../utils/digifiScanPayload'
 import { finalizeDigifiScanBilling } from '../../utils/digifiScanBilling'
 import { loadDigifiFewShotExamples } from '../../utils/digifiFewShot'
@@ -169,6 +169,17 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const reservedCredit = await consumeCreditForSpread(service, userId, {
+    spreadId: meta.spreadId,
+    layout: meta.layout,
+  })
+  if (!reservedCredit.ok) {
+    throw createError({
+      statusCode: 402,
+      statusMessage: 'Insufficient credits. Add pages from your dashboard.',
+    })
+  }
+
   mark('afterCreditCheck')
 
   const scanId = randomUUID()
@@ -262,6 +273,14 @@ export default defineEventHandler(async (event) => {
     })
     mark('afterExtract')
   } catch (e) {
+    if (reservedCredit.charged) {
+      try {
+        await refundSpreadScanCredit(service, userId, meta.spreadId)
+      } catch (refundError) {
+        console.error('[digifi] failed to refund credit after scan error:', refundError)
+      }
+    }
+
     if (scanSessionStubCreated && service) {
       const { error: rollbackError } = await service
         .from('digifi_scan_sessions')
@@ -466,14 +485,37 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  if (sessionPersistError && reservedCredit.charged) {
+    try {
+      const refund = await refundSpreadScanCredit(service, userId, meta.spreadId)
+      reservedCredit.balance = refund.balance
+      reservedCredit.charged = false
+    } catch (refundError) {
+      console.error('[digifi] failed to refund credit after persist error:', refundError)
+    }
+  }
+
   let creditResult = await finalizeDigifiScanBilling(service, userId, {
     spreadId: meta.spreadId,
     layout: meta.layout,
     pageSide: meta.pageSide,
     scanId,
     insertError: sessionPersistError,
-    fallbackBalance: scanEligibility.balance,
+    fallbackBalance: reservedCredit.balance,
   })
+  if (!sessionPersistError) {
+    creditResult = {
+      ...creditResult,
+      charged: creditResult.charged || reservedCredit.charged,
+      balance: creditResult.balance,
+    }
+  } else {
+    creditResult = {
+      ok: true,
+      charged: false,
+      balance: reservedCredit.balance,
+    }
+  }
 
   const totalMs = Date.now() - requestStartedAt
   const extractMs = t.afterExtract && t.extractStart ? t.afterExtract - t.extractStart : undefined
