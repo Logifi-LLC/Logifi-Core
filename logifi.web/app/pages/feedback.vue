@@ -189,7 +189,7 @@
               v-model="form.message"
               required
               rows="5"
-              maxlength="2000"
+              maxlength="1500"
               placeholder="Describe your bug report or feature idea..."
               :class="[
                 'w-full px-4 py-3 rounded-xl border font-quicksand resize-y focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all',

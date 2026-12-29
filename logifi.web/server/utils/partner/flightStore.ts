@@ -15,6 +15,14 @@ export class PartnerHashUnreadError extends Error {
   }
 }
 
+/** The row version changed between the pre-write read and the UPDATE. */
+export class PartnerPilotEditedError extends Error {
+  constructor() {
+    super('partner_pilot_edited')
+    this.name = 'PartnerPilotEditedError'
+  }
+}
+
 export type StoredFlight = {
   id: string
   userId: string
@@ -30,6 +38,8 @@ export type StoredFlight = {
   pendingInstructorId: string | null
   meters: Record<string, unknown> | null
   snapshot: PartnerFlightSnapshot
+  /** Version observed before UPDATE; the RPC aborts when the stored row differs. */
+  expectedVersion?: number
 }
 
 export type PendingReviewInput = {
@@ -57,6 +67,11 @@ export interface PartnerFlightStore {
   hashBasis(fields: HashBasis): Promise<string>
   findExact(userId: string, importSource: string, externalId: string): Promise<StoredFlight | null>
   findById(userId: string, entryId: string): Promise<StoredFlight | null>
+  findDeletedExternal(
+    userId: string,
+    importSource: string,
+    externalId: string
+  ): Promise<{ entryId: string } | null>
   listOnDate(userId: string, date: string): Promise<StoredFlight[]>
   insert(flight: StoredFlight): Promise<StoredFlight>
   update(flight: StoredFlight): Promise<StoredFlight>

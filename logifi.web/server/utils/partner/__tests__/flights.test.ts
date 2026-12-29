@@ -170,6 +170,15 @@ describe('partner flights', () => {
     expect(sql).toContain('REVOKE ALL ON FUNCTION public.partner_commit_log_entry(text, jsonb) FROM anon, authenticated')
     expect(sql).not.toContain('GRANT EXECUTE ON FUNCTION public.partner_commit_log_entry(text, jsonb) TO anon')
     expect(sql).not.toContain('GRANT EXECUTE ON FUNCTION public.partner_commit_log_entry(text, jsonb) TO authenticated')
+
+    const versionSql = readFileSync(
+      join(process.cwd(), 'supabase/migrations/20261229133100_partner_deleted_externals.sql'),
+      'utf8'
+    )
+    expect(versionSql).toContain('partner_deleted_externals')
+    expect(versionSql).toContain("import_source LIKE 'partner:%'")
+    expect(versionSql).toContain('expected_version')
+    expect(versionSql).toContain('AND log_entries.version = v_expected')
   })
 
   it('returns unchanged for an identical signed row and does not open a review', async () => {
@@ -250,6 +259,44 @@ describe('partner flights', () => {
     const result = await applyPartnerFlight(memory.store, context, input(), [], 0)
     expect(result).toMatchObject({ status: 'needs_review', reason: 'heuristic_match' })
     expect(memory.flights).toHaveLength(1)
+  })
+
+  it('sends a re-push of a deleted partner flight to review and does not recreate it', async () => {
+    const memory = createMemoryFlightStore()
+    memory.deletedExternals.push({
+      userId: USER,
+      importSource: 'partner:northwind',
+      externalId: 'nw-leg-1001',
+      entryId: '77777777-7777-4777-8777-777777777777',
+      deletedAt: NOW.toISOString(),
+    })
+    const result = await applyPartnerFlight(memory.store, context, input(), [], 0)
+    expect(result).toMatchObject({ status: 'needs_review', reason: 'deleted', httpStatus: 202 })
+    expect(memory.flights).toHaveLength(0)
+    expect(memory.reviews).toHaveLength(1)
+  })
+
+  it('does not overwrite a partner row whose version changed after the pre-write read', async () => {
+    const memory = createMemoryFlightStore()
+    const original = input()
+    await applyPartnerFlight(memory.store, context, original, [], 0)
+    const remarks = memory.flights[0]?.snapshot.remarks
+    const inner = memory.store.update.bind(memory.store)
+    memory.store.update = async (flight) => {
+      memory.flights[0]!.version += 1
+      memory.flights[0]!.dataHash = 'pilot-mid-push'
+      return inner(flight)
+    }
+    const result = await applyPartnerFlight(
+      memory.store,
+      context,
+      input({ remarks: 'Partner overwrite after the pilot saved.' }),
+      [],
+      0
+    )
+    expect(result).toMatchObject({ status: 'needs_review', reason: 'pilot_edited', httpStatus: 202 })
+    expect(memory.flights[0]?.snapshot.remarks).toBe(remarks)
+    expect(memory.flights[0]?.dataHash).toBe('pilot-mid-push')
   })
 
   it('retries a unique-index race and updates the existing row', async () => {

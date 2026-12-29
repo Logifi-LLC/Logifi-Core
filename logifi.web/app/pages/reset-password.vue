@@ -55,7 +55,7 @@
                   type="password"
                   autocomplete="new-password"
                   required
-                  minlength="6"
+                  :minlength="MIN_PASSWORD_LENGTH"
                   class="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-base text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   placeholder="••••••••"
                 />
@@ -77,7 +77,7 @@
                   type="password"
                   autocomplete="new-password"
                   required
-                  minlength="6"
+                  :minlength="MIN_PASSWORD_LENGTH"
                   class="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-base text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   placeholder="••••••••"
                 />
@@ -113,6 +113,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useAuth } from '~/composables/useAuth'
 import { useToast } from '~/composables/useToast'
+import { MIN_PASSWORD_LENGTH } from '~/utils/accountCredentialUpdate'
 
 const { isPasswordRecoverySession, completePasswordReset } = useAuth()
 const { showToast } = useToast()
@@ -124,7 +125,7 @@ const formError = ref<string | null>(null)
 const submitting = ref(false)
 
 const isFormValid = computed(() => {
-  if (newPassword.value.length < 6 || confirmPassword.value.length < 6) return false
+  if (newPassword.value.length < MIN_PASSWORD_LENGTH || confirmPassword.value.length < MIN_PASSWORD_LENGTH) return false
   return newPassword.value === confirmPassword.value
 })
 
@@ -137,8 +138,8 @@ onMounted(async () => {
 
 const handleSubmit = async () => {
   formError.value = null
-  if (newPassword.value.length < 6) {
-    formError.value = 'Password must be at least 6 characters.'
+  if (newPassword.value.length < MIN_PASSWORD_LENGTH) {
+    formError.value = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
     return
   }
   if (newPassword.value !== confirmPassword.value) {
