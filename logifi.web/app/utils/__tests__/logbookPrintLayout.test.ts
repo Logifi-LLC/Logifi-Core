@@ -209,6 +209,19 @@ describe('entryToPaperRow', () => {
     const none = entryToPaperRow(entry({ id: 'N', date: '2024-04-03', route: 'V25', remarks: 'Pattern' }))
     expect(none.routeRemarks).toBe('V25 · Pattern')
   })
+
+  it('uses simulator device hours for the total column when total is blank', () => {
+    const row = entryToPaperRow(
+      entry({
+        id: 'SIM',
+        date: '2024-04-10',
+        logbookType: 'simulator',
+        aircraftMakeModel: 'CAE 7000 FFS',
+        flightTime: times({ total: null, ffs: 1.5 }),
+      })
+    )
+    expect(row.total).toBe(1.5)
+  })
 })
 
 describe('formatPaperHours', () => {

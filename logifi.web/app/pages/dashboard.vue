@@ -8041,7 +8041,7 @@ function handleAppResume(): void {
   void autoUnparkTransientFailures(user.value.id)
   void processQueue({ silent: true })
   void flushPendingProfileAndCrewWrites()
-  if (!isMigrating.value) {
+  if (!isMigrating.value && !importBusy.value && !isBulkLoadInProgress.value) {
     void loadEntries({ mode: 'delta', skipIfFresh: true })
   }
 }
@@ -10360,7 +10360,7 @@ async function saveInlineEdit(): Promise<boolean> {
         performance: updatedEntry.performance,
         oooi: updatedEntry.oooi || null,
         meters: updatedEntry.meters || null,
-        flagged: oldEntryData?.flagged ?? updatedEntry.flagged ?? false,
+        flagged: updatedEntry.flagged ?? oldEntryData?.flagged ?? false,
         signature_pending:
           pendingSaveSigningIntent.value === 'later'
             ? true
@@ -12989,6 +12989,10 @@ async function proceedWithImport(includeDuplicates: boolean): Promise<void> {
       }
     }
     showToast(message, { type: result.errors.length > 0 ? 'error' : 'success' })
+
+    if (importedEndorsementDisplay.value.length > 0 || importPreviewMetadata.value?.detectedSource === 'json') {
+      void refreshFlightSignatures()
+    }
 
     cancelImport()
   } catch (error) {
@@ -17597,6 +17601,10 @@ async function removeEntry(id: string): Promise<void> {
     }
   }
 
+  if (existsOnServer && userId && isValidUUID(supabaseId)) {
+    await insertLogEntryTombstone(userId, supabaseId)
+  }
+
   await removeLocal()
 
   if (!existsOnServer) {
@@ -17876,7 +17884,16 @@ function preferPinnedResolvedEntry(entries: LogEntry[]): LogEntry[] {
 }
 
 function assignLogEntries(entries: LogEntry[]): void {
-  const sorted = sortEntriesByDateAndOOOI(preferPinnedResolvedEntry(entries))
+  let incoming = entries
+  const openId = expandedEntryId.value
+  const draft = inlineEditEntry.value
+  if (openId && draft) {
+    incoming = entries.map((entry) => (entry.id === openId ? draft : entry))
+    if (!entries.some((entry) => entry.id === openId)) {
+      incoming = [...incoming, draft]
+    }
+  }
+  const sorted = sortEntriesByDateAndOOOI(preferPinnedResolvedEntry(incoming))
   if (isIos.value && (isCatalogDrawerOpen.value || showSettingsModal.value)) {
     deferredLogEntries.value = sorted
     return
