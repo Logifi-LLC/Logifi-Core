@@ -11,6 +11,13 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const repoRoot = join(__dirname, '..', '..')
+const scriptPath = fileURLToPath(import.meta.url)
+
+const REPO_LOCKFILES = [
+  'pnpm-lock.yaml',
+  'logifi.web/pnpm-lock.yaml',
+  'package-lock.json',
+]
 
 function run(cmd, args, opts = {}) {
   try {
@@ -49,12 +56,6 @@ if (repoDependencyScanOnly) {
 const gitleaksBin = toolPath('GITLEAKS_BIN', 'gitleaks')
 
 const gitleaksConfig = join(repoRoot, '.gitleaks.toml')
-
-const REPO_LOCKFILES = [
-  'pnpm-lock.yaml',
-  'logifi.web/pnpm-lock.yaml',
-  'package-lock.json',
-]
 
 /** @typedef {{ id: string, package: string, version: string, lockfile: string, level: string }} OsvFinding */
 
@@ -544,6 +545,17 @@ try {
     process.exit(1)
   }
   console.log('OK osv-scanner passes on clean fixture lockfile')
+
+  const scanOnlyEntry = run(process.execPath, [scriptPath, '--repo-dependency-scan-only'], {
+    cwd: repoRoot,
+    env: { ...process.env, OSV_SCANNER_BIN: osvScannerBin },
+  })
+  if (!scanOnlyEntry.ok || !scanOnlyEntry.stdout.includes('OK repository dependency scan')) {
+    console.error('expected --repo-dependency-scan-only entry path to succeed')
+    console.error(scanOnlyEntry.stderr || scanOnlyEntry.stdout)
+    process.exit(1)
+  }
+  console.log('OK --repo-dependency-scan-only entry path')
 
   const logOpts = process.env.SECURITY_VERIFY_LOG_OPTS ?? '-n 1'
   const repoSecrets = run(
