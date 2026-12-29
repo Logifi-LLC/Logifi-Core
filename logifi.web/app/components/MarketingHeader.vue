@@ -163,6 +163,8 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 
 export type MarketingActivePage =
   | 'home'
+  | 'digifi'
+  | 'plat'
   | 'integrations'
   | 'pricing'
   | 'developers'

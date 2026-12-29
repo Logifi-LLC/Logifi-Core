@@ -120,6 +120,9 @@
                 <NuxtLink to="/paper-logbook-conversion" class="mt-2 block text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors">
                   Paper logbook conversion
                 </NuxtLink>
+                <NuxtLink to="/plat" class="mt-2 block text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors">
+                  Plat done-for-you digitization
+                </NuxtLink>
               </p>
             </div>
 

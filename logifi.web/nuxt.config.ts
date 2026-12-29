@@ -152,6 +152,10 @@ export default defineNuxtConfig({
     digifiProvider: process.env.NUXT_DIGIFI_PROVIDER || process.env.DIGIFI_PROVIDER || '',
     digifiOpenrouterModel:
       process.env.NUXT_DIGIFI_OPENROUTER_MODEL || process.env.DIGIFI_OPENROUTER_MODEL || '',
+    digifiOpenrouterPlatModel:
+      process.env.NUXT_DIGIFI_OPENROUTER_PLAT_MODEL ||
+      process.env.DIGIFI_OPENROUTER_PLAT_MODEL ||
+      '',
     digifiOpenrouterProviders:
       process.env.NUXT_DIGIFI_OPENROUTER_PROVIDERS || process.env.DIGIFI_OPENROUTER_PROVIDERS || '',
     digifiModel: process.env.NUXT_DIGIFI_MODEL || process.env.DIGIFI_MODEL || 'gemini-3.8-flash',

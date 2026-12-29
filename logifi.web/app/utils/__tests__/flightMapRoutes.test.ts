@@ -23,7 +23,7 @@ import {
   splitLineAtDateline,
   type FlightMapAirportResolver,
 } from '../flightMapRoutes'
-import { getEntrySourceCategory } from '../entrySourceCategory'
+import { ENTRY_SOURCE_LEGEND, getEntrySourceCategory } from '../entrySourceCategory'
 import {
   createEmptyFlightTime,
   createEmptyPerformance,
@@ -227,6 +227,21 @@ describe('getEntrySourceCategory', () => {
     )
     expect(getEntrySourceCategory(entry({ importSource: 'flica_aerodatabox', isImported: true }))).toBe(
       'autofi_partner'
+    )
+    expect(getEntrySourceCategory(entry({ importSource: 'logbook_builder', isImported: true }))).toBe(
+      'logbook_builder'
+    )
+    expect(
+      getEntrySourceCategory(entry({ importSource: 'plat', isImported: true, isPlat: true }))
+    ).toBe('logbook_builder')
+    expect(getEntrySourceCategory(entry({ importSource: 'plat', isImported: true }))).toBe(
+      'logbook_builder'
+    )
+  })
+
+  it('labels the Digifi and Plat map legend with the shared green bucket', () => {
+    expect(ENTRY_SOURCE_LEGEND.find((item) => item.id === 'logbook_builder')?.label).toBe(
+      'Digifi / Plat'
     )
   })
 })

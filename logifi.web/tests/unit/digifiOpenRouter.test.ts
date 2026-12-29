@@ -62,6 +62,16 @@ describe('buildOpenRouterChatRequest', () => {
     expect(body).not.toHaveProperty('temperature')
     expect(body).not.toHaveProperty('top_p')
     expect(body.provider).toEqual({ only: ['google-ai-studio'], allow_fallbacks: false })
+    const carbon = buildOpenRouterChatRequest(
+      'google/gemini-4-carbon',
+      'Transcribe fictional page.',
+      overviewImage,
+      [],
+      4096,
+      'low',
+      ['google-ai-studio']
+    )
+    expect(carbon.provider).toEqual({ only: ['google-ai-studio'], allow_fallbacks: false })
     expect(body.messages).toEqual([
       {
         role: 'user',
@@ -145,6 +155,7 @@ describe('OpenRouter chat completion', () => {
       openrouterApiKey: '',
       digifiProvider: '',
       digifiOpenrouterModel: '',
+      digifiOpenrouterPlatModel: '',
       digifiOpenrouterProviders: '',
       geminiApiKey: '',
       anthropicApiKey: '',

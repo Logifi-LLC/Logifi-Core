@@ -17,6 +17,12 @@
       @logout="$emit('logout')"
     />
 
+    <SettingsPlatAdminView
+      v-else-if="currentFrame === 'plat-admin'"
+      :is-dark-mode="isDarkMode"
+      @close="$emit('close')"
+    />
+
     <SettingsProfileTab
       v-else-if="currentFrame === 'profile'"
       :profile="profile"
@@ -187,6 +193,7 @@
 import { computed } from 'vue'
 import SettingsStackShell from './SettingsStackShell.vue'
 import SettingsRootView from './SettingsRootView.vue'
+import SettingsPlatAdminView from './SettingsPlatAdminView.vue'
 import SettingsChangeEmailView from './SettingsChangeEmailView.vue'
 import SettingsChangePasswordView from './SettingsChangePasswordView.vue'
 import SettingsProfileTab, { type PilotProfileForm } from './tabs/SettingsProfileTab.vue'
