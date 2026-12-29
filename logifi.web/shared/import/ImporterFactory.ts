@@ -1,5 +1,6 @@
 import { CustomCsvImporterDriver } from './drivers/CustomCsvImporterDriver'
 import { ForeFlightImporterDriver } from './drivers/ForeFlightImporterDriver'
+import { LogifiNativeImporterDriver } from './drivers/LogifiNativeImporterDriver'
 import { LogTenImporterDriver } from './drivers/LogTenImporterDriver'
 import { MyFlightBookImporterDriver } from './drivers/MyFlightBookImporterDriver'
 import type { ImportProviderKey, ProviderImporter, ProviderParseResult } from './types'
@@ -15,6 +16,7 @@ const DRIVERS: Record<ImportProviderKey, ProviderImporter> = {
   foreflight: ForeFlightImporterDriver,
   myflightbook: MyFlightBookImporterDriver,
   logten: LogTenImporterDriver,
+  logifi_native: LogifiNativeImporterDriver,
   custom_csv: CustomCsvImporterDriver,
 }
 

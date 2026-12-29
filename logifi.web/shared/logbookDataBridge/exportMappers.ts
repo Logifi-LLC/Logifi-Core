@@ -167,6 +167,7 @@ export const GENERIC_HEADERS = [
 
 export const LOGIFI_NATIVE_HEADERS = [
   'Date',
+  'Entry ID',
   'Role',
   'PIC Name',
   'SIC Name',
@@ -478,6 +479,7 @@ export function mapEntryToLogifiNativeRow(entry: LogEntry): string[] {
   const folded = absorbQualificationTags(entry)
   return [
     formatLogifiNativeDate(entry.date),
+    entry.id || '',
     entry.role || '',
     entry.picName?.trim() || '',
     entry.sicName?.trim() || '',

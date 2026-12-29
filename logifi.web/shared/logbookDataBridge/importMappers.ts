@@ -817,6 +817,11 @@ function applyLogifiNativeCsvFields(
       rawEntry.import_metadata
   )
   if (importMetadata) entry.importMetadata = importMetadata
+
+  const entryId = findFieldValue(rawEntry, ['Entry ID', 'ID', 'id'])
+  if (entryId && entryId.length <= 128 && !/[<>\r\n]/.test(entryId)) {
+    entry.id = entryId
+  }
 }
 
 export function mapRawRowToLogEntry(
