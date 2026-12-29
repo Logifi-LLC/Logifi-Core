@@ -238,8 +238,12 @@ function formatLogifiBoolean(value: boolean | null | undefined): string {
   return value ? 'Yes' : 'No'
 }
 
+/** Up to four decimals so native CSV round-trip keeps clock minutes (e.g. 1.3833). */
 function formatLogifiHours(value: number | null | undefined): string {
-  return formatDecimalHours(value, { emptyWhenNull: true })
+  if (value === null || value === undefined || Number.isNaN(value)) return ''
+  const snapped = Math.round(Number(value) * 10_000) / 10_000
+  const text = snapped.toFixed(4).replace(/\.?0+$/, '')
+  return text.includes('.') ? text : `${text}.0`
 }
 
 function formatLogifiCount(value: number | null | undefined): string {

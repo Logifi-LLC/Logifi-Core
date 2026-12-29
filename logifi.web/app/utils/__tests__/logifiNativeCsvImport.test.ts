@@ -9,8 +9,10 @@ import {
   type LogEntry,
 } from '../logbookTypes'
 import { LOGIFI_NATIVE_HEADERS, mapEntryToLogifiNativeRow } from '../../../shared/logbookDataBridge/exportMappers'
-import { buildHeaderRowObject } from '../../../shared/logbookDataBridge/exportService'
+import { buildHeaderRowObject, exportToLogifiNative } from '../../../shared/logbookDataBridge/exportService'
+import { ingestBridgeFile } from '../../../shared/logbookDataBridge/importService'
 import { mapRawRowToLogEntry } from '../../../shared/logbookDataBridge/importMappers'
+import { parseImportDuration } from '../../../shared/logbookDataBridge/formatters'
 import { prepareAmendmentLinksForInsert } from '../logEntryAmendments'
 
 function entry(overrides: Partial<LogEntry>): LogEntry {
@@ -46,6 +48,30 @@ function entry(overrides: Partial<LogEntry>): LogEntry {
 }
 
 describe('Logifi native CSV entry ID', () => {
+  it('round-trips exact minute hours through native CSV export and import', () => {
+    const exactTotal = 1.3833
+    const original = entry({
+      id: 'minute-round-trip',
+      flightTime: { ...createEmptyFlightTime(), total: exactTotal, pic: exactTotal },
+    })
+
+    const exported = exportToLogifiNative([original])
+    const ingested = ingestBridgeFile(exported.content, { source: 'logifi-native' })
+
+    expect(ingested.entries).toHaveLength(1)
+    expect(ingested.entries[0]?.flightTime.total).toBe(exactTotal)
+    expect(ingested.entries[0]?.flightTime.pic).toBe(exactTotal)
+
+    const row = buildHeaderRowObject(LOGIFI_NATIVE_HEADERS, mapEntryToLogifiNativeRow(original))
+    expect(row['Total Flight Time']).toBe('1.3833')
+    expect(parseImportDuration('1.3833')).toBe(1.4)
+    expect(parseImportDuration('1.3833', { exactMinutes: true })).toBe(1.3833)
+
+    const mapped = mapRawRowToLogEntry(row, { source: 'logifi-native' })
+    expect(mapped?.flightTime.total).toBe(exactTotal)
+    expect(mapped?.flightTime.pic).toBe(exactTotal)
+  })
+
   it('exports Entry ID and reimports the same id and amendment link', () => {
     const original = entry({ id: 'orig-1', flightTime: { ...createEmptyFlightTime(), total: 1.5, pic: 1.5 } })
     const amendment = entry({

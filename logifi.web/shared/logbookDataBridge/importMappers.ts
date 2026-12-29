@@ -20,6 +20,18 @@ import {
 import { parseLogtenApproach1 } from './logtenDynamicExport'
 import { looksLikePersonName } from '../looksLikePersonName'
 
+const LOGIFI_NATIVE_EXACT_DURATION = { exactMinutes: true } as const
+
+function parseImportDurationForSource(
+  value: number | null | string | undefined,
+  source?: BridgeSource
+): number | null {
+  return parseImportDuration(
+    value,
+    source === 'logifi-native' ? LOGIFI_NATIVE_EXACT_DURATION : undefined
+  )
+}
+
 /** True when a CSV/JSON key is present, including a blank cell. */
 export function hasField(
   rawEntry: Record<string, unknown>,
@@ -296,20 +308,25 @@ const NESTED_DURATION_KEYS = [
 /** JSON / native Logifi rows often carry hours on flightTime.* rather than flat columns. */
 function applyNestedDurationFields(
   entry: LogEntry,
-  rawEntry: Record<string, unknown>
+  rawEntry: Record<string, unknown>,
+  source?: BridgeSource
 ): void {
   const nested = rawEntry.flightTime
   if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
     const ft = nested as Record<string, unknown>
     for (const key of NESTED_DURATION_KEYS) {
       if (entry.flightTime[key] != null) continue
-      const parsed = parseImportDuration(ft[key] as number | string | null | undefined)
+      const parsed = parseImportDurationForSource(
+        ft[key] as number | string | null | undefined,
+        source
+      )
       if (parsed != null) entry.flightTime[key] = parsed
     }
   }
   if (entry.categoryClassTime == null && rawEntry.categoryClassTime != null) {
-    entry.categoryClassTime = parseImportDuration(
-      rawEntry.categoryClassTime as number | string | null | undefined
+    entry.categoryClassTime = parseImportDurationForSource(
+      rawEntry.categoryClassTime as number | string | null | undefined,
+      source
     )
   }
 }
@@ -665,7 +682,10 @@ function readNativeMeters(rawEntry: Record<string, unknown>): MeterReadings | un
   for (const column of NATIVE_METER_COLUMNS) {
     if (!hasField(rawEntry, [...column.names])) continue
     seen = true
-    meters[column.key] = parseImportDuration(findFieldValue(rawEntry, [...column.names]))
+    meters[column.key] = parseImportDuration(
+      findFieldValue(rawEntry, [...column.names]),
+      LOGIFI_NATIVE_EXACT_DURATION
+    )
   }
   if (!seen || !metersHasValue(meters)) return undefined
   return meters
@@ -734,7 +754,8 @@ function applyLogifiNativeCsvFields(
 
   if (hasField(rawEntry, NATIVE_CATEGORY_CLASS_TIME_FIELDS)) {
     entry.categoryClassTime = parseImportDuration(
-      findFieldValue(rawEntry, NATIVE_CATEGORY_CLASS_TIME_FIELDS)
+      findFieldValue(rawEntry, NATIVE_CATEGORY_CLASS_TIME_FIELDS),
+      LOGIFI_NATIVE_EXACT_DURATION
     )
   }
 
@@ -828,6 +849,10 @@ export function mapRawRowToLogEntry(
   rawEntry: Record<string, unknown>,
   options?: { source?: BridgeSource; generateId?: () => string }
 ): LogEntry | null {
+  const importSource = options?.source
+  const dur = (value: number | null | string | undefined) =>
+    parseImportDurationForSource(value, importSource)
+
   const dateStr = findDate(rawEntry)
   if (!dateStr) return null
 
@@ -842,16 +867,14 @@ export function mapRawRowToLogEntry(
 
   const { departure, destination, route } = parseRouteFields(rawEntry)
   const picTime =
-    parseImportDuration(
+    dur(
       findFieldValue(rawEntry, ['flight_pic', 'PIC', 'pic', 'PilotInCommand']) ||
         rawEntry.flight_pic ||
         rawEntry.PIC
     ) ?? 0
   const sicTime =
-    parseImportDuration(
-      findFieldValue(rawEntry, ['flight_sic', 'SIC', 'sic']) || rawEntry.flight_sic
-    ) ?? 0
-  const dualReceivedTime = parseImportDuration(
+    dur(findFieldValue(rawEntry, ['flight_sic', 'SIC', 'sic']) || rawEntry.flight_sic) ?? 0
+  const dualReceivedTime = dur(
     findFieldValue(rawEntry, [
       'flight_dualReceived',
       'DualReceived',
@@ -859,7 +882,7 @@ export function mapRawRowToLogEntry(
       'dual',
     ])
   )
-  const dualGivenTime = parseImportDuration(
+  const dualGivenTime = dur(
     findFieldValue(rawEntry, [
       'flight_dualGiven',
       'DualGiven',
@@ -877,9 +900,7 @@ export function mapRawRowToLogEntry(
   const aircraftMakeModel = resolveAircraftMakeModel(rawEntry)
   const aircraftTypeCode = findFieldValue(rawEntry, AIRCRAFT_TYPE_CODE_FIELDS)
 
-  const simulatedHours = parseImportDuration(
-    findFieldValue(rawEntry, ['SimulatedFlight', 'simulatedflight'])
-  )
+  const simulatedHours = dur(findFieldValue(rawEntry, ['SimulatedFlight', 'simulatedflight']))
   const logbookTypeRaw = findFieldValue(rawEntry, [
     'Logbook Type',
     'logbookType',
@@ -920,7 +941,7 @@ export function mapRawRowToLogEntry(
       if (label.trim()) return label
       return inferCategoryClassFromAircraftHints(aircraftTypeCode, aircraftMakeModel)
     })(),
-    categoryClassTime: parseImportDuration(
+    categoryClassTime: dur(
       findFieldValue(rawEntry, [
         'flight_totalTime',
         'Total Flight Time',
@@ -977,7 +998,7 @@ export function mapRawRowToLogEntry(
       ...createEmptyFlightTime(),
       total: hasLogtenOOOI
         ? null
-        : parseImportDuration(
+        : dur(
             findFieldValue(rawEntry, [
               'flight_totalTime',
               'Total Flight Time',
@@ -986,17 +1007,11 @@ export function mapRawRowToLogEntry(
               'total',
             ])
           ),
-      pic: parseImportDuration(
-        findFieldValue(rawEntry, ['flight_pic', 'PIC', 'pic', 'PilotInCommand'])
-      ),
-      sic: parseImportDuration(
-        findFieldValue(rawEntry, ['flight_sic', 'SIC', 'sic'])
-      ),
+      pic: dur(findFieldValue(rawEntry, ['flight_pic', 'PIC', 'pic', 'PilotInCommand'])),
+      sic: dur(findFieldValue(rawEntry, ['flight_sic', 'SIC', 'sic'])),
       dual: dualReceivedTime,
-      solo: parseImportDuration(
-        findFieldValue(rawEntry, ['flight_solo', 'Solo', 'Solo Time', 'solo'])
-      ),
-      night: parseImportDuration(
+      solo: dur(findFieldValue(rawEntry, ['flight_solo', 'Solo', 'Solo Time', 'solo'])),
+      night: dur(
         findFieldValue(rawEntry, [
           'flight_nightTime',
           'flight_night',
@@ -1004,10 +1019,8 @@ export function mapRawRowToLogEntry(
           'Night Time',
         ])
       ),
-      nvg: parseImportDuration(
-        findFieldValue(rawEntry, ['NVG', 'nvg', 'Night Vision Goggle'])
-      ),
-      actualInstrument: parseImportDuration(
+      nvg: dur(findFieldValue(rawEntry, ['NVG', 'nvg', 'Night Vision Goggle'])),
+      actualInstrument: dur(
         findFieldValue(rawEntry, [
           'flight_actualInstrument',
           'ActualInstrument',
@@ -1019,7 +1032,7 @@ export function mapRawRowToLogEntry(
         ])
       ),
       dualGiven: dualGivenTime,
-      crossCountry: parseImportDuration(
+      crossCountry: dur(
         findFieldValue(rawEntry, [
           'flight_crossCountry',
           'CrossCountry',
@@ -1028,7 +1041,7 @@ export function mapRawRowToLogEntry(
           'X-C',
         ])
       ),
-      simulatedInstrument: parseImportDuration(
+      simulatedInstrument: dur(
         findFieldValue(rawEntry, [
           'flight_simulatedInstrument',
           'SimulatedInstrument',
@@ -1095,7 +1108,7 @@ export function mapRawRowToLogEntry(
     }
   }
 
-  applyNestedDurationFields(entry, rawEntry)
+  applyNestedDurationFields(entry, rawEntry, importSource)
 
   const isVoid = parseImportBoolean(
     findFieldValue(rawEntry, ['Is Void', 'isVoid', 'is_void'])
