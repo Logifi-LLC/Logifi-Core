@@ -265,6 +265,34 @@ export function useLogbookBuilderGrid() {
     rowCount.value = n
   }
 
+  function countNonemptyRowsFrom(index: number): number {
+    let count = 0
+    for (let i = index; i < rows.value.length; i++) {
+      if (rowHasAnyCell(i)) count += 1
+    }
+    return count
+  }
+
+  function trySetRowCount(n: number, confirmDrop: (message: string) => boolean): boolean {
+    const clamped = Math.min(100, Math.max(1, Math.trunc(n)))
+    const prev = rows.value.length
+    if (clamped === prev) {
+      rowCount.value = clamped
+      return true
+    }
+    if (clamped < prev) {
+      const nonemptyDropped = countNonemptyRowsFrom(clamped)
+      if (nonemptyDropped > 0) {
+        const ok = confirmDrop(
+          `Set rows to ${clamped}? ${nonemptyDropped} row(s) with data will be removed.`
+        )
+        if (!ok) return false
+      }
+    }
+    setRowCount(clamped)
+    return true
+  }
+
   function addRow(count = 1) {
     setRowCount(rows.value.length + count)
   }
@@ -585,6 +613,8 @@ export function useLogbookBuilderGrid() {
     setDigifiCellMeta,
     noteDigifiCellManualEdit,
     setRowCount,
+    trySetRowCount,
+    rowHasAnyCell,
     addRow,
     addColumn,
     removeColumn,
