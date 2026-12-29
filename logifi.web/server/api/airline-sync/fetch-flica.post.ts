@@ -17,13 +17,13 @@ import {
 import {
   filterAirlineLegsWithStats,
   overlayFlicaPairingLegs,
-  parseFlicaSchedule,
+  parseFlicaScheduleMonthPages,
   summarizeFlicaHtml,
   FLICA_DEFAULT_NOW_ZONE,
 } from '../../utils/flicaParse'
 import {
   fetchFlicaPairingOverlays,
-  fetchScheduleHtml,
+  fetchFlicaScheduleMonthPages,
   loginFlica,
   FlicaClientError,
   type FlicaSession,
@@ -343,7 +343,7 @@ export default defineEventHandler(async (event) => {
   const includeScheduled = body.includeScheduled === true
   const includeDeadheads = body.includeDeadheads === true
 
-  let scheduleHtml: string
+  let scheduleMonthPages: Awaited<ReturnType<typeof fetchFlicaScheduleMonthPages>> = []
   let session!: FlicaSession
   try {
     session = await loginFlica({
@@ -351,7 +351,7 @@ export default defineEventHandler(async (event) => {
       username: integration.username,
       password,
     })
-    scheduleHtml = await fetchScheduleHtml(session, {
+    scheduleMonthPages = await fetchFlicaScheduleMonthPages(session, {
       dateFrom,
       dateTo,
       tripIdPattern: portal.tripIdPattern,
@@ -384,9 +384,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 502, statusMessage: message })
   }
 
-  const defaultYear = parseInt(dateFrom.slice(0, 4), 10)
+  const scheduleHtml = scheduleMonthPages.map((page) => page.html).join('\n')
   const parseOpts = {
-    defaultYear: Number.isFinite(defaultYear) ? defaultYear : undefined,
     tripIdPattern: portal.tripIdPattern,
   }
   const htmlSummary = summarizeFlicaHtml(scheduleHtml, portal.tripIdPattern)
@@ -394,17 +393,22 @@ export default defineEventHandler(async (event) => {
     airline: portal.airlineCode,
     bytes: htmlSummary.bytes,
     trips: htmlSummary.tripCount,
+    months: scheduleMonthPages.length,
   })
-  let parsed = parseFlicaSchedule(scheduleHtml, parseOpts)
+  let parsed = parseFlicaScheduleMonthPages(scheduleMonthPages, parseOpts)
   try {
-    const pairingLegs = await fetchFlicaPairingOverlays(session, scheduleHtml, {
-      dateFrom,
-      dateTo,
-      defaultYear: parseOpts.defaultYear,
-      tripIdPattern: portal.tripIdPattern,
-    })
-    if (pairingLegs.length > 0) {
-      parsed = overlayFlicaPairingLegs(parsed, pairingLegs)
+    const overlayLegs: AirlineLeg[] = []
+    for (const page of scheduleMonthPages) {
+      const monthOverlays = await fetchFlicaPairingOverlays(session, page.html, {
+        dateFrom,
+        dateTo,
+        defaultYear: page.year,
+        tripIdPattern: portal.tripIdPattern,
+      })
+      overlayLegs.push(...monthOverlays)
+    }
+    if (overlayLegs.length > 0) {
+      parsed = overlayFlicaPairingLegs(parsed, overlayLegs)
     }
   } catch {
     /* month HTML is still usable */
