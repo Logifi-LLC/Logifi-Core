@@ -154,7 +154,7 @@ Both. The web app is at www.logifi.io. The iOS app has been on the App Store sin
 
 First 10 pages free
 
-Photograph your logbook pages. Digifi transcribes them for you to review and import.
+Scan your paper logbook, then send it to Logifi or LogTen.
 
 Start Scanning
 

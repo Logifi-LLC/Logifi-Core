@@ -82,9 +82,32 @@
             Scan your <span class="text-[#fdba74]">paper logbook</span>
           </h1>
           
-          <p class="max-w-2xl mx-auto text-xl text-gray-300 mb-12 leading-relaxed">
-            Photograph your logbook pages. Digifi transcribes them for you to review and import.
+          <p class="max-w-2xl mx-auto text-xl text-gray-300 mb-6 leading-relaxed">
+            Scan your paper logbook, then send it to Logifi or LogTen.
           </p>
+
+          <div class="flex items-center justify-center gap-8 mb-12" aria-hidden="true">
+            <div class="flex flex-col items-center gap-2">
+              <img
+                src="/images/app-logo.png"
+                alt=""
+                width="48"
+                height="48"
+                class="h-12 w-12 rounded-[22%] border border-gray-700/70 object-cover"
+              />
+              <span class="text-sm font-semibold text-gray-400">Logifi</span>
+            </div>
+            <div class="flex flex-col items-center gap-2">
+              <img
+                src="/images/logten-app-icon.webp"
+                alt=""
+                width="48"
+                height="48"
+                class="h-12 w-12 rounded-[22%] border border-gray-700/70 object-cover"
+              />
+              <span class="text-sm font-semibold text-gray-400">LogTen</span>
+            </div>
+          </div>
           
           <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
             <button 

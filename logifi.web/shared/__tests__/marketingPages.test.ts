@@ -306,6 +306,7 @@ describe('marketing copy pages', () => {
       ['/', 'app/components/MarketingFeatureSections.vue', 'Your hours, the moment you open the app.'],
       ['/pricing', 'app/pages/pricing.vue', 'The logbook is free.'],
       ['/pricing', 'app/pages/pricing.vue', 'Re-scanning a page that was already charged is free'],
+      ['/digifi', 'app/pages/digifi.vue', 'Scan your paper logbook, then send it to Logifi or LogTen.'],
       ['/digifi', 'app/pages/digifi.vue', 'Digifi extracts flight entries from the photos.'],
       ['/digifi', 'app/components/MarketingDigifiCostComparison.vue', 'What it costs to digitize a paper logbook'],
       ['/integrations', 'app/pages/integrations.vue', 'Connect FLICA in Settings, pick a date range, and review the legs before they import.'],
