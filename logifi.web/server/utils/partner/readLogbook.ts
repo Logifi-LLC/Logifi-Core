@@ -15,6 +15,8 @@ import {
   calculateFlightReview,
   calculateInstrumentCurrency,
   calculateNightCurrency,
+  calculatePassengerCurrencyGroups,
+  summarizePassengerCurrencyFromGroups,
 } from '../../../app/utils/currencyCalculator'
 import {
   filterEntriesForTotalsReport,
@@ -98,7 +100,8 @@ export type EndorsementRow = {
 
 export function selectEntries(entries: readonly LogEntry[], query: Pick<ReadQuery, 'from' | 'to' | 'role' | 'excludeFlightNumberPrefix'>): LogEntry[] {
   const prefix = query.excludeFlightNumberPrefix?.toUpperCase() ?? ''
-  return entries.filter((entry) => {
+  const active = filterEntriesForTotalsReport(entries)
+  return active.filter((entry) => {
     if (query.from && entry.date < query.from) return false
     if (query.to && entry.date > query.to) return false
     if (query.role && entry.role !== query.role) return false
@@ -177,9 +180,12 @@ export function totalsFor(
 export function currencyFor(entries: readonly LogEntry[], asOf: string) {
   const usable = filterEntriesForTotalsReport(entries)
   const ref = new Date(`${asOf}T12:00:00.000Z`)
+  const groups = calculatePassengerCurrencyGroups(usable, ref)
+  const pooledNight = calculateNightCurrency(usable, ref)
+  const night = summarizePassengerCurrencyFromGroups(groups, pooledNight, 'night')
   return {
     asOf,
-    night: publicCurrency(calculateNightCurrency(usable, ref)),
+    night: publicCurrency(night),
     flightReview: publicCurrency(calculateFlightReview(usable, ref)),
     instrument: publicCurrency(calculateInstrumentCurrency(usable, ref)),
   }

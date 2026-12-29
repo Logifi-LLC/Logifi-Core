@@ -15,6 +15,7 @@ import { getOooiOutUtcMillis } from '../../shared/oooiSort'
 import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import { inferLogbookType } from './importSimulator'
 import { filterEntriesForTotalsReport } from './totalsReport'
+import { effectiveHours } from './timeDisplay'
 import type { LogEntry } from './logbookTypes'
 
 export const FAR117_LOOKBACK_INFO_NOTE =
@@ -51,7 +52,7 @@ export interface Far117FlightTimeLookbacks {
 }
 
 function blockTimeHours(entry: LogEntry): number {
-  const total = entry.flightTime?.total
+  const total = effectiveHours(entry, 'total') ?? entry.flightTime?.total
   if (typeof total !== 'number' || !Number.isFinite(total) || total < 0) return 0
   return total
 }

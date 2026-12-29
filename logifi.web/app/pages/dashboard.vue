@@ -9617,6 +9617,27 @@ function shouldAutofillOooiDerivedTimes(
   })
 }
 
+/** Add-entry form: recompute block time when role or airports change after OOOI entry. */
+function shouldAutofillAddOooiDerivedTimes(
+  currentTuple: readonly unknown[],
+  previousTuple: readonly unknown[] | undefined
+): boolean {
+  const current = clocksFromOooiWatchTuple(currentTuple)
+  if (!current) return false
+  const hasClocks = Boolean(current.out && current.in)
+  if (!hasClocks) return false
+  if (!previousTuple) return true
+  const previous = clocksFromOooiWatchTuple(previousTuple)
+  if (!previous) return true
+  const clocksSame = oooiClockInputKey(previous) === oooiClockInputKey(current)
+  const roleChanged = currentTuple[4] !== previousTuple[4]
+  const depChanged = currentTuple[5] !== previousTuple[5]
+  const destChanged = currentTuple[6] !== previousTuple[6]
+  const dateChanged = currentTuple[7] !== previousTuple[7]
+  if (!clocksSame) return true
+  return roleChanged || depChanged || destChanged || dateChanged
+}
+
 function closeInlineEditDrawer(): void {
   closeAuditTrailSidebar()
   closeSignEntryModal()
@@ -16466,7 +16487,7 @@ async function calculateDuration(
 // Watcher to auto-calculate total time and flight time
 watch(() => [newEntry.oooi?.out, newEntry.oooi?.off, newEntry.oooi?.on, newEntry.oooi?.in, newEntry.role, newEntry.departure, newEntry.destination, newEntry.date], async (curr, prev) => {
   if (!isCommercialMode.value || !newEntry.oooi) return
-  if (!shouldAutofillOooiDerivedTimes(addOooiDerivedTimeBaseline.value, curr, prev)) return
+  if (!shouldAutofillAddOooiDerivedTimes(curr, prev)) return
 
   if (newEntry.oooi.out && newEntry.oooi.in) {
      // Get timezones for departure and destination airports

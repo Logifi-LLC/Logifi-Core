@@ -129,6 +129,45 @@ describe('form8710Calculator', () => {
       expect(atdCategory?.totalFlights ?? 0).toBe(0)
     })
 
+    it('counts airplane and simulator time separately in Section II', () => {
+      const entries: LogEntry[] = [
+        createTestEntry({
+          flightTime: {
+            total: 2.0,
+            pic: 2.0,
+            sic: null,
+            dual: null,
+            solo: null,
+            night: null,
+            actualInstrument: null,
+            simulatedInstrument: null,
+            crossCountry: null,
+          },
+        }),
+        createTestEntry({
+          logbookType: 'simulator',
+          aircraftCategoryClass: 'FTD',
+          aircraftMakeModel: 'FTD',
+          flightTime: {
+            total: 3.0,
+            pic: 3.0,
+            sic: null,
+            dual: null,
+            solo: null,
+            night: null,
+            actualInstrument: null,
+            simulatedInstrument: 3.0,
+            crossCountry: null,
+            ftd: 3.0,
+          },
+        }),
+      ]
+      const section = calculateSectionII(entries).allTime
+      expect(section.totalTime).toBe(5)
+      expect(section.picTime).toBe(2)
+      expect(section.instrumentTime).toBe(3)
+    })
+
     it('should categorize training devices correctly', () => {
       const entries: LogEntry[] = [
         createTestEntry({
