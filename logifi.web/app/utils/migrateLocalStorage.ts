@@ -578,6 +578,7 @@ const migrateLogEntries = async (userId: string, onProgress?: (current: number, 
     
     console.log(`Migrating ${entriesToMigrate.length} new entries (${entries.length - entriesToMigrate.length} already migrated)`)
     
+    let firstBatchError: Error | null = null
     for (let i = 0; i < entriesToMigrate.length; i += batchSize) {
       const batch = entriesToMigrate.slice(i, i + batchSize)
       const dbEntries = batch.map(entry => convertLogEntryToDb(entry, userId))
@@ -588,12 +589,22 @@ const migrateLogEntries = async (userId: string, onProgress?: (current: number, 
       
       if (error) {
         console.error(`Error migrating batch ${i / batchSize + 1}:`, error)
-        // Continue with next batch even if one fails
-        continue
+        if (!firstBatchError) {
+          firstBatchError = new Error(error.message || 'Migration insert failed')
+        }
+        break
       }
       
       migratedCount += batch.length
       onProgress?.(migratedCount, entriesToMigrate.length)
+    }
+
+    if (firstBatchError) {
+      throw firstBatchError
+    }
+
+    if (migratedCount !== entriesToMigrate.length) {
+      throw new Error(`Migration incomplete: saved ${migratedCount} of ${entriesToMigrate.length}`)
     }
     
     return migratedCount
