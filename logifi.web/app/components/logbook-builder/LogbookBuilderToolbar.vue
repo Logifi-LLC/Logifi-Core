@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, ref, computed, onMounted, onUnmounted } from 'vue'
+import { inject, ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import type { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
 import { useAuth } from '~/composables/useAuth'
 import { supabase } from '~/lib/supabase'
@@ -23,7 +23,12 @@ const grid = inject<ReturnType<typeof useLogbookBuilderGrid>>('logbookBuilderGri
 if (!grid) throw new Error('LogbookBuilderToolbar must be used inside a page that provides logbookBuilderGrid')
 
 const { user, isAuthenticated } = useAuth()
-const { rowCount, setRowCount, addColumn, layout, columns, removeColumn, loadTemplate, deleteTemplate, visibleColumns, setTwoPageSplitIndex, effectiveSplitIndex, defaultImportRole, defaultYear } = grid
+const { rowCount, trySetRowCount, addColumn, layout, columns, removeColumn, loadTemplate, deleteTemplate, visibleColumns, setTwoPageSplitIndex, effectiveSplitIndex, defaultImportRole, defaultYear } = grid
+
+const rowCountDraft = ref(String(rowCount.value))
+watch(rowCount, (next) => {
+  rowCountDraft.value = String(next)
+})
 
 const { isDark } = useTheme()
 const { showToast } = useToast()
@@ -181,11 +186,22 @@ function setLayout(value: string) {
   }
 }
 
-function onRowCountInput(e: Event) {
-  const raw = (e.target as HTMLInputElement).value
-  const n = parseInt(raw, 10)
-  const clamped = Number.isFinite(n) ? Math.min(100, Math.max(1, n)) : 10
-  setRowCount(clamped)
+function commitRowCountDraft() {
+  const n = parseInt(rowCountDraft.value, 10)
+  const fallback = rowCount.value
+  const clamped = Number.isFinite(n) ? Math.min(100, Math.max(1, n)) : fallback
+  rowCountDraft.value = String(clamped)
+  const applied = trySetRowCount(clamped, (message) => window.confirm(message))
+  if (!applied) {
+    rowCountDraft.value = String(rowCount.value)
+  }
+}
+
+function onRowCountKeydown(e: KeyboardEvent) {
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    ;(e.currentTarget as HTMLInputElement).blur()
+  }
 }
 </script>
 
@@ -205,7 +221,7 @@ function onRowCountInput(e: Event) {
       <input
         id="builder-row-count"
         type="number"
-        :value="rowCount"
+        v-model="rowCountDraft"
         min="1"
         max="100"
         title="Flight entry lines only — exclude the paper totals row at the bottom"
@@ -215,7 +231,8 @@ function onRowCountInput(e: Event) {
             ? 'border-white/10 bg-black/20 text-white shadow-inner'
             : 'border-gray-300 bg-white text-gray-900'
         ]"
-        @input="onRowCountInput($event)"
+        @blur="commitRowCountDraft"
+        @keydown="onRowCountKeydown"
       />
     </div>
     <div

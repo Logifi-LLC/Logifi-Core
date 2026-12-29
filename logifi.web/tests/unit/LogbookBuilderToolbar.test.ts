@@ -18,6 +18,19 @@ vi.mock('~/composables/useToast', () => ({
   useToast: () => ({ showToast: vi.fn() }),
 }))
 
+describe('useLogbookBuilderGrid row count', () => {
+  it('trySetRowCount waits for confirmation before dropping nonempty rows', () => {
+    const grid = useLogbookBuilderGrid()
+    grid.setRowCount(5)
+    const colId = grid.columnIds.value[0]!
+    grid.setCell(4, colId, '1.2')
+    expect(grid.trySetRowCount(1, () => false)).toBe(false)
+    expect(grid.rows.value.length).toBe(5)
+    expect(grid.trySetRowCount(1, () => true)).toBe(true)
+    expect(grid.rows.value.length).toBe(1)
+  })
+})
+
 describe('LogbookBuilderToolbar layout and targets', () => {
   function mountToolbar() {
     const grid = useLogbookBuilderGrid()
