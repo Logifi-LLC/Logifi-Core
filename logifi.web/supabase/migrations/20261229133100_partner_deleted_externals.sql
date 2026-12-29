@@ -79,6 +79,17 @@ BEGIN
 
   PERFORM set_config('logifi.partner_hash_stamp', 'pending', true);
 
+  IF p_mode = 'insert'
+     AND NULLIF(p_row->>'fcv_flight_id', '') IS NOT NULL
+     AND EXISTS (
+       SELECT 1 FROM public.partner_deleted_externals d
+       WHERE d.user_id = v_user
+         AND d.import_source = COALESCE(p_row->>'import_source', '')
+         AND d.external_id = p_row->>'fcv_flight_id'
+     ) THEN
+    RAISE EXCEPTION 'partner_deleted' USING ERRCODE = 'P0001';
+  END IF;
+
   IF p_mode = 'insert' THEN
     INSERT INTO public.log_entries (
       id,

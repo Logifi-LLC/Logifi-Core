@@ -179,6 +179,7 @@ describe('partner flights', () => {
     expect(versionSql).toContain("import_source LIKE 'partner:%'")
     expect(versionSql).toContain('expected_version')
     expect(versionSql).toContain('AND log_entries.version = v_expected')
+    expect(versionSql).toContain("RAISE EXCEPTION 'partner_deleted'")
   })
 
   it('returns unchanged for an identical signed row and does not open a review', async () => {

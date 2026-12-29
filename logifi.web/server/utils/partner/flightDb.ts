@@ -500,6 +500,8 @@ async function commitPartnerEntry(admin: Admin, mode: 'insert' | 'update', fligh
   if (error) {
     if (isPartnerUniqueViolation(error)) throw new PartnerUniqueConflict()
     if (isPartnerPilotEdited(error)) throw new PartnerPilotEditedError()
+    // Tombstone insert: retry applyPartnerFlight so findDeletedExternal returns needs_review.
+    if ((error.message ?? '').includes('partner_deleted')) throw new PartnerUniqueConflict()
     throw new PartnerHashUnreadError()
   }
   const recorded = recordedHash(firstCommitRow(data))
