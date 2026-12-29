@@ -16,6 +16,7 @@ import {
   storageObjectNameForPlatDocumentPath,
 } from './platDocuments'
 import { gatePlatUploadSession, isUuid } from './platUpload'
+import { resolvePlatOwnedStorageOrThrow } from './platStorageGuard'
 import type { PlatUploadSessionRow } from './platUploadOps'
 
 type Service = SupabaseClient<Database>
@@ -180,7 +181,12 @@ export async function deletePlatDocumentRow(
     throw createError({ statusCode: 404, statusMessage: 'Document not found' })
   }
 
-  const bucket = row.storage_bucket || PLAT_DOCUMENTS_BUCKET
+  const bucket = resolvePlatOwnedStorageOrThrow(
+    row.user_id,
+    row.storage_bucket,
+    row.storage_path,
+    PLAT_DOCUMENTS_BUCKET
+  )
   const { error: storageError } = await service.storage.from(bucket).remove([row.storage_path])
   if (storageError) {
     console.error('[plat-documents] storage delete failed:', storageError.message)

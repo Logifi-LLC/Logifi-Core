@@ -11,6 +11,13 @@ export const CAPACITOR_API_ORIGINS = new Set([
 
 const DEFAULT_ALLOW_HEADERS = ['authorization', 'content-type', 'accept']
 
+/** Plat portal and work routes use PATCH/DELETE from the Capacitor WebView. */
+export const CAPACITOR_CORS_ALLOW_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS'
+
+export function resolveCorsAllowMethods(): string {
+  return CAPACITOR_CORS_ALLOW_METHODS
+}
+
 export function isCapacitorApiOrigin(origin: string | undefined): origin is string {
   return !!origin && CAPACITOR_API_ORIGINS.has(origin)
 }

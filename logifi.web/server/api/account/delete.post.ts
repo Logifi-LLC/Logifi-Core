@@ -1,8 +1,7 @@
 import { defineEventHandler, createError } from 'h3'
+import { FULL_BACKUP_STORAGE_BUCKETS } from '../../../app/utils/fullBackupConstants'
 import { getUserIdFromEvent } from '../../utils/supabase'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
-
-const STORAGE_BUCKETS = ['digifi-capture', 'digifi-scans', 'flight-signatures'] as const
 
 type ServiceClient = NonNullable<ReturnType<typeof getSupabaseServiceClient>>
 
@@ -75,7 +74,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  for (const bucket of STORAGE_BUCKETS) {
+  for (const bucket of FULL_BACKUP_STORAGE_BUCKETS) {
     try {
       await listAndRemoveUnderPrefix(service, bucket, userId)
     } catch (err) {

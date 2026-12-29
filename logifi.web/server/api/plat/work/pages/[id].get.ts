@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { getSupabaseServiceClient } from '../../../../utils/supabaseService'
 import { requirePlatStaff } from '../../../../utils/platAuth'
 import { PLAT_UPLOAD_BUCKET, isUuid, mimeForPlatStoragePath } from '../../../../utils/platUpload'
+import { resolvePlatOwnedStorageOrThrow } from '../../../../utils/platStorageGuard'
 import { canAccessPlatPage } from '../../../../utils/platWork'
 import { displayPlatName } from '../../../../utils/platOverview'
 import { loadPlatPeople } from '../../../../utils/platPeople'
@@ -35,8 +36,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Page is assigned to another worker' })
   }
 
+  const bucket = resolvePlatOwnedStorageOrThrow(
+    page.user_id,
+    page.storage_bucket,
+    page.storage_path,
+    PLAT_UPLOAD_BUCKET
+  )
   const { data: signed, error: signError } = await service.storage
-    .from(page.storage_bucket || PLAT_UPLOAD_BUCKET)
+    .from(bucket)
     .createSignedUrl(page.storage_path, 600)
 
   if (signError || !signed?.signedUrl) {
