@@ -119,15 +119,8 @@ export async function normalizeImportedEntry(
       'flight_flightDate',
       'flight_flightdate',
     ])
-    const hasLogtenOOOI = !!(
-      findFieldValue(rawEntry, ['flight_actualDepartureTime']) ||
-      findFieldValue(rawEntry, ['flight_actualArrivalTime'])
-    )
     const mappedTotal = entry.flightTime.total
-    if (hasLogtenOOOI) {
-      entry.flightTime.total = null
-    }
-    const hasExplicitTotal = !hasLogtenOOOI && mappedTotal != null
+    const hasExplicitTotal = mappedTotal != null
 
     const conditionTokens = readFlightConditionTokens(rawEntry)
     if (conditionTokens.length > 0) {
