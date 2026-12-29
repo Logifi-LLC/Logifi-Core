@@ -1795,6 +1795,18 @@ export type Database = {
         }
         Returns: undefined
       }
+      publish_plat_page: {
+        Args: {
+          p_page_id: string
+          p_batch_id: string
+          p_entries: unknown
+        }
+        Returns: {
+          ok: boolean
+          alreadyImported: boolean
+          importedEntries: number
+        }
+      }
     }
   }
 }

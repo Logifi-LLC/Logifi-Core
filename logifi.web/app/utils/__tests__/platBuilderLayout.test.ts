@@ -279,6 +279,17 @@ describe('plat builder layout and rows', () => {
     expect(platRowsFromBuilderGrid(grid)[0]?.aircraftCategoryClass).toBe('ASEL')
 
     grid.setCell(0, 'col-cat', '')
-    expect(platRowsFromBuilderGrid(grid)[0]?.aircraftCategoryClass).toBe('ASEL')
+    expect(platRowsFromBuilderGrid(grid)[0]?.aircraftCategoryClass).toBe('')
+  })
+
+  it('keeps an explicit four-digit year instead of the Year box', () => {
+    const grid = useLogbookBuilderGrid()
+    grid.defaultYear.value = 2026
+    const dateCol = grid.columns.value.find((column) => column.fieldKey === 'date')
+    const identCol = grid.columns.value.find((column) => column.fieldKey === 'identification')
+    expect(dateCol && identCol).toBeTruthy()
+    grid.setCell(0, dateCol!.id, '1998-06-14')
+    grid.setCell(0, identCol!.id, 'N100AA')
+    expect(platRowsFromBuilderGrid(grid)[0]?.date).toBe('1998-06-14')
   })
 })

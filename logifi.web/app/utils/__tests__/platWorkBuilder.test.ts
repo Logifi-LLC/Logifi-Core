@@ -50,4 +50,10 @@ describe('plat-work real Digifi builder', () => {
     expect(platWork).toContain('Prev')
     expect(platWork).toContain('Next')
   })
+
+  it('blocks confirm when date, tail, or destination is blank', () => {
+    expect(platWork).toContain('platEditorRowPublishIssues')
+    expect(platWork).toContain('Fix blank date, tail, or destination before confirming')
+    expect(platWork).toContain('const rows = platRowsFromBuilderGrid(grid)')
+  })
 })

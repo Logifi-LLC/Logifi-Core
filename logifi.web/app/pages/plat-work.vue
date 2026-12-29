@@ -29,6 +29,7 @@ import {
 import {
   correctionsPayload,
   pageNoteFromCorrections,
+  platEditorRowPublishIssues,
   rowsFromExtracted,
 } from '~/utils/platOpsView'
 import { createPlatSpreadPrefetchCoordinator } from '~/utils/platSpreadPrefetch'
@@ -354,12 +355,19 @@ async function loadSession() {
 async function confirmSpread() {
   const spread = currentSpread.value
   if (!spread) return
+  const rows = platRowsFromBuilderGrid(grid)
+  const rowIssues = rows.flatMap((row, index) =>
+    platEditorRowPublishIssues(row).map((issue) => `Row ${index + 1}: ${issue}`)
+  )
+  if (rowIssues.length) {
+    errorMessage.value = rowIssues[0] ?? 'Fix blank date, tail, or destination before confirming'
+    return
+  }
   busy.value = true
   message.value = null
   errorMessage.value = null
   try {
     await saveGridLayout()
-    const rows = platRowsFromBuilderGrid(grid)
     const primary = primaryPage(spread)
     for (const page of spread.pages) {
       const payload =
@@ -478,7 +486,11 @@ async function publishSession() {
   publishMessage.value = null
   errorMessage.value = null
   try {
-    const result = await apiFetch<{ importedPages: number; importedEntries: number }>(
+    const result = await apiFetch<{
+      importedPages: number
+      importedEntries: number
+      errors?: Array<{ pageId: string; messages: string[] }>
+    }>(
       '/api/admin/plat/publish',
       {
         method: 'POST',
@@ -487,7 +499,10 @@ async function publishSession() {
       }
     )
     confirmPublish.value = false
-    publishMessage.value = `Published ${result.importedPages} pages and ${result.importedEntries} flights.`
+    const firstError = result.errors?.[0]?.messages[0]
+    publishMessage.value = firstError
+      ? `Published ${result.importedPages} pages and ${result.importedEntries} flights. ${firstError}`
+      : `Published ${result.importedPages} pages and ${result.importedEntries} flights.`
     await loadSession()
     reviewingSpreads.value = false
     sessionComplete.value = true

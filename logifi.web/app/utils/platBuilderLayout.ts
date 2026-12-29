@@ -87,7 +87,10 @@ function platEditorRowFromDigifiEntry(
   mapped.registration = identCell ? (entry.registration === 'N00000' ? identCell : entry.registration) : ''
   mapped.route = entry.route || ''
   mapped.role = entry.role || ''
-  mapped.aircraftCategoryClass = normalizePlatCategoryClass(entry.aircraftCategoryClass)
+  const categoryCell = cellValue(source, columns, 'categoryClass')
+  mapped.aircraftCategoryClass = categoryCell
+    ? normalizePlatCategoryClass(entry.aircraftCategoryClass)
+    : ''
   mapped.categoryClassTime = numberText(entry.categoryClassTime)
   mapped.flightNumber = entry.flightNumber || ''
   mapped.total = numberText(entry.flightTime.total)
@@ -103,6 +106,9 @@ function platEditorRowFromDigifiEntry(
   mapped.dualGiven = numberText(entry.flightTime.dualGiven)
   mapped.solo = numberText(entry.flightTime.solo)
   mapped.nvg = numberText(entry.flightTime.nvg)
+  mapped.ffs = numberText(entry.flightTime.ffs)
+  mapped.ftd = numberText(entry.flightTime.ftd)
+  mapped.atd = numberText(entry.flightTime.atd)
   mapped.approaches = numberText(entry.performance.approachCount)
   mapped.approachType = entry.performance.approachType || ''
   mapped.approachesList = entry.performance.approaches ?? []
@@ -164,6 +170,23 @@ export function applyPlatOcrToGrid(grid: PlatGridHandle, ocrJson: unknown): void
   }
 }
 
+/** Keep a typed four-digit year from the cell; do not rewrite digifiDateNormalize (PR #363). */
+export function explicitPlatDateYear(raw: string): number | null {
+  const trimmed = (raw || '').trim()
+  const iso = trimmed.match(/^(\d{4})-\d{1,2}-\d{1,2}$/)
+  if (iso?.[1]) return Number(iso[1])
+  const slash = trimmed.match(/^\d{1,2}[/-]\d{1,2}[/-](\d{4})$/)
+  if (slash?.[1]) return Number(slash[1])
+  return null
+}
+
+export function applyExplicitPlatDateYear(isoDate: string, rawCell: string): string {
+  const year = explicitPlatDateYear(rawCell)
+  const parts = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!year || !parts?.[2] || !parts[3]) return isoDate
+  return `${String(year).padStart(4, '0')}-${parts[2]}-${parts[3]}`
+}
+
 export function platRowsFromBuilderGrid(grid: PlatGridHandle): PlatEditorRow[] {
   const columns = grid.visibleColumns.value
   const sourceRows = builderRowsWithData(columns, grid.rows.value)
@@ -173,7 +196,12 @@ export function platRowsFromBuilderGrid(grid: PlatGridHandle): PlatEditorRow[] {
     defaultRole: grid.defaultImportRole.value || 'PIC',
     defaultYear: grid.defaultYear.value,
   })
-  return entries.map((entry, index) => platEditorRowFromDigifiEntry(entry, sourceRows[index] ?? { cells: {} }, columns))
+  return entries.map((entry, index) => {
+    const source = sourceRows[index] ?? { cells: {} }
+    const mapped = platEditorRowFromDigifiEntry(entry, source, columns)
+    mapped.date = applyExplicitPlatDateYear(mapped.date, cellValue(source, columns, 'date'))
+    return mapped
+  })
 }
 
 export function restorePlatRowsToGrid(grid: PlatGridHandle, rows: PlatEditorRow[]): void {

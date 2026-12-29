@@ -1,15 +1,24 @@
 import type { Database } from '../../app/types/database'
 import { normalizePlatCategoryClass } from '../../app/utils/platOpsView'
 import { absorbQualificationTags } from '../../app/utils/qualificationTags'
+import { inferCategoryClassFromAircraftHints } from '../../shared/logbookDataBridge/importMappers'
+
+const SIM_PLACEHOLDER = 'SIM'
 
 export type PlatFlightRow = Record<string, unknown>
 
 export type PlatPublishPage = {
   id: string
   user_id: string
+  session_id?: string | null
   status: string
   worker_corrections: unknown
   ai_extracted: unknown
+}
+
+export type PlatPublishPageError = {
+  pageId: string
+  messages: string[]
 }
 
 type LogEntryInsert = Database['public']['Tables']['log_entries']['Insert']
@@ -61,6 +70,9 @@ function buildFlightTime(row: PlatFlightRow): Record<string, number> {
     ['dualGiven', ['dualGiven', 'dual_given', 'dualG']],
     ['solo', ['solo']],
     ['nvg', ['nvg']],
+    ['ffs', ['ffs']],
+    ['ftd', ['ftd']],
+    ['atd', ['atd']],
   ]
   for (const [dest, keys] of aliases) {
     if (flightTime[dest] !== undefined) continue
@@ -165,23 +177,69 @@ export function selectPagesToPublish(pages: PlatPublishPage[]): PlatPublishPage[
   return pages.filter((page) => page.status === 'approved')
 }
 
+export function platRowMappingError(row: PlatFlightRow): string | null {
+  const date = readString(row, ['date'])
+  const aircraft = readString(row, ['aircraft_make_model', 'aircraftMakeModel', 'aircraft'])
+  const logbookType =
+    readString(row, ['logbook_type', 'logbookType']) === 'simulator' ? 'simulator' : 'flight'
+  const registration = readString(row, ['registration', 'tail'])
+  const departure = readString(row, ['departure', 'from'])
+  const destination = readString(row, ['destination', 'to'])
+  const sim = logbookType === 'simulator'
+  if (!date) return 'Date is required'
+  if (!aircraft) return 'Aircraft is required'
+  if (!sim && !registration) return 'Tail is required'
+  if (!sim && !destination) return 'Destination is required'
+  const category =
+    normalizePlatCategoryClass(
+      readString(row, ['aircraft_category_class', 'aircraftCategoryClass', 'category'])
+    ) || inferCategoryClassFromAircraftHints('', aircraft)
+  if (!category) return 'Category is required'
+  if (!sim && !departure) return 'Departure is required'
+  return null
+}
+
+export function preparePlatPagePublish(page: PlatPublishPage): {
+  entries: PlatFlightRow[]
+  errors: string[]
+} {
+  if (linkedPrimaryPageId(page.worker_corrections)) {
+    return { entries: [], errors: [] }
+  }
+  const rows = verifiedRowsForPage(page)
+  if (rows.length === 0) {
+    return { entries: [], errors: ['No flights to publish'] }
+  }
+  const errors: string[] = []
+  for (let i = 0; i < rows.length; i++) {
+    const message = platRowMappingError(rows[i]!)
+    if (message) errors.push(`Row ${i + 1}: ${message}`)
+  }
+  return { entries: errors.length ? [] : rows, errors }
+}
+
 export function mapPlatRowToLogEntry(input: {
   userId: string
   pageId: string
   batchId: string
   row: PlatFlightRow
 }): LogEntryInsert | null {
+  if (platRowMappingError(input.row)) return null
+
   const date = readString(input.row, ['date'])
   const aircraft = readString(input.row, ['aircraft_make_model', 'aircraftMakeModel', 'aircraft'])
-  const registration = readString(input.row, ['registration', 'tail'])
-  const departure = readString(input.row, ['departure', 'from'])
-  const destination = readString(input.row, ['destination', 'to'])
-  if (!date || !aircraft || !registration || !departure || !destination) return null
+  const logbookType =
+    readString(input.row, ['logbook_type', 'logbookType']) === 'simulator' ? 'simulator' : 'flight'
+  const sim = logbookType === 'simulator'
+  const registration = readString(input.row, ['registration', 'tail']) || (sim ? SIM_PLACEHOLDER : '')
+  const departure = readString(input.row, ['departure', 'from']) || (sim ? SIM_PLACEHOLDER : '')
+  const destination = readString(input.row, ['destination', 'to']) || (sim ? SIM_PLACEHOLDER : '')
 
   const role = readString(input.row, ['role']) || 'PIC'
-  const category = normalizePlatCategoryClass(
-    readString(input.row, ['aircraft_category_class', 'aircraftCategoryClass', 'category'])
-  )
+  const category =
+    normalizePlatCategoryClass(
+      readString(input.row, ['aircraft_category_class', 'aircraftCategoryClass', 'category'])
+    ) || inferCategoryClassFromAircraftHints('', aircraft)
   const flightTime = buildFlightTime(input.row)
   const performance = buildPerformance(input.row)
   const conditions = readStringList(input.row.flight_conditions ?? input.row.flightConditions)
@@ -192,7 +250,6 @@ export function mapPlatRowToLogEntry(input: {
     isComplex: readBool(input.row.is_complex ?? input.row.isComplex),
   })
   const categoryClassTime = readNumber(input.row, ['category_class_time', 'categoryClassTime'])
-  const logbookType = readString(input.row, ['logbook_type', 'logbookType']) === 'simulator' ? 'simulator' : 'flight'
 
   return {
     user_id: input.userId,

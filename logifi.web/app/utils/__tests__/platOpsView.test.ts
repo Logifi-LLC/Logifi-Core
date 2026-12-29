@@ -7,8 +7,10 @@ import {
   correctionsFromRows,
   correctionsPayload,
   isPdfMime,
+  emptyPlatEditorRow,
   nextReviewPageId,
   pageNoteFromCorrections,
+  platEditorRowPublishIssues,
   periodDeltaLabel,
   rowsFromExtracted,
   seriesValues,
@@ -144,5 +146,25 @@ describe('plat ops view helpers', () => {
     expect(adminPage).toContain('jobSections.completed')
     expect(adminPage).toContain('Completed (')
     expect(jobCard).toContain('View Logbook')
+  })
+
+  it('flags blank date, tail, and destination on the editor before publish', () => {
+    expect(
+      platEditorRowPublishIssues({
+        ...emptyPlatEditorRow(),
+        aircraft: 'C172',
+        departure: 'KAAA',
+      })
+    ).toEqual(['Date is required', 'Tail is required', 'Destination is required'])
+    expect(
+      platEditorRowPublishIssues({
+        ...emptyPlatEditorRow(),
+        date: '2024-06-15',
+        aircraft: 'C172',
+        registration: 'N1',
+        departure: 'KAAA',
+        destination: 'KBBB',
+      })
+    ).toEqual([])
   })
 })
