@@ -1,6 +1,17 @@
 import { DateTime } from 'luxon'
+import type { AirportClientRow } from './airportDbCore'
 import { findAirportClientRow, normalizeAirportCodeInput } from './airportDbCore'
 import { getAirportClientDbIfLoaded } from './airportClientDb'
+
+/** Prefer catalog `tz` (IANA); fall back to legacy numeric offset. */
+export function resolveAirportRowIanaTimezone(row: AirportClientRow): string | null {
+  const iana = row.tz != null && String(row.tz).includes('/') ? normalizeTimezoneToIANA(row.tz) : null
+  if (iana) return iana
+  if (row.timezone == null || row.timezone === '') return null
+  return normalizeTimezoneToIANA(
+    typeof row.timezone === 'string' ? row.timezone : String(row.timezone)
+  )
+}
 
 /**
  * Convert airport timezone string to IANA timezone format.
@@ -87,8 +98,6 @@ export function getAirportIanaTimezone(code: string | null | undefined): string 
   if (!db) return null
 
   const airport = findAirportClientRow(db, normalizedCode)
-  if (!airport?.row.timezone) return null
-  return normalizeTimezoneToIANA(
-    typeof airport.row.timezone === 'string' ? airport.row.timezone : String(airport.row.timezone)
-  )
+  if (!airport) return null
+  return resolveAirportRowIanaTimezone(airport.row)
 }

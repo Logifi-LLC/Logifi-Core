@@ -41,7 +41,7 @@ import {
   type SimDeviceType,
 } from '~/utils/importSimulator'
 import { sanitizeFlightConditions } from '~/utils/flightConditions'
-import { normalizeDigifiDateCell } from '~/utils/digifiDateNormalize'
+import { isDigifiDateIsoResolved, normalizeDigifiDateCell } from '~/utils/digifiDateNormalize'
 import type { DigifiSpreadYearState } from '~/utils/digifiSpreadYear'
 import {
   customColumnTagsOnRows,
@@ -294,6 +294,9 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
         ? defaultYear
         : new Date().getFullYear()
     date = normalizeDateWithRollover(date, defaultYear, lastDateIso, spreadYear)
+    if (rawDateStr.trim() && !isDigifiDateIsoResolved(date)) {
+      date = ''
+    }
     if (!date && !isSimulator) {
       const now = new Date()
       const year = now.getFullYear()
@@ -301,7 +304,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
       const day = String(now.getDate()).padStart(2, '0')
       date = `${year}-${month}-${day}`
     }
-    if (rawDateStr.trim()) {
+    if (rawDateStr.trim() && isDigifiDateIsoResolved(date)) {
       lastDateIso = date
 
       // If the user entered a two-digit year (MM/DD/YY) and it changed the year

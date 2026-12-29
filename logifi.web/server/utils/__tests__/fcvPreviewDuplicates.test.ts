@@ -369,6 +369,34 @@ describe('fcvMappedToMatchShape', () => {
 })
 
 describe('findHeuristicMatchForFcvFlight', () => {
+  it('does not heuristic-match a different flight id from the same import source', () => {
+    const eveningA = flight({
+      fcv_flight_id: 'SYN_EVENING_A',
+      import_source: 'flica_aerodatabox',
+      date: '2026-04-16',
+      flight_number: '9901',
+      registration: 'N900ZZ',
+      departure: 'KBOS',
+      destination: 'KLGA',
+      oooi: { out: '2355' },
+    })
+    const logged = [
+      existingRow({
+        id: 'log-evening-b',
+        date: '2026-04-16',
+        registration: 'N900ZZ',
+        departure: 'KBOS',
+        destination: 'KLGA',
+        flight_number: '9901',
+        is_imported: true,
+        import_source: 'flica_aerodatabox',
+        fcv_flight_id: 'SYN_EVENING_B',
+        oooi: { out: '2355' },
+      }),
+    ]
+    expect(findHeuristicMatchForFcvFlight(eveningA, logged)).toBeNull()
+  })
+
   it('keeps a second same-route leg when the logged row has a different flight number', () => {
     const second = flight({ fcv_flight_id: 'fcv-4005', date: '2026-04-16', flight_number: '4005' })
     const logged = existingRow({ id: 'ex-4001', date: '2026-04-16', flight_number: '4001' })

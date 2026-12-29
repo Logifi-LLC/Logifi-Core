@@ -1,3 +1,5 @@
+import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
+
 /** Fields needed for an AC 61-65K-style instructor signature block. */
 export type EndorsementSignatureFields = {
   signed_at?: string | null
@@ -10,17 +12,18 @@ export type EndorsementSignatureFields = {
 
 function formatDisplayDate(iso: string | null | undefined): string {
   if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return iso.slice(0, 10)
-    return d.toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    })
-  } catch {
-    return String(iso).slice(0, 10)
+  const ymd = normalizeCalendarYmd(iso)
+  if (ymd) {
+    const [year, month, day] = ymd.split('-').map((part) => parseInt(part, 10))
+    if (Number.isFinite(year) && Number.isFinite(month) && Number.isFinite(day)) {
+      return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      })
+    }
   }
+  return String(iso).slice(0, 10)
 }
 
 export function isPaperImportedEndorsement(

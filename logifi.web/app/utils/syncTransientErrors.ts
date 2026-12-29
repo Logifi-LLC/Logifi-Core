@@ -70,7 +70,26 @@ export function isTransientSyncError(error: unknown): boolean {
   return message.length === 0
 }
 
+/** Persist HTTP status in queue lastError so retries stay transient after max retries. */
+export function formatSyncQueueError(error: unknown): string {
+  const message = errorMessage(error)
+  const status = errorStatus(error)
+  if (status != null) return `[http:${status}] ${message}`
+  return message
+}
+
+function httpStatusFromQueueError(lastError: string): number | undefined {
+  const match = lastError.match(/^\[http:(\d{3})\]\s*/)
+  if (!match) return undefined
+  const status = Number(match[1])
+  return Number.isFinite(status) ? status : undefined
+}
+
 export function isTransientSyncErrorMessage(lastError?: string): boolean {
   if (!lastError) return true
+  const status = httpStatusFromQueueError(lastError)
+  if (status != null) {
+    return isTransientSyncError({ status, message: lastError })
+  }
   return isTransientSyncError({ message: lastError })
 }

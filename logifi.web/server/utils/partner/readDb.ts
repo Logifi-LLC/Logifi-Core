@@ -27,14 +27,11 @@ export type PublicProfile = {
   medical: { class: string; expiresOn: string } | null
 }
 
-export async function loadOwnedEntries(admin: Admin, userId: string, query: ReadQuery): Promise<LogEntry[]> {
+export async function loadOwnedEntries(admin: Admin, userId: string, _query: ReadQuery): Promise<LogEntry[]> {
   const rows: LogEntry[] = []
   let offset = 0
   for (;;) {
-    let request = admin.from('log_entries').select(ENTRY_COLUMNS).eq('user_id', userId)
-    if (query.from) request = request.gte('date', query.from)
-    if (query.to) request = request.lte('date', query.to)
-    if (query.role) request = request.eq('role', query.role)
+    const request = admin.from('log_entries').select(ENTRY_COLUMNS).eq('user_id', userId)
     const { data, error } = await request
       .order('date', { ascending: false })
       .order('id', { ascending: false })

@@ -122,6 +122,50 @@ describe('partner read pages and totals', () => {
     expect(open).not.toContain('dataHash')
   })
 
+  it('does not resurrect a superseded row when an amendment is outside a role filter', () => {
+    const original = entry({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01',
+      date: '2026-05-01',
+      role: 'PIC',
+      flightTime: { ...createEmptyFlightTime(), total: 5, pic: 5 },
+    })
+    const amend = entry({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02',
+      date: '2026-05-02',
+      role: 'SIC',
+      amendsEntryId: original.id,
+      flightTime: { ...createEmptyFlightTime(), total: 5, sic: 5, pic: 0 },
+    })
+    const parsed = parseReadQuery({ role: 'PIC', window: 'all' })
+    if (!parsed.ok) throw new Error('query')
+    const report = totalsFor([original, amend], parsed.query, AS_OF)
+    expect(report.grandTotal.airplane.pic).toBe(0)
+    expect(report.includedCount).toBe(0)
+  })
+
+  it('does not pool night currency across simulator sessions and aircraft classes', () => {
+    const sims = [1, 2, 3].map((n) =>
+      entry({
+        id: `11111111-1111-4111-8111-11111111111${n}`,
+        date: '2026-09-29',
+        logbookType: 'simulator',
+        aircraftCategoryClass: 'FFS',
+        aircraftMakeModel: 'CAE 7000 FFS',
+        performance: { ...createEmptyPerformance(), nightLandings: 1 },
+      })
+    )
+    const mix = ['ASEL', 'AMEL', 'HELI'].map((cls, n) =>
+      entry({
+        id: `22222222-2222-4222-8222-22222222222${n}`,
+        date: '2026-09-29',
+        aircraftCategoryClass: cls,
+        performance: { ...createEmptyPerformance(), nightLandings: 1 },
+      })
+    )
+    const night = currencyFor([...sims, ...mix], AS_OF).night
+    expect(night.isCurrent).toBe(false)
+  })
+
   it('uses calculateTotalsReport on the filtered entries', () => {
     const parsed = parseReadQuery({ role: 'PIC', excludeFlightNumberPrefix: '9', window: 'all' })
     if (!parsed.ok) throw new Error('query')

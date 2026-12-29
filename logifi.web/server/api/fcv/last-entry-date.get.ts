@@ -1,9 +1,12 @@
 import { defineEventHandler, createError } from 'h3'
 import { getUserIdFromEvent, getSupabaseClient } from '../../utils/supabase'
 import { normalizeCalendarYmd } from '../../../shared/localCalendarDate'
+import { logEntryLocalCalendarDate } from '../../utils/fcvMap'
 
 /**
  * Returns user's most recent logbook entry date (YYYY-MM-DD), if any.
+ * Uses local departure date from import metadata when present so evening
+ * Zulu-shifted rows still advance "since last entry" correctly.
  */
 export default defineEventHandler(async (event) => {
   const userId = await getUserIdFromEvent(event)
@@ -17,10 +20,10 @@ export default defineEventHandler(async (event) => {
   const supabase = getSupabaseClient(event)
   const { data, error } = await supabase
     .from('log_entries')
-    .select('date')
+    .select('date, import_metadata')
     .eq('user_id', userId)
     .order('date', { ascending: false })
-    .limit(1)
+    .limit(250)
 
   if (error) {
     console.error('failed loading latest logbook date:', error)
@@ -30,11 +33,13 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const raw =
-    Array.isArray(data) && data.length > 0 && typeof data[0]?.date === 'string'
-      ? data[0].date
-      : null
-  const date = normalizeCalendarYmd(raw)
+  let latest: string | null = null
+  for (const row of data ?? []) {
+    if (!row || typeof row.date !== 'string') continue
+    const localYmd = normalizeCalendarYmd(logEntryLocalCalendarDate(row))
+    if (!localYmd) continue
+    if (!latest || localYmd > latest) latest = localYmd
+  }
 
-  return { date }
+  return { date: latest }
 })
