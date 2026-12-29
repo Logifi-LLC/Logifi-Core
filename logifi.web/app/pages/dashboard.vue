@@ -7046,6 +7046,7 @@ import {
 import {
   applyHobbsDerivedFlightTimes,
   hobbsDeltaHours,
+  hobbsDeltaMatchesExistingTotal,
   hobbsMeterInputKey,
   shouldApplyHobbsDerivedTimes,
 } from '../../shared/meterDerivedTimePolicy'
@@ -14053,7 +14054,9 @@ async function renameCrewMember(oldName: string, newName: string): Promise<void>
     logEntries.value
       .filter(
         (entry) =>
-          entry.trainingElements && entry.trainingElements.toLowerCase() === oldNameLower
+          entry.trainingElements &&
+          entry.trainingElements.toLowerCase() === oldNameLower &&
+          !isEntrySigned(entry.id)
       )
       .map((e) => e.id)
       .filter(Boolean)
@@ -15805,7 +15808,9 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
   }
 
   const group = getFamilyRenameGroup(canonicalFamilyKey)
-  const entriesToUpdate = getLogEntriesInFamily(canonicalFamilyKey)
+  const entriesToUpdate = getLogEntriesInFamily(canonicalFamilyKey).filter(
+    (entry) => !isEntrySigned(entry.id)
+  )
 
   if (entriesToUpdate.length === 0) {
     showToast('No log entries found for this family', { type: 'error' })
@@ -16294,6 +16299,10 @@ function cancelEditing(): void {
 }
 
 async function toggleEntryFlag(entry: LogEntry): Promise<void> {
+  if (isEntrySigned(entry.id)) {
+    showToast('Signed entries cannot be flagged', { type: 'error' })
+    return
+  }
   const newFlaggedValue = !entry.flagged
   entry.flagged = newFlaggedValue
 
@@ -16621,6 +16630,7 @@ watch(
     }
     const delta = hobbsDeltaHours(newEntry.meters.hobbsOut, newEntry.meters.hobbsIn)
     if (delta == null) return
+    if (hobbsDeltaMatchesExistingTotal(delta, newEntry.flightTime.total)) return
     applyHobbsDerivedFlightTimes(newEntry.flightTime, newEntry.role, delta)
   }
 )
@@ -16652,6 +16662,7 @@ watch(
       inlineEditEntry.value.meters.hobbsIn
     )
     if (delta == null) return
+    if (hobbsDeltaMatchesExistingTotal(delta, inlineEditEntry.value.flightTime.total)) return
     applyHobbsDerivedFlightTimes(
       inlineEditEntry.value.flightTime,
       inlineEditEntry.value.role,
@@ -18242,6 +18253,8 @@ function mapIdbEntryToLogEntry(
     performance: entry.performance,
     oooi: entry.oooi,
     meters: entry.meters,
+    isTurbine: entry.isTurbine === true ? true : entry.isTurbine === false ? false : null,
+    isComplex: entry.isComplex === true ? true : entry.isComplex === false ? false : null,
     flagged: entry.flagged,
     version: entry.version,
     dataHash: entry.dataHash,
