@@ -7190,6 +7190,14 @@ import {
   reconcilePilotProfileWithRemote,
 } from '../utils/pilotProfileRemoteMerge'
 import { isTransientSyncError } from '../utils/syncTransientErrors'
+import {
+  INLINE_STALE_OVERWRITE_CONFIRM,
+  INLINE_STALE_OVERWRITE_TOAST,
+  applyWriteMetaToEntry,
+  classifyInlineVersionMiss,
+  pickLoadedVersion,
+  shouldMatchInlineLoadedVersion,
+} from '../utils/inlineEditVersionGuard'
 import { apiFetch } from '../utils/apiFetch'
 import { useSyncQueue } from '../composables/useSyncQueue'
 import { useExport } from '../composables/useExport'
@@ -7444,7 +7452,7 @@ const {
   entryId: guestQrEntryId,
 } = useGuestSignCompanion()
 const { instructors: rosterInstructors, fetchInstructors } = useRoster()
-const { queueLength, isProcessing, syncError, addToQueue, processQueue, startBackgroundSync, stopBackgroundSync, retryFailed, reconcileSyncQueue, autoUnparkTransientFailures, setActiveUserId, refreshQueueLength, runExclusive: runExclusiveWithSyncQueue } = useSyncQueue()
+const { queueLength, isProcessing, syncError, addToQueue, processQueue, startBackgroundSync, stopBackgroundSync, retryFailed, reconcileSyncQueue, autoUnparkTransientFailures, setActiveUserId, refreshQueueLength, runExclusive: runExclusiveWithSyncQueue, lastWriteMeta } = useSyncQueue()
 
 function getStorageUserId(): string | undefined {
   return user.value?.id
@@ -9247,6 +9255,51 @@ const editingEntryId = ref<string | null>(null)
 const expandedEntryId = ref<string | null>(null)
 const inlineEditReturn = ref<DashboardInlineEditReturn | null>(null)
 const inlineEditEntry = ref<LogEntry | null>(null)
+
+function applyWriteMetaToLocalEntries(
+  entryId: string,
+  meta: { version?: number; dataHash?: string }
+): void {
+  logEntries.value = logEntries.value.map((entry) =>
+    entry.id === entryId ? applyWriteMetaToEntry(entry, meta) : entry
+  )
+  if (inlineEditEntry.value?.id === entryId) {
+    inlineEditEntry.value = applyWriteMetaToEntry(inlineEditEntry.value, meta)
+  }
+}
+
+watch(lastWriteMeta, (meta) => {
+  if (!meta?.entryId) return
+  applyWriteMetaToLocalEntries(meta.entryId, {
+    version: meta.version,
+    dataHash: meta.dataHash,
+  })
+})
+
+async function refreshLocalEntryWriteMeta(entryId: string): Promise<void> {
+  const { data } = await (supabase.from('log_entries') as any)
+    .select('version, data_hash')
+    .eq('id', entryId)
+    .maybeSingle()
+  if (!data) return
+  const meta = {
+    version: data.version as number | undefined,
+    dataHash: (data.data_hash as string | undefined) || undefined,
+  }
+  applyWriteMetaToLocalEntries(entryId, meta)
+  const userId = user.value?.id
+  if (!userId) return
+  const local =
+    logEntries.value.find((entry) => entry.id === entryId) ??
+    (await getEntryFromIndexedDB(entryId).catch(() => null))
+  if (!local) return
+  try {
+    await updateEntryInIndexedDB(applyWriteMetaToEntry(local, meta), { userId })
+  } catch {
+    // non-fatal
+  }
+}
+
 const showSignEntryModal = ref(false)
 const showSignatureFinishModal = ref(false)
 const signInstructorId = ref('')
@@ -9738,6 +9791,7 @@ async function submitSignEntry(): Promise<void> {
         }
       }
     }
+    await refreshLocalEntryWriteMeta(entryId)
     showToast('Entry signed — it can no longer be edited', { type: 'success' })
     closeSignEntryModal()
     dismissInlineEdit()
@@ -10287,6 +10341,12 @@ async function saveInlineEdit(): Promise<boolean> {
   }
 
   const targetId = inlineEditEntry.value.id
+  const idbForVersion = await getEntryFromIndexedDB(targetId).catch(() => null)
+  const loadedVersion = pickLoadedVersion(
+    inlineEditEntry.value.version,
+    logEntries.value.find((entry) => entry.id === targetId)?.version,
+    idbForVersion?.version
+  )
 
   // Save to Supabase if authenticated, otherwise save to localStorage
   if (isAuthenticated.value && user.value) {
@@ -10539,16 +10599,20 @@ async function saveInlineEdit(): Promise<boolean> {
 
       console.log('[SaveInlineEdit] Updating entry in database:', targetId)
 
+      const matchVersion = shouldMatchInlineLoadedVersion({
+        loadedVersion,
+        hasPendingQueuedWrite: false,
+      })
+
       let updateResult: any = null
       let error: any = null
       try {
+        let updateQuery = (supabase.from('log_entries') as any).update(dbEntry).eq('id', targetId)
+        if (matchVersion) {
+          updateQuery = updateQuery.eq('version', loadedVersion)
+        }
         const updateResponse = await withTimeout(
-          (supabase
-            .from('log_entries') as any)
-            .update(dbEntry)
-            .eq('id', targetId)
-            .select()
-            .maybeSingle(),
+          updateQuery.select().maybeSingle(),
           DIRECT_MUTATION_TIMEOUT_MS,
           'Inline edit update'
         )
@@ -10569,6 +10633,44 @@ async function saveInlineEdit(): Promise<boolean> {
         throw error
       }
       
+      // 0 rows updated: stale version, RLS, or missing row
+      if (!updateResult && matchVersion) {
+        const { data: current } = await (supabase.from('log_entries') as any)
+          .select('*')
+          .eq('id', targetId)
+          .maybeSingle()
+        const miss = classifyInlineVersionMiss({
+          loadedVersion,
+          serverVersion: current?.version,
+          serverRow: current,
+          attemptedWrite: dbEntry,
+        })
+        if (miss === 'already-landed' && current) {
+          updateResult = current
+        } else if (miss === 'stale-other-device') {
+          showToast(INLINE_STALE_OVERWRITE_TOAST, { type: 'info', duration: 8000 })
+          if (!window.confirm(INLINE_STALE_OVERWRITE_CONFIRM)) {
+            return false
+          }
+          const retryResponse = await withTimeout(
+            (supabase.from('log_entries') as any)
+              .update(dbEntry)
+              .eq('id', targetId)
+              .select()
+              .maybeSingle(),
+            DIRECT_MUTATION_TIMEOUT_MS,
+            'Inline edit overwrite'
+          )
+          if (retryResponse.error) {
+            if (isTransientSyncError(retryResponse.error)) {
+              return queueInlineEditForSync(targetId, updatedEntry, dbEntry, true)
+            }
+            throw retryResponse.error
+          }
+          updateResult = retryResponse.data
+        }
+      }
+
       // 0 rows updated (e.g. RLS): persist locally and queue for sync
       if (!updateResult) {
         console.log('[SaveInlineEdit] Update returned 0 rows, saving to IndexedDB and queueing for sync')
@@ -10805,6 +10907,7 @@ async function ensureCloudPendingSignature(
   if (!markResult.success) {
     return { ok: false, error: markResult.error }
   }
+  await refreshLocalEntryWriteMeta(entryId)
 
   const confirmResult = await confirmEntryPendingInCloud(entryId, instructorId)
   if (!confirmResult.success) {
@@ -10883,6 +10986,7 @@ async function finalizeSaveWithSigningIntent(
           }
         }
       }
+      await refreshLocalEntryWriteMeta(savedEntry.id)
       showToast('Entry saved and signed', { type: 'success' })
       clearFormSigningFields()
       dismissInlineEdit()

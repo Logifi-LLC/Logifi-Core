@@ -30,6 +30,9 @@ let lastAutoUnparkAt = 0
 /** Shared across composable instances so dashboard and sync share the same active user. */
 const activeUserId = ref<string | null>(null)
 
+/** Last successful insert/update row meta so the logbook can refresh local `version`. */
+const lastWriteMeta = ref<{ entryId: string; version?: number; dataHash?: string } | null>(null)
+
 /** Serializes processQueue across all callers so awaitSync never no-ops mid-run. */
 let processChain: Promise<void> = Promise.resolve()
 
@@ -144,7 +147,8 @@ export const useSyncQueue = () => {
             success = !!insertedData
             break
           case 'update':
-            success = await syncUpdate(item)
+            insertedData = await syncUpdate(item)
+            success = !!insertedData
             break
           case 'delete':
             success = await syncDelete(item)
@@ -162,7 +166,11 @@ export const useSyncQueue = () => {
       if (success) {
         const userId = item.userId ?? activeUserId.value
         const completed = await completeSyncQueueEntry(item)
-        if (item.operation === 'insert' && insertedData && insertedData.id && userId) {
+        if (
+          insertedData &&
+          userId &&
+          (item.operation === 'insert' || item.operation === 'update')
+        ) {
           try {
             const {
               getEntryFromIndexedDB,
@@ -170,25 +178,26 @@ export const useSyncQueue = () => {
               deleteEntryFromIndexedDB,
             } = await import('~/utils/indexedDB')
             const localEntry = await getEntryFromIndexedDB(item.entryId)
+            const nextId =
+              typeof insertedData.id === 'string' && insertedData.id
+                ? insertedData.id
+                : item.entryId
 
             if (localEntry) {
-              if (insertedData.id !== item.entryId) {
+              if (nextId !== item.entryId) {
                 await updateEntryInIndexedDB(
                   {
                     ...localEntry,
-                    id: insertedData.id,
+                    id: nextId,
                     dataHash: insertedData.data_hash || undefined,
                     version: insertedData.version || undefined,
                   },
                   { userId, synced: completed }
                 )
-                // Old local id may remain if keyPath changed via put with new id
-                if (item.entryId !== insertedData.id) {
-                  try {
-                    await deleteEntryFromIndexedDB(item.entryId)
-                  } catch {
-                    // non-fatal if already replaced
-                  }
+                try {
+                  await deleteEntryFromIndexedDB(item.entryId)
+                } catch {
+                  // non-fatal if already replaced
                 }
               } else {
                 await updateEntryInIndexedDB(
@@ -199,6 +208,13 @@ export const useSyncQueue = () => {
                   },
                   { userId, synced: completed }
                 )
+              }
+            }
+            if (typeof insertedData.version === 'number' || insertedData.data_hash) {
+              lastWriteMeta.value = {
+                entryId: nextId,
+                version: insertedData.version,
+                dataHash: insertedData.data_hash || undefined,
               }
             }
           } catch (err) {
@@ -397,7 +413,7 @@ export const useSyncQueue = () => {
   /**
    * Sync update operation
    */
-  const syncUpdate = async (item: SyncQueueEntry): Promise<boolean> => {
+  const syncUpdate = async (item: SyncQueueEntry): Promise<any> => {
     if (!item.entryData) {
       throw new Error('Entry data missing for update operation')
     }
@@ -451,12 +467,12 @@ export const useSyncQueue = () => {
       )
       if (existing) {
         console.warn('[SyncQueue] Update target missing — row already exists elsewhere:', item.entryId)
-        return true
+        return existing
       }
       throw new Error('Update returned no row (possible RLS or row not found)')
     }
 
-    return true
+    return data
   }
 
   /**
@@ -760,6 +776,7 @@ export const useSyncQueue = () => {
     queueLength: computed(() => queueLength.value),
     isProcessing: computed(() => isProcessing.value),
     syncError: computed(() => syncError.value),
+    lastWriteMeta: computed(() => lastWriteMeta.value),
     addToQueue,
     processQueue,
     startBackgroundSync,
