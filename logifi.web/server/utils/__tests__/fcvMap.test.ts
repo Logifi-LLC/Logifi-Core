@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   importDedupDatesForMappedFlight,
+  logEntryLocalCalendarDate,
   mapFcvFlightToEntry,
   parseFcvLocalDatetimeToHHMM,
   parseFcvBlockToHours,
@@ -503,5 +504,18 @@ describe('mapFcvFlightToEntry entry date', () => {
       '2026-01-15',
       '2026-01-16',
     ])
+  })
+
+  it('uses local departure metadata for last-entry local calendar date', () => {
+    expect(
+      logEntryLocalCalendarDate({
+        date: '2026-01-16',
+        import_metadata: {
+          airline_leg_raw: {
+            scheduled_out_local: '2026-01-15 19:55:00',
+          },
+        },
+      })
+    ).toBe('2026-01-15')
   })
 })
