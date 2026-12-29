@@ -168,6 +168,7 @@ export const GENERIC_HEADERS = [
 
 export const LOGIFI_NATIVE_HEADERS = [
   'Date',
+  'Entry ID',
   'Role',
   'PIC Name',
   'SIC Name',
@@ -238,6 +239,7 @@ function formatLogifiBoolean(value: boolean | null | undefined): string {
   return value ? 'Yes' : 'No'
 }
 
+/** Up to four decimals so native CSV round-trip keeps clock minutes (e.g. 1.3833). */
 function formatLogifiHours(value: number | null | undefined): string {
   return formatExactLogifiHours(value)
 }
@@ -479,6 +481,7 @@ export function mapEntryToLogifiNativeRow(entry: LogEntry): string[] {
   const folded = absorbQualificationTags(entry)
   return [
     formatLogifiNativeDate(entry.date),
+    entry.id || '',
     entry.role || '',
     entry.picName?.trim() || '',
     entry.sicName?.trim() || '',

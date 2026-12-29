@@ -35,6 +35,17 @@ export const PROVIDER_GUIDES: Record<ImportProviderKey, ProviderGuide> = {
       'Drop the file below. Custom fields and landing breakdowns will map automatically.',
     ],
   },
+  logifi_native: {
+    key: 'logifi_native',
+    label: 'Logifi (full)',
+    emoji: '📘',
+    description: 'Logifi native CSV with entry IDs. Re-import updates matching flights.',
+    steps: [
+      'In Logifi, Export -> Logifi (full) CSV.',
+      'Drop that file here. Existing flights update by Entry ID so amendments do not double count.',
+      'New IDs insert as new flights.',
+    ],
+  },
   logten: {
     key: 'logten',
     label: 'LogTen Pro',
@@ -64,5 +75,6 @@ export const PROVIDER_GUIDE_LIST: ProviderGuide[] = [
   PROVIDER_GUIDES.foreflight,
   PROVIDER_GUIDES.myflightbook,
   PROVIDER_GUIDES.logten,
+  PROVIDER_GUIDES.logifi_native,
   PROVIDER_GUIDES.custom_csv,
 ]

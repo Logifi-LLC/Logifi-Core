@@ -7172,6 +7172,10 @@ import {
   isEntrySuperseded,
   prepareAmendmentLinksForInsert,
 } from '../utils/logEntryAmendments'
+import {
+  mergeLogEntriesById,
+  shouldUpsertImportedEntry,
+} from '../utils/logifiNativeCsvImport'
 import { isRosterRelationshipSignable } from '../utils/rosterRelationships'
 import {
   DIRECT_MUTATION_TIMEOUT_MS,
@@ -12738,9 +12742,16 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
       }
     }
 
-    const matches = findDuplicateEntries(entry, logEntries.value).filter(
-      (match) => !isAmendmentPair(entry, match)
-    )
+    const existingIds = new Set(logEntries.value.map((e) => e.id))
+    const nativeUpsert =
+      (importPreviewMetadata.value?.detectedSource === 'logifi-native' ||
+        importPreviewMetadata.value?.selectedProvider === 'logifi_native') &&
+      shouldUpsertImportedEntry(entry, existingIds)
+    const matches = nativeUpsert
+      ? []
+      : findDuplicateEntries(entry, logEntries.value).filter(
+          (match) => !isAmendmentPair(entry, match)
+        )
     if (matches.length > 0 && !importDuplicates) {
       const incomingTags = Array.isArray(entry.tags) ? entry.tags : []
       if (incomingTags.length > 0) {
@@ -12860,10 +12871,13 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
     const saved: LogEntry[] = []
     for (const entry of chunk) {
       try {
-        const { data, error } = await (supabase.from('log_entries') as any)
-          .insert(buildImportDbRow(entry, userId))
-          .select()
-          .single()
+        const nativeUpsert =
+          importPreviewMetadata.value?.detectedSource === 'logifi-native' ||
+          importPreviewMetadata.value?.selectedProvider === 'logifi_native'
+        const table = supabase.from('log_entries') as any
+        const { data, error } = nativeUpsert
+          ? await table.upsert(buildImportDbRow(entry, userId), { onConflict: 'id' }).select().single()
+          : await table.insert(buildImportDbRow(entry, userId)).select().single()
         if (error) throw error
         saved.push(mapInsertedRowToLogEntry(entry, data as any))
         for (const tag of entry.tags || []) {
@@ -12924,7 +12938,9 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
       await refreshQueueLength()
       result.imported = storedEntries.length
       if (storedEntries.length > 0) {
-        logEntries.value = sortEntriesByDateAndOOOI([...logEntries.value, ...storedEntries])
+        logEntries.value = sortEntriesByDateAndOOOI(
+          mergeLogEntriesById(logEntries.value, storedEntries)
+        )
       }
     } else if (isAuthenticated.value && user.value) {
       const userId = user.value.id
@@ -12935,9 +12951,13 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
 
         const dbRows = chunk.map((entry) => buildImportDbRow(entry, userId))
         try {
-          const { data, error } = await (supabase.from('log_entries') as any)
-            .insert(dbRows)
-            .select()
+          const nativeUpsert =
+            importPreviewMetadata.value?.detectedSource === 'logifi-native' ||
+            importPreviewMetadata.value?.selectedProvider === 'logifi_native'
+          const table = supabase.from('log_entries') as any
+          const { data, error } = nativeUpsert
+            ? await table.upsert(dbRows, { onConflict: 'id' }).select()
+            : await table.insert(dbRows).select()
 
           if (error) throw error
 
@@ -12978,7 +12998,9 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
         } catch (idbErr) {
           console.warn('[importEntries] IndexedDB batch save failed:', idbErr)
         }
-        logEntries.value = sortEntriesByDateAndOOOI([...logEntries.value, ...storedEntries])
+        logEntries.value = sortEntriesByDateAndOOOI(
+          mergeLogEntriesById(logEntries.value, storedEntries)
+        )
       }
     } else {
       for (let i = 0; i < toInsert.length; i++) {
@@ -13003,7 +13025,9 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
       }
       result.imported = storedEntries.length
       if (storedEntries.length > 0) {
-        logEntries.value = sortEntriesByDateAndOOOI([...logEntries.value, ...storedEntries])
+        logEntries.value = sortEntriesByDateAndOOOI(
+          mergeLogEntriesById(logEntries.value, storedEntries)
+        )
       }
     }
   } finally {
