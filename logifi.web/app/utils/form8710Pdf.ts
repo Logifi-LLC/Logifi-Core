@@ -1,5 +1,6 @@
 import { formatDecimalHours } from '../../shared/logbookDataBridge/formatters'
 import { localCalendarYmd } from '../../shared/localCalendarDate'
+import { toWinAnsiText } from './pdfWinAnsi'
 import {
   get8710CategoryLabel,
   type Form8710Data,
@@ -21,7 +22,7 @@ function hours(value: number | null | undefined): string {
 }
 
 function fitText(text: string, font: PDFFont, size: number, maxWidth: number): string {
-  const raw = text || ''
+  const raw = toWinAnsiText(text || '')
   if (font.widthOfTextAtSize(raw, size) <= maxWidth) return raw
   let trimmed = raw
   while (trimmed.length > 0 && font.widthOfTextAtSize(`${trimmed}…`, size) > maxWidth) {
@@ -40,7 +41,7 @@ function drawText(
   color: RGB,
   maxWidth?: number
 ): void {
-  const fitted = maxWidth ? fitText(text, font, size, maxWidth) : text
+  const fitted = maxWidth ? fitText(text, font, size, maxWidth) : toWinAnsiText(text)
   page.drawText(fitted, { x, y, size, font, color })
 }
 

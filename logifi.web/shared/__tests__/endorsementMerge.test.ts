@@ -64,4 +64,39 @@ describe('mergeRemoteEndorsements', () => {
     })
     expect(merged[0].status).toBe('signed')
   })
+
+  it('drops a local pending row when remote cancelled it and this device has no queued work', () => {
+    const local = baseRow({ id: 'e-pending', status: 'pending' })
+    const { merged, removedIds } = mergeRemoteEndorsements({
+      localRows: [local],
+      remoteRows: [],
+      userId: 'student',
+      syncQueue: [],
+    })
+    expect(merged).toHaveLength(0)
+    expect(removedIds).toContain('e-pending')
+  })
+
+  it('keeps a local pending row when a cancel is still queued', () => {
+    const local = baseRow({ id: 'e-pending', status: 'pending' })
+    const { merged, removedIds } = mergeRemoteEndorsements({
+      localRows: [local],
+      remoteRows: [],
+      userId: 'student',
+      syncQueue: [
+        {
+          id: 'q-cancel',
+          endorsementId: 'e-pending',
+          operation: 'cancel',
+          payload: {},
+          timestamp: 1,
+          retryCount: 0,
+          userId: 'student',
+        },
+      ],
+    })
+    expect(merged).toHaveLength(1)
+    expect(merged[0].id).toBe('e-pending')
+    expect(removedIds).not.toContain('e-pending')
+  })
 })

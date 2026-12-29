@@ -7176,6 +7176,7 @@ import {
   mergeLogEntriesById,
   shouldUpsertImportedEntry,
 } from '../utils/logifiNativeCsvImport'
+import { withoutUnsavedAmendmentDraft } from '../utils/discardUnsavedAmendmentDraft'
 import { isRosterRelationshipSignable } from '../utils/rosterRelationships'
 import {
   DIRECT_MUTATION_TIMEOUT_MS,
@@ -11352,8 +11353,13 @@ function prepareInlineEditFromEntry(savedEntry: LogEntry): void {
 }
 
 function cancelInlineEdit(): void {
+  const draft = inlineEditEntry.value
+  const draftId = expandedEntryId.value
   clearFormSigningFields()
   dismissInlineEdit()
+  if (draft?.amendsEntryId && draftId && !draft.dataHash) {
+    logEntries.value = withoutUnsavedAmendmentDraft(logEntries.value, draftId)
+  }
 }
 
 const catalogOpenState = reactive<Record<CatalogKey, boolean>>({

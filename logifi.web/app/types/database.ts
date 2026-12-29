@@ -1554,6 +1554,7 @@ export type Database = {
           p_rendered_body: string
           p_expires_at?: string | null
           p_id?: string | null
+          p_created_at?: string | null
         }
         Returns: string
       }
@@ -1568,6 +1569,7 @@ export type Database = {
           p_rendered_body: string
           p_expires_at?: string | null
           p_id?: string | null
+          p_created_at?: string | null
         }
         Returns: string
       }

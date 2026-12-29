@@ -112,4 +112,29 @@ describe('form8710Pdf', () => {
     const pdf = await PDFDocument.load(bytes)
     expect(pdf.getPageCount()).toBeGreaterThanOrEqual(1)
   })
+
+  it('does not throw on names like Łukasz and Nguyễn', async () => {
+    const entries: LogEntry[] = [
+      entry({
+        id: 'one',
+        date: '2024-01-01',
+        flightTime: { ...createEmptyFlightTime(), total: 1.2, pic: 1.2 },
+      }),
+    ]
+    await expect(
+      generateForm8710Pdf({
+        sectionI: {
+          name: 'Łukasz Nguyễn',
+          dateOfBirth: '',
+          placeOfBirth: '',
+          residentialAddress: '',
+          residentialCity: '',
+          residentialState: '',
+          residentialZip: '',
+        },
+        sectionII: calculateSectionII(entries),
+        sectionIII: calculateSectionIII(entries),
+      })
+    ).resolves.toBeTruthy()
+  })
 })

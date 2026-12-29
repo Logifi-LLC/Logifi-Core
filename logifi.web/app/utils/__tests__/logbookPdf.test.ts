@@ -312,4 +312,45 @@ describe('logbookPdf', () => {
     const rangedPdf = await PDFDocument.load(ranged)
     expect(rangedPdf.getPageCount()).toBeGreaterThan(0)
   })
+
+  it('wraps a long AC 61-65 endorsement body instead of truncating mid-sentence', async () => {
+    const tail = 'AC6165-TAIL-NEVER-TRUNCATE-N900SY'
+    const renderedBody =
+      'I certify that Alex Student has received and logged pre-solo flight training for the maneuvers and procedures that are appropriate to the Cessna 172 aircraft. I have determined they have demonstrated satisfactory proficiency and safety on the maneuvers and procedures required by 14 CFR section 61.87 in this or similar make and model of aircraft to be flown. Additional AC 61-65H remarks covering airport operations, radio communications, and emergency procedures continue so the appendix cannot drop the closing line. ' +
+      tail
+    expect(renderedBody.length).toBeGreaterThan(240)
+    const bytes = await generatePaperLogbookPdf(
+      [
+        entry({
+          id: 'solo',
+          date: '2024-05-01',
+          registration: 'N900SY',
+          flightTime: { ...createEmptyFlightTime(), total: 1.0, dual: 1.0 },
+        }),
+      ],
+      {
+        rowsPerPage: 13,
+        includeInterviewReport: false,
+        endorsements: [
+          {
+            title: 'Pre-solo aeronautical knowledge',
+            templateCode: 'A.4',
+            renderedBody,
+            signedAt: '2024-05-02',
+            instructorFullName: 'Pat Instructor',
+            cfiNumber: 'CFI-000',
+            cfiExpiration: '2027-01-01',
+            status: 'signed',
+            isImported: false,
+          },
+        ],
+      }
+    )
+    const { PDFDocument } = await import('pdf-lib')
+    const pdf = await PDFDocument.load(bytes)
+    const allText = (
+      await Promise.all(pdf.getPages().map((_, index) => pdfPageText(bytes, index)))
+    ).join('\n')
+    expect(allText).toContain(tail)
+  })
 })
