@@ -611,7 +611,7 @@ function experienceCurrentUntilInWindow(
   const experience = instrumentExperienceInWindow(entries, start, end)
   if (!experience) return null
   if (enforceLapse) {
-    const prior = lastInstrumentCurrentUntil(entries, experience.oldestTask.minus({ days: 1 }), false)
+    const prior = lastInstrumentCurrentUntil(entries, experience.oldestTask.minus({ days: 1 }), true)
     if (prior && instrumentGraceEnd(prior) < experience.oldestTask) return null
   }
   return experience.until
@@ -731,6 +731,22 @@ export function calculateInstrumentCurrency(
       holdingProcedures: counts.holdingProcedures,
       gracePeriodEndsAt: graceUntil.toJSDate(),
       needsIpc: true,
+      restoredByIpc: false,
+    }
+  }
+
+  const everInstrument = entries.some(isInstrumentRelated)
+  if (!everInstrument) {
+    return {
+      isCurrent: false,
+      monthsRemaining: 0,
+      daysRemaining: 0,
+      expirationDate: refDate.toJSDate(),
+      status: 'missing',
+      qualifyingEntries: [],
+      approaches: 0,
+      holdingProcedures: 0,
+      needsIpc: false,
       restoredByIpc: false,
     }
   }
@@ -865,12 +881,20 @@ export function formatCurrencyChip(
     return 'Add your last flight review'
   }
 
+  if (kind === 'instrument' && currency.status === 'missing') {
+    return 'No IFR logged'
+  }
+
   if (kind === 'instrument' && currency.status === 'grace_period') {
     const until = formatCurrencyChipDate(currency.expirationDate, referenceDate)
     return `IFR grace until ${until}`
   }
 
-  if (kind === 'instrument' && (currency.needsIpc || currency.status === 'expired' || !currency.isCurrent)) {
+  if (
+    kind === 'instrument' &&
+  currency.needsIpc &&
+    (currency.status === 'expired' || !currency.isCurrent)
+  ) {
     return 'IFR expired, needs IPC'
   }
 

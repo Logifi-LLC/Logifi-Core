@@ -122,6 +122,26 @@ describe('reconcilePilotProfileWithRemote', () => {
     expect(local.homeBase).toBe('KAPA')
   })
 
+  it('does not schedule a cloud flush when only the local clock is newer and envelope is clean', () => {
+    const local: PilotProfileCloudFields = {
+      ...defaults,
+      medicalExpiresOn: '2024-01-01',
+    }
+    const remoteUpdatedAt = Date.parse('2026-12-12T00:00:00.000Z')
+    const result = reconcilePilotProfileWithRemote(
+      local,
+      { medicalExpiresOn: '2027-06-01', medicalClass: 'First' },
+      defaults,
+      {
+        dirty: false,
+        localUpdatedAt: remoteUpdatedAt + 86_400_000,
+        remoteUpdatedAt,
+      }
+    )
+    expect(result.shouldFlush).toBe(false)
+    expect(result.markClean).toBe(true)
+  })
+
   it('clean local with PIC edit and newer cloud row keeps PIC while pulling DUAL', () => {
     const local: PilotProfileCloudFields = {
       ...defaults,

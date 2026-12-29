@@ -91,7 +91,7 @@ describe('resolveAircraftByTail', () => {
     expect(resolved.aircraftMakeModel).toBe('DA-20-C1')
   })
 
-  it('replaces conflicting OCR make/model with logbook canonical for known tails', () => {
+  it('keeps a conflicting scanned make/model for a known tail', () => {
     const index = buildAircraftTailIndex([
       {
         registration: 'N564CA',
@@ -102,8 +102,8 @@ describe('resolveAircraftByTail', () => {
     ])
 
     const resolved = resolveAircraftByTail('N564CA', 'DA20-C1', index)
-    expect(resolved.fromTail).toBe(true)
-    expect(resolved.aircraftMakeModel).toBe('C172S')
+    expect(resolved.fromTail).toBe(false)
+    expect(resolved.aircraftMakeModel).toBe('DA20-C1')
     expect(resolved.aircraftCategoryClass).toBe('ASEL')
   })
 })
@@ -118,8 +118,8 @@ describe('shouldApplyTailCanonicalMakeModel', () => {
     expect(shouldApplyTailCanonicalMakeModel('C172S', 'C172S')).toBe(false)
   })
 
-  it('applies canonical when OCR conflicts with history type', () => {
-    expect(shouldApplyTailCanonicalMakeModel('DA20-C1', 'C172S')).toBe(true)
+  it('does not overwrite a conflicting scanned type for a known tail', () => {
+    expect(shouldApplyTailCanonicalMakeModel('DA20-C1', 'C172S')).toBe(false)
   })
 
   it('applies canonical for spelling variants', () => {

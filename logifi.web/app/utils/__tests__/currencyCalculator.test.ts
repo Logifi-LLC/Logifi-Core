@@ -411,11 +411,11 @@ describe('currencyCalculator', () => {
   })
 
   describe('calculateInstrumentCurrency', () => {
-    it('should return expired status when no instrument entries provided', () => {
+    it('should return missing status when no instrument entries provided', () => {
       const result = calculateInstrumentCurrency([])
       
       expect(result.isCurrent).toBe(false)
-      expect(result.status).toBe('expired')
+      expect(result.status).toBe('missing')
     })
 
     it('should return current status when instrument requirement is met', () => {
@@ -589,16 +589,43 @@ describe('currencyCalculator', () => {
         const result = calculateInstrumentCurrency([instrumentPack('2025-06-10')], new Date(2025, 5, 15))
         expect(result.isCurrent).toBe(true)
       })
+
+      it('does not let a second approach batch restore currency after grace without an IPC', () => {
+        const base = [instrumentPack('2024-01-10')]
+        const afterGrace = calculateInstrumentCurrency(
+          [...base, instrumentPack('2026-03-10')],
+          new Date(2026, 2, 11)
+        )
+        expect(afterGrace.needsIpc).toBe(true)
+        expect(afterGrace.isCurrent).toBe(false)
+
+        const secondBatch = calculateInstrumentCurrency(
+          [...base, instrumentPack('2026-03-10'), instrumentPack('2026-06-10')],
+          new Date(2026, 5, 11)
+        )
+        expect(secondBatch.needsIpc).toBe(true)
+        expect(secondBatch.isCurrent).toBe(false)
+      })
+    })
+
+    it('shows missing (not needs IPC) when the logbook has no IFR history', () => {
+      const vfrOnly = [createTestEntry({ date: '2026-12-01' })]
+      const result = calculateInstrumentCurrency(vfrOnly, new Date(2026, 11, 28))
+      expect(result.status).toBe('missing')
+      expect(result.needsIpc).toBe(false)
+      expect(formatCurrencyChip('instrument', result)).toBe('No IFR logged')
     })
 
     it('does not treat IPC in remarks as an IPC', () => {
       const entries = [
+        instrumentPack('2023-08-10'),
         createTestEntry({
-          date: '2024-03-10',
+          date: '2025-02-15',
           remarks: 'Completed IPC with examiner',
+          flightConditions: ['IFR'],
         }),
       ]
-      const result = calculateInstrumentCurrency(entries, new Date(2024, 3, 1))
+      const result = calculateInstrumentCurrency(entries, new Date(2025, 1, 20))
       expect(result.isCurrent).toBe(false)
       expect(result.restoredByIpc).toBeFalsy()
       expect(result.needsIpc).toBe(true)

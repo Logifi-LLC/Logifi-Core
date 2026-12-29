@@ -53,8 +53,8 @@ export function computeAtpHourAggregates(entries: readonly LogEntry[]): AtpHourA
     multiEngine: airplane.multiEngine,
     instrument: airplane.actualInstrument + airplane.simulatedInstrument,
     pic: airplane.pic,
-    picCrossCountry: roundTenth(picCrossCountry),
-    picNight: roundTenth(picNight),
+    picCrossCountry: floorTenth(picCrossCountry),
+    picNight: floorTenth(picNight),
   }
 }
 
@@ -90,14 +90,14 @@ export function buildAtpProgress(
     key: req.key,
     label: req.label,
     requiredHours: req.requiredHours,
-    actualHours: roundTenth(hoursForRequirementKey(aggregates, req.key)),
+    actualHours: floorTenth(hoursForRequirementKey(aggregates, req.key)),
     regulation: req.regulation,
   }))
   return { track, rows }
 }
 
-function roundTenth(n: number): number {
-  return Math.round(n * 10) / 10
+function floorTenth(n: number): number {
+  return Math.floor(n * 10) / 10
 }
 
 export function progressPercent(actual: number, required: number): number {
