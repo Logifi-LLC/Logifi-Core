@@ -70,9 +70,9 @@ import {
  *  3.7+11.5+2.0+0.8 = 18.0
  *
  * Windows as of 2026-11-13 (inclusive YYYY-MM-DD, no Date TZ parsing):
- *  last 30  start 2026-10-15 → A,B,G,K airplane 1.0+2.5+0.8 = 4.3 (multi 2.5 from B)
- *  last 90  start 2026-08-16 → A,B,G,J,K airplane 1.0+2.5+2.0+0.8 = 6.3
- *  last 365 start 2025-11-14 → A,B,C,D,G,J,K airplane 1.0+2.5+1.5+3.0+2.0+0.8 = 10.8
+ *  last 30  start 2026-10-14 → A,B,G,K airplane 1.0+2.5+0.8 = 4.3 (multi 2.5 from B)
+ *  last 90  start 2026-08-15 → A,B,G,J,K airplane 1.0+2.5+2.0+0.8 = 6.3
+ *  last 365 start 2025-11-13 → A,B,C,D,G,J,K airplane 1.0+2.5+1.5+3.0+2.0+0.8 = 10.8
  *  12 mo    start 2025-11-13 → same 10.8 as 365 on this asOf
  */
 
@@ -356,7 +356,7 @@ describe('calculateTotalsReport — fictional logbook (hand-worked)', () => {
 
   it('last 30/90/365 day windows match the hand-worked subsets', () => {
     const last30 = calculateTotalsReport(logbook, 'last30', AS_OF)
-    expect(last30.windowStart).toBe('2026-10-15')
+    expect(last30.windowStart).toBe('2026-10-14')
     expectAirplane(last30.grandTotal.airplane, {
       total: 4.3,
       pic: 1.8,
@@ -373,12 +373,12 @@ describe('calculateTotalsReport — fictional logbook (hand-worked)', () => {
     expect(last30.grandTotal.sim.ftd).toBe(0)
 
     const last90 = calculateTotalsReport(logbook, 'last90', AS_OF)
-    expect(last90.windowStart).toBe('2026-08-16')
+    expect(last90.windowStart).toBe('2026-08-15')
     expect(last90.grandTotal.airplane.total).toBe(6.3)
     expect(last90.grandTotal.sim.ftd).toBe(1.0)
 
     const last365 = calculateTotalsReport(logbook, 'last365', AS_OF)
-    expect(last365.windowStart).toBe('2025-11-14')
+    expect(last365.windowStart).toBe('2025-11-13')
     expect(last365.grandTotal.airplane.total).toBe(10.8)
     expect(last365.grandTotal.airplane.pic).toBe(6.8)
 

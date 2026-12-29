@@ -6993,10 +6993,10 @@ import {
 import {
   entryMatchesTotalsDateRange,
   normalizeSavedTotalsMetricKeys,
+  rollingTotalsWindowYmd,
   type TotalsDateRange,
 } from '../utils/totalsLandingCounts'
-import { addCalendarDays } from '../utils/totalsReport'
-import { localCalendarYmd } from '../../shared/localCalendarDate'
+import { localCalendarYmd, normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import { markAppReady } from '../utils/appReady'
 import {
   FULL_SYNC_HOLD_CAP_MS,
@@ -11862,30 +11862,19 @@ const totalsCustomEnd = ref<string>('')
 /** Date window from Totals Overview controls; null means no date filter (all time). */
 function getTotalsDateRange(): TotalsDateRange | null {
   const mode = totalsTimeMode.value
-  const nowDate = new Date()
-  if (mode === '30' || mode === '60') {
-    const endYmd = localCalendarYmd()
-    const daySpan = mode === '30' ? 30 : 60
-    const startYmd = addCalendarDays(endYmd, -(daySpan - 1))
-    const [y, m, d] = startYmd.split('-').map((part) => parseInt(part, 10))
-    const start =
-      Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)
-        ? new Date(y, m - 1, d)
-        : new Date(nowDate.getTime() - (daySpan - 1) * 24 * 60 * 60 * 1000)
-    return { start, end: nowDate }
+  if (mode === '30') {
+    return rollingTotalsWindowYmd(30, localCalendarYmd())
+  }
+  if (mode === '60') {
+    return rollingTotalsWindowYmd(60, localCalendarYmd())
   }
   if (mode === 'custom') {
-    let start: Date | null = null
-    let end: Date | null = null
-    if (totalsCustomStart.value) {
-      start = new Date(totalsCustomStart.value)
-    }
-    if (totalsCustomEnd.value) {
-      end = new Date(totalsCustomEnd.value)
-      end.setHours(23, 59, 59, 999)
-    }
-    if (!start && !end) return null
-    return { start, end }
+    const startYmd = totalsCustomStart.value
+      ? normalizeCalendarYmd(totalsCustomStart.value)
+      : null
+    const endYmd = totalsCustomEnd.value ? normalizeCalendarYmd(totalsCustomEnd.value) : null
+    if (!startYmd && !endYmd) return null
+    return { startYmd, endYmd }
   }
   return null
 }

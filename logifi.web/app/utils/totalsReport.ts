@@ -187,9 +187,9 @@ export function windowStartYmd(
   asOf: string
 ): string | null {
   if (window === 'all') return null
-  if (window === 'last30') return addCalendarDays(asOf, -29)
-  if (window === 'last90') return addCalendarDays(asOf, -89)
-  if (window === 'last365') return addCalendarDays(asOf, -364)
+  if (window === 'last30') return addCalendarDays(asOf, -30)
+  if (window === 'last90') return addCalendarDays(asOf, -90)
+  if (window === 'last365') return addCalendarDays(asOf, -365)
   if (window === 'last24CalendarMonths') return addCalendarMonths(asOf, -24)
   return addCalendarMonths(asOf, -12)
 }
