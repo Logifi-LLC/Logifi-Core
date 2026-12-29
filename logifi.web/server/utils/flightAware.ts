@@ -427,7 +427,7 @@ function shouldCacheFlightAwareHttp(status: number, data: unknown): boolean {
   if (status === 404 || status === 204) return true
   if (status === 200) {
     const flights = parseFlightAwareResponse(data)
-    if (flights.length === 0) return true
+    if (flights.length === 0) return false
     return flights.some((f) => nonEmptyString(f.actual_in))
   }
   return false
