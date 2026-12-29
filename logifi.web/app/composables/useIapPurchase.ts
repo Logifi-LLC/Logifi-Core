@@ -6,10 +6,13 @@ import { apiFetch } from '~/utils/apiFetch'
 import {
   classifyIapPurchaseFailure,
   IapPurchaseCancelledError,
-  normalizeIapVerifyResponse,
   type IapPurchaseSuccessBody,
   type NormalizedIapPurchaseResult,
 } from '~/utils/iapPurchaseOutcome'
+import {
+  shouldRecoverIapTransaction,
+  verifyThenFinishIapTransaction,
+} from '~/utils/iapVerifyThenFinish'
 
 // Types for the dynamically imported module
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,6 +98,8 @@ const products = ref<IapProductWithPrice[]>([])
 const loading = ref(false)
 const initialized = ref(false)
 const error = ref<string | null>(null)
+let unfinishedListenerAttached = false
+const recoveringTransactionIds = new Set<string>()
 
 /**
  * Composable for iOS In-App Purchases of Digifi credits via StoreKit
@@ -103,6 +108,88 @@ export function useIapPurchase() {
   const { isAuthenticated, getAccessToken, session } = useAuth()
 
   const isAvailable = computed(() => isIosApp())
+
+  async function verifyAndFinishWithAuth(
+    transaction: PurchaseResult,
+    token: string
+  ): Promise<IapPurchaseResponse> {
+    const { NativePurchases } = await loadNativePurchases()
+    const transactionId =
+      typeof transaction?.transactionId === 'string' ? transaction.transactionId : ''
+    if (transactionId) {
+      if (recoveringTransactionIds.has(transactionId)) {
+        return {
+          ok: true,
+          credits: 0,
+          granted: false,
+          outcome: 'already_granted',
+        }
+      }
+      recoveringTransactionIds.add(transactionId)
+    }
+    try {
+      return await verifyThenFinishIapTransaction({
+        transaction,
+        verify: async (payload) =>
+          (await apiFetch('/api/credits/iap/verify', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            body: payload,
+          })) as IapPurchaseSuccessBody,
+        finish: async (purchaseToken) => {
+          await NativePurchases.acknowledgePurchase({ purchaseToken })
+        },
+        isXcodeEnvironment: detectXcodeStoreKitTesting,
+      })
+    } finally {
+      if (transactionId) recoveringTransactionIds.delete(transactionId)
+    }
+  }
+
+  async function recoverUnfinishedPurchases(): Promise<void> {
+    const token = getAccessToken()
+    if (!token) return
+
+    const { NativePurchases, PURCHASE_TYPE } = await loadNativePurchases()
+
+    if (!unfinishedListenerAttached && typeof NativePurchases.addListener === 'function') {
+      try {
+        await NativePurchases.addListener(
+          'transactionUpdated',
+          (transaction: PurchaseResult) => {
+            if (!shouldRecoverIapTransaction(transaction)) return
+            const retryToken = getAccessToken()
+            if (!retryToken) return
+            void verifyAndFinishWithAuth(transaction, retryToken).catch((err: unknown) => {
+              console.error('[iap] redelivery verify failed:', err)
+            })
+          }
+        )
+        unfinishedListenerAttached = true
+      } catch (err) {
+        console.warn('[iap] transactionUpdated listener failed:', err)
+      }
+    }
+
+    try {
+      const result = await NativePurchases.getPurchases({
+        productType: PURCHASE_TYPE.INAPP,
+      })
+      const purchases = Array.isArray(result?.purchases) ? result.purchases : []
+      for (const purchase of purchases) {
+        if (!shouldRecoverIapTransaction(purchase)) continue
+        try {
+          await verifyAndFinishWithAuth(purchase, token)
+        } catch (err) {
+          console.error('[iap] unfinished purchase verify failed:', err)
+        }
+      }
+    } catch (err) {
+      console.warn('[iap] getPurchases for unfinished recovery failed:', err)
+    }
+  }
 
   /**
    * Initialize the IAP plugin and load product prices from App Store
@@ -145,6 +232,7 @@ export function useIapPurchase() {
       })
 
       initialized.value = true
+      await recoverUnfinishedPurchases()
     } catch (err: unknown) {
       console.error('[iap] initialization failed:', err)
       error.value = err instanceof Error ? err.message : 'IAP initialization failed'
@@ -173,6 +261,8 @@ export function useIapPurchase() {
       await initialize()
     }
 
+    await recoverUnfinishedPurchases()
+
     const product = getIapProduct(productId)
     if (!product) {
       throw new Error(`Unknown product: ${productId}`)
@@ -180,6 +270,7 @@ export function useIapPurchase() {
 
     loading.value = true
     error.value = null
+    let purchasedTransaction: PurchaseResult | null = null
 
     try {
       // Lazy-load the native module
@@ -196,47 +287,19 @@ export function useIapPurchase() {
       const appAccountToken =
         typeof session.value?.user?.id === 'string' ? session.value.user.id : undefined
 
-      const transaction: PurchaseResult = await NativePurchases.purchaseProduct({
+      purchasedTransaction = await NativePurchases.purchaseProduct({
         productIdentifier: productId,
         productType: PURCHASE_TYPE.INAPP,
         isConsumable: true,
+        autoAcknowledgePurchases: false,
         ...(appAccountToken ? { appAccountToken } : {}),
       })
 
-      if (!transaction) {
+      if (!purchasedTransaction) {
         throw new Error('Purchase did not return a transaction')
       }
 
-      // Detect Xcode StoreKit Testing (local Xcode Configuration file)
-      // These JWTs are signed with "Apple_Xcode_Key" and have environment: "Xcode"
-      // The server correctly rejects them because they're not signed by Apple production/sandbox roots
-      if (transaction.jwsRepresentation) {
-        const isXcodeEnvironment = detectXcodeStoreKitTesting(transaction.jwsRepresentation)
-        if (isXcodeEnvironment) {
-          console.warn('[iap] Xcode StoreKit Testing detected — cannot credit server')
-          throw new Error("Xcode StoreKit Testing cannot credit the server — use App Store sandbox or TestFlight")
-        }
-      }
-
-      // Map Capgo Transaction fields to server API:
-      // Capgo: transactionId, productIdentifier, receipt?, jwsRepresentation?
-      const verifyResponse = await apiFetch(
-        '/api/credits/iap/verify',
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          body: {
-            productId: transaction.productIdentifier,
-            transactionId: transaction.transactionId,
-            receipt: transaction.receipt,
-            jwsRepresentation: transaction.jwsRepresentation,
-          },
-        }
-      )
-
-      return normalizeIapVerifyResponse(verifyResponse as IapPurchaseSuccessBody)
+      return await verifyAndFinishWithAuth(purchasedTransaction, token)
     } catch (err: unknown) {
       const failureKind = classifyIapPurchaseFailure(err)
       if (failureKind === 'cancelled') {
@@ -245,6 +308,18 @@ export function useIapPurchase() {
       }
       if (failureKind === 'already_granted') {
         error.value = null
+        if (purchasedTransaction) {
+          try {
+            const { NativePurchases } = await loadNativePurchases()
+            const purchaseToken =
+              purchasedTransaction.purchaseToken || purchasedTransaction.transactionId
+            if (purchaseToken) {
+              await NativePurchases.acknowledgePurchase({ purchaseToken })
+            }
+          } catch (finishErr) {
+            console.warn('[iap] finish after already_granted failed:', finishErr)
+          }
+        }
         return {
           ok: true,
           credits: 0,
