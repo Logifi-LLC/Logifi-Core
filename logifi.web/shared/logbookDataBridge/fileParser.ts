@@ -76,9 +76,19 @@ export function detectDelimiter(line: string): string {
     if (inQuotes) continue
     if (char === '\t') tabCount++
     else if (char === ',') commaCount++
+    else if (char === ';') commaCount++
   }
 
   return tabCount > commaCount ? '\t' : ','
+}
+
+/** UTF-16 LE text exports (Excel) start with FF FE. */
+export function decodeImportTextBuffer(bytes: ArrayBuffer): string {
+  const view = new Uint8Array(bytes)
+  if (view.length >= 2 && view[0] === 0xff && view[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(bytes.slice(2))
+  }
+  return new TextDecoder('utf-8').decode(bytes)
 }
 
 function firstUnquotedLine(content: string): string {
