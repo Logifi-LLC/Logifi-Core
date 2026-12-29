@@ -709,9 +709,8 @@ CA 900001 EXAMPLE, JANE FO 900002 DOE, RICHARD
   })
 
   it('excludes a same-day leg that has not yet departed when nowIso is before its scheduled departure', () => {
-    // Aug 19 pairing: 4669 STL-LGA departs 0600, 4349 LGA-ATL departs 1150.
-    // "Now" is 09:30 local — 4669 already gone, 4349 not yet departed.
-    // nowIso must be a LOCAL datetime string (same tz as scheduled_out_local), not UTC.
+    // Aug 19: 4669 STL-LGA lands 09:29 Eastern; 4349 LGA-ATL departs 11:50.
+    // 10:00 is after 4669 gate-in + buffer; 4349 is still future.
     const pairing = parseFlicaSchedule(THREE_DAY_PAIRING_TSV, { defaultYear: 2026 })
     const stats = filterAirlineLegsWithStats(pairing, {
       dateFrom: '2026-08-19',
@@ -719,7 +718,7 @@ CA 900001 EXAMPLE, JANE FO 900002 DOE, RICHARD
       includeDeadheads: false,
       includeScheduled: false,
       todayYmd: '2026-08-19',
-      nowIso: '2026-08-19T09:30',
+      nowIso: '2026-08-19T10:00',
     })
     expect(stats.filtered.map((l) => l.flight_number)).toEqual(['4669'])
     expect(stats.excludedScheduled).toBe(1)
@@ -777,10 +776,10 @@ CA 900001 EXAMPLE, JANE
     expect(stats.excludedScheduled).toBe(1)
   })
 
-  it('uses departure-airport timezone so STL 06:00 Central is departed at 09:30 Eastern', () => {
+  it('uses departure-airport timezone so STL 06:00 Central is importable after LGA gate-in', () => {
     const pairing = parseFlicaSchedule(THREE_DAY_PAIRING_TSV, { defaultYear: 2026 })
     const nowMs = DateTime.fromObject(
-      { year: 2026, month: 8, day: 19, hour: 9, minute: 30 },
+      { year: 2026, month: 8, day: 19, hour: 10, minute: 0 },
       { zone: 'America/New_York' }
     ).toUTC().toMillis()
     const stats = filterAirlineLegsWithStats(pairing, {
@@ -845,8 +844,8 @@ CA 900001 EXAMPLE, JANE
       includeScheduled: false,
       nowMs,
     })
-    expect(stats.filtered.map((l) => l.flight_number)).toEqual(['4669', '4349'])
-    expect(stats.excludedScheduled).toBe(0)
+    expect(stats.filtered.map((l) => l.flight_number)).toEqual(['4669'])
+    expect(stats.excludedScheduled).toBe(1)
   })
 
   it('keeps legs in a range that crosses months (Aug 29–Sep 2 Autofi)', () => {

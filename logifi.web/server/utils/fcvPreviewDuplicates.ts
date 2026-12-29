@@ -2,6 +2,7 @@ import { importDedupDatesForMappedFlight, type FcvMappedEntry } from './fcvMap'
 import { canonicalizeAirportCodeForMatchServer } from './airportCanonical'
 import {
   entriesDuplicateMatch,
+  normalizeOooiOutForMatch,
   type DuplicateEntryMatchShape,
 } from '../../shared/duplicateEntryMatch'
 
@@ -130,7 +131,7 @@ function flightNumbersCompatible(
 ): boolean {
   const a = normalizeFlightNumberForMatch(preview)
   const b = normalizeFlightNumberForMatch(existing)
-  if (!a || !b) return true
+  if (!a || !b) return false
   if (a === b) return true
   const digitsA = a.replace(/^[A-Z]+/, '')
   const digitsB = b.replace(/^[A-Z]+/, '')
@@ -158,7 +159,12 @@ function scheduleLegMatch(
 ): boolean {
   if (!acceptablePreviewDates.includes(existing.date)) return false
   if (!sameCanonicalRoute(preview, existing)) return false
-  if (!hasFlightNumber(preview) && !hasFlightNumber(existing)) return false
+  const previewHasFn = hasFlightNumber(preview)
+  const existingHasFn = hasFlightNumber(existing)
+  if (!previewHasFn && !existingHasFn) return false
+  if (previewHasFn !== existingHasFn) {
+    return oooiOutTimesAlign(preview, existing)
+  }
   return flightNumbersCompatible(preview.flightNumber, existing.flightNumber)
 }
 
@@ -175,14 +181,27 @@ function blocksHeuristicAcrossFlightIds(
   return previewSource === existingSource
 }
 
+function oooiOutTimesAlign(
+  preview: DuplicateEntryMatchShape,
+  existing: DuplicateEntryMatchShape
+): boolean {
+  const a = preview.oooiOut
+  const b = existing.oooiOut
+  if (!a || !b) return false
+  return normalizeOooiOutForMatch(a) === normalizeOooiOutForMatch(b)
+}
+
 export function findHeuristicMatchForFcvFlight(
   f: FcvMappedEntry,
-  existing: ExistingLogEntryForDedup[]
+  existing: ExistingLogEntryForDedup[],
+  options?: { excludeExistingIds?: ReadonlySet<string> }
 ): ExistingLogEntryForDedup | null {
+  const exclude = options?.excludeExistingIds
   const previewShape = fcvMappedToMatchShape(f)
   const acceptablePreviewDates = importDedupDatesForMappedFlight(f)
   const scheduleHit = existing.find(
     (ex) =>
+      (!exclude || !exclude.has(ex.id)) &&
       !blocksHeuristicAcrossFlightIds(f, ex) &&
       scheduleLegMatch(previewShape, ex.shape, acceptablePreviewDates)
   )
@@ -190,8 +209,10 @@ export function findHeuristicMatchForFcvFlight(
 
   return (
     existing.find((ex) => {
+      if (exclude?.has(ex.id)) return false
       if (blocksHeuristicAcrossFlightIds(f, ex)) return false
       if (hasFlightNumber(previewShape) || hasFlightNumber(ex.shape)) return false
+      if (!oooiOutTimesAlign(previewShape, ex.shape)) return false
       return acceptablePreviewDates.some((date) =>
         entriesDuplicateMatch({ ...previewShape, date }, ex.shape, 'importLeg')
       )
@@ -234,11 +255,15 @@ export function partitionFcvPreviewDuplicates(
   const heuristicDuplicateIndices: number[] = []
   const duplicateFcvFlightIds: string[] = []
   const heuristicMatches: HeuristicMatchInfo[] = []
+  const consumedExistingIds = new Set<string>()
 
   flights.forEach((f, index) => {
     if (alreadyImportedIndexSet.has(index)) return
-    const hit = findHeuristicMatchForFcvFlight(f, existing)
+    const hit = findHeuristicMatchForFcvFlight(f, existing, {
+      excludeExistingIds: consumedExistingIds,
+    })
     if (hit) {
+      consumedExistingIds.add(hit.id)
       heuristicDuplicateIndices.push(index)
       const id = String(f.fcv_flight_id ?? '').trim()
       if (id) duplicateFcvFlightIds.push(id)
