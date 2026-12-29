@@ -284,4 +284,22 @@ describe('useSyncQueue coalescing and ordering', () => {
     const pending = await idb.getSyncQueue(userId)
     expect(pending.map((p) => p.operation)).toEqual(['delete'])
   })
+
+  it('drops a queued update when the server version is newer', async () => {
+    const { userId, idb, queue } = await setup()
+    server.rows.set(ENTRY_ID, { ...row(userId, 2.0), version: 4 })
+
+    await queue.addToQueue(
+      'update',
+      ENTRY_ID,
+      { flight_time: { total: 1.0 }, version: 1 },
+      userId
+    )
+    offlineState.isOnline = true
+    await queue.processQueue({ silent: true })
+
+    expect(server.rows.get(ENTRY_ID)?.flight_time).toEqual({ total: 2.0 })
+    expect(server.rows.get(ENTRY_ID)?.version).toBe(4)
+    expect(await idb.getSyncQueue(userId)).toHaveLength(0)
+  })
 })

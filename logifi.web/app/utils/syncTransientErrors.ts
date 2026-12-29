@@ -1,11 +1,15 @@
 /** Shared classification for offline sync / remote mutation fallbacks. */
 
-function errorMessage(error: unknown): string {
+export function syncErrorMessage(error: unknown): string {
   if (!error) return ''
   if (typeof error === 'string') return error
   if (error instanceof Error) return error.message
   const rec = error as { message?: string }
   return typeof rec.message === 'string' ? rec.message : String(error)
+}
+
+function errorMessage(error: unknown): string {
+  return syncErrorMessage(error)
 }
 
 function errorCode(error: unknown): string | undefined {
