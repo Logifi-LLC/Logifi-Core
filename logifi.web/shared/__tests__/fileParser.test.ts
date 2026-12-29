@@ -27,4 +27,10 @@ describe('RFC 4180 CSV parsing', () => {
     const records = parseCSVRecords('"Hello, world",N9900F')
     expect(records[0]).toEqual(['Hello, world', 'N9900F'])
   })
+
+  it('treats a quote mid-field as literal, not a quoted-field wrapper', () => {
+    const csv = 'Date,Remarks\n08/15/2025,Inches 5" hose\n'
+    const parsed = parseBridgeFile(csv)
+    expect(parsed.rows[0]?.Remarks).toBe('Inches 5" hose')
+  })
 })
