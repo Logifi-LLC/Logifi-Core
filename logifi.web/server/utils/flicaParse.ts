@@ -6,6 +6,7 @@ import {
   GENERIC_FLICA_TRIP_ID_PATTERN,
   REPUBLIC_TRIP_ID_PATTERN,
 } from '../../shared/flicaTripId'
+import { flicaCrewNamesMatch } from '../../shared/flicaCrewName'
 import {
   FLICA_IMPORT_SOURCE,
   hhmmToLocalDatetime,
@@ -108,6 +109,8 @@ export interface FlicaParseOptions {
   selfEmployeeId?: string
   /** Pilot last name for crew self-detection */
   selfLastName?: string
+  /** Full pilot name for crew self-detection (wins over surname substring). */
+  selfFullName?: string
   /**
    * Pairing-id regex source from the carrier table. Omitted means Republic,
    * so existing callers keep the Republic shape.
@@ -551,6 +554,12 @@ export function detectOwnRole(
 
   const byId = selfId ? crew.find((m) => m.employeeId === selfId) : undefined
   if (byId) return normalizeRoleFromPosition(byId.position)
+
+  const selfFull = opts.selfFullName?.trim()
+  if (selfFull) {
+    const byFullName = crew.find((m) => flicaCrewNamesMatch(m.name, selfFull))
+    if (byFullName) return normalizeRoleFromPosition(byFullName.position)
+  }
   if (!selfLast) return null
 
   const wholeWord = new RegExp(`(^|[^A-Z])${selfLast.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Z])`)
@@ -906,15 +915,16 @@ export function parseFlicaSchedule(
   let currentEquip: string | null = null
   let currentSeatFromEquip: 'PIC' | 'SIC' | null = null
   let prevLegYmd: string | null = null
+  let tripLegStartIndex = 0
 
   const applyCrewToCurrentTrip = (crew: AirlineLegCrewMember[]) => {
     currentCrew = mergeCrewMembers(currentCrew, crew)
     const role = resolveRole(currentCrew, opts, currentSeatFromEquip)
-    for (const leg of legs) {
-      if (leg.trip_number === currentTrip) {
-        leg.crew = [...currentCrew]
-        leg.role = role
-      }
+    for (let i = tripLegStartIndex; i < legs.length; i++) {
+      const leg = legs[i]
+      if (!leg || leg.trip_number !== currentTrip) continue
+      leg.crew = [...currentCrew]
+      leg.role = role
     }
   }
 
@@ -926,17 +936,18 @@ export function parseFlicaSchedule(
       currentEquip = null
       currentSeatFromEquip = null
       prevLegYmd = null
+      tripLegStartIndex = legs.length
       continue
     }
     if (hit.kind === 'equip') {
       currentEquip = hit.equip
       currentSeatFromEquip = hit.seatFromEquip
       const role = resolveRole(currentCrew, opts, currentSeatFromEquip)
-      for (const leg of legs) {
-        if (leg.trip_number === currentTrip && !leg.role) {
-          leg.role = role
-          if (currentEquip && !leg.fcv_aircraft_type) leg.fcv_aircraft_type = currentEquip
-        }
+      for (let i = tripLegStartIndex; i < legs.length; i++) {
+        const leg = legs[i]
+        if (!leg || leg.trip_number !== currentTrip || leg.role) continue
+        leg.role = role
+        if (currentEquip && !leg.fcv_aircraft_type) leg.fcv_aircraft_type = currentEquip
       }
       continue
     }

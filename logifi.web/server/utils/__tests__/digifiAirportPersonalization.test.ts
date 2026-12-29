@@ -8,7 +8,7 @@ import type { DigifiCorrectionFeedbackRow } from '../../../app/utils/digifiFeedb
 
 vi.mock('../locationClassification', () => ({
   classifyLocationCode: (code: string) => {
-    const known = new Set(['KSMD', 'KSMP', 'KJFK', 'KLGA', 'VORX'])
+    const known = new Set(['KSMD', 'KSMP', 'KJFK', 'KLGA', 'KLAX', 'KLAS', 'KBOS', 'VORX'])
     const normalized = code.trim().toUpperCase()
     if (normalized === 'VORX') {
       return { code: normalized, kind: 'navaid' as const }
@@ -215,6 +215,28 @@ describe('Digifi airport personalization', () => {
     expect(result.resolvedValue).toBe('KSMP')
     expect(result.autoApplied).toBe(true)
     expect(result.needsReview).toBe(false)
+  })
+
+  it('does not auto-apply a one-edit airport near match without review', () => {
+    const index = buildDigifiAirportIndex({
+      historyRows: [historyRow('KJFK', 'KLAX'), historyRow('KJFK', 'KBOS')],
+      catalogRows: [],
+      feedbackRows: [],
+    })
+
+    const result = resolveDigifiAirportCode(
+      {
+        fieldKey: 'destination',
+        rawValue: 'KLAS',
+        normalizedValue: 'KLAS',
+        context: { departure: 'KJFK', destination: 'KLAS' },
+      },
+      index
+    )
+
+    expect(result.autoApplied).toBe(false)
+    expect(result.needsReview).toBe(true)
+    expect(result.resolvedValue).toBe('KLAS')
   })
 
   it('indexes airports from catalog tags', () => {

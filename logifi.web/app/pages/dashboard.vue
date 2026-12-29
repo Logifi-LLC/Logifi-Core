@@ -6250,6 +6250,12 @@
                       >
                         Duplicate
                       </span>
+                      <span
+                        v-else-if="item.status === 'error'"
+                        :class="['inline-block rounded px-1.5 py-0.5 text-xs font-quicksand', isDarkMode ? 'bg-red-900/50 text-red-300' : 'bg-red-100 text-red-800']"
+                      >
+                        Rejected
+                      </span>
                     </div>
                     <div class="flex items-center gap-2 mt-1">
                       <div :class="['text-xs font-quicksand', isDarkMode ? 'text-gray-400' : 'text-gray-500']">
@@ -6993,8 +6999,10 @@ import {
 import {
   entryMatchesTotalsDateRange,
   normalizeSavedTotalsMetricKeys,
+  rollingTotalsWindowYmd,
   type TotalsDateRange,
 } from '../utils/totalsLandingCounts'
+import { localCalendarYmd, normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import { markAppReady } from '../utils/appReady'
 import {
   FULL_SYNC_HOLD_CAP_MS,
@@ -7046,6 +7054,7 @@ import {
 import {
   applyHobbsDerivedFlightTimes,
   hobbsDeltaHours,
+  hobbsDeltaMatchesExistingTotal,
   hobbsMeterInputKey,
   shouldApplyHobbsDerivedTimes,
 } from '../../shared/meterDerivedTimePolicy'
@@ -7200,6 +7209,10 @@ import {
   EXPORT_DESTINATION_LABELS,
 } from '../../shared/logbookDataBridge/types'
 import { findFieldValue } from '../../shared/logbookDataBridge/importMappers'
+import {
+  buildRejectedImportPreviewEntry,
+  rejectedImportRowLabel,
+} from '../utils/importPreviewRejectedRows'
 import {
   clockDurationTruncationWarning,
   detectImportDurationFormat,
@@ -8041,7 +8054,7 @@ function handleAppResume(): void {
   void autoUnparkTransientFailures(user.value.id)
   void processQueue({ silent: true })
   void flushPendingProfileAndCrewWrites()
-  if (!isMigrating.value) {
+  if (!isMigrating.value && !importBusy.value && !isBulkLoadInProgress.value) {
     void loadEntries({ mode: 'delta', skipIfFresh: true })
   }
 }
@@ -9617,6 +9630,27 @@ function shouldAutofillOooiDerivedTimes(
   })
 }
 
+/** Add-entry form: recompute block time when role or airports change after OOOI entry. */
+function shouldAutofillAddOooiDerivedTimes(
+  currentTuple: readonly unknown[],
+  previousTuple: readonly unknown[] | undefined
+): boolean {
+  const current = clocksFromOooiWatchTuple(currentTuple)
+  if (!current) return false
+  const hasClocks = Boolean(current.out && current.in)
+  if (!hasClocks) return false
+  if (!previousTuple) return true
+  const previous = clocksFromOooiWatchTuple(previousTuple)
+  if (!previous) return true
+  const clocksSame = oooiClockInputKey(previous) === oooiClockInputKey(current)
+  const roleChanged = currentTuple[4] !== previousTuple[4]
+  const depChanged = currentTuple[5] !== previousTuple[5]
+  const destChanged = currentTuple[6] !== previousTuple[6]
+  const dateChanged = currentTuple[7] !== previousTuple[7]
+  if (!clocksSame) return true
+  return roleChanged || depChanged || destChanged || dateChanged
+}
+
 function closeInlineEditDrawer(): void {
   closeAuditTrailSidebar()
   closeSignEntryModal()
@@ -9945,6 +9979,46 @@ async function fetchRemoteAmendmentForOriginal(originalId: string): Promise<LogE
     .maybeSingle()
   if (error || !data) return null
   return mapSupabaseRowToLogEntry(data)
+}
+
+function isSignedOrImmutableMutationError(error: {
+  code?: string | null
+  message?: string | null
+  details?: string | null
+} | null): boolean {
+  if (!error) return false
+  const msg = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase()
+  return (
+    error.code === 'P0001' ||
+    msg.includes('signed') ||
+    msg.includes('immutable') ||
+    msg.includes('cannot be updated') ||
+    msg.includes('cannot be deleted')
+  )
+}
+
+async function restoreServerEntryIntoInlineEdit(
+  entryId: string,
+  replaceDraftId?: string
+): Promise<boolean> {
+  if (!user.value?.id) return false
+  const { data, error } = await (supabase.from('log_entries') as any)
+    .select('*')
+    .eq('id', entryId)
+    .eq('user_id', user.value.id)
+    .maybeSingle()
+  if (error || !data) return false
+  const savedEntry = mapSupabaseRowToLogEntry(data)
+  await adoptEntryIntoLocalState(savedEntry, replaceDraftId)
+  expandedEntryId.value = savedEntry.id
+  captureInlineOooiDerivedTimeBaseline(savedEntry.oooi)
+  inlineEditEntry.value = savedEntry
+  afterInlineSaveSuccess(savedEntry)
+  showToast('This entry is signed. Restored the cloud copy on this device.', {
+    type: 'info',
+    duration: 6000,
+  })
+  return true
 }
 
 async function adoptEntryIntoLocalState(entry: LogEntry, replaceDraftId?: string): Promise<void> {
@@ -10360,7 +10434,7 @@ async function saveInlineEdit(): Promise<boolean> {
         performance: updatedEntry.performance,
         oooi: updatedEntry.oooi || null,
         meters: updatedEntry.meters || null,
-        flagged: oldEntryData?.flagged ?? updatedEntry.flagged ?? false,
+        flagged: updatedEntry.flagged ?? oldEntryData?.flagged ?? false,
         signature_pending:
           pendingSaveSigningIntent.value === 'later'
             ? true
@@ -10551,6 +10625,10 @@ async function saveInlineEdit(): Promise<boolean> {
       if (error) {
         if (isTransientSyncError(error)) {
           return queueInlineEditForSync(targetId, updatedEntry, dbEntry, true)
+        }
+        if (isSignedOrImmutableMutationError(error)) {
+          const cloudId = oldEntryData?.id ?? targetId
+          if (await restoreServerEntryIntoInlineEdit(cloudId, targetId)) return true
         }
         console.error('[SaveInlineEdit] Update error:', error)
         throw error
@@ -11582,9 +11660,17 @@ const importPreviewToImportCount = computed(() => {
 const importPreviewListItems = computed(() => {
   const stats = importPreviewStatistics.value
   if (!stats) return []
-  const items: { entry: LogEntry; status: 'new' | 'duplicate' }[] = importPreviewEntries.value.map(
-    entry => ({ entry, status: 'new' as const })
-  )
+  const items: { entry: LogEntry; status: 'new' | 'duplicate' | 'error' }[] = []
+  const duplicateIds = new Set(stats.duplicateEntries.map((d) => d.entry.id))
+  const validationErrors = importPreviewValidationErrors.value
+  for (const entry of importPreviewEntries.value) {
+    if (duplicateIds.has(entry.id)) continue
+    if (validationErrors.has(entry.id) || entry.id.startsWith('import-rejected-')) {
+      items.push({ entry, status: 'error' })
+    } else {
+      items.push({ entry, status: 'new' })
+    }
+  }
   for (const dup of stats.duplicateEntries) {
     items.push({ entry: dup.entry, status: 'duplicate' })
   }
@@ -11860,31 +11946,19 @@ const totalsCustomEnd = ref<string>('')
 /** Date window from Totals Overview controls; null means no date filter (all time). */
 function getTotalsDateRange(): TotalsDateRange | null {
   const mode = totalsTimeMode.value
-  const nowDate = new Date()
   if (mode === '30') {
-    return {
-      start: new Date(nowDate.getTime() - 30 * 24 * 60 * 60 * 1000),
-      end: nowDate,
-    }
+    return rollingTotalsWindowYmd(30, localCalendarYmd())
   }
   if (mode === '60') {
-    return {
-      start: new Date(nowDate.getTime() - 60 * 24 * 60 * 60 * 1000),
-      end: nowDate,
-    }
+    return rollingTotalsWindowYmd(60, localCalendarYmd())
   }
   if (mode === 'custom') {
-    let start: Date | null = null
-    let end: Date | null = null
-    if (totalsCustomStart.value) {
-      start = new Date(totalsCustomStart.value)
-    }
-    if (totalsCustomEnd.value) {
-      end = new Date(totalsCustomEnd.value)
-      end.setHours(23, 59, 59, 999)
-    }
-    if (!start && !end) return null
-    return { start, end }
+    const startYmd = totalsCustomStart.value
+      ? normalizeCalendarYmd(totalsCustomStart.value)
+      : null
+    const endYmd = totalsCustomEnd.value ? normalizeCalendarYmd(totalsCustomEnd.value) : null
+    if (!startYmd && !endYmd) return null
+    return { startYmd, endYmd }
   }
   return null
 }
@@ -12405,8 +12479,6 @@ async function calculateImportStatistics(entries: LogEntry[]): Promise<{ statist
   
   const dates: string[] = []
   const errorMessages: string[] = []
-  /** Entries accepted in this import batch so far — mirrors importEntries growing logEntries. */
-  const batchAccepted: LogEntry[] = []
   const previewErrors = new Map<string, string>()
   
   for (let i = 0; i < entries.length; i++) {
@@ -12455,9 +12527,7 @@ async function calculateImportStatistics(entries: LogEntry[]): Promise<{ statist
     const aircraftKey = `${entry.aircraftMakeModel} (${entry.registration})`
     aircraftBreakdown[aircraftKey] = (aircraftBreakdown[aircraftKey] || 0) + 1
     
-    const logbookMatches = findDuplicateEntries(entry, logEntries.value).filter((m) => !isAmendmentPair(entry, m))
-    const batchMatches = findDuplicateEntries(entry, batchAccepted).filter((m) => !isAmendmentPair(entry, m))
-    const matches = [...logbookMatches, ...batchMatches]
+    const matches = findDuplicateEntries(entry, logEntries.value).filter((m) => !isAmendmentPair(entry, m))
     if (matches.length > 0) {
       duplicates.push(entry)
       duplicateEntries.push({ entry, matches })
@@ -12469,7 +12539,6 @@ async function calculateImportStatistics(entries: LogEntry[]): Promise<{ statist
     }
     
     validEntries.push(entry)
-    batchAccepted.push(entry)
 
     if ((i + 1) % IMPORT_UI_YIELD_EVERY === 0) {
       setImportBusy(`Checking ${i + 1} / ${entries.length}`)
@@ -12516,6 +12585,23 @@ async function calculateImportStatistics(entries: LogEntry[]): Promise<{ statist
   
   importPreviewValidationErrors.value = previewErrors
   return { statistics, validEntries, duplicates, errors }
+}
+
+function appendRejectedRowsToImportPreview(
+  statistics: ImportStatistics,
+  rejectedRows: { row: Record<string, string>; reason: string }[]
+): LogEntry[] {
+  const rejectedEntries: LogEntry[] = []
+  if (rejectedRows.length === 0) return rejectedEntries
+  for (let i = 0; i < rejectedRows.length; i++) {
+    const { row, reason } = rejectedRows[i]!
+    const entry = buildRejectedImportPreviewEntry(row, reason, i)
+    rejectedEntries.push(entry)
+    statistics.errorMessages.push(rejectedImportRowLabel(entry))
+    statistics.errors += 1
+  }
+  statistics.totalEntries += rejectedRows.length
+  return rejectedEntries
 }
 
 async function persistImportedEntryTags(entry: LogEntry, tags: string[]): Promise<void> {
@@ -12652,10 +12738,9 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
       }
     }
 
-    const matches = [
-      ...findDuplicateEntries(entry, logEntries.value),
-      ...findDuplicateEntries(entry, toInsert),
-    ].filter((match) => !isAmendmentPair(entry, match))
+    const matches = findDuplicateEntries(entry, logEntries.value).filter(
+      (match) => !isAmendmentPair(entry, match)
+    )
     if (matches.length > 0 && !importDuplicates) {
       const incomingTags = Array.isArray(entry.tags) ? entry.tags : []
       if (incomingTags.length > 0) {
@@ -12990,6 +13075,10 @@ async function proceedWithImport(includeDuplicates: boolean): Promise<void> {
     }
     showToast(message, { type: result.errors.length > 0 ? 'error' : 'success' })
 
+    if (importedEndorsementDisplay.value.length > 0 || importPreviewMetadata.value?.detectedSource === 'json') {
+      void refreshFlightSignatures()
+    }
+
     cancelImport()
   } catch (error) {
     console.error('Import commit failed:', error)
@@ -13135,23 +13224,73 @@ async function processCSVFile(file: File, provider?: ImportProviderKey): Promise
 
     console.log(`Processed ${parsed.rows.length} rows: ${entries.length} valid, ${rejectedRows.length} rejected`)
 
-    if (entries.length === 0) {
-      let errorMsg = 'No valid entries found in import file.\n\n'
-      if (rejectedRows.length > 0) {
-        errorMsg += `Reasons:\n${rejectedRows.slice(0, 3).map((r) => `- ${r.reason}`).join('\n')}`
-        if (rejectedRows.length > 3) {
-          errorMsg += `\n... and ${rejectedRows.length - 3} more`
-        }
-        errorMsg += '\n\nCheck console for details.'
+    if (entries.length === 0 && rejectedRows.length === 0) {
+      showToast('No valid entries found in import file.', { type: 'error' })
+      return
+    }
+
+    if (entries.length === 0 && rejectedRows.length > 0) {
+      importPreviewValidationErrors.value = new Map()
+      const statistics: ImportStatistics = {
+        totalEntries: 0,
+        duplicates: 0,
+        errors: 0,
+        totalFlightTime: 0,
+        picTime: 0,
+        sicTime: 0,
+        nightTime: 0,
+        nvgTime: 0,
+        crossCountryTime: 0,
+        actualInstrumentTime: 0,
+        simulatedInstrumentTime: 0,
+        dualReceivedTime: 0,
+        dualGivenTime: 0,
+        soloTime: 0,
+        ffsTime: 0,
+        ftdTime: 0,
+        atdTime: 0,
+        totalLandings: 0,
+        dayLandings: 0,
+        nightLandings: 0,
+        totalApproaches: 0,
+        aircraftBreakdown: {},
+        dateRange: { earliest: null, latest: null },
+        errorMessages: [],
+        duplicateEntries: [],
       }
-      showToast(errorMsg, { type: 'error' })
+      const rejectedEntries = appendRejectedRowsToImportPreview(statistics, rejectedRows)
+      for (const entry of rejectedEntries) {
+        importPreviewValidationErrors.value.set(entry.id, entry.remarks || 'Unreadable row')
+      }
+      importPreviewAllEntries.value = []
+      importPreviewEntries.value = rejectedEntries
+      importPreviewStatistics.value = statistics
+      importPreviewMetadata.value = {
+        fileName: file.name,
+        fileType: parsed.delimiter === '\t' ? 'TSV' : 'CSV',
+        importedAt: new Date().toISOString(),
+        detectedSource: parsed.source,
+        selectedProvider: provider ?? null,
+        durationFormat: null,
+        bridgeWarnings: provider ? [`Provider forced: ${provider}`] : [],
+      }
+      showImportPreview.value = true
       return
     }
 
     setImportBusy(`Checking 0 / ${entries.length}`)
+    importPreviewValidationErrors.value = new Map()
     const { statistics, validEntries, errors } = await calculateImportStatistics(entries)
+    const rejectedEntries = appendRejectedRowsToImportPreview(statistics, rejectedRows)
+    for (const entry of rejectedEntries) {
+      importPreviewValidationErrors.value.set(entry.id, entry.remarks || 'Unreadable row')
+    }
     importPreviewAllEntries.value = entries
-    importPreviewEntries.value = [...validEntries, ...errors.map((e) => e.entry)]
+    importPreviewEntries.value = [
+      ...validEntries,
+      ...errors.map((e) => e.entry),
+      ...rejectedEntries,
+    ]
     importPreviewStatistics.value = statistics
     const durationFormat = detectImportDurationFormat(parsed.rows)
     const truncationWarning = clockDurationTruncationWarning(
@@ -13215,11 +13354,22 @@ async function processJSONImportText(text: string, fileName: string, fileType: '
   }
 
   const normalizedEntries: LogEntry[] = []
+  const rejectedRows: { row: Record<string, string>; reason: string }[] = []
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i] as Record<string, unknown>
     const normalized = await normalizeImportedEntry(entry)
     if (normalized) {
       normalizedEntries.push(normalized)
+    } else {
+      const rowRecord: Record<string, string> = {}
+      for (const [key, value] of Object.entries(entry)) {
+        if (typeof value === 'string') rowRecord[key] = value
+        else if (value != null) rowRecord[key] = String(value)
+      }
+      rejectedRows.push({
+        row: rowRecord,
+        reason: 'Missing date, registration, or invalid entry shape',
+      })
     }
     if ((i + 1) % IMPORT_UI_YIELD_EVERY === 0) {
       setImportBusy(`Reading ${i + 1} / ${entries.length}`)
@@ -13227,8 +13377,57 @@ async function processJSONImportText(text: string, fileName: string, fileType: '
     }
   }
 
-  if (normalizedEntries.length === 0) {
+  if (normalizedEntries.length === 0 && rejectedRows.length === 0) {
     showToast('No valid entries found in JSON file.', { type: 'error' })
+    return
+  }
+
+  if (normalizedEntries.length === 0) {
+    importPreviewValidationErrors.value = new Map()
+    const statistics: ImportStatistics = {
+      totalEntries: 0,
+      duplicates: 0,
+      errors: 0,
+      totalFlightTime: 0,
+      picTime: 0,
+      sicTime: 0,
+      nightTime: 0,
+      nvgTime: 0,
+      crossCountryTime: 0,
+      actualInstrumentTime: 0,
+      simulatedInstrumentTime: 0,
+      dualReceivedTime: 0,
+      dualGivenTime: 0,
+      soloTime: 0,
+      ffsTime: 0,
+      ftdTime: 0,
+      atdTime: 0,
+      totalLandings: 0,
+      dayLandings: 0,
+      nightLandings: 0,
+      totalApproaches: 0,
+      aircraftBreakdown: {},
+      dateRange: { earliest: null, latest: null },
+      errorMessages: [],
+      duplicateEntries: [],
+    }
+    const rejectedEntries = appendRejectedRowsToImportPreview(statistics, rejectedRows)
+    for (const entry of rejectedEntries) {
+      importPreviewValidationErrors.value.set(entry.id, entry.remarks || 'Unreadable row')
+    }
+    importPreviewAllEntries.value = []
+    importPreviewEntries.value = rejectedEntries
+    importPreviewStatistics.value = statistics
+    importPreviewMetadata.value = {
+      fileName,
+      fileType: fileType,
+      importedAt: new Date().toISOString(),
+      bridgeWarnings: [],
+    }
+    showImportPreview.value = true
+  }
+
+  if (normalizedEntries.length === 0) {
     return
   }
 
@@ -13240,9 +13439,18 @@ async function processJSONImportText(text: string, fileName: string, fileType: '
   )
 
   setImportBusy(`Checking 0 / ${restoredEntries.length}`)
+  importPreviewValidationErrors.value = new Map()
   const { statistics, validEntries, errors } = await calculateImportStatistics(restoredEntries)
+  const rejectedEntries = appendRejectedRowsToImportPreview(statistics, rejectedRows)
+  for (const entry of rejectedEntries) {
+    importPreviewValidationErrors.value.set(entry.id, entry.remarks || 'Unreadable row')
+  }
   importPreviewAllEntries.value = restoredEntries
-  importPreviewEntries.value = [...validEntries, ...errors.map((e) => e.entry)]
+  importPreviewEntries.value = [
+    ...validEntries,
+    ...errors.map((e) => e.entry),
+    ...rejectedEntries,
+  ]
   importPreviewStatistics.value = statistics
   const durationFormat = detectImportDurationFormat(entries)
   const truncationWarning = clockDurationTruncationWarning(entries, parsedEntryDurations(normalizedEntries))
@@ -14053,7 +14261,9 @@ async function renameCrewMember(oldName: string, newName: string): Promise<void>
     logEntries.value
       .filter(
         (entry) =>
-          entry.trainingElements && entry.trainingElements.toLowerCase() === oldNameLower
+          entry.trainingElements &&
+          entry.trainingElements.toLowerCase() === oldNameLower &&
+          !isEntrySigned(entry.id)
       )
       .map((e) => e.id)
       .filter(Boolean)
@@ -15805,7 +16015,9 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
   }
 
   const group = getFamilyRenameGroup(canonicalFamilyKey)
-  const entriesToUpdate = getLogEntriesInFamily(canonicalFamilyKey)
+  const entriesToUpdate = getLogEntriesInFamily(canonicalFamilyKey).filter(
+    (entry) => !isEntrySigned(entry.id)
+  )
 
   if (entriesToUpdate.length === 0) {
     showToast('No log entries found for this family', { type: 'error' })
@@ -16294,6 +16506,10 @@ function cancelEditing(): void {
 }
 
 async function toggleEntryFlag(entry: LogEntry): Promise<void> {
+  if (isEntrySigned(entry.id)) {
+    showToast('Signed entries cannot be flagged', { type: 'error' })
+    return
+  }
   const newFlaggedValue = !entry.flagged
   entry.flagged = newFlaggedValue
 
@@ -16466,7 +16682,7 @@ async function calculateDuration(
 // Watcher to auto-calculate total time and flight time
 watch(() => [newEntry.oooi?.out, newEntry.oooi?.off, newEntry.oooi?.on, newEntry.oooi?.in, newEntry.role, newEntry.departure, newEntry.destination, newEntry.date], async (curr, prev) => {
   if (!isCommercialMode.value || !newEntry.oooi) return
-  if (!shouldAutofillOooiDerivedTimes(addOooiDerivedTimeBaseline.value, curr, prev)) return
+  if (!shouldAutofillAddOooiDerivedTimes(curr, prev)) return
 
   if (newEntry.oooi.out && newEntry.oooi.in) {
      // Get timezones for departure and destination airports
@@ -16621,6 +16837,7 @@ watch(
     }
     const delta = hobbsDeltaHours(newEntry.meters.hobbsOut, newEntry.meters.hobbsIn)
     if (delta == null) return
+    if (hobbsDeltaMatchesExistingTotal(delta, newEntry.flightTime.total)) return
     applyHobbsDerivedFlightTimes(newEntry.flightTime, newEntry.role, delta)
   }
 )
@@ -16652,6 +16869,7 @@ watch(
       inlineEditEntry.value.meters.hobbsIn
     )
     if (delta == null) return
+    if (hobbsDeltaMatchesExistingTotal(delta, inlineEditEntry.value.flightTime.total)) return
     applyHobbsDerivedFlightTimes(
       inlineEditEntry.value.flightTime,
       inlineEditEntry.value.role,
@@ -17597,6 +17815,10 @@ async function removeEntry(id: string): Promise<void> {
     }
   }
 
+  if (existsOnServer && userId && isValidUUID(supabaseId)) {
+    await insertLogEntryTombstone(userId, supabaseId)
+  }
+
   await removeLocal()
 
   if (!existsOnServer) {
@@ -17876,7 +18098,16 @@ function preferPinnedResolvedEntry(entries: LogEntry[]): LogEntry[] {
 }
 
 function assignLogEntries(entries: LogEntry[]): void {
-  const sorted = sortEntriesByDateAndOOOI(preferPinnedResolvedEntry(entries))
+  let incoming = entries
+  const openId = expandedEntryId.value
+  const draft = inlineEditEntry.value
+  if (openId && draft) {
+    incoming = entries.map((entry) => (entry.id === openId ? draft : entry))
+    if (!entries.some((entry) => entry.id === openId)) {
+      incoming = [...incoming, draft]
+    }
+  }
+  const sorted = sortEntriesByDateAndOOOI(preferPinnedResolvedEntry(incoming))
   if (isIos.value && (isCatalogDrawerOpen.value || showSettingsModal.value)) {
     deferredLogEntries.value = sorted
     return
@@ -18242,6 +18473,8 @@ function mapIdbEntryToLogEntry(
     performance: entry.performance,
     oooi: entry.oooi,
     meters: entry.meters,
+    isTurbine: entry.isTurbine === true ? true : entry.isTurbine === false ? false : null,
+    isComplex: entry.isComplex === true ? true : entry.isComplex === false ? false : null,
     flagged: entry.flagged,
     version: entry.version,
     dataHash: entry.dataHash,

@@ -277,7 +277,10 @@ function mapRowToLeg(
 
   const crew = buildCrew(cols.Captain ?? '', cols['First Officer'] ?? '')
   const role =
-    detectOwnRole(crew, pilotNameHints(opts.pilotFullName)) ??
+    detectOwnRole(crew, {
+      ...pilotNameHints(opts.pilotFullName),
+      selfFullName: opts.pilotFullName?.trim() || undefined,
+    }) ??
     (opts.pilotFullName
       ? (() => {
           const captain = crew.find((c) => c.position === 'CA')

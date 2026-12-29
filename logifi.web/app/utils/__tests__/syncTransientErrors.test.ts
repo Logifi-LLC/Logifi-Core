@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatSyncQueueError,
   isTransientSyncError,
   isTransientSyncErrorMessage,
 } from '../syncTransientErrors'
@@ -23,5 +24,11 @@ describe('syncTransientErrors', () => {
       false
     )
     expect(isTransientSyncErrorMessage(undefined)).toBe(true)
+  })
+
+  it('keeps 5xx queue errors transient when status is stored in lastError', () => {
+    const formatted = formatSyncQueueError({ status: 503, message: 'Service Unavailable' })
+    expect(formatted).toBe('[http:503] Service Unavailable')
+    expect(isTransientSyncErrorMessage(formatted)).toBe(true)
   })
 })

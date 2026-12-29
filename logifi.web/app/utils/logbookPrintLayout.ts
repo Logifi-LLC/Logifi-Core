@@ -3,6 +3,7 @@ import { formatDecimalHours } from '../../shared/logbookDataBridge/formatters'
 import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import { sortEntriesByDateAndOOOI } from '../../shared/oooiSort'
 import { getTotalApproachCount, metersHasValue, type LogEntry, type MeterReadings } from './logbookTypes'
+import { inferLogbookType } from './importSimulator'
 import { filterEntriesForTotalsReport } from './totalsReport'
 import {
   aggregateHourStyle,
@@ -201,6 +202,15 @@ function formatPaperMetersNote(meters: MeterReadings | null | undefined): string
     .join(' ')
 }
 
+function paperRowTotalHours(entry: LogEntry): number {
+  if (inferLogbookType(entry) === 'simulator') {
+    const ft = entry.flightTime ?? {}
+    const sim = (ft.ffs ?? 0) + (ft.ftd ?? 0) + (ft.atd ?? 0)
+    if (sim > 0) return sim
+  }
+  return effectiveHours(entry, 'total') ?? 0
+}
+
 export function entryToPaperRow(entry: LogEntry, mode: TimeDisplayMode = 'auto'): PaperLogbookRow {
   const route = (entry.route || '').trim()
   const remarks = (entry.remarks || '').trim()
@@ -226,7 +236,7 @@ export function entryToPaperRow(entry: LogEntry, mode: TimeDisplayMode = 'auto')
     night: effectiveHours(entry, 'night') ?? 0,
     actualInstrument: effectiveHours(entry, 'actualInstrument') ?? 0,
     simulatedInstrument: effectiveHours(entry, 'simulatedInstrument') ?? 0,
-    total: effectiveHours(entry, 'total') ?? 0,
+    total: paperRowTotalHours(entry),
     hourStyle: hourStyleFor(mode, hasBlockClock(entry)),
   }
 }

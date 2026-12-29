@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getAirportIanaTimezone, normalizeTimezoneToIANA } from '../airportTimezone'
+import { getAirportIanaTimezone, normalizeTimezoneToIANA, resolveAirportRowIanaTimezone } from '../airportTimezone'
 import { withAirportClientDbFixture } from './airportTestDb'
 
 describe('normalizeTimezoneToIANA', () => {
@@ -46,5 +46,13 @@ describe('getAirportIanaTimezone', () => {
 
   it('does not resolve KAWA via bogus IATA', () => {
     expect(getAirportIanaTimezone('KAWA')).toBeNull()
+  })
+})
+
+describe('resolveAirportRowIanaTimezone', () => {
+  it('prefers IANA tz over a no-DST numeric offset', () => {
+    expect(
+      resolveAirportRowIanaTimezone({ tz: 'America/Phoenix', timezone: -7 })
+    ).toBe('America/Phoenix')
   })
 })

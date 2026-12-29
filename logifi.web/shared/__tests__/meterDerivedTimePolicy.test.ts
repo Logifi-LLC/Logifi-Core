@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   applyHobbsDerivedFlightTimes,
   hobbsDeltaHours,
+  hobbsDeltaMatchesExistingTotal,
   hobbsMeterInputKey,
   shouldApplyHobbsDerivedTimes,
   type HobbsMeterInputs,
@@ -68,6 +69,21 @@ function simulateHobbsWatcher(opts: {
     categoryClassTime: delta,
   }
 }
+
+describe('hobbsDeltaMatchesExistingTotal', () => {
+  it('treats a matching tenth-hour total as unchanged', () => {
+    expect(hobbsDeltaMatchesExistingTotal(1.3, 1.3)).toBe(true)
+    expect(hobbsDeltaMatchesExistingTotal(1.3, 0.7)).toBe(false)
+  })
+})
+
+describe('hobbsMeterInputKey', () => {
+  it('normalizes readings to one decimal place for stable comparison', () => {
+    expect(hobbsMeterInputKey({ hobbsOut: 412.3, hobbsIn: 413.6000000000001 })).toBe(
+      '412.3|413.6'
+    )
+  })
+})
 
 describe('hobbsDeltaHours', () => {
   it('returns tenths for a complete Hobbs pair', () => {
