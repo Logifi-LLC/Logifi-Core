@@ -1,11 +1,9 @@
--- sign_endorsement: require CFI identity (name, certificate, unexpired)
--- and lock the signing PIN after repeated failures. Does not change sign_log_entry.
+-- sign_endorsement: require CFI identity (name, certificate, unexpired).
+-- Does not change sign_log_entry.
+-- PIN lockout is not in this function: UPDATE then RAISE rolls back the
+-- attempt counter, so a counter here would not persist.
 
 SET search_path = public, extensions, pg_catalog, pg_temp;
-
-ALTER TABLE user_profiles
-  ADD COLUMN IF NOT EXISTS signing_pin_failed_attempts INTEGER NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS signing_pin_locked_until TIMESTAMPTZ;
 
 CREATE OR REPLACE FUNCTION sign_endorsement(
   p_endorsement_id UUID,
@@ -25,7 +23,6 @@ DECLARE
   v_cfi_number TEXT;
   v_cfi_expiration DATE;
   v_full_name TEXT;
-  v_locked_until TIMESTAMPTZ;
   v_signature_hash TEXT;
   v_signed_at TIMESTAMPTZ;
 BEGIN
@@ -72,37 +69,19 @@ BEGIN
     RAISE EXCEPTION 'no active instructor relationship';
   END IF;
 
-  SELECT up.signing_pin_hash, up.cfi_number, up.cfi_expiration, up.full_name, up.signing_pin_locked_until
-  INTO v_pin_hash, v_cfi_number, v_cfi_expiration, v_full_name, v_locked_until
+  SELECT up.signing_pin_hash, up.cfi_number, up.cfi_expiration, up.full_name
+  INTO v_pin_hash, v_cfi_number, v_cfi_expiration, v_full_name
   FROM user_profiles up
   WHERE up.id = v_caller
     AND up.role IN ('INSTRUCTOR', 'DUAL');
-
-  IF v_locked_until IS NOT NULL AND NOW() < v_locked_until THEN
-    RAISE EXCEPTION 'signing PIN is locked';
-  END IF;
 
   IF v_pin_hash IS NULL THEN
     RAISE EXCEPTION 'instructor has not set a signing PIN';
   END IF;
 
   IF extensions.crypt(v_pin, v_pin_hash) IS DISTINCT FROM v_pin_hash THEN
-    UPDATE user_profiles
-    SET
-      signing_pin_failed_attempts = signing_pin_failed_attempts + 1,
-      signing_pin_locked_until = CASE
-        WHEN signing_pin_failed_attempts + 1 >= 5 THEN NOW() + interval '15 minutes'
-        ELSE signing_pin_locked_until
-      END
-    WHERE id = v_caller;
     RAISE EXCEPTION 'invalid PIN';
   END IF;
-
-  UPDATE user_profiles
-  SET
-    signing_pin_failed_attempts = 0,
-    signing_pin_locked_until = NULL
-  WHERE id = v_caller;
 
   v_full_name := nullif(trim(COALESCE(v_full_name, '')), '');
   v_cfi_number := nullif(trim(COALESCE(v_cfi_number, '')), '');
