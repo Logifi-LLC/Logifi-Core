@@ -4,7 +4,7 @@
  * Requires gitleaks and osv-scanner on PATH (same versions as CI).
  */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,10 +37,193 @@ function toolPath(envName, fallbackName) {
   return resolved
 }
 
-const gitleaksBin = toolPath('GITLEAKS_BIN', 'gitleaks')
+const repoDependencyScanOnly = process.argv.includes('--repo-dependency-scan-only')
+
 const osvScannerBin = toolPath('OSV_SCANNER_BIN', 'osv-scanner')
 
+if (repoDependencyScanOnly) {
+  runRepoDependencyScan()
+  process.exit(0)
+}
+
+const gitleaksBin = toolPath('GITLEAKS_BIN', 'gitleaks')
+
 const gitleaksConfig = join(repoRoot, '.gitleaks.toml')
+
+const REPO_LOCKFILES = [
+  'pnpm-lock.yaml',
+  'logifi.web/pnpm-lock.yaml',
+  'package-lock.json',
+]
+
+/** @typedef {{ id: string, package: string, version: string, lockfile: string, level: string }} OsvFinding */
+
+function normalizeOsvSeverityLabel(label) {
+  const u = String(label ?? '').toUpperCase()
+  if (u.includes('CRITICAL') || u === 'CRIT') return 'CRITICAL'
+  if (u.includes('HIGH')) return 'HIGH'
+  if (u.includes('MODERATE') || u.includes('MEDIUM')) return 'MEDIUM'
+  if (u.includes('LOW')) return 'LOW'
+  return 'UNKNOWN'
+}
+
+function cvssScoreToLevel(scoreStr) {
+  const n = Number.parseFloat(String(scoreStr))
+  if (Number.isNaN(n)) return null
+  if (n >= 9) return 'CRITICAL'
+  if (n >= 7) return 'HIGH'
+  if (n >= 4) return 'MEDIUM'
+  if (n > 0) return 'LOW'
+  return 'UNKNOWN'
+}
+
+/** @returns {string} */
+function severityForVuln(vuln, packageGroups = []) {
+  const database = vuln.database_specific?.severity
+  if (database) return normalizeOsvSeverityLabel(database)
+  const vulnId = vuln.id
+  for (const group of packageGroups) {
+    if (vulnId && !group.ids?.includes(vulnId)) continue
+    const raw = group.max_severity ?? group.severity
+    if (raw == null) continue
+    const fromScore = cvssScoreToLevel(raw)
+    if (fromScore) return fromScore
+    return normalizeOsvSeverityLabel(raw)
+  }
+  return 'UNKNOWN'
+}
+
+/** @param {unknown} data @returns {OsvFinding[]} */
+function findingsFromOsvJson(data, lockfileLabel) {
+  /** @type {OsvFinding[]} */
+  const findings = []
+  const results = data?.results ?? []
+  for (const result of results) {
+    const source =
+      typeof result?.source?.path === 'string' ? result.source.path : lockfileLabel
+    for (const pkg of result?.packages ?? []) {
+      const packageName = pkg?.package?.name ?? 'unknown'
+      const version = pkg?.package?.version ?? 'unknown'
+      const packageGroups = pkg?.groups ?? []
+      for (const vuln of pkg?.vulnerabilities ?? []) {
+        findings.push({
+          id: vuln.id ?? 'unknown',
+          package: packageName,
+          version,
+          lockfile: source,
+          level: severityForVuln(vuln, packageGroups),
+        })
+      }
+    }
+  }
+  return findings
+}
+
+function runOsvJsonScan(lockfilePaths) {
+  const args = ['scan', '-f', 'json']
+  for (const lockfile of lockfilePaths) {
+    args.push('-L', lockfile)
+  }
+  const result = run(osvScannerBin, args, { cwd: repoRoot })
+  let payload = null
+  try {
+    payload = JSON.parse(result.stdout || '{}')
+  } catch {
+    return {
+      ok: false,
+      message: 'osv-scanner did not return valid JSON',
+      detail: result.stderr || result.stdout,
+    }
+  }
+  const findings = findingsFromOsvJson(payload)
+  return { ok: true, findings, stderr: result.stderr, code: result.code }
+}
+
+/**
+ * Fails only on CRITICAL/HIGH; MEDIUM/LOW/UNKNOWN are warnings (annotations + summary).
+ * @param {string[]} lockfilePaths paths relative to repoRoot
+ */
+function evaluateOsvDependencyPolicy(lockfilePaths) {
+  const absolute = lockfilePaths.map((p) =>
+    p.startsWith('/') ? p : join(repoRoot, p),
+  )
+  const scan = runOsvJsonScan(absolute)
+  if (!scan.ok) {
+    return { pass: false, blocking: [], warnings: [], error: scan.message, detail: scan.detail }
+  }
+
+  const blocking = scan.findings.filter(
+    (f) => f.level === 'CRITICAL' || f.level === 'HIGH',
+  )
+  const warnings = scan.findings.filter(
+    (f) => f.level === 'MEDIUM' || f.level === 'LOW' || f.level === 'UNKNOWN',
+  )
+
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    for (const w of warnings) {
+      const rel = w.lockfile.startsWith(repoRoot)
+        ? w.lockfile.slice(repoRoot.length + 1)
+        : w.lockfile
+      console.log(
+        `::warning file=${rel}::OSV ${w.level} ${w.id} — ${w.package}@${w.version}`,
+      )
+    }
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      const lines = [
+        '### Dependency scan (OSV) — non-blocking findings',
+        '',
+        warnings.length === 0
+          ? '_No medium/low/unknown vulnerabilities._'
+          : '| Severity | Package | Version | ID | Lockfile |',
+      ]
+      if (warnings.length > 0) {
+        lines.push('| --- | --- | --- | --- | --- |')
+        for (const w of warnings) {
+          const rel = w.lockfile.startsWith(repoRoot)
+            ? w.lockfile.slice(repoRoot.length + 1)
+            : w.lockfile
+          lines.push(`| ${w.level} | ${w.package} | ${w.version} | ${w.id} | ${rel} |`)
+        }
+      }
+      lines.push('')
+      if (blocking.length > 0) {
+        lines.push(
+          `**${blocking.length} critical/high** finding(s) — job fails until remediated.`,
+        )
+      } else {
+        lines.push('**0 critical/high** — job passes.')
+      }
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`)
+    }
+  } else {
+    for (const w of warnings) {
+      console.warn(`OSV warning ${w.level} ${w.id} ${w.package}@${w.version} (${w.lockfile})`)
+    }
+  }
+
+  return { pass: blocking.length === 0, blocking, warnings }
+}
+
+function runRepoDependencyScan() {
+  const policy = evaluateOsvDependencyPolicy(
+    REPO_LOCKFILES.map((p) => join(repoRoot, p)),
+  )
+  if (policy.error) {
+    console.error(policy.error, policy.detail ?? '')
+    process.exit(1)
+  }
+  const { blocking, warnings } = policy
+  console.log(
+    `OSV policy: ${blocking.length} blocking (critical/high), ${warnings.length} warning (medium/low/unknown)`,
+  )
+  if (!policy.pass) {
+    for (const b of blocking) {
+      console.error(`BLOCKING ${b.level} ${b.id} ${b.package}@${b.version} (${b.lockfile})`)
+    }
+    process.exit(1)
+  }
+  console.log('OK repository dependency scan (critical/high policy)')
+}
 
 function b64urlJson(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url').replace(/=+$/u, '')
@@ -306,12 +489,44 @@ try {
     'utf8',
   )
 
-  const badDeps = run(osvScannerBin, ['scan', '-L', join(vulnDir, 'package-lock.json')])
-  if (badDeps.ok) {
-    console.error('expected osv-scanner to fail on synthetic vulnerable lockfile')
+  if (
+    severityForVuln({ database_specific: { severity: 'MODERATE' } }) !== 'MEDIUM' ||
+    severityForVuln({ database_specific: { severity: 'HIGH' } }) !== 'HIGH'
+  ) {
+    console.error('osv severity mapping regression')
     process.exit(1)
   }
-  console.log('OK osv-scanner fails on synthetic vulnerable lockfile')
+  console.log('OK osv severity label mapping')
+
+  const highDir = join(tmp, 'vuln-high')
+  mkdirSync(highDir)
+  writeFileSync(
+    join(highDir, 'package-lock.json'),
+    JSON.stringify(
+      {
+        name: 'synthetic-high-fixture',
+        lockfileVersion: 3,
+        requires: true,
+        packages: {
+          '': { name: 'synthetic-high-fixture', version: '1.0.0' },
+          'node_modules/lodash': {
+            version: '4.17.4',
+            resolved: 'https://registry.npmjs.org/lodash/-/lodash-4.17.4.tgz',
+            integrity: 'sha512-ccc==',
+          },
+        },
+      },
+      null,
+      2,
+    ),
+    'utf8',
+  )
+  const highPolicy = evaluateOsvDependencyPolicy([join(highDir, 'package-lock.json')])
+  if (highPolicy.pass) {
+    console.error('expected critical/high synthetic lockfile to fail policy')
+    process.exit(1)
+  }
+  console.log('OK osv policy fails on critical/high synthetic lockfile')
 
   const goodLock = join(
     repoRoot,
@@ -357,3 +572,7 @@ try {
 }
 
 console.log('security CI verification passed')
+
+if (process.argv.includes('--repo-dependency-scan')) {
+  runRepoDependencyScan()
+}

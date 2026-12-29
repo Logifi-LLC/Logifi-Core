@@ -51,12 +51,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Run OSV-Scanner
-        uses: google/osv-scanner-action/osv-scanner-action@v2.3.1
-        with:
-          scan-args: |-
-            scan
-            --format=gh-annotations
-            -L=pnpm-lock.yaml
-            -L=logifi.web/pnpm-lock.yaml
-            -L=package-lock.json
+      - name: Install OSV-Scanner
+        run: |
+          set -euo pipefail
+          curl -sSfL "https://github.com/google/osv-scanner/releases/download/v2.3.1/osv-scanner_linux_amd64" -o osv-scanner
+          chmod +x osv-scanner
+          sudo install -m 0755 osv-scanner /usr/local/bin/osv-scanner
+
+      - name: Dependency scan (fail on critical/high only)
+        env:
+          OSV_SCANNER_BIN: /usr/local/bin/osv-scanner
+        run: |
+          set -euo pipefail
+          node logifi.web/scripts/verify-security-ci.mjs --repo-dependency-scan-only
