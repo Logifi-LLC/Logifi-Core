@@ -3,10 +3,22 @@ import type { H3Event } from 'h3'
 import handler from '../purge-digifi-scans.get'
 import * as supabaseServiceUtils from '../../../utils/supabaseService'
 import * as purgeUtils from '../../../utils/digifiScanPurge'
+import * as capturePurgeUtils from '../../../utils/digifiCapturePurge'
 
 vi.mock('../../../utils/supabaseService', () => ({
   getSupabaseServiceClient: vi.fn(),
 }))
+
+vi.mock('../../../utils/digifiCapturePurge', async () => {
+  const actual = await vi.importActual<typeof import('../../../utils/digifiCapturePurge')>(
+    '../../../utils/digifiCapturePurge'
+  )
+  return {
+    ...actual,
+    purgeStaleDigifiCaptureSessions: vi.fn(),
+    createSupabaseDigifiCaptureSessionSource: vi.fn(() => ({})),
+  }
+})
 
 vi.mock('../../../utils/digifiScanPurge', async () => {
   const actual = await vi.importActual<typeof import('../../../utils/digifiScanPurge')>(
@@ -76,11 +88,27 @@ describe('GET /api/cron/purge-digifi-scans', () => {
       truncated: false,
       stoppedReason: 'complete',
     })
+    vi.mocked(capturePurgeUtils.purgeStaleDigifiCaptureSessions).mockResolvedValue({
+      ok: true,
+      sessionsSelected: 0,
+      photosSelected: 0,
+      storageRemoved: 0,
+      storageAlreadyGone: 0,
+      sessionsDeleted: 0,
+      skippedUnexpectedPath: 0,
+      batches: 0,
+      truncated: false,
+      stoppedReason: 'complete',
+    })
 
     const result = await handler(cronEvent('Bearer hourly-secret'))
 
     expect(purgeUtils.purgeExpiredDigifiScans).toHaveBeenCalledOnce()
-    expect(result).toMatchObject({ ok: true, sessionsDeleted: 2 })
+    expect(capturePurgeUtils.purgeStaleDigifiCaptureSessions).toHaveBeenCalledOnce()
+    expect(result).toMatchObject({
+      scan: { ok: true, sessionsDeleted: 2 },
+      capture: { ok: true, sessionsDeleted: 0 },
+    })
   })
 
   it('returns 503 when the service-role client is unavailable', async () => {
