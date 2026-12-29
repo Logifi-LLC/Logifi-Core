@@ -153,6 +153,8 @@ export interface LogEntry {
   importBatchId?: string
   originalEntryDate?: string // Original creation date from source
   importMetadata?: Record<string, any> // Additional import info
+  /** True when this row was published from a Plat digitization page. */
+  isPlat?: boolean
 }
 
 export type EditableLogEntry = Omit<LogEntry, 'id'>

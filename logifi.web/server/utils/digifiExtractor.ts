@@ -43,16 +43,17 @@ export async function scanLogbookImage(
   }
 
   if (env.transport === 'openrouter') {
+    const openrouterModel = options.openrouterModel?.trim() || env.openrouterModel
     if (!env.openrouterApiKey) {
       logOpenRouterFallback('API key missing')
-      return scanWithGeminiAfterOpenRouter(options, env.openrouterModel, false)
+      return scanWithGeminiAfterOpenRouter(options, openrouterModel, false)
     }
     try {
       return await scanLogbookImageWithOpenRouter(options)
     } catch (error) {
       const raw = error instanceof Error ? error.message : 'request failed'
       logOpenRouterFallback(redactSecret(raw, env.openrouterApiKey).slice(0, 200))
-      return scanWithGeminiAfterOpenRouter(options, env.openrouterModel, true)
+      return scanWithGeminiAfterOpenRouter(options, openrouterModel, true)
     }
   }
 

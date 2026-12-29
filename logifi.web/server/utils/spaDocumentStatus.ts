@@ -20,6 +20,7 @@ const EXACT_APP_PATHS = new Set([
   '/developers',
   '/endorsements',
   '/digifi',
+  '/plat',
   '/digifi-eye',
   '/digifi-scan',
   '/feedback',
@@ -44,11 +45,19 @@ const EXACT_APP_PATHS = new Set([
   '/foreflight-logten-myflightbook-alternatives',
   '/faa-currency-tracking',
   '/republic-flica-schedule-import',
+  '/admin',
+  '/plat',
+  '/plat-portal',
+  '/plat-work',
+  '/plat-spread-view',
 ])
 
 const DYNAMIC_APP_PATHS = [
   /^\/digifi-capture\/[^/]+$/,
   /^\/guest-sign\/[^/]+$/,
+  /^\/plat-upload\/[^/]+$/,
+  /^\/plat\/upload\/[^/]+$/,
+  /^\/admin\/pilots\/[^/]+$/,
   /^\/r\/[^/]+$/,
 ]
 

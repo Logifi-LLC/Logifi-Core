@@ -33,6 +33,8 @@ export type Database = {
           meters: Record<string, any> | null
           is_turbine: boolean | null
           is_complex: boolean | null
+          is_plat: boolean
+          plat_page_id: string | null
           flagged: boolean
           created_at: string
           updated_at: string
@@ -48,7 +50,7 @@ export type Database = {
           pending_instructor_id: string | null
           amends_entry_id: string | null
           is_void: boolean
-          logbook_type: string
+          logbook_type: string | null
         }
         Insert: {
           id?: string
@@ -77,6 +79,8 @@ export type Database = {
           meters?: Record<string, any> | null
           is_turbine?: boolean | null
           is_complex?: boolean | null
+          is_plat?: boolean
+          plat_page_id?: string | null
           flagged?: boolean
           created_at?: string
           updated_at?: string
@@ -92,7 +96,7 @@ export type Database = {
           pending_instructor_id?: string | null
           amends_entry_id?: string | null
           is_void?: boolean
-          logbook_type?: string
+          logbook_type?: string | null
         }
         Update: {
           id?: string
@@ -121,6 +125,8 @@ export type Database = {
           meters?: Record<string, any> | null
           is_turbine?: boolean | null
           is_complex?: boolean | null
+          is_plat?: boolean
+          plat_page_id?: string | null
           flagged?: boolean
           created_at?: string
           updated_at?: string
@@ -136,7 +142,7 @@ export type Database = {
           pending_instructor_id?: string | null
           amends_entry_id?: string | null
           is_void?: boolean
-          logbook_type?: string
+          logbook_type?: string | null
         }
       }
       crew_profiles: {
@@ -622,6 +628,153 @@ export type Database = {
           created_at?: string
         }
       }
+      plat_upload_sessions: {
+        Row: {
+          id: string
+          user_id: string
+          created_by: string | null
+          token: string
+          status: 'active' | 'closed' | 'expired'
+          max_photos: number
+          expires_at: string
+          closed_at: string | null
+          created_at: string
+          updated_at: string
+          pilot_notes: string | null
+          uploads_submitted_at: string | null
+          logbook_layout: Record<string, any> | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          created_by?: string | null
+          token: string
+          status?: 'active' | 'closed' | 'expired'
+          max_photos?: number
+          expires_at: string
+          closed_at?: string | null
+          created_at?: string
+          updated_at?: string
+          pilot_notes?: string | null
+          uploads_submitted_at?: string | null
+          logbook_layout?: Record<string, any> | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          created_by?: string | null
+          token?: string
+          status?: 'active' | 'closed' | 'expired'
+          max_photos?: number
+          expires_at?: string
+          closed_at?: string | null
+          created_at?: string
+          updated_at?: string
+          pilot_notes?: string | null
+          uploads_submitted_at?: string | null
+          logbook_layout?: Record<string, any> | null
+        }
+      }
+      plat_documents: {
+        Row: {
+          id: string
+          user_id: string
+          session_id: string | null
+          storage_bucket: string
+          storage_path: string
+          file_name: string
+          mime_type: string | null
+          size_bytes: number
+          pilot_note: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          session_id?: string | null
+          storage_bucket?: string
+          storage_path: string
+          file_name: string
+          mime_type?: string | null
+          size_bytes: number
+          pilot_note?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          session_id?: string | null
+          storage_bucket?: string
+          storage_path?: string
+          file_name?: string
+          mime_type?: string | null
+          size_bytes?: number
+          pilot_note?: string | null
+          created_at?: string
+        }
+      }
+      plat_pages: {
+        Row: {
+          id: string
+          user_id: string
+          session_id: string | null
+          assigned_worker_id: string | null
+          storage_bucket: string
+          storage_path: string
+          page_number: number | null
+          ai_extracted: Record<string, any> | null
+          confidence: Record<string, any> | null
+          worker_corrections: Record<string, any> | any[] | null
+          status: 'uploaded' | 'extracted' | 'in_review' | 'approved' | 'imported' | 'rejected'
+          import_batch_id: string | null
+          created_at: string
+          updated_at: string
+          pilot_note: string | null
+          spread_number: number | null
+          page_side: 'left' | 'right' | 'single' | null
+          ocr_json: Record<string, any> | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          session_id?: string | null
+          assigned_worker_id?: string | null
+          storage_bucket?: string
+          storage_path: string
+          page_number?: number | null
+          ai_extracted?: Record<string, any> | null
+          confidence?: Record<string, any> | null
+          worker_corrections?: Record<string, any> | any[] | null
+          status?: 'uploaded' | 'extracted' | 'in_review' | 'approved' | 'imported' | 'rejected'
+          import_batch_id?: string | null
+          created_at?: string
+          updated_at?: string
+          pilot_note?: string | null
+          spread_number?: number | null
+          page_side?: 'left' | 'right' | 'single' | null
+          ocr_json?: Record<string, any> | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          session_id?: string | null
+          assigned_worker_id?: string | null
+          storage_bucket?: string
+          storage_path?: string
+          page_number?: number | null
+          ai_extracted?: Record<string, any> | null
+          confidence?: Record<string, any> | null
+          worker_corrections?: Record<string, any> | any[] | null
+          status?: 'uploaded' | 'extracted' | 'in_review' | 'approved' | 'imported' | 'rejected'
+          import_batch_id?: string | null
+          created_at?: string
+          updated_at?: string
+          pilot_note?: string | null
+          spread_number?: number | null
+          page_side?: 'left' | 'right' | 'single' | null
+          ocr_json?: Record<string, any> | null
+        }
+      }
       digifi_correction_feedback: {
         Row: {
           id: string
@@ -719,6 +872,7 @@ export type Database = {
           digifi_ai_consent_at: string | null
           medical_class: string | null
           medical_expires_on: string | null
+          platform_role: 'pilot' | 'plat_worker' | 'admin'
           created_at: string
           updated_at: string
         }
@@ -745,6 +899,7 @@ export type Database = {
           digifi_ai_consent_at?: string | null
           medical_class?: string | null
           medical_expires_on?: string | null
+          platform_role?: 'pilot' | 'plat_worker' | 'admin'
           created_at?: string
           updated_at?: string
         }
@@ -770,6 +925,7 @@ export type Database = {
           digifi_ai_consent_at?: string | null
           medical_class?: string | null
           medical_expires_on?: string | null
+          platform_role?: 'pilot' | 'plat_worker' | 'admin'
           signing_pin_hash?: string | null
           created_at?: string
           updated_at?: string
@@ -1471,6 +1627,18 @@ export type Database = {
       // Views will be added here
     }
     Functions: {
+      is_logifi_admin: {
+        Args: Record<string, never>
+        Returns: boolean
+      }
+      is_plat_staff: {
+        Args: Record<string, never>
+        Returns: boolean
+      }
+      is_logifi_white_glove_admin: {
+        Args: Record<string, never>
+        Returns: boolean
+      }
       service_increment_user_credits: {
         Args: {
           p_user_id: string
@@ -1704,6 +1872,18 @@ export type Database = {
           p_version: number
         }
         Returns: undefined
+      }
+      publish_plat_page: {
+        Args: {
+          p_page_id: string
+          p_batch_id: string
+          p_entries: unknown
+        }
+        Returns: {
+          ok: boolean
+          alreadyImported: boolean
+          importedEntries: number
+        }
       }
     }
   }

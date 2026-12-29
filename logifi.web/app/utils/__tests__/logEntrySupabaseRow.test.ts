@@ -135,6 +135,7 @@ function createFullyPopulatedLogEntry(): LogEntry {
       fileName: 'fictional-logbook.csv',
       importedAt: '2024-06-16T12:00:00.000Z',
     },
+    isPlat: false,
   }
 }
 
@@ -237,16 +238,41 @@ describe('mapper key coverage', () => {
     expect(Object.keys(mapSupabaseRowToLogEntry(row)).sort()).toEqual([...LOG_ENTRY_MAPPED_KEYS].sort())
   })
 
-  it('outbound payload covers every mapped column except server-owned and fcv_flight_id', () => {
+  it('outbound payload covers every mapped column except server-owned and db-only except user_id', () => {
     const payload = logEntryToSupabaseRow(createFullyPopulatedLogEntry(), USER_ID)
     const expected = LOG_ENTRIES_MAPPED_COLUMNS.filter(
       (column) =>
         !(LOG_ENTRIES_SERVER_OWNED_COLUMNS as readonly string[]).includes(column)
-        && column !== 'fcv_flight_id',
+        && (
+          column === 'user_id'
+          || !(LOG_ENTRIES_DB_ONLY_COLUMNS as readonly string[]).includes(column)
+        ),
     )
     expect(Object.keys(payload).sort()).toEqual([...expected].sort())
     expect(payload.user_id).toBe(USER_ID)
-    expect(LOG_ENTRIES_DB_ONLY_COLUMNS).toEqual(['user_id', 'fcv_flight_id'])
+    expect(LOG_ENTRIES_DB_ONLY_COLUMNS).toEqual(['user_id', 'fcv_flight_id', 'is_plat', 'plat_page_id'])
+  })
+})
+
+describe('Plat Category/Class on published rows', () => {
+  it('normalizes long-form Plat category labels to Entry Form codes', () => {
+    const mapped = mapSupabaseRowToLogEntry({
+      id: 'plat-asel',
+      date: '2024-06-15',
+      role: 'PIC',
+      aircraft_category_class: 'Airplane Single Engine Land',
+      aircraft_make_model: 'C172',
+      registration: 'N000FICT',
+      departure: 'KAAA',
+      destination: 'KBBB',
+      flight_time: { total: 1.2 },
+      performance: {},
+      is_imported: true,
+      import_source: 'plat',
+      is_plat: true,
+    })
+    expect(mapped.aircraftCategoryClass).toBe('ASEL')
+    expect(mapped.isPlat).toBe(true)
   })
 })
 

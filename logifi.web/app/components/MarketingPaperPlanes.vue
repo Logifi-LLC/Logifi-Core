@@ -6,77 +6,122 @@
   >
     <div class="paper-plane plane-1">
       <svg width="64" height="64" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-400" style="opacity: 0.5" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(0)" style="opacity: 0.5" />
       </svg>
     </div>
 
     <div class="paper-plane plane-2">
       <svg width="56" height="56" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-400" style="opacity: 0.45" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(1)" style="opacity: 0.45" />
       </svg>
     </div>
 
     <div class="paper-plane plane-3">
       <svg width="52" height="52" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-300" style="opacity: 0.4" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(2)" style="opacity: 0.4" />
       </svg>
     </div>
 
     <div class="paper-plane plane-4">
       <svg width="72" height="72" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-300" style="opacity: 0.55" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(3)" style="opacity: 0.55" />
       </svg>
     </div>
 
     <div class="paper-plane plane-5">
       <svg width="60" height="60" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-400" style="opacity: 0.48" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(4)" style="opacity: 0.48" />
       </svg>
     </div>
 
     <div class="paper-plane plane-6">
       <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-500" style="opacity: 0.42" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(5)" style="opacity: 0.42" />
       </svg>
     </div>
 
     <div class="paper-plane plane-7">
       <svg width="58" height="58" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-400" style="opacity: 0.46" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(6)" style="opacity: 0.46" />
       </svg>
     </div>
 
     <div class="paper-plane plane-8">
       <svg width="50" height="50" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-400" style="opacity: 0.38" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(7)" style="opacity: 0.38" />
       </svg>
     </div>
 
     <div class="paper-plane plane-9">
       <svg width="54" height="54" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-400" style="opacity: 0.44" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(8)" style="opacity: 0.44" />
       </svg>
     </div>
 
     <div class="paper-plane plane-10">
       <svg width="62" height="62" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-300" style="opacity: 0.42" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(9)" style="opacity: 0.42" />
       </svg>
     </div>
 
     <div class="paper-plane plane-11">
       <svg width="50" height="50" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-400" style="opacity: 0.4" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(10)" style="opacity: 0.4" />
       </svg>
     </div>
 
     <div class="paper-plane plane-12">
       <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" class="text-blue-500" style="opacity: 0.38" />
+        <path d="M3 3l18 9-18 9 3-9-3-9z" fill="currentColor" :class="planeColor(11)" style="opacity: 0.38" />
       </svg>
     </div>
   </div>
 </template>
+
+<script setup lang="ts">
+const props = withDefaults(
+  defineProps<{
+    /** Plane accent colors. Default blue matches the Logifi homepage. */
+    accent?: 'blue' | 'slate'
+  }>(),
+  { accent: 'blue' },
+)
+
+const BLUE_CLASSES = [
+  'text-blue-400',
+  'text-blue-400',
+  'text-blue-300',
+  'text-blue-300',
+  'text-blue-400',
+  'text-blue-500',
+  'text-blue-400',
+  'text-blue-400',
+  'text-blue-400',
+  'text-blue-300',
+  'text-blue-400',
+  'text-blue-500',
+] as const
+
+const SLATE_CLASSES = [
+  'text-slate-400',
+  'text-slate-300',
+  'text-slate-500',
+  'text-slate-300',
+  'text-slate-400',
+  'text-slate-500',
+  'text-slate-400',
+  'text-slate-300',
+  'text-slate-400',
+  'text-slate-300',
+  'text-slate-400',
+  'text-slate-500',
+] as const
+
+function planeColor(index: number): string {
+  const palette = props.accent === 'slate' ? SLATE_CLASSES : BLUE_CLASSES
+  return palette[index] ?? palette[0]
+}
+</script>
 
 <style scoped>
 .paper-planes-container {
