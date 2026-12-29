@@ -9,6 +9,7 @@ import {
   resolveFlicaPortal,
 } from '../../utils/flicaPortal'
 import { sealSecret, SecretBoxError } from '../../utils/secretBox'
+import { reportPilotImpactHttpFailure } from '../../utils/sentryPilotImpact'
 
 interface ConnectBody {
   username?: string
@@ -116,6 +117,7 @@ export default defineEventHandler(async (event) => {
 
   if (error) {
     console.error('flica_integrations upsert failed:', error)
+    reportPilotImpactHttpFailure('flica_autofi', 'FLICA connection save failed', 500, userId)
     throw createError({ statusCode: 500, statusMessage: 'Failed to save FLICA connection' })
   }
 

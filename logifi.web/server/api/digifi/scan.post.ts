@@ -22,6 +22,7 @@ import { buildDigifiScanSessionPayload } from '../../utils/digifiScanPayload'
 import { finalizeDigifiScanBilling } from '../../utils/digifiScanBilling'
 import { loadDigifiFewShotExamples } from '../../utils/digifiFewShot'
 import { loadDigifiSpreadSessionContext } from '../../utils/digifiSessionContext'
+import { reportPilotImpact, reportPilotImpactHttpFailure } from '../../utils/sentryPilotImpact'
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
@@ -184,6 +185,11 @@ export default defineEventHandler(async (event) => {
       })
     if (uploadError) {
       console.error('[digifi] storage upload failed:', uploadError.message)
+      reportPilotImpact('digifi', 'Digifi scan image storage upload failed', {
+        userId,
+        fingerprint: ['digifi', 'storage_upload'],
+        extra: { phase: 'storage_upload' },
+      })
     } else {
       storageUploaded = true
     }
@@ -211,6 +217,11 @@ export default defineEventHandler(async (event) => {
       stubSessionInsertError.message,
       stubSessionInsertError.code ?? ''
     )
+    reportPilotImpact('digifi', 'Digifi scan session stub insert failed', {
+      userId,
+      fingerprint: ['digifi', 'session_stub_insert'],
+      extra: { phase: 'session_stub_insert', code: stubSessionInsertError.code ?? '' },
+    })
   }
 
   let fewShotExamples: Awaited<ReturnType<typeof loadDigifiFewShotExamples>> = []
@@ -277,6 +288,13 @@ export default defineEventHandler(async (event) => {
     }
     if (e instanceof DigifiExtractorError && e.code === 'CAPACITY') {
       console.error('[digifi] capacity error:', msg, 'models:', e.modelsAttempted.join(' → '))
+      reportPilotImpactHttpFailure(
+        'digifi',
+        'Digifi scan capacity error',
+        503,
+        userId,
+        { phase: 'extract', reason: 'capacity' }
+      )
       throw createError({
         statusCode: 503,
         statusMessage:
@@ -288,6 +306,10 @@ export default defineEventHandler(async (event) => {
       (e.code === 'CONFIG' || msg.includes('404'))
     ) {
       console.error('[digifi] model error:', msg, 'models:', e.modelsAttempted.join(' → '))
+      reportPilotImpactHttpFailure('digifi', 'Digifi model configuration error', 503, userId, {
+        phase: 'extract',
+        reason: 'model',
+      })
       throw createError({
         statusCode: 503,
         statusMessage: digifiModelUnavailableMessage(getDigifiEnv()),
@@ -295,12 +317,19 @@ export default defineEventHandler(async (event) => {
     }
     if (msg.toLowerCase().includes('fetch failed') || msg.toLowerCase().includes('network error')) {
       console.error('[digifi] network error:', msg)
+      reportPilotImpactHttpFailure('digifi', 'Digifi scan network error', 503, userId, {
+        phase: 'extract',
+        reason: 'network',
+      })
       throw createError({
         statusCode: 503,
         statusMessage: 'Could not reach the AI scan service. Check connectivity and try again.',
       })
     }
     console.error('[digifi] scan error:', msg)
+    reportPilotImpactHttpFailure('digifi', 'Digifi scan extraction failed', 502, userId, {
+      phase: 'extract',
+    })
     throw createError({
       statusCode: 502,
       statusMessage: 'Could not read the logbook page. Try a clearer photo or different lighting.',
@@ -406,6 +435,11 @@ export default defineEventHandler(async (event) => {
     if (updateError) {
       sessionPersistError = updateError
       console.error('[digifi] scan session update failed:', updateError.message, updateError.code ?? '')
+      reportPilotImpact('digifi', 'Digifi scan session update failed', {
+        userId,
+        fingerprint: ['digifi', 'session_update'],
+        extra: { phase: 'session_update', code: updateError.code ?? '' },
+      })
     }
   } else {
     const { error: insertError } = await supabase.from('digifi_scan_sessions').insert({
@@ -424,6 +458,11 @@ export default defineEventHandler(async (event) => {
     if (insertError) {
       sessionPersistError = insertError
       console.error('[digifi] session insert failed:', insertError.message)
+      reportPilotImpact('digifi', 'Digifi scan session insert failed', {
+        userId,
+        fingerprint: ['digifi', 'session_insert'],
+        extra: { phase: 'session_insert', code: insertError.code ?? '' },
+      })
     }
   }
 

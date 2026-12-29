@@ -95,6 +95,10 @@ vi.mock('~/utils/logEntryInboundSync', () => ({
   insertLogEntryTombstone: vi.fn(async () => undefined),
 }))
 
+vi.mock('~/utils/sentryPilotImpact', () => ({
+  reportPilotImpact: vi.fn(),
+}))
+
 let userSeq = 0
 const ENTRY_ID = '00000000-0000-4000-8000-0000000000a1'
 
