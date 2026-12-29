@@ -1,11 +1,28 @@
+import { normalizeCalendarYmd, localCalendarYmd } from '../../shared/localCalendarDate'
+import { addCalendarDays } from './totalsReport'
 import type { LogEntry } from './logbookTypes'
 
-export type TotalsDateRange = { start: Date | null; end: Date | null }
+/** Inclusive calendar-date bounds for totals overview filtering. */
+export type TotalsDateRange = { startYmd: string | null; endYmd: string | null }
 
 export interface LandingCountTotals {
   dayLandings: number
   nightLandings: number
   totalLandings: number
+}
+
+/**
+ * Rolling dashboard window aligned with totals report `windowStartYmd`:
+ * start = asOf minus `presetDays` calendar days, end = asOf (both inclusive).
+ */
+export function rollingTotalsWindowYmd(
+  presetDays: 30 | 60,
+  asOfYmd: string = localCalendarYmd()
+): TotalsDateRange {
+  return {
+    startYmd: addCalendarDays(asOfYmd, -presetDays),
+    endYmd: asOfYmd,
+  }
 }
 
 /** Sum day/night/total landing counts from log entries (missing performance fields = 0). */
@@ -29,10 +46,10 @@ export function entryMatchesTotalsDateRange(
   entry: Pick<LogEntry, 'date'>,
   range: TotalsDateRange
 ): boolean {
-  const d = new Date(entry.date)
-  if (Number.isNaN(d.getTime())) return false
-  if (range.start && d < range.start) return false
-  if (range.end && d > range.end) return false
+  const ymd = normalizeCalendarYmd(entry.date)
+  if (!ymd) return false
+  if (range.startYmd && ymd < range.startYmd) return false
+  if (range.endYmd && ymd > range.endYmd) return false
   return true
 }
 

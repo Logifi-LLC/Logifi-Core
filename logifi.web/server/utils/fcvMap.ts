@@ -310,6 +310,24 @@ export function localCalendarDateFromAirlineDatetime(
   return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : ''
 }
 
+/** Local calendar date for a stored entry (import metadata local out, else row date). */
+export function logEntryLocalCalendarDate(row: {
+  date: string
+  import_metadata?: unknown
+}): string {
+  const meta = row.import_metadata as Record<string, unknown> | undefined
+  const raw =
+    (meta?.airline_leg_raw as Record<string, unknown> | undefined) ??
+    (meta?.fcv_raw as Record<string, unknown> | undefined)
+  if (raw) {
+    const local = localCalendarDateFromAirlineDatetime(
+      pickDatetime(raw, [...PRIMARY_DEPARTURE_LOCAL_KEYS])
+    )
+    if (local) return local
+  }
+  return row.date
+}
+
 function blockOutUtcFromAirlineSource(
   raw: Record<string, unknown>,
   depAirport: string

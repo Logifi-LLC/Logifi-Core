@@ -429,6 +429,26 @@ export function resolveDigifiAirportCode(options: {
     (!second || second.distance >= 2) &&
     best.score - (second?.score ?? 0) >= 0.08
   ) {
+    const bestKnown = isKnownDigifiLocationCode(best.candidate.value)
+    const rawKnown = isKnownDigifiLocationCode(normalizedValue)
+    if (
+      bestKnown &&
+      rawKnown &&
+      best.candidate.value.toUpperCase() !== normalizedValue.toUpperCase()
+    ) {
+      return {
+        fieldKey: options.fieldKey,
+        rawValue,
+        resolvedValue: normalizedValue,
+        strategy: 'ambiguous',
+        confidence: 'low',
+        autoApplied: false,
+        needsReview: true,
+        contextKey,
+        candidates: ranked.slice(0, 3).map(toCellCandidate),
+        message: `Review airport "${rawValue || normalizedValue}". It is one character away from "${best.candidate.value}" in your history.`,
+      }
+    }
     return {
       fieldKey: options.fieldKey,
       rawValue,

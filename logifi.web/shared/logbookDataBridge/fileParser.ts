@@ -21,8 +21,12 @@ export function parseCSVRecords(content: string, delimiter: string = ','): strin
       if (inQuotes && nextChar === '"') {
         current += '"'
         i++
+      } else if (inQuotes) {
+        inQuotes = false
+      } else if (current === '') {
+        inQuotes = true
       } else {
-        inQuotes = !inQuotes
+        current += '"'
       }
       continue
     }
@@ -61,6 +65,7 @@ export function detectDelimiter(line: string): string {
   let tabCount = 0
   let commaCount = 0
   let inQuotes = false
+  let atFieldStart = true
 
   for (let i = 0; i < line.length; i++) {
     const char = line[i]
@@ -68,14 +73,24 @@ export function detectDelimiter(line: string): string {
     if (char === '"') {
       if (inQuotes && nextChar === '"') {
         i++
-      } else {
-        inQuotes = !inQuotes
+      } else if (inQuotes) {
+        inQuotes = false
+        atFieldStart = false
+      } else if (atFieldStart) {
+        inQuotes = true
       }
       continue
     }
     if (inQuotes) continue
-    if (char === '\t') tabCount++
-    else if (char === ',') commaCount++
+    if (char === '\t') {
+      tabCount++
+      atFieldStart = true
+    } else if (char === ',') {
+      commaCount++
+      atFieldStart = true
+    } else {
+      atFieldStart = false
+    }
   }
 
   return tabCount > commaCount ? '\t' : ','
@@ -84,19 +99,28 @@ export function detectDelimiter(line: string): string {
 function firstUnquotedLine(content: string): string {
   const text = content.replace(/^\uFEFF/, '')
   let inQuotes = false
+  let atFieldStart = true
   for (let i = 0; i < text.length; i++) {
     const char = text[i]
     const nextChar = text[i + 1]
     if (char === '"') {
       if (inQuotes && nextChar === '"') {
         i++
-      } else {
-        inQuotes = !inQuotes
+      } else if (inQuotes) {
+        inQuotes = false
+        atFieldStart = false
+      } else if (atFieldStart) {
+        inQuotes = true
       }
       continue
     }
     if (!inQuotes && (char === '\n' || char === '\r')) {
       return text.slice(0, i)
+    }
+    if (!inQuotes && (char === ',' || char === '\t')) {
+      atFieldStart = true
+    } else if (!inQuotes && char !== '\r' && char !== '\n') {
+      atFieldStart = false
     }
   }
   return text
