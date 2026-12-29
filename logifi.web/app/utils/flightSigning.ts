@@ -27,6 +27,15 @@ export function isPartnerImport(importSource: string | null | undefined): boolea
   return typeof importSource === 'string' && importSource.startsWith('partner:')
 }
 
+/** True when electronic / QR signing must refuse this row (paper, CSV, Digifi). Partner lessons stay signable. */
+export function importedEntryBlocksElectronicSign(
+  isImported: boolean | null | undefined,
+  importSource: string | null | undefined
+): boolean {
+  if (isImported !== true) return false
+  return !isPartnerImport(importSource)
+}
+
 /** Shown when a partner lesson would otherwise look like ordinary imported history. */
 export function partnerUnsignedDraftLabel(importSource: string | null | undefined): string | null {
   if (!isPartnerImport(importSource)) return null

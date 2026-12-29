@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { CreditTransaction } from '../../app/composables/useDigifiCredits'
+import { shouldDeferDigifiSpreadBilling } from '../../server/utils/digifiScanBilling'
 
 function formatTransactionLabel(tx: Pick<CreditTransaction, 'description' | 'type'>): string {
   if (tx.description?.trim()) return tx.description.trim()
@@ -47,5 +48,9 @@ describe('spread billing contract', () => {
     expect(attempt(spreadId).charged).toBe(true)
     expect(attempt(spreadId).charged).toBe(false)
     expect(attempt('550e8400-e29b-41d4-a716-446655440001').charged).toBe(true)
+  })
+
+  it('reserves the first two-page left scan instead of deferring', () => {
+    expect(shouldDeferDigifiSpreadBilling('two-page', 'left')).toBe(false)
   })
 })

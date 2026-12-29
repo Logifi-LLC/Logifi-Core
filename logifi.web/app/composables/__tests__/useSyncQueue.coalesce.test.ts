@@ -1,5 +1,11 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  createEmptyFlightTime,
+  createEmptyOOOI,
+  createEmptyPerformance,
+  type LogEntry,
+} from '~/utils/logbookTypes'
 
 type Row = Record<string, any>
 
@@ -101,6 +107,30 @@ vi.mock('~/utils/sentryPilotImpact', () => ({
 
 let userSeq = 0
 const ENTRY_ID = '00000000-0000-4000-8000-0000000000a1'
+
+function localEntry(total: number, version = 1): LogEntry {
+  return {
+    id: ENTRY_ID,
+    date: '2026-03-14',
+    role: 'PIC',
+    aircraftCategoryClass: 'ASEL',
+    categoryClassTime: null,
+    aircraftMakeModel: 'C172',
+    registration: 'N100AA',
+    departure: 'KAAA',
+    destination: 'KBBB',
+    route: '',
+    trainingElements: '',
+    trainingInstructor: '',
+    instructorCertificate: '',
+    flightConditions: [],
+    remarks: '',
+    flightTime: { ...createEmptyFlightTime(), total },
+    performance: createEmptyPerformance(),
+    oooi: createEmptyOOOI(),
+    version,
+  }
+}
 
 function row(userId: string, total: number, extra: Row = {}): Row {
   return {
@@ -283,5 +313,74 @@ describe('useSyncQueue coalescing and ordering', () => {
 
     const pending = await idb.getSyncQueue(userId)
     expect(pending.map((p) => p.operation)).toEqual(['delete'])
+  })
+
+  it('consecutive queued edits refresh the local version after each write', async () => {
+    const { userId, idb, queue } = await setup()
+    server.rows.set(ENTRY_ID, { ...row(userId, 1.0), version: 1, data_hash: 'h1' })
+    await idb.saveEntryToIndexedDB(localEntry(1.0, 1), userId)
+
+    await queue.addToQueue('update', ENTRY_ID, { flight_time: { total: 1.2 } }, userId)
+    offlineState.isOnline = true
+    await queue.processQueue({ silent: true })
+    expect((await idb.getEntryFromIndexedDB(ENTRY_ID))?.version).toBe(2)
+
+    offlineState.isOnline = false
+    await queue.addToQueue('update', ENTRY_ID, { flight_time: { total: 1.5 } }, userId)
+    offlineState.isOnline = true
+    await queue.processQueue({ silent: true })
+
+    expect(server.rows.get(ENTRY_ID)?.flight_time).toEqual({ total: 1.5 })
+    expect(server.rows.get(ENTRY_ID)?.version).toBe(3)
+    expect((await idb.getEntryFromIndexedDB(ENTRY_ID))?.version).toBe(3)
+  })
+
+  it('a queued retry still writes when a timed-out update already landed', async () => {
+    const { userId, idb, queue } = await setup()
+    server.rows.set(ENTRY_ID, { ...row(userId, 1.5), version: 2, data_hash: 'h2' })
+    await idb.saveEntryToIndexedDB(localEntry(1.5, 1), userId)
+
+    await queue.addToQueue(
+      'update',
+      ENTRY_ID,
+      { flight_time: { total: 1.5 }, version: 1 },
+      userId
+    )
+    offlineState.isOnline = true
+    await queue.processQueue({ silent: true })
+
+    expect(server.rows.get(ENTRY_ID)?.flight_time).toEqual({ total: 1.5 })
+    expect(server.rows.get(ENTRY_ID)?.version).toBe(3)
+    expect((await idb.getEntryFromIndexedDB(ENTRY_ID))?.version).toBe(3)
+    expect(await idb.getSyncQueue(userId)).toHaveLength(0)
+  })
+
+  it('does not re-key a local entry when an update matches a different existing row', async () => {
+    const { userId, idb, queue } = await setup()
+    const localId = '00000000-0000-4000-8000-0000000000b1'
+    server.rows.set(ENTRY_ID, { ...row(userId, 2.0), version: 4, data_hash: 'h4' })
+    await idb.saveEntryToIndexedDB({ ...localEntry(1.0, 1), id: localId }, userId)
+
+    await queue.addToQueue(
+      'update',
+      localId,
+      {
+        id: ENTRY_ID,
+        date: '2026-03-14',
+        registration: 'N100AA',
+        departure: 'KAAA',
+        destination: 'KBBB',
+        flight_time: { total: 1.5 },
+      },
+      userId
+    )
+    offlineState.isOnline = true
+    await queue.processQueue({ silent: true })
+
+    const local = await idb.getEntryFromIndexedDB(localId)
+    expect(local?.id).toBe(localId)
+    expect(local?.flightTime.total).toBe(1)
+    expect(server.rows.get(ENTRY_ID)?.flight_time).toEqual({ total: 2.0 })
+    expect(await idb.getSyncQueue(userId)).toHaveLength(0)
   })
 })

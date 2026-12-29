@@ -54,6 +54,7 @@ describe('referral capture', () => {
     expect(shouldClearStoredReferral({ attributed: false, reason: 'self' })).toBe(false)
     expect(shouldClearStoredReferral({ attributed: true })).toBe(true)
     expect(shouldClearStoredReferral({ attributed: false, reason: 'unknown_code' })).toBe(true)
+    expect(shouldClearStoredReferral({ attributed: false, reason: 'rate_limited' })).toBe(false)
   })
 
   it('reads a referral code from a JSON string body and surfaces server errors', () => {

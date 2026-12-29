@@ -85,7 +85,7 @@ export function detectDelimiter(line: string): string {
     if (char === '\t') {
       tabCount++
       atFieldStart = true
-    } else if (char === ',') {
+    } else if (char === ',' || char === ';') {
       commaCount++
       atFieldStart = true
     } else {
@@ -94,6 +94,15 @@ export function detectDelimiter(line: string): string {
   }
 
   return tabCount > commaCount ? '\t' : ','
+}
+
+/** UTF-16 LE text exports (Excel) start with FF FE. */
+export function decodeImportTextBuffer(bytes: ArrayBuffer): string {
+  const view = new Uint8Array(bytes)
+  if (view.length >= 2 && view[0] === 0xff && view[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(bytes.slice(2))
+  }
+  return new TextDecoder('utf-8').decode(bytes)
 }
 
 function firstUnquotedLine(content: string): string {
@@ -117,7 +126,7 @@ function firstUnquotedLine(content: string): string {
     if (!inQuotes && (char === '\n' || char === '\r')) {
       return text.slice(0, i)
     }
-    if (!inQuotes && (char === ',' || char === '\t')) {
+    if (!inQuotes && (char === ',' || char === ';' || char === '\t')) {
       atFieldStart = true
     } else if (!inQuotes && char !== '\r' && char !== '\n') {
       atFieldStart = false

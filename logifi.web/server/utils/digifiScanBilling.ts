@@ -17,16 +17,19 @@ export interface FinalizeDigifiScanBillingInput {
   fallbackBalance: number
 }
 
-/** Two-page spreads bill once per spreadId, after the right page scan succeeds. */
+/**
+ * Charge on the first page of a spread, including two-page left.
+ * consumeCreditForSpread already no-ops when a charge row exists.
+ */
 export function shouldDeferDigifiSpreadBilling(
-  layout: 'single' | 'two-page',
-  pageSide: 'left' | 'right'
+  _layout: 'single' | 'two-page',
+  _pageSide: 'left' | 'right'
 ): boolean {
-  return layout === 'two-page' && pageSide === 'left'
+  return false
 }
 
 /**
- * Charge at most once per spread, only after scan results are persisted.
+ * Charge at most once per spread. Prefers the pre-AI reserve; still safe if called after persist.
  */
 export async function finalizeDigifiScanBilling(
   service: ServiceClient,
@@ -54,7 +57,7 @@ export async function finalizeDigifiScanBilling(
     layout: input.layout,
   })
 
-  if (creditResult.charged) {
+  if (creditResult.charged || creditResult.ok) {
     await linkSpreadChargeToScanSession(service, userId, input.spreadId, input.scanId)
   }
 

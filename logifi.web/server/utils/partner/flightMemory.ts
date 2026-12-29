@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { sameSnapshot, stableStringify } from './flightModel'
 import { sha256Hex } from './secrets'
-import { PartnerHashUnreadError, PartnerUniqueConflict, type PartnerFlightStore, type StoredFlight } from './flightStore'
+import {
+  PartnerHashUnreadError,
+  PartnerPilotEditedError,
+  PartnerUniqueConflict,
+  type PartnerFlightStore,
+  type StoredFlight,
+} from './flightStore'
 
 type ReviewRow = {
   id: string
@@ -15,9 +21,18 @@ type ReviewRow = {
   candidateEntryIds: string[]
 }
 
+export type DeletedExternal = {
+  userId: string
+  importSource: string
+  externalId: string
+  entryId: string
+  deletedAt: string
+}
+
 export function createMemoryFlightStore() {
   const flights: StoredFlight[] = []
   const reviews: ReviewRow[] = []
+  const deletedExternals: DeletedExternal[] = []
   const flags = { signatureWrites: 0, missExactOnce: false, unreadHash: false }
 
   const store: PartnerFlightStore = {
@@ -26,6 +41,12 @@ export function createMemoryFlightStore() {
     },
     async findById(userId, entryId) {
       return flights.find((row) => row.userId === userId && row.id === entryId) ?? null
+    },
+    async findDeletedExternal(userId, importSource, externalId) {
+      const row = deletedExternals.find(
+        (item) => item.userId === userId && item.importSource === importSource && item.externalId === externalId
+      )
+      return row ? { entryId: row.entryId } : null
     },
     async findExact(userId, importSource, externalId) {
       if (flags.missExactOnce) {
@@ -54,6 +75,9 @@ export function createMemoryFlightStore() {
     async update(flight) {
       const index = flights.findIndex((row) => row.id === flight.id)
       if (index < 0) throw new Error('missing')
+      if (typeof flight.expectedVersion === 'number' && flights[index].version !== flight.expectedVersion) {
+        throw new PartnerPilotEditedError()
+      }
       if (flags.unreadHash) throw new PartnerHashUnreadError()
       const stamped = stampTriggerHash(flight)
       flights[index] = stamped
@@ -111,7 +135,7 @@ export function createMemoryFlightStore() {
     },
   }
 
-  return { store, flights, reviews, flags }
+  return { store, flights, reviews, deletedExternals, flags }
 }
 
 /** Stand-in for the log-entry trigger: its hash is not the predicted basis. */

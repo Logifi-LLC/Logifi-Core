@@ -543,6 +543,7 @@ import {
 import { isEmailNotConfirmedError, signInErrorUserMessage } from '~/utils/authErrors'
 import { useResendCooldown } from '~/composables/useResendCooldown'
 import { isAppleWebOAuthAvailable } from '~/utils/appleWebSignIn'
+import { MIN_PASSWORD_LENGTH } from '~/utils/accountCredentialUpdate'
 
 const welcomeCredits = WELCOME_CREDITS
 
@@ -762,7 +763,9 @@ function emailErrorMessage(value: string): string | null {
 
 function passwordErrorMessage(value: string): string | null {
   if (!value) return 'Enter your password'
-  if (value.length < 6) return 'Password must be at least 6 characters'
+  if (activeTab.value === 'signup' && value.length < MIN_PASSWORD_LENGTH) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters`
+  }
   return null
 }
 

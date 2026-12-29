@@ -589,7 +589,7 @@ async function onSignFromReview(pin: string) {
   }
   isSigning.value = true
   try {
-    const result = await signLogEntry(entryId, instructorId, pin)
+    const result = await signLogEntry(entryId, instructorId, pin, reviewEntry.value?.data_hash)
     if (!result.success) {
       showToast(result.error, { type: 'error' })
       return

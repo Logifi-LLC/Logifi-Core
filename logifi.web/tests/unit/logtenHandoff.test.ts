@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { buildLogTenFlightEntity, buildLogTenPackage } from '../../app/utils/logtenHandoff'
+import {
+  buildLogTenFlightEntity,
+  buildLogTenPackage,
+  buildLogTenFlightKeys,
+  planLogTenHandoff,
+  buildLogTenUrl,
+  LOGTEN_URL_MAX_LENGTH,
+  timeForLogTenFlightKey,
+} from '../../app/utils/logtenHandoff'
 import type { LogEntry } from '../../app/utils/logbookTypes'
 
 function createBaseEntry(): LogEntry {
@@ -55,7 +63,7 @@ describe('buildLogTenFlightEntity', () => {
     expect(entity.flight_flightDate).toBe('01/15/2024')
     expect(entity.flight_from).toBe('KPHX')
     expect(entity.flight_to).toBe('KSDL')
-    expect(entity.flight_totalTime).toBe('1.5')
+    expect(entity.flight_totalTime).toBe('1:30')
   })
 
   it('sets the IFR flag from the stored ifr condition', () => {
@@ -144,8 +152,8 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_pic).toBe('1.5')
-    expect(entity.flight_sic).toBe('0.5')
+    expect(entity.flight_pic).toBe('1:30')
+    expect(entity.flight_sic).toBe('0:30')
   })
 
   it('maps night time', () => {
@@ -154,7 +162,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_night).toBe('0.8')
+    expect(entity.flight_night).toBe('0:48')
   })
 
   it('maps cross country time', () => {
@@ -163,7 +171,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_crossCountry).toBe('1.3')
+    expect(entity.flight_crossCountry).toBe('1:18')
   })
 
   it('maps dual received time', () => {
@@ -172,7 +180,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_dualReceived).toBe('1.2')
+    expect(entity.flight_dualReceived).toBe('1:12')
   })
 
   it('maps solo time', () => {
@@ -181,7 +189,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_solo).toBe('1.5')
+    expect(entity.flight_solo).toBe('1:30')
   })
 
   it('maps actual instrument time', () => {
@@ -190,7 +198,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_actualInstrument).toBe('0.7')
+    expect(entity.flight_actualInstrument).toBe('0:42')
   })
 
   it('maps simulated instrument (hood) time', () => {
@@ -199,7 +207,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_simulatedInstrument).toBe('0.5')
+    expect(entity.flight_simulatedInstrument).toBe('0:30')
   })
 
   it('maps dual given time', () => {
@@ -208,7 +216,7 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_dualGiven).toBe('1.8')
+    expect(entity.flight_dualGiven).toBe('1:48')
   })
 
   it('maps NVG time', () => {
@@ -217,10 +225,10 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_nightVisionGoggle).toBe('2.3')
+    expect(entity.flight_nightVisionGoggle).toBe('2:18')
   })
 
-  it('combines FFS, FTD, and ATD into ground simulator time', () => {
+  it('combines FFS, FTD, and ATD into flight_simulator time', () => {
     const entry = createBaseEntry()
     entry.flightTime.ffs = 1.0
     entry.flightTime.ftd = 0.5
@@ -228,7 +236,70 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_ground).toBe('1.8')
+    expect(entity.flight_simulator).toBe('1:48')
+    expect(entity.flight_ground).toBeUndefined()
+    expect(entity.flight_type).toBeUndefined()
+  })
+
+  it('puts sim bucket time on mixed rows without simulator flight_type', () => {
+    const entry = createBaseEntry()
+    entry.flightTime.total = 2.0
+    entry.flightTime.ffs = 1.0
+
+    const entity = buildLogTenFlightEntity(entry)
+
+    expect(entity.flight_simulator).toBe('1:00')
+    expect(entity.flight_type).toBeUndefined()
+    expect(entity.flight_totalTime).toBe('2:00')
+  })
+
+  it('uses sim buckets for simulator entries with zero total', () => {
+    const entry = createBaseEntry()
+    entry.logbookType = 'simulator'
+    entry.flightTime.total = 0
+    entry.flightTime.ffs = 1.5
+
+    const entity = buildLogTenFlightEntity(entry)
+
+    expect(entity.flight_simulator).toBe('1:30')
+    expect(entity.flight_type).toBe(3)
+    expect(entity.flight_totalTime).toBeUndefined()
+  })
+
+  it('falls back to total for simulator entries without sim buckets', () => {
+    const entry = createBaseEntry()
+    entry.logbookType = 'simulator'
+    entry.flightTime.total = 2.0
+
+    const entity = buildLogTenFlightEntity(entry)
+
+    expect(entity.flight_simulator).toBe('2:00')
+    expect(entity.flight_type).toBe(3)
+    expect(entity.flight_totalTime).toBeUndefined()
+  })
+
+  it('keeps flight_totalTime on mixed flight rows with sim bucket time', () => {
+    const entry = createBaseEntry()
+    entry.logbookType = 'flight'
+    entry.flightTime.total = 2.0
+    entry.flightTime.ffs = 1.0
+
+    const entity = buildLogTenFlightEntity(entry)
+
+    expect(entity.flight_totalTime).toBe('2:00')
+    expect(entity.flight_simulator).toBe('1:00')
+    expect(entity.flight_type).toBeUndefined()
+  })
+
+  it('keeps flight_totalTime on normal flight entries', () => {
+    const entry = createBaseEntry()
+    entry.logbookType = 'flight'
+    entry.flightTime.total = 1.5
+
+    const entity = buildLogTenFlightEntity(entry)
+
+    expect(entity.flight_totalTime).toBe('1:30')
+    expect(entity.flight_type).toBeUndefined()
   })
 
   it('maps day landings', () => {
@@ -412,8 +483,9 @@ describe('buildLogTenFlightEntity', () => {
 
     const entity = buildLogTenFlightEntity(entry)
 
-    expect(entity.flight_simulator).toBe('2.0')
+    expect(entity.flight_simulator).toBe('2:00')
     expect(entity.flight_type).toBe(3)
+    expect(entity.flight_totalTime).toBeUndefined()
   })
 
   it('omits optional fields when values are null', () => {
@@ -502,11 +574,11 @@ describe('buildLogTenFlightEntity', () => {
     expect(entity.flight_route).toBe('KAUS-ACT-KDFW')
     
     // Verify times
-    expect(entity.flight_totalTime).toBe('2.5')
-    expect(entity.flight_pic).toBe('2.5')
-    expect(entity.flight_night).toBe('1.2')
-    expect(entity.flight_actualInstrument).toBe('0.8')
-    expect(entity.flight_crossCountry).toBe('2.5')
+    expect(entity.flight_totalTime).toBe('2:30')
+    expect(entity.flight_pic).toBe('2:30')
+    expect(entity.flight_night).toBe('1:12')
+    expect(entity.flight_actualInstrument).toBe('0:48')
+    expect(entity.flight_crossCountry).toBe('2:30')
     
     // Verify performance
     expect(entity.flight_dayTakeoffs).toBe(1)
@@ -551,10 +623,80 @@ describe('buildLogTenPackage', () => {
       createBaseEntry(),
       { ...createBaseEntry(), id: 'test-456', date: '2024-01-16' },
     ]
-    const pkg = buildLogTenPackage(entries)
+    const keys = buildLogTenFlightKeys(entries)
+    const pkg = buildLogTenPackage(entries, keys)
 
     expect(pkg.entities).toHaveLength(2)
-    expect(pkg.entities[0].flight_key).toBe('test-123')
-    expect(pkg.entities[1].flight_key).toBe('test-456')
+    expect(pkg.entities[0].flight_key).toBe(keys[0])
+    expect(pkg.entities[1].flight_key).toBe(keys[1])
+    expect(keys[0]).toMatch(/^digifi-/)
+  })
+})
+
+describe('buildLogTenFlightKeys', () => {
+  it('is stable for the same leg regardless of entry id', () => {
+    const a = createBaseEntry()
+    const b = { ...createBaseEntry(), id: 'different-id-each-send' }
+    expect(buildLogTenFlightKeys([a])[0]).toBe(buildLogTenFlightKeys([b])[0])
+  })
+
+  it('uses sim sum in the key when total is zero', () => {
+    const entry = createBaseEntry()
+    entry.flightTime.total = 0
+    entry.flightTime.ffs = 1.2
+    expect(timeForLogTenFlightKey(entry)).toBe(1.2)
+    expect(buildLogTenFlightKeys([entry])[0]).toContain('1:12')
+  })
+
+  it('adds occurrence suffix for duplicate legs in one send', () => {
+    const first = createBaseEntry()
+    const second = { ...createBaseEntry(), id: 'row-2' }
+    const keys = buildLogTenFlightKeys([first, second])
+    expect(keys[0]).toBe('digifi-2024-01-15|N12345|KPHX|KSDL|1:30')
+    expect(keys[1]).toBe('digifi-2024-01-15|N12345|KPHX|KSDL|1:30-2')
+  })
+})
+
+describe('planLogTenHandoff', () => {
+  it('returns a single batch for small sends', () => {
+    const plan = planLogTenHandoff([createBaseEntry()])
+    expect(plan.batches).toHaveLength(1)
+    expect(plan.batches[0].url.length).toBeLessThanOrEqual(LOGTEN_URL_MAX_LENGTH)
+  })
+
+  it('splits oversized sends so every batch URL is under the limit', () => {
+    const entries = Array.from({ length: 400 }, (_, i) => {
+      const entry = createBaseEntry()
+      entry.id = `row-${i}`
+      entry.date = `2024-01-${String((i % 28) + 1).padStart(2, '0')}`
+      entry.registration = `N${10000 + i}`
+      entry.remarks = `Remark padding ${i} `.repeat(8)
+      return entry
+    })
+    const plan = planLogTenHandoff(entries)
+    expect(plan.batches.length).toBeGreaterThan(1)
+    const totalEntries = plan.batches.reduce((sum, b) => sum + b.entryCount, 0)
+    expect(totalEntries).toBe(entries.length)
+    for (const batch of plan.batches) {
+      expect(batch.url.length).toBeLessThanOrEqual(LOGTEN_URL_MAX_LENGTH)
+    }
+    const keysAll = plan.flightKeys
+    expect(keysAll).toHaveLength(entries.length)
+    expect(new Set(keysAll).size).toBe(entries.length)
+  })
+
+  it('assigns keys for the full send before batching', () => {
+    const entries = [
+      createBaseEntry(),
+      { ...createBaseEntry(), id: 'b', date: '2024-02-01', registration: 'N99999' },
+    ]
+    const plan = planLogTenHandoff(entries)
+    const keysFromPlan = plan.flightKeys
+    expect(keysFromPlan).toEqual(buildLogTenFlightKeys(entries))
+    const urlJoined = plan.batches.map((b) => b.url).join('')
+    expect(urlJoined).not.toContain(entries[0].id)
+    expect(buildLogTenUrl(entries.slice(0, 1), keysFromPlan.slice(0, 1))).toContain(
+      encodeURIComponent(keysFromPlan[0]),
+    )
   })
 })

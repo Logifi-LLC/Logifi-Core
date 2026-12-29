@@ -11,7 +11,13 @@ import { useToast } from '~/composables/useToast'
 import { useAuth } from '~/composables/useAuth'
 import { supabase } from '~/lib/supabase'
 import { gridToEntries } from '~/composables/useLogbookBuilderImport'
-import { triggerLogTenHandoff, copyToClipboard, buildLogTenPackage } from '~/utils/logtenHandoff'
+import {
+  triggerLogTenHandoff,
+  openLogTenHandoffUrl,
+  buildLogTenPackage,
+  buildLogTenFlightKeys,
+  type LogTenHandoffBatch,
+} from '~/utils/logtenHandoff'
 import { digifiImportSucceeded } from '~/utils/digifiNextPage'
 
 const grid = inject<ReturnType<typeof useLogbookBuilderGrid>>('logbookBuilderGrid')
@@ -35,8 +41,8 @@ const showConfirm = ref(false)
 const confirmResult = ref<{ validRowCount: number; columnTotals: ColumnTotalRow[] } | null>(null)
 const importing = ref(false)
 const sendingToLogTen = ref(false)
-const showLogTenFallback = ref(false)
-const logTenFallbackUrl = ref<string>('')
+const logTenBatches = ref<LogTenHandoffBatch[] | null>(null)
+const logTenBatchIndex = ref(0)
 
 async function handleValidate() {
   validating.value = true
@@ -130,6 +136,7 @@ async function handleSendToLogTen() {
       defaultRole: grid!.defaultImportRole?.value ?? 'PIC',
       defaultYear: unref((grid as any).defaultYear) ?? null,
       tailIndex: undefined,
+      exactImportDurations: true,
     })
 
     if (entries.length === 0) {
@@ -159,9 +166,9 @@ async function handleSendToLogTen() {
 
     const result = triggerLogTenHandoff(entries)
     if (!result.success) {
-      if (result.tooLarge && result.url) {
-        logTenFallbackUrl.value = result.url
-        showLogTenFallback.value = true
+      if (result.batches && result.batches.length > 1) {
+        logTenBatches.value = result.batches
+        logTenBatchIndex.value = 0
         return
       }
       throw new Error(result.error || 'Failed to send to LogTen')
@@ -175,14 +182,26 @@ async function handleSendToLogTen() {
   }
 }
 
-async function copyLogTenUrl() {
-  const copied = await copyToClipboard(logTenFallbackUrl.value)
-  if (copied) {
-    showToast('LogTen URL copied to clipboard', { type: 'success' })
-    showLogTenFallback.value = false
+function sendLogTenBatch() {
+  const batches = logTenBatches.value
+  if (!batches?.length) return
+  const index = logTenBatchIndex.value
+  if (index >= batches.length) return
+
+  openLogTenHandoffUrl(batches[index].url)
+  showToast('Opened LogTen Pro', { type: 'success' })
+
+  if (index + 1 >= batches.length) {
+    logTenBatches.value = null
+    logTenBatchIndex.value = 0
   } else {
-    showToast('Failed to copy URL', { type: 'error' })
+    logTenBatchIndex.value = index + 1
   }
+}
+
+function dismissLogTenBatches() {
+  logTenBatches.value = null
+  logTenBatchIndex.value = 0
 }
 
 function downloadLogTenPackage() {
@@ -193,9 +212,11 @@ function downloadLogTenPackage() {
       defaultRole: grid!.defaultImportRole?.value ?? 'PIC',
       defaultYear: unref((grid as any).defaultYear) ?? null,
       tailIndex: undefined,
+      exactImportDurations: true,
     })
-    
-    const pkg = buildLogTenPackage(entries)
+
+    const flightKeys = buildLogTenFlightKeys(entries)
+    const pkg = buildLogTenPackage(entries, flightKeys)
     const jsonString = JSON.stringify(pkg, null, 2)
     const blob = new Blob([jsonString], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
@@ -208,7 +229,6 @@ function downloadLogTenPackage() {
     URL.revokeObjectURL(url)
     
     showToast('LogTen package downloaded', { type: 'success' })
-    showLogTenFallback.value = false
   } catch (error) {
     showToast('Failed to download package', { type: 'error' })
   }
@@ -397,6 +417,42 @@ function downloadLogTenPackage() {
             {{ sendingToLogTen ? 'Sending…' : 'Send to LogTen Pro' }}
           </button>
         </div>
+        <div
+          v-if="logTenBatches && logTenBatches.length > 1"
+          class="rounded-lg border p-3 space-y-3"
+          :class="isDark ? 'border-orange-500/30 bg-orange-500/10' : 'border-orange-200 bg-orange-50'"
+          role="region"
+          aria-label="LogTen batch send"
+        >
+          <p class="text-sm" :class="isDark ? 'text-orange-100' : 'text-orange-900'">
+            This send is split into {{ logTenBatches.length }} batches. Tap each batch to open LogTen Pro.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="rounded px-4 py-2 text-sm font-semibold text-white bg-orange-600 hover:bg-orange-700"
+              @click="sendLogTenBatch"
+            >
+              Send batch {{ logTenBatchIndex + 1 }} of {{ logTenBatches.length }}
+            </button>
+            <button
+              type="button"
+              class="rounded border px-4 py-2 text-sm font-medium"
+              :class="isDark ? 'border-white/15 text-gray-200' : 'border-gray-300 text-gray-700'"
+              @click="dismissLogTenBatches"
+            >
+              Dismiss
+            </button>
+            <button
+              type="button"
+              class="rounded border px-4 py-2 text-sm font-medium"
+              :class="isDark ? 'border-white/15 text-gray-200' : 'border-gray-300 text-gray-700'"
+              @click="downloadLogTenPackage"
+            >
+              Download JSON
+            </button>
+          </div>
+        </div>
         <div v-if="errorLines.length" class="space-y-1" role="alert">
           <p
             v-for="(line, index) in errorLines"
@@ -408,74 +464,6 @@ function downloadLogTenPackage() {
         </div>
       </div>
     </template>
-
-    <Teleport to="body">
-      <Transition
-        enter-active-class="transition-opacity duration-200 ease-out"
-        enter-from-class="opacity-0"
-        enter-to-class="opacity-100"
-        leave-active-class="transition-opacity duration-150 ease-in"
-        leave-from-class="opacity-100"
-        leave-to-class="opacity-0"
-      >
-        <div
-          v-if="showLogTenFallback"
-          class="fixed inset-0 z-[9999] flex items-center justify-center p-4 font-quicksand"
-          :class="isDark ? 'bg-black/70' : 'bg-black/50'"
-          @click.self="showLogTenFallback = false"
-        >
-          <div
-            class="relative w-full max-w-md rounded-2xl border shadow-2xl p-6"
-            :class="isDark ? 'bg-gray-900 border-white/10' : 'bg-white border-gray-200'"
-          >
-            <h2 class="text-lg font-bold mb-2" :class="isDark ? 'text-white' : 'text-gray-900'">
-              Payload Too Large
-            </h2>
-            <p class="text-sm mb-4" :class="isDark ? 'text-gray-300' : 'text-gray-700'">
-              The LogTen URL is too long to open directly. Copy the URL or download the JSON package and use LogTen's import feature.
-            </p>
-            <div class="flex gap-3">
-              <button
-                type="button"
-                class="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                :class="
-                  isDark
-                    ? 'bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300'
-                    : 'bg-gray-100 hover:bg-gray-200 border border-gray-200 text-gray-700'
-                "
-                @click="showLogTenFallback = false"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors text-white"
-                :class="
-                  isDark
-                    ? 'bg-blue-600 hover:bg-blue-700'
-                    : 'bg-blue-600 hover:bg-blue-700'
-                "
-                @click="copyLogTenUrl"
-              >
-                Copy URL
-              </button>
-              <button
-                type="button"
-                class="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors text-white"
-                :class="
-                  isDark
-                    ? 'bg-green-600 hover:bg-green-700'
-                    : 'bg-green-600 hover:bg-green-700'
-                "
-                @click="downloadLogTenPackage"
-              >
-                Download JSON
-              </button>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
   </div>
 </template>
 

@@ -1478,6 +1478,18 @@ export type Database = {
         }
         Returns: number
       }
+      service_apply_credit_delta: {
+        Args: {
+          p_user_id: string
+          p_delta: number
+          p_type: string
+          p_description?: string | null
+          p_spread_id?: string | null
+          p_payment_method?: string | null
+          p_reference_id?: string | null
+        }
+        Returns: number
+      }
       purge_user_data_for_account_deletion: {
         Args: {
           p_user_id: string
@@ -1540,6 +1552,7 @@ export type Database = {
           p_entry_id: string
           p_instructor_id: string
           p_pin: string
+          p_expected_data_hash?: string | null
         }
         Returns: string
       }
@@ -1554,6 +1567,7 @@ export type Database = {
           p_rendered_body: string
           p_expires_at?: string | null
           p_id?: string | null
+          p_created_at?: string | null
         }
         Returns: string
       }
@@ -1568,6 +1582,7 @@ export type Database = {
           p_rendered_body: string
           p_expires_at?: string | null
           p_id?: string | null
+          p_created_at?: string | null
         }
         Returns: string
       }
@@ -1645,6 +1660,7 @@ export type Database = {
           p_guest_certificate_number: string
           p_guest_certificate_expiration: string
           p_drawn_signature_url: string
+          p_expected_data_hash?: string | null
         }
         Returns: string
       }
@@ -1655,6 +1671,7 @@ export type Database = {
           p_guest_certificate_number: string
           p_guest_certificate_expiration: string
           p_drawn_signature_url: string
+          p_expected_data_hash?: string | null
         }
         Returns: string
       }

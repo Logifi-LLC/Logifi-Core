@@ -445,7 +445,8 @@ export function mapSkedPlusLegsToPreview(
     if (minutes != null && minutes > 0 && leg.import_source === SKYWEST_SKEDPLUS_IMPORT_SOURCE) {
       const hours = oooiBlockHoursFromMinutes(minutes)
       const role = mapped.role === 'SIC' ? 'SIC' : mapped.role === 'PIC' ? 'PIC' : null
-      const ft: Record<string, unknown> = { total: hours }
+      const prior = (mapped.flight_time ?? {}) as Record<string, unknown>
+      const ft: Record<string, unknown> = { ...prior, total: hours }
       if (role === 'SIC') ft.sic = hours
       else if (role === 'PIC') ft.pic = hours
       if (mapped.departure && mapped.destination && mapped.departure !== mapped.destination) {

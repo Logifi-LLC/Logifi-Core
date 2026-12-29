@@ -13,6 +13,10 @@ import {
   type AirlineLeg,
   type AirlineLegCrewMember,
 } from './airlineLeg'
+import { resolveFcvBlockHours } from './fcvMap'
+
+/** Minutes after scheduled gate-in before a leg counts as completed without actuals. */
+const FLICA_IMPORT_COMPLETION_BUFFER_MIN = 20
 
 export { FLICA_TRIP_ID_PATTERN, GENERIC_FLICA_TRIP_ID_PATTERN, REPUBLIC_TRIP_ID_PATTERN }
 
@@ -134,7 +138,12 @@ function resolveScheduleYear(text: string, options: FlicaParseOptions): number {
   return inferYear(text, options.defaultYear)
 }
 
-export type FlicaScheduleMonthPage = { html: string; year: number }
+export type FlicaScheduleMonthPage = { html: string; year: number; month?: number }
+
+export type FlicaScheduleMonthFetchResult = {
+  pages: FlicaScheduleMonthPage[]
+  warnings: string[]
+}
 
 /** Parse each fetched month with that month's calendar year (not page "Last Updated"). */
 export function parseFlicaScheduleMonthPages(
@@ -441,23 +450,53 @@ export function flicaScheduledOutMs(leg: Pick<AirlineLeg, 'scheduled_out_local' 
   return dt ? dt.toUTC().toMillis() : null
 }
 
+/** Instant of FLICA In in the arrival airport's local zone. */
+export function flicaScheduledInMs(
+  leg: Pick<AirlineLeg, 'scheduled_in_local' | 'arr_airport'>
+): number | null {
+  const raw = leg.scheduled_in_local
+  if (!raw) return null
+  const tz = getAirportIanaTimezoneServer(leg.arr_airport) ?? FLICA_DEFAULT_NOW_ZONE
+  const dt = parseLocalDatetimeInZone(raw, tz)
+  return dt ? dt.toUTC().toMillis() : null
+}
+
 /**
- * True when the leg has already operated: AeroDataBox Off/On, or FLICA Out is
- * not after `nowMs` in the departure airport timezone.
+ * True when the leg is complete enough to import: gate-in actuals, or scheduled
+ * in plus a short buffer. Scheduled-out alone is not enough (avoids in-flight imports).
  */
 export function hasFlicaLegDeparted(
   leg: Pick<
     AirlineLeg,
-    'scheduled_out_local' | 'dep_airport' | 'actual_off_local' | 'actual_on_local'
+    | 'scheduled_out_local'
+    | 'scheduled_in_local'
+    | 'dep_airport'
+    | 'arr_airport'
+    | 'actual_off_local'
+    | 'actual_on_local'
+    | 'actual_in_local'
   >,
   nowMs: number
 ): boolean {
+  const actualIn =
+    typeof leg.actual_in_local === 'string' && leg.actual_in_local.trim().length > 0
   const off = typeof leg.actual_off_local === 'string' && leg.actual_off_local.trim().length > 0
   const on = typeof leg.actual_on_local === 'string' && leg.actual_on_local.trim().length > 0
-  if (off || on) return true
+  if (actualIn || on) return true
+  if (off && !actualIn) {
+    const inMs = flicaScheduledInMs(leg)
+    if (inMs != null) {
+      return nowMs >= inMs + FLICA_IMPORT_COMPLETION_BUFFER_MIN * 60_000
+    }
+    return false
+  }
+  const inMs = flicaScheduledInMs(leg)
+  if (inMs != null) {
+    return nowMs >= inMs + FLICA_IMPORT_COMPLETION_BUFFER_MIN * 60_000
+  }
   const outMs = flicaScheduledOutMs(leg)
   if (outMs == null) return false
-  return outMs <= nowMs
+  return nowMs >= outMs + FLICA_IMPORT_COMPLETION_BUFFER_MIN * 60_000
 }
 
 export function parseFlicaLastUpdatedMs(htmlOrText: string): number | null {
@@ -969,9 +1008,24 @@ export function parseFlicaSchedule(
     const depHhmm = gate.depHhmm
     const arrHhmm = gate.arrHhmm
     const blockHhmm = gate.blockHhmm
-    const blockMinutes = parseBlockMinutes(blockHhmm)
     const scheduledOut = hhmmToLocalDatetime(dateYmd, depHhmm)
     const scheduledIn = hhmmToLocalDatetime(dateYmd, arrHhmm)
+    let blockMinutes = parseBlockMinutes(blockHhmm)
+    if (scheduledOut && scheduledIn && depHhmm && arrHhmm) {
+      const depTz = getAirportIanaTimezoneServer(hit.dep)
+      const arrTz = getAirportIanaTimezoneServer(hit.arr)
+      if (depTz && arrTz && depTz !== arrTz) {
+        const tzHours = resolveFcvBlockHours({
+          scheduled_out_local: scheduledOut,
+          scheduled_in_local: scheduledIn,
+          dep_airport: hit.dep,
+          arr_airport: hit.arr,
+        })
+        if (tzHours != null && tzHours > 0) {
+          blockMinutes = Math.round(tzHours * 60)
+        }
+      }
+    }
     const role = resolveRole(currentCrew, opts, currentSeatFromEquip)
 
     legs.push({

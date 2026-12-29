@@ -259,7 +259,15 @@ async function exchangeCode(
   const nowIso = args.now.toISOString()
   const codeHash = sha256Hex(code)
   const pending = await store.getCodeByHash(codeHash)
-  if (!pending || pending.usedAt || pending.expiresAt <= nowIso || pending.redirectUri !== redirectUri) {
+  if (!pending) return { ok: false, failure: { error: 'invalid_grant' } }
+  if (pending.usedAt) {
+    const usedConnection = await store.getConnection(pending.connectionId)
+    if (usedConnection && usedConnection.partnerAppId === app.id) {
+      await store.revokeTokensForConnection(pending.connectionId, nowIso)
+    }
+    return { ok: false, failure: { error: 'invalid_grant' } }
+  }
+  if (pending.expiresAt <= nowIso || pending.redirectUri !== redirectUri) {
     return { ok: false, failure: { error: 'invalid_grant' } }
   }
   if (isReadOnlyPartnerApp(app) && !pending.codeChallenge) {
@@ -302,10 +310,20 @@ async function exchangeRefresh(
   if (!refreshToken) return { ok: false, failure: { error: 'invalid_grant' } }
   const nowIso = args.now.toISOString()
   const row = await store.getTokenByHash(sha256Hex(refreshToken))
-  if (!row || row.tokenType !== 'refresh' || row.revokedAt || row.expiresAt <= nowIso) {
+  if (!row || row.tokenType !== 'refresh') {
     return { ok: false, failure: { error: 'invalid_grant' } }
   }
   const connection = await store.getConnection(row.connectionId)
+  if (row.revokedAt) {
+    if (connection && connection.partnerAppId === app.id) {
+      await store.revokeTokensForConnection(connection.id, nowIso)
+      await store.revokeConnection(connection.id, nowIso)
+    }
+    return { ok: false, failure: { error: 'invalid_grant' } }
+  }
+  if (row.expiresAt <= nowIso) {
+    return { ok: false, failure: { error: 'invalid_grant' } }
+  }
   if (!connection || connection.revokedAt || connection.partnerAppId !== app.id) {
     return { ok: false, failure: { error: 'invalid_grant' } }
   }
@@ -313,7 +331,11 @@ async function exchangeRefresh(
   if (!scope) return { ok: false, failure: { error: 'invalid_grant' } }
 
   const revoked = await store.revokeToken(row.id, nowIso, null)
-  if (!revoked) return { ok: false, failure: { error: 'invalid_grant' } }
+  if (!revoked) {
+    await store.revokeTokensForConnection(connection.id, nowIso)
+    await store.revokeConnection(connection.id, nowIso)
+    return { ok: false, failure: { error: 'invalid_grant' } }
+  }
 
   const token = await issueTokenPair(store, connection.id, scope, args.now)
   const newRefresh = await store.getTokenByHash(sha256Hex(token.refresh_token))

@@ -354,7 +354,8 @@ describe('fetchAeroDataBoxActuals', () => {
     await fetchAeroDataBoxActuals('AA1001', '2026-08-12', 'LGA', 'RIC')
     await fetchAeroDataBoxActuals('AA1002', '2026-08-12', 'LGA', 'RIC')
     expect(times).toHaveLength(2)
-    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(1000)
+    // Date.now() jitter in CI can land ~1 ms under a 1000 ms wait.
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(990)
   }, 4000)
 
   it('stops on 429 without trying further prefixes', async () => {

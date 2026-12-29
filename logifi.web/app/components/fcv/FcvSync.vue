@@ -650,7 +650,7 @@ async function disconnectSkyWest() {
     emit('connection-changed', { connected: false })
     publishStatus()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to disconnect Sked+'
+    error.value = messageFromFlicaApiError(e, 'Failed to disconnect Sked+')
   } finally {
     disconnecting.value = false
   }
@@ -1179,7 +1179,7 @@ async function fetchFlights() {
       showPreviewModal.value = true
     }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to fetch flights from schedule'
+    error.value = messageFromFlicaApiError(e, 'Failed to fetch flights from schedule')
   } finally {
     loadingFetch.value = false
   }
@@ -1200,7 +1200,7 @@ async function fetchSinceLastEntry() {
     dateTo.value = today
     await fetchFlights()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to fetch since last entry'
+    error.value = messageFromFlicaApiError(e, 'Failed to fetch since last entry')
   } finally {
     loadingSinceLast.value = false
   }

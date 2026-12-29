@@ -1,5 +1,5 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { assertCanScanSpread, consumeCreditForSpread } from '../creditsBalance'
+import { describe, expect, it, vi } from 'vitest'
+import { assertCanScanSpread, consumeCreditForSpread, refundSpreadScanCredit } from '../creditsBalance'
 
 type MockService = {
   from: ReturnType<typeof vi.fn>
@@ -62,12 +62,18 @@ function createConsumeSpreadService(initial: { credits?: number } = {}) {
   }
 
   const service = {
-    rpc: vi.fn(async (name: string, args: { p_delta: number }) => {
-      if (name !== 'service_increment_user_credits') throw new Error(`Unexpected rpc ${name}`)
+    rpc: vi.fn(async (name: string, args: { p_delta: number; p_type?: string; p_reference_id?: string | null }) => {
+      if (name !== 'service_apply_credit_delta') throw new Error(`Unexpected rpc ${name}`)
       if (state.credits + args.p_delta < 0) {
         return { data: null, error: { message: 'Insufficient credits or user profile missing' } }
       }
       state.credits += args.p_delta
+      state.transactions.push({
+        amount: args.p_delta,
+        balance_after: state.credits,
+        type: args.p_type,
+        reference_id: args.p_reference_id,
+      })
       return { data: state.credits, error: null }
     }),
     from: vi.fn((table: string) => {
@@ -120,15 +126,6 @@ function createConsumeSpreadService(initial: { credits?: number } = {}) {
         }
       }
 
-      if (table === 'credit_transactions') {
-        return {
-          insert: vi.fn(async (row: Record<string, unknown>) => {
-            state.transactions.push(row)
-            return { error: null }
-          }),
-        }
-      }
-
       throw new Error(`Unexpected table: ${table}`)
     }),
   }
@@ -170,7 +167,7 @@ describe('consumeCreditForSpread', () => {
 
     expect(result).toEqual({ ok: true, charged: true, balance: 14 })
     expect(state.credits).toBe(14)
-    expect(state.transactions[0]).toMatchObject({ amount: -1, balance_after: 14 })
+    expect(state.transactions[0]).toMatchObject({ amount: -1, balance_after: 14, type: 'scan' })
   })
 
   it('charges only one of two concurrent scans when one credit is left', async () => {
@@ -188,6 +185,41 @@ describe('consumeCreditForSpread', () => {
     expect(results.filter((r) => !r.ok)).toHaveLength(1)
     expect(state.credits).toBe(0)
     expect(state.spreadCharges.size).toBe(1)
+  })
+})
+
+describe('refundSpreadScanCredit', () => {
+  const spreadId = '550e8400-e29b-41d4-a716-446655440000'
+
+  it('refunds the reserved credit and releases the charge row', async () => {
+    const { service, state } = createConsumeSpreadService({ credits: 2 })
+    await consumeCreditForSpread(service as never, 'user-1', { spreadId, layout: 'single' })
+
+    const refund = await refundSpreadScanCredit(service as never, 'user-1', spreadId)
+
+    expect(refund).toEqual({ ok: true, refunded: true, balance: 2 })
+    expect(state.credits).toBe(2)
+    expect(state.spreadCharges.size).toBe(0)
+    expect(state.transactions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ amount: -1, type: 'scan' }),
+        expect.objectContaining({
+          amount: 1,
+          type: 'refund',
+          reference_id: 'scan_refund:user-1:550e8400-e29b-41d4-a716-446655440000',
+        }),
+      ])
+    )
+  })
+
+  it('does not refund when the spread was never charged', async () => {
+    const { service, state } = createConsumeSpreadService({ credits: 2 })
+
+    const refund = await refundSpreadScanCredit(service as never, 'user-1', spreadId)
+
+    expect(refund).toEqual({ ok: true, refunded: false, balance: 2 })
+    expect(state.transactions).toHaveLength(0)
+    expect(state.credits).toBe(2)
   })
 })
 

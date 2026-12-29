@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, getQuery } from 'h3'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
+import { guestSignHoursFromFlightTime } from '../../utils/guestSign'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
@@ -39,7 +40,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: entry } = await service
     .from('log_entries')
-    .select('id, date, departure, destination, registration, aircraft_make_model')
+    .select('id, date, departure, destination, registration, aircraft_make_model, flight_time, data_hash')
     .eq('id', session.log_entry_id)
     .maybeSingle()
 
@@ -64,6 +65,8 @@ export default defineEventHandler(async (event) => {
           destination: entry.destination,
           registration: entry.registration,
           aircraftMakeModel: entry.aircraft_make_model,
+          ...guestSignHoursFromFlightTime(entry.flight_time),
+          dataHash: entry.data_hash,
         }
       : null,
   }

@@ -13,6 +13,7 @@ import {
   parseFlicaLastUpdatedMs,
   parseFlicaSchedule,
   summarizeFlicaHtml,
+  type FlicaScheduleMonthFetchResult,
   type FlicaScheduleMonthPage,
 } from './flicaParse'
 import { FLICA_TRIP_ID_PATTERN } from '../../shared/flicaTripId'
@@ -868,7 +869,7 @@ export function extractFlicaToken(html: string): string | null {
 export async function fetchFlicaScheduleMonthPages(
   session: FlicaSession,
   opts: { dateFrom: string; dateTo: string; tripIdPattern?: string }
-): Promise<FlicaScheduleMonthPage[]> {
+): Promise<FlicaScheduleMonthFetchResult> {
   const dateFrom =
     normalizeCalendarYmd(opts.dateFrom) || opts.dateFrom || new Date().toISOString().slice(0, 10)
   const dateTo = normalizeCalendarYmd(opts.dateTo) || opts.dateTo || dateFrom
@@ -1020,7 +1021,7 @@ export async function fetchFlicaScheduleMonthPages(
           /404\s*-\s*file or directory not found/i.test(go.html)
         if (go404) continue
         if (isImportableScheduleHtml(go.html, opts.tripIdPattern)) {
-          collected.push({ html: go.html, year: t.year })
+          collected.push({ html: go.html, year: t.year, month: t.month })
           continue monthLoop
         }
 
@@ -1033,7 +1034,7 @@ export async function fetchFlicaScheduleMonthPages(
           /404\s*-\s*file or directory not found/i.test(go.html)
         if (retry404) continue
         if (isImportableScheduleHtml(go.html, opts.tripIdPattern)) {
-          collected.push({ html: go.html, year: t.year })
+          collected.push({ html: go.html, year: t.year, month: t.month })
           continue monthLoop
         }
       } catch {
@@ -1042,8 +1043,21 @@ export async function fetchFlicaScheduleMonthPages(
     }
   }
 
+  const collectedKeys = new Set(
+    collected.map((p) => `${p.year}-${p.month ?? 0}`)
+  )
+  const warnings: string[] = []
+  for (const t of targets) {
+    const key = `${t.year}-${t.month}`
+    if (!collectedKeys.has(key)) {
+      warnings.push(
+        `Could not load the ${t.month}/${t.year} schedule from FLICA. Flights from that month may be missing.`
+      )
+    }
+  }
+
   if (collected.length > 0) {
-    return collected
+    return { pages: collected, warnings }
   }
 
   const attemptHint = lastAttempt
@@ -1067,7 +1081,7 @@ export async function fetchScheduleHtml(
   session: FlicaSession,
   opts: { dateFrom: string; dateTo: string; tripIdPattern?: string }
 ): Promise<string> {
-  const pages = await fetchFlicaScheduleMonthPages(session, opts)
+  const { pages } = await fetchFlicaScheduleMonthPages(session, opts)
   return pages.map((page) => page.html).join('\n')
 }
 

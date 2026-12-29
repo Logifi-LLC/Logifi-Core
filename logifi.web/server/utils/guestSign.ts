@@ -17,6 +17,18 @@ export function extForGuestSignMime(mime: string): string {
   return 'png'
 }
 
+export function guestSignHoursFromFlightTime(
+  flightTime: unknown
+): { dual: number | null; total: number | null } {
+  if (!flightTime || typeof flightTime !== 'object') {
+    return { dual: null, total: null }
+  }
+  const rec = flightTime as Record<string, unknown>
+  const num = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) ? value : null
+  return { dual: num(rec.dual), total: num(rec.total) }
+}
+
 export function buildMobileGuestSignUrl(event: H3Event, token: string): string {
   return `${getCompanionCaptureOrigin(event)}/guest-sign/${token}`
 }

@@ -103,8 +103,32 @@ function expandTwoDigitYear(year: number): number {
   return year >= 70 ? 1900 + year : 2000 + year
 }
 
+export type SlashDateOrder = 'mdy' | 'dmy'
+
+/**
+ * Guess whether slash dates in a file are US (MDY) or day-first (DMY).
+ * Any first segment > 12 implies DMY for the whole file.
+ */
+export function inferSlashDateOrder(samples: string[]): SlashDateOrder | null {
+  let sawAmbiguous = false
+  for (const raw of samples) {
+    const trimmed = (raw ?? '').trim()
+    const m = trimmed.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/)
+    if (!m) continue
+    const a = Number(m[1])
+    const b = Number(m[2])
+    if (a > 12 && b >= 1 && b <= 12) return 'dmy'
+    if (b > 12 && a >= 1 && a <= 12) return 'mdy'
+    if (a >= 1 && a <= 12 && b >= 1 && b <= 12) sawAmbiguous = true
+  }
+  return sawAmbiguous ? 'mdy' : null
+}
+
 /** Parse import date strings to ISO YYYY-MM-DD. Invalid calendar dates are null. */
-export function parseImportDate(value: string): string | null {
+export function parseImportDate(
+  value: string,
+  options?: { slashOrder?: SlashDateOrder | null }
+): string | null {
   const trimmed = (value ?? '').trim()
   if (!trimmed) return null
 
@@ -127,8 +151,13 @@ export function parseImportDate(value: string): string | null {
         return formatValidYmd(a, b, c)
       }
       const year = slashParts[2].length <= 2 ? expandTwoDigitYear(c) : c
-      // First part > 12 cannot be a US month, so treat as DMY.
       if (a > 12 && b >= 1 && b <= 12) {
+        return formatValidYmd(year, b, a)
+      }
+      if (b > 12 && a >= 1 && a <= 12) {
+        return formatValidYmd(year, a, b)
+      }
+      if (options?.slashOrder === 'dmy') {
         return formatValidYmd(year, b, a)
       }
       return formatValidYmd(year, a, b)
@@ -321,31 +350,50 @@ function roundImportHours(value: number): number | null {
   return Math.round(value * 10) / 10
 }
 
+function finalizeImportHours(
+  value: number,
+  options?: { exactMinutes?: boolean }
+): number | null {
+  if (!Number.isFinite(value) || value < 0) return null
+  if (options?.exactMinutes) return value
+  return roundImportHours(value)
+}
+
 /**
  * Shared duration reader for every import path.
  * Accepts H:MM, HH:MM, H+MM, and decimals. Minutes >= 60 are rejected.
- * Empty is null. Rounded to 0.1 like other imported hours.
+ * Empty is null. Rounded to 0.1 like other imported hours unless exactMinutes is set.
  */
 export function parseImportDuration(
-  value: number | null | string | undefined
+  value: number | null | string | undefined,
+  options?: { exactMinutes?: boolean }
 ): number | null {
-  if (typeof value === 'number') return roundImportHours(value)
+  if (typeof value === 'number') return finalizeImportHours(value, options)
   if (value === null || value === undefined) return null
 
   const trimmed = String(value).trim()
   if (!trimmed) return null
+
+  const hms = trimmed.match(/^(\d+):(\d{2}):(\d{2})$/)
+  if (hms) {
+    const hours = Number(hms[1])
+    const minutes = Number(hms[2])
+    const seconds = Number(hms[3])
+    if (minutes >= 60 || seconds >= 60) return null
+    return finalizeImportHours(hours + minutes / 60 + seconds / 3600, options)
+  }
 
   const clock = trimmed.match(IMPORT_CLOCK_DURATION_RE)
   if (clock) {
     const hours = Number(clock[1])
     const minutes = Number(clock[3])
     if (minutes >= 60) return null
-    return roundImportHours(hours + minutes / 60)
+    return finalizeImportHours(hours + minutes / 60, options)
   }
 
   const numeric = normalizeNumericInput(trimmed)
   if (!/^(\d+(\.\d*)?|\.\d+)$/.test(numeric)) return null
-  return roundImportHours(parseFloat(numeric))
+  return finalizeImportHours(parseFloat(numeric), options)
 }
 
 export function isRawClockDurationCell(value: unknown): boolean {

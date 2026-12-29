@@ -380,6 +380,16 @@ async function onFile(event: Event) {
 }
 
 function backToSetup() {
+  const hasData = grid.rows.value.some((row) =>
+    Object.values(row.cells ?? {}).some((v) => (v ?? '').trim() !== '')
+  )
+  if (
+    hasData &&
+  typeof window !== 'undefined' &&
+  !window.confirm('Start a new spread? Unsaved rows on this page will be cleared.')
+  ) {
+    return
+  }
   beginNewDigifiSpreadSession()
 }
 

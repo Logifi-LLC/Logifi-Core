@@ -310,6 +310,7 @@ export function useLogbookBuilderDigifi(
     }
 
     scanning.value = true
+    const scanSpreadId = spreadId.value
     scanPhase.value = 'Uploading image'
     scanDetail.value = null
     error.value = null
@@ -356,6 +357,10 @@ export function useLogbookBuilderDigifi(
         headers: authHeaders(),
         body: form,
       })
+      if (spreadId.value !== scanSpreadId) {
+        console.warn('[digifi] discarding scan results for a stale spread')
+        return
+      }
       scanPhase.value = 'Filling rows'
 
       setCreditsFromScan(result.credits)
@@ -444,6 +449,16 @@ export function useLogbookBuilderDigifi(
             err.data?.statusMessage ??
             'Insufficient credits. Add pages from your dashboard.'
           void fetchBalance()
+        } else {
+          const serverMsg =
+            (typeof err.data?.statusMessage === 'string' && err.data.statusMessage.trim()) ||
+            (typeof err.data?.message === 'string' && err.data.message.trim()) ||
+            (typeof err.statusMessage === 'string' && err.statusMessage.trim()) ||
+            ''
+          if (serverMsg) {
+            msg = serverMsg
+            pageUnreadable = err.statusCode === 502 || err.statusCode === 503
+          }
         }
       }
       failedPageSide.value = pageUnreadable ? pageSide : failedPageSide.value

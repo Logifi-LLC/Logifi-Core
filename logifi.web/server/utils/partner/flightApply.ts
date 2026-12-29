@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { partnerHeuristicCandidate } from './flightMatch'
 import { sameSnapshot, type PartnerFlightInput, type PartnerFlightSnapshot } from './flightModel'
 import { resolveInstructorId, type InstructorRosterRow } from './instructorHint'
-import { PartnerUniqueConflict, type PartnerFlightStore, type StoredFlight } from './flightStore'
+import {
+  PartnerPilotEditedError,
+  PartnerUniqueConflict,
+  type PartnerFlightStore,
+  type StoredFlight,
+} from './flightStore'
 
 export type FlightWriteContext = {
   userId: string
@@ -19,7 +24,7 @@ export type FlightWriteResult =
   | { status: 'resolved_keep_mine'; externalId: string; httpStatus: 200 }
   | {
       status: 'needs_review'
-      reason: 'pilot_edited' | 'signed' | 'heuristic_match'
+      reason: 'pilot_edited' | 'signed' | 'heuristic_match' | 'deleted'
       reviewId: string
       externalId: string
       existingEntryId?: string
@@ -66,6 +71,27 @@ export async function applyPartnerFlight(
         httpStatus: 202,
       }
     }
+    const deleted = await store.findDeletedExternal(context.userId, source, input.snapshot.externalId)
+    if (deleted) {
+      const reviewId = await store.savePendingReview({
+        userId: context.userId,
+        partnerAppId: context.partnerAppId,
+        connectionId: context.connectionId,
+        kind: 'partner_update',
+        externalId: input.snapshot.externalId,
+        existingEntryId: deleted.entryId,
+        candidateEntryIds: [],
+        proposedPayload: input.snapshot,
+      })
+      return {
+        status: 'needs_review',
+        reason: 'deleted',
+        reviewId,
+        externalId: input.snapshot.externalId,
+        existingEntryId: deleted.entryId,
+        httpStatus: 202,
+      }
+    }
     const created = await writeFlight(store, context, input, roster, null, source)
     return { status: 'created', entryId: created.id, externalId: input.snapshot.externalId, httpStatus: 201 }
   } catch (error) {
@@ -92,8 +118,12 @@ async function applyExact(
     : null
   const editable = !exact.signed && !exact.isVoid && lastHash != null && lastHash === exact.dataHash
   if (editable) {
-    const updated = await writeFlight(store, context, input, roster, exact, source)
-    return { status: 'updated', entryId: updated.id, externalId: input.snapshot.externalId, httpStatus: 200 }
+    try {
+      const updated = await writeFlight(store, context, input, roster, exact, source)
+      return { status: 'updated', entryId: updated.id, externalId: input.snapshot.externalId, httpStatus: 200 }
+    } catch (error) {
+      if (!(error instanceof PartnerPilotEditedError)) throw error
+    }
   }
   if ((await store.keepMineState(context.userId, context.partnerAppId, input.snapshot.externalId, input.snapshot)) === 'same') {
     return { status: 'resolved_keep_mine', externalId: input.snapshot.externalId, httpStatus: 200 }
@@ -163,6 +193,7 @@ async function writeFlight(
     pendingInstructorId,
     meters,
     snapshot: input.snapshot,
+    expectedVersion: existing?.version,
   }
   return existing ? store.update(flight) : store.insert(flight)
 }

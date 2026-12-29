@@ -150,17 +150,6 @@ describe('partner authorize and token', () => {
       expect(row.tokenHash).not.toBe(token.token.refresh_token)
     }
 
-    const again = await exchangeToken(store, {
-      credentials: { clientId: CLIENT_ID, clientSecret: SECRET },
-      grantType: 'authorization_code',
-      code,
-      redirectUri: REDIRECT,
-      codeVerifier: null,
-      refreshToken: null,
-      now: NOW,
-    })
-    expect(again.ok).toBe(false)
-
     const refresh = await exchangeToken(store, {
       credentials: { clientId: CLIENT_ID, clientSecret: SECRET },
       grantType: 'refresh_token',
@@ -175,6 +164,17 @@ describe('partner authorize and token', () => {
     expect(old?.revokedAt).toBeTruthy()
     expect(old?.replacedBy).toBeTruthy()
 
+    const again = await exchangeToken(store, {
+      credentials: { clientId: CLIENT_ID, clientSecret: SECRET },
+      grantType: 'authorization_code',
+      code,
+      redirectUri: REDIRECT,
+      codeVerifier: null,
+      refreshToken: null,
+      now: NOW,
+    })
+    expect(again.ok).toBe(false)
+
     const replay = await exchangeToken(store, {
       credentials: { clientId: CLIENT_ID, clientSecret: SECRET },
       grantType: 'refresh_token',
@@ -185,6 +185,113 @@ describe('partner authorize and token', () => {
       now: NOW,
     })
     expect(replay.ok).toBe(false)
+  })
+
+  it('revokes the rotated refresh chain when the old refresh is replayed', async () => {
+    const store = await fixture()
+    const parsed = parseAuthorizeQuery({
+      clientId: CLIENT_ID,
+      redirectUri: REDIRECT,
+      responseType: 'code',
+      state: 'state-reuse',
+      scope: null,
+      codeChallenge: null,
+    })
+    if (!parsed.ok) throw new Error('query')
+    const issued = await completeAuthorize(store, {
+      userId: USER_ID,
+      query: parsed.query,
+      decision: 'allow',
+      now: NOW,
+    })
+    if (issued.kind !== 'redirect') throw new Error('redirect')
+    const first = await exchangeToken(store, {
+      credentials: { clientId: CLIENT_ID, clientSecret: SECRET },
+      grantType: 'authorization_code',
+      code: codeFrom(issued.location),
+      redirectUri: REDIRECT,
+      codeVerifier: null,
+      refreshToken: null,
+      now: NOW,
+    })
+    if (!first.ok) throw new Error('token')
+    const rotated = await exchangeToken(store, {
+      credentials: { clientId: CLIENT_ID, clientSecret: SECRET },
+      grantType: 'refresh_token',
+      code: null,
+      redirectUri: null,
+      codeVerifier: null,
+      refreshToken: first.token.refresh_token,
+      now: NOW,
+    })
+    if (!rotated.ok) throw new Error('refresh')
+
+    const replay = await exchangeToken(store, {
+      credentials: { clientId: CLIENT_ID, clientSecret: SECRET },
+      grantType: 'refresh_token',
+      code: null,
+      redirectUri: null,
+      codeVerifier: null,
+      refreshToken: first.token.refresh_token,
+      now: NOW,
+    })
+    expect(replay).toEqual({ ok: false, failure: { error: 'invalid_grant' } })
+
+    const thief = await exchangeToken(store, {
+      credentials: { clientId: CLIENT_ID, clientSecret: SECRET },
+      grantType: 'refresh_token',
+      code: null,
+      redirectUri: null,
+      codeVerifier: null,
+      refreshToken: rotated.token.refresh_token,
+      now: NOW,
+    })
+    expect(thief).toEqual({ ok: false, failure: { error: 'invalid_grant' } })
+    expect(store.tokens.every((row) => row.revokedAt)).toBe(true)
+    expect(store.connections[0]?.revokedAt).toBeTruthy()
+  })
+
+  it('revokes tokens on the connection when a used auth code is replayed', async () => {
+    const store = await fixture()
+    const parsed = parseAuthorizeQuery({
+      clientId: CLIENT_ID,
+      redirectUri: REDIRECT,
+      responseType: 'code',
+      state: 'state-code-reuse',
+      scope: null,
+      codeChallenge: null,
+    })
+    if (!parsed.ok) throw new Error('query')
+    const issued = await completeAuthorize(store, {
+      userId: USER_ID,
+      query: parsed.query,
+      decision: 'allow',
+      now: NOW,
+    })
+    if (issued.kind !== 'redirect') throw new Error('redirect')
+    const code = codeFrom(issued.location)
+    const first = await exchangeToken(store, {
+      credentials: { clientId: CLIENT_ID, clientSecret: SECRET },
+      grantType: 'authorization_code',
+      code,
+      redirectUri: REDIRECT,
+      codeVerifier: null,
+      refreshToken: null,
+      now: NOW,
+    })
+    if (!first.ok) throw new Error('token')
+
+    const replay = await exchangeToken(store, {
+      credentials: { clientId: CLIENT_ID, clientSecret: SECRET },
+      grantType: 'authorization_code',
+      code,
+      redirectUri: REDIRECT,
+      codeVerifier: null,
+      refreshToken: null,
+      now: NOW,
+    })
+    expect(replay).toEqual({ ok: false, failure: { error: 'invalid_grant' } })
+    expect(store.tokens.every((row) => row.revokedAt)).toBe(true)
   })
 
   it('rejects an expired code and a mismatched redirect', async () => {

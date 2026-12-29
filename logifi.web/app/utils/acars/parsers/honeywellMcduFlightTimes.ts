@@ -77,10 +77,15 @@ export function resolveAcarsDayOfMonth(
     if (candidate.day === dayOfMonth) candidates.push(candidate)
   }
   if (!candidates.length) return null
-  candidates.sort(
+  const refLocal = DateTime.local().startOf('day')
+  const notFuture = candidates.filter((c) => c <= refLocal)
+  const pool = notFuture.length > 0 ? notFuture : candidates
+  pool.sort(
     (a, b) => Math.abs(a.diff(ref, 'days').days) - Math.abs(b.diff(ref, 'days').days)
   )
-  return candidates[0]!.toISODate()
+  const chosen = pool[0]!
+  if (chosen > refLocal) return null
+  return chosen.toISODate()
 }
 
 function joinOcrText(lines: AcarsOcrLine[]): string {

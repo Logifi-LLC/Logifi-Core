@@ -480,6 +480,14 @@ export function useLogbookBuilderGrid() {
   function applyScanResults(pageSide: DigifiPageSide, scanRows: DigifiScanRow[]): ApplyScanResultsResult {
     pushUndoSnapshot()
     const allowedColIds = new Set(columnIdsForPageSide(pageSide))
+    if (digifiScanStatusByPage.value[pageSide]) {
+      for (let rowIdx = 0; rowIdx < rows.value.length; rowIdx++) {
+        for (const colId of allowedColIds) {
+          setCell(rowIdx, colId, '')
+          setDigifiCellMeta(rowIdx, colId, null)
+        }
+      }
+    }
     let filled = 0
 
     let baseRow = 0

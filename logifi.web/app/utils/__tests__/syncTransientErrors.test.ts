@@ -3,9 +3,14 @@ import {
   formatSyncQueueError,
   isTransientSyncError,
   isTransientSyncErrorMessage,
+  syncErrorMessage,
 } from '../syncTransientErrors'
 
 describe('syncTransientErrors', () => {
+  it('reads message from a PostgREST plain object', () => {
+    expect(syncErrorMessage({ message: 'duplicate key value' })).toBe('duplicate key value')
+  })
+
   it('treats timeouts and network failures as transient', () => {
     expect(isTransientSyncError(new Error('Inline edit update timed out after 10000ms'))).toBe(
       true

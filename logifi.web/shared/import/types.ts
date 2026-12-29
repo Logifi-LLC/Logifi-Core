@@ -5,7 +5,12 @@ import type { BridgeSource } from '../logbookDataBridge/types'
  * Provider keys exposed in the migration UI.
  * `custom_csv` maps to bridge source `generic`.
  */
-export type ImportProviderKey = 'foreflight' | 'myflightbook' | 'logten' | 'custom_csv'
+export type ImportProviderKey =
+  | 'foreflight'
+  | 'myflightbook'
+  | 'logten'
+  | 'logifi_native'
+  | 'custom_csv'
 
 /**
  * Core fields every provider driver must populate.
@@ -84,6 +89,8 @@ export function providerKeyToBridgeSource(provider: ImportProviderKey): BridgeSo
       return 'myflightbook'
     case 'logten':
       return 'logten'
+    case 'logifi_native':
+      return 'logifi-native'
     case 'custom_csv':
       return 'generic'
   }

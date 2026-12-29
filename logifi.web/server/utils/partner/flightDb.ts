@@ -3,6 +3,7 @@ import type { Database } from '../../../app/types/database'
 import { sameSnapshot, type PartnerFlightSnapshot, type PartnerOooi } from './flightModel'
 import {
   PartnerHashUnreadError,
+  PartnerPilotEditedError,
   PartnerUniqueConflict,
   type HashBasis,
   type PartnerFlightStore,
@@ -66,6 +67,31 @@ export function createSupabaseFlightStore(admin: Admin): PartnerFlightStore {
       const row = data as unknown as EntryRow
       const signed = await signedIds(admin, [row.id])
       return toStored(row, signed.has(row.id))
+    },
+    async findDeletedExternal(userId, importSource, externalId) {
+      const { data, error } = await (
+        admin as unknown as {
+          from: (table: string) => {
+            select: (cols: string) => {
+              eq: (col: string, val: string) => {
+                eq: (col: string, val: string) => {
+                  eq: (col: string, val: string) => {
+                    maybeSingle: () => Promise<{ data: { entry_id: string } | null; error: { message?: string } | null }>
+                  }
+                }
+              }
+            }
+          }
+        }
+      )
+        .from('partner_deleted_externals')
+        .select('entry_id')
+        .eq('user_id', userId)
+        .eq('import_source', importSource)
+        .eq('external_id', externalId)
+        .maybeSingle()
+      if (error) fail('findDeletedExternal')
+      return data?.entry_id ? { entryId: data.entry_id } : null
     },
     async findExact(userId, importSource, externalId) {
       const { data, error } = await admin
@@ -446,6 +472,10 @@ export function isPartnerUniqueViolation(error: { code?: string | null; message?
   return message.includes('23505') || /duplicate key|unique constraint/i.test(message)
 }
 
+export function isPartnerPilotEdited(error: { message?: string | null } | null): boolean {
+  return (error?.message ?? '').includes('partner_pilot_edited')
+}
+
 type CommitRow = {
   id?: string
   data_hash?: string | null
@@ -462,10 +492,16 @@ async function commitPartnerEntry(admin: Admin, mode: 'insert' | 'update', fligh
   }
   const { data, error } = await untyped.rpc('partner_commit_log_entry', {
     p_mode: mode,
-    p_row: toInsert(flight),
+    p_row: {
+      ...toInsert(flight),
+      ...(mode === 'update' && flight.expectedVersion != null ? { expected_version: flight.expectedVersion } : {}),
+    },
   })
   if (error) {
     if (isPartnerUniqueViolation(error)) throw new PartnerUniqueConflict()
+    if (isPartnerPilotEdited(error)) throw new PartnerPilotEditedError()
+    // Tombstone insert: retry applyPartnerFlight so findDeletedExternal returns needs_review.
+    if ((error.message ?? '').includes('partner_deleted')) throw new PartnerUniqueConflict()
     throw new PartnerHashUnreadError()
   }
   const recorded = recordedHash(firstCommitRow(data))

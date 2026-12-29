@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../app/types/database'
-import { addCredits, getCreditsBalance } from './creditsBalance'
+import { addCredits, applyCreditDelta, getCreditsBalance } from './creditsBalance'
 import { CreditReferenceDuplicateError } from './creditsReference'
 
 type ServiceClient = SupabaseClient<Database>
@@ -50,6 +50,49 @@ export async function grantCreditsIdempotent(
     if (err instanceof CreditReferenceDuplicateError) {
       const credits = await getCreditsBalance(service, userId)
       return { credits, granted: false }
+    }
+    throw err
+  }
+}
+
+export async function clawbackCreditsIdempotent(
+  service: ServiceClient,
+  userId: string,
+  numberOfCredits: number,
+  options: {
+    referenceId: string
+    paymentMethod?: string
+    description?: string
+  }
+): Promise<{ credits: number; debit: number; clawed: boolean }> {
+  if (!Number.isInteger(numberOfCredits) || numberOfCredits < 1) {
+    throw new Error('amount must be a positive integer')
+  }
+
+  const balance = await getCreditsBalance(service, userId)
+  const debit = Math.min(balance, numberOfCredits)
+  if (debit < 1) {
+    console.error('[credits] refund clawback skipped: credits already spent')
+    return { credits: balance, debit: 0, clawed: false }
+  }
+
+  try {
+    const credits = await applyCreditDelta(service, userId, -debit, {
+      type: 'refund',
+      description: options.description ?? `Refunded ${debit} credits`,
+      paymentMethod: options.paymentMethod,
+      referenceId: options.referenceId,
+    })
+    return { credits, debit, clawed: true }
+  } catch (err) {
+    if (err instanceof CreditReferenceDuplicateError) {
+      const credits = await getCreditsBalance(service, userId)
+      return { credits, debit: 0, clawed: false }
+    }
+    if (err instanceof Error && /insufficient credits/i.test(err.message)) {
+      const credits = await getCreditsBalance(service, userId)
+      console.error('[credits] refund clawback: credits already spent')
+      return { credits, debit: 0, clawed: false }
     }
     throw err
   }

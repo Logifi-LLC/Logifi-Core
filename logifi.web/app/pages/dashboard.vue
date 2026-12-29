@@ -7172,6 +7172,11 @@ import {
   isEntrySuperseded,
   prepareAmendmentLinksForInsert,
 } from '../utils/logEntryAmendments'
+import {
+  mergeLogEntriesById,
+  shouldUpsertImportedEntry,
+} from '../utils/logifiNativeCsvImport'
+import { withoutUnsavedAmendmentDraft } from '../utils/discardUnsavedAmendmentDraft'
 import { isRosterRelationshipSignable } from '../utils/rosterRelationships'
 import {
   DIRECT_MUTATION_TIMEOUT_MS,
@@ -7190,6 +7195,25 @@ import {
   reconcilePilotProfileWithRemote,
 } from '../utils/pilotProfileRemoteMerge'
 import { isTransientSyncError } from '../utils/syncTransientErrors'
+import {
+  importErrorMessage,
+  isLogEntryPrimaryKeyConflict,
+  remapBackupEntryIds,
+  remainingImportEntries,
+  shouldQueueRemainingImport,
+  shouldSkipOfflineRestore,
+} from '../utils/importRestorePolicy'
+import {
+  INLINE_STALE_OVERWRITE_CONFIRM,
+  INLINE_STALE_OVERWRITE_TOAST,
+  LOG_ENTRY_WRITE_META_COLUMNS,
+  applyWriteMetaToEntry,
+  classifyInlineVersionMiss,
+  patchIndexedDbWriteMeta,
+  rowsFromWriteResponse,
+  shouldMatchInlineLoadedVersion,
+  writeMetaFromRow,
+} from '../utils/inlineEditVersionGuard'
 import { apiFetch } from '../utils/apiFetch'
 import { useSyncQueue } from '../composables/useSyncQueue'
 import { useExport } from '../composables/useExport'
@@ -7219,7 +7243,8 @@ import {
   parseImportDuration,
 } from '../../shared/logbookDataBridge/formatters'
 import { normalizeImportedEntry as normalizeImportedLogEntry } from '../utils/normalizeImportedEntry'
-import { parseBridgeFile } from '../../shared/logbookDataBridge/fileParser'
+import { decodeImportTextBuffer, parseBridgeFile } from '../../shared/logbookDataBridge/fileParser'
+import { unmappedImportColumnsWarning } from '../../shared/logbookDataBridge/unmappedImportColumns'
 import {
   enrichForeFlightEntries,
   mergeIncomingTags,
@@ -7444,7 +7469,7 @@ const {
   entryId: guestQrEntryId,
 } = useGuestSignCompanion()
 const { instructors: rosterInstructors, fetchInstructors } = useRoster()
-const { queueLength, isProcessing, syncError, addToQueue, processQueue, startBackgroundSync, stopBackgroundSync, retryFailed, reconcileSyncQueue, autoUnparkTransientFailures, setActiveUserId, refreshQueueLength, runExclusive: runExclusiveWithSyncQueue } = useSyncQueue()
+const { queueLength, isProcessing, syncError, addToQueue, processQueue, startBackgroundSync, stopBackgroundSync, retryFailed, reconcileSyncQueue, autoUnparkTransientFailures, setActiveUserId, refreshQueueLength, runExclusive: runExclusiveWithSyncQueue, lastWriteMeta } = useSyncQueue()
 
 function getStorageUserId(): string | undefined {
   return user.value?.id
@@ -8303,18 +8328,22 @@ async function removeEntityTagFromEntries(entityType: EntityType, entityId: stri
       let ok = true
       try {
         for (const entry of changed) {
-          const { error } = await (supabase.from('log_entries') as any)
+          const { data, error } = await (supabase.from('log_entries') as any)
             .update({ tags: entry.tags })
             .eq('id', entry.id)
             .eq('user_id', userId)
+            .select(LOG_ENTRY_WRITE_META_COLUMNS)
+            .maybeSingle()
           if (error) {
             console.error('[removeEntityTagFromEntries]', entry.id, error)
             ok = false
+          } else {
+            await applyOwnWriteMetaFromResponse(data, entry.id)
           }
         }
         if (ok) {
           ok = await markEntriesSyncedInIndexedDB(
-            changed,
+            stampedLocalEntries(changed),
             userId,
             saveSyncedEntryToIndexedDB,
             'removeEntityTagFromEntries'
@@ -8395,18 +8424,22 @@ async function backfillEntityTagToEntries(entityType: EntityType, entityId: stri
       let ok = true
       try {
         for (const entry of changed) {
-          const { error } = await (supabase.from('log_entries') as any)
+          const { data, error } = await (supabase.from('log_entries') as any)
             .update({ tags: entry.tags })
             .eq('id', entry.id)
             .eq('user_id', userId)
+            .select(LOG_ENTRY_WRITE_META_COLUMNS)
+            .maybeSingle()
           if (error) {
             console.error('[backfillEntityTagToEntries] update entry', entry.id, error)
             ok = false
+          } else {
+            await applyOwnWriteMetaFromResponse(data, entry.id)
           }
         }
         if (ok) {
           ok = await markEntriesSyncedInIndexedDB(
-            changed,
+            stampedLocalEntries(changed),
             userId,
             saveSyncedEntryToIndexedDB,
             'backfillEntityTagToEntries'
@@ -9247,6 +9280,61 @@ const editingEntryId = ref<string | null>(null)
 const expandedEntryId = ref<string | null>(null)
 const inlineEditReturn = ref<DashboardInlineEditReturn | null>(null)
 const inlineEditEntry = ref<LogEntry | null>(null)
+
+function applyWriteMetaToLocalEntries(
+  entryId: string,
+  meta: { version?: number; dataHash?: string }
+): void {
+  logEntries.value = logEntries.value.map((entry) =>
+    entry.id === entryId ? applyWriteMetaToEntry(entry, meta) : entry
+  )
+  if (inlineEditEntry.value?.id === entryId) {
+    inlineEditEntry.value = applyWriteMetaToEntry(inlineEditEntry.value, meta)
+  }
+}
+
+async function applyOwnWriteMetaFromResponse(
+  data: unknown,
+  fallbackId?: string
+): Promise<void> {
+  for (const row of rowsFromWriteResponse(data)) {
+    const meta = writeMetaFromRow(row, fallbackId)
+    if (!meta) continue
+    applyWriteMetaToLocalEntries(meta.entryId, meta)
+    await patchIndexedDbWriteMeta(meta.entryId, meta)
+  }
+}
+
+function stampedLocalEntries(entries: LogEntry[]): LogEntry[] {
+  const ids = new Set(entries.map((entry) => entry.id))
+  const fromState = logEntries.value.filter((entry) => ids.has(entry.id))
+  return fromState.length ? fromState : entries
+}
+
+watch(lastWriteMeta, (meta) => {
+  if (!meta?.entryId) return
+  applyWriteMetaToLocalEntries(meta.entryId, {
+    version: meta.version,
+    dataHash: meta.dataHash,
+  })
+})
+
+async function refreshLocalEntryWriteMeta(entryId: string): Promise<void> {
+  try {
+    const { data, error } = await (supabase.from('log_entries') as any)
+      .select(LOG_ENTRY_WRITE_META_COLUMNS)
+      .eq('id', entryId)
+      .maybeSingle()
+    if (error || !data) return
+    const meta = writeMetaFromRow(data as Record<string, unknown>, entryId)
+    if (!meta) return
+    applyWriteMetaToLocalEntries(entryId, meta)
+    await patchIndexedDbWriteMeta(entryId, meta)
+  } catch {
+    // Signing must not fail because version refresh failed.
+  }
+}
+
 const showSignEntryModal = ref(false)
 const showSignatureFinishModal = ref(false)
 const signInstructorId = ref('')
@@ -9743,7 +9831,12 @@ async function submitSignEntry(): Promise<void> {
   if (!entryId || !signInstructorId.value) return
   isSubmittingSign.value = true
   try {
-    const result = await signLogEntry(entryId, signInstructorId.value, signPin.value)
+    const result = await signLogEntry(
+      entryId,
+      signInstructorId.value,
+      signPin.value,
+      logEntries.value.find((e) => e.id === entryId)?.dataHash
+    )
     if (!result.success) {
       showToast(result.error, { type: 'error' })
       return
@@ -9759,6 +9852,7 @@ async function submitSignEntry(): Promise<void> {
         }
       }
     }
+    await refreshLocalEntryWriteMeta(entryId)
     showToast('Entry signed — it can no longer be edited', { type: 'success' })
     closeSignEntryModal()
     dismissInlineEdit()
@@ -10348,6 +10442,8 @@ async function saveInlineEdit(): Promise<boolean> {
   }
 
   const targetId = inlineEditEntry.value.id
+  const loadedVersion =
+    typeof inlineEditEntry.value.version === 'number' ? inlineEditEntry.value.version : undefined
 
   // Save to Supabase if authenticated, otherwise save to localStorage
   if (isAuthenticated.value && user.value) {
@@ -10600,16 +10696,17 @@ async function saveInlineEdit(): Promise<boolean> {
 
       console.log('[SaveInlineEdit] Updating entry in database:', targetId)
 
+      const matchVersion = shouldMatchInlineLoadedVersion(loadedVersion)
+
       let updateResult: any = null
       let error: any = null
       try {
+        let updateQuery = (supabase.from('log_entries') as any).update(dbEntry).eq('id', targetId)
+        if (matchVersion) {
+          updateQuery = updateQuery.eq('version', loadedVersion)
+        }
         const updateResponse = await withTimeout(
-          (supabase
-            .from('log_entries') as any)
-            .update(dbEntry)
-            .eq('id', targetId)
-            .select()
-            .maybeSingle(),
+          updateQuery.select().maybeSingle(),
           DIRECT_MUTATION_TIMEOUT_MS,
           'Inline edit update'
         )
@@ -10634,6 +10731,44 @@ async function saveInlineEdit(): Promise<boolean> {
         throw error
       }
       
+      // 0 rows updated: stale version, RLS, or missing row
+      if (!updateResult && matchVersion) {
+        const { data: current } = await (supabase.from('log_entries') as any)
+          .select('*')
+          .eq('id', targetId)
+          .maybeSingle()
+        const miss = classifyInlineVersionMiss({
+          loadedVersion,
+          serverVersion: current?.version,
+          serverRow: current,
+          attemptedWrite: dbEntry,
+        })
+        if (miss === 'already-landed' && current) {
+          updateResult = current
+        } else if (miss === 'stale-other-device') {
+          showToast(INLINE_STALE_OVERWRITE_TOAST, { type: 'info', duration: 8000 })
+          if (!window.confirm(INLINE_STALE_OVERWRITE_CONFIRM)) {
+            return false
+          }
+          const retryResponse = await withTimeout(
+            (supabase.from('log_entries') as any)
+              .update(dbEntry)
+              .eq('id', targetId)
+              .select()
+              .maybeSingle(),
+            DIRECT_MUTATION_TIMEOUT_MS,
+            'Inline edit overwrite'
+          )
+          if (retryResponse.error) {
+            if (isTransientSyncError(retryResponse.error)) {
+              return queueInlineEditForSync(targetId, updatedEntry, dbEntry, true)
+            }
+            throw retryResponse.error
+          }
+          updateResult = retryResponse.data
+        }
+      }
+
       // 0 rows updated (e.g. RLS): persist locally and queue for sync
       if (!updateResult) {
         console.log('[SaveInlineEdit] Update returned 0 rows, saving to IndexedDB and queueing for sync')
@@ -10870,6 +11005,18 @@ async function ensureCloudPendingSignature(
   if (!markResult.success) {
     return { ok: false, error: markResult.error }
   }
+  if (markResult.data && (typeof markResult.data.version === 'number' || markResult.data.dataHash)) {
+    applyWriteMetaToLocalEntries(entryId, {
+      version: markResult.data.version,
+      dataHash: markResult.data.dataHash,
+    })
+    await patchIndexedDbWriteMeta(entryId, {
+      version: markResult.data.version,
+      dataHash: markResult.data.dataHash,
+    })
+  } else {
+    await refreshLocalEntryWriteMeta(entryId)
+  }
 
   const confirmResult = await confirmEntryPendingInCloud(entryId, instructorId)
   if (!confirmResult.success) {
@@ -10927,7 +11074,7 @@ async function finalizeSaveWithSigningIntent(
         // Brief wait for insert sync / data_hash when entry was just created
         await new Promise((r) => setTimeout(r, 400))
       }
-      const result = await signLogEntry(savedEntry.id, instructorId, pin)
+      const result = await signLogEntry(savedEntry.id, instructorId, pin, savedEntry.dataHash)
       if (!result.success) {
         showToast(result.error, { type: 'error' })
         prepareInlineEditFromEntry(savedEntry)
@@ -10948,6 +11095,7 @@ async function finalizeSaveWithSigningIntent(
           }
         }
       }
+      await refreshLocalEntryWriteMeta(savedEntry.id)
       showToast('Entry saved and signed', { type: 'success' })
       clearFormSigningFields()
       dismissInlineEdit()
@@ -10999,7 +11147,8 @@ async function finalizeSaveWithSigningIntent(
         name,
         guestCertificateNumber.value.trim() || null,
         blob,
-        guestCertificateExpiration.value.trim()
+        guestCertificateExpiration.value.trim(),
+        savedEntry.dataHash
       )
       if (!result.success) {
         showToast(result.error, { type: 'error', duration: 6000 })
@@ -11210,8 +11359,13 @@ function prepareInlineEditFromEntry(savedEntry: LogEntry): void {
 }
 
 function cancelInlineEdit(): void {
+  const draft = inlineEditEntry.value
+  const draftId = expandedEntryId.value
   clearFormSigningFields()
   dismissInlineEdit()
+  if (draft?.amendsEntryId && draftId && !draft.dataHash) {
+    logEntries.value = withoutUnsavedAmendmentDraft(logEntries.value, draftId)
+  }
 }
 
 const catalogOpenState = reactive<Record<CatalogKey, boolean>>({
@@ -12621,16 +12775,19 @@ async function persistImportedEntryTags(entry: LogEntry, tags: string[]): Promis
     tryRemoteSync: async () => {
       if (!userId) return false
       try {
-        const { error } = await (supabase.from('log_entries') as any)
+        const { data, error } = await (supabase.from('log_entries') as any)
           .update({ tags })
           .eq('id', entry.id)
           .eq('user_id', userId)
+          .select(LOG_ENTRY_WRITE_META_COLUMNS)
+          .maybeSingle()
         if (error) {
           console.error('[importEntries] Failed to persist tags:', entry.id, error)
           return false
         }
+        await applyOwnWriteMetaFromResponse(data, entry.id)
         return await markEntriesSyncedInIndexedDB(
-          [entry],
+          stampedLocalEntries([entry]),
           userId,
           saveSyncedEntryToIndexedDB,
           'persistImportedEntryTags'
@@ -12738,9 +12895,16 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
       }
     }
 
-    const matches = findDuplicateEntries(entry, logEntries.value).filter(
-      (match) => !isAmendmentPair(entry, match)
-    )
+    const existingIds = new Set(logEntries.value.map((e) => e.id))
+    const nativeUpsert =
+      (importPreviewMetadata.value?.detectedSource === 'logifi-native' ||
+        importPreviewMetadata.value?.selectedProvider === 'logifi_native') &&
+      shouldUpsertImportedEntry(entry, existingIds)
+    const matches = nativeUpsert
+      ? []
+      : findDuplicateEntries(entry, logEntries.value).filter(
+          (match) => !isAmendmentPair(entry, match)
+        )
     if (matches.length > 0 && !importDuplicates) {
       const incomingTags = Array.isArray(entry.tags) ? entry.tags : []
       if (incomingTags.length > 0) {
@@ -12853,81 +13017,148 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
     }
   }
 
+  async function insertOneImportRow(
+    entry: LogEntry,
+    userId: string
+  ): Promise<{ data: Record<string, unknown> }> {
+    const nativeUpsert =
+      importPreviewMetadata.value?.detectedSource === 'logifi-native' ||
+      importPreviewMetadata.value?.selectedProvider === 'logifi_native'
+    const table = supabase.from('log_entries') as any
+    const { data, error } = nativeUpsert
+      ? await table.upsert(buildImportDbRow(entry, userId), { onConflict: 'id' }).select().single()
+      : await table.insert(buildImportDbRow(entry, userId)).select().single()
+    if (error) throw error
+    return { data: data as Record<string, unknown> }
+  }
+
+  function noteImportedTags(entry: LogEntry): void {
+    for (const tag of entry.tags || []) {
+      const trimmed = tag.trim()
+      if (trimmed) importedTagPresets.add(trimmed)
+    }
+  }
+
   async function insertImportRowsOneByOne(
     chunk: LogEntry[],
     userId: string
-  ): Promise<LogEntry[]> {
+  ): Promise<{ saved: LogEntry[]; stopForNetwork: boolean }> {
     const saved: LogEntry[] = []
     for (const entry of chunk) {
       try {
-        const { data, error } = await (supabase.from('log_entries') as any)
-          .insert(buildImportDbRow(entry, userId))
-          .select()
-          .single()
-        if (error) throw error
-        saved.push(mapInsertedRowToLogEntry(entry, data as any))
-        for (const tag of entry.tags || []) {
-          const trimmed = tag.trim()
-          if (trimmed) importedTagPresets.add(trimmed)
-        }
+        const { data } = await insertOneImportRow(entry, userId)
+        saved.push(mapInsertedRowToLogEntry(entry, data))
+        noteImportedTags(entry)
       } catch (error) {
+        if (shouldQueueRemainingImport(error)) {
+          return { saved, stopForNetwork: true }
+        }
+        if (isLogEntryPrimaryKeyConflict(error)) {
+          const { data: existing } = await (supabase.from('log_entries') as any)
+            .select('id')
+            .eq('id', entry.id)
+            .maybeSingle()
+          if (existing) {
+            result.skipped++
+            continue
+          }
+          const newId = generateEntryId()
+          remapBackupEntryIds(toInsert, entry.id, newId)
+          try {
+            const retried = await insertOneImportRow(entry, userId)
+            saved.push(mapInsertedRowToLogEntry(entry, retried.data))
+            noteImportedTags(entry)
+            continue
+          } catch (retryError) {
+            if (shouldQueueRemainingImport(retryError)) {
+              return { saved, stopForNetwork: true }
+            }
+            console.error('Error saving imported entry:', retryError)
+            result.errors.push(
+              `Entry ${entry.date} ${entry.registration}: ${importErrorMessage(retryError)}`
+            )
+            continue
+          }
+        }
         console.error('Error saving imported entry:', error)
         result.errors.push(
-          `Entry ${entry.date} ${entry.registration}: ${error instanceof Error ? error.message : 'Failed to save'}`
+          `Entry ${entry.date} ${entry.registration}: ${importErrorMessage(error)}`
         )
       }
     }
-    return saved
+    return { saved, stopForNetwork: false }
+  }
+
+  async function queueRemainingImportRows(rows: LogEntry[], userId: string): Promise<void> {
+    const queued: Array<{ entryId: string; entryData: unknown }> = []
+    const newlyStored: LogEntry[] = []
+    for (let i = 0; i < rows.length; i++) {
+      const source = rows[i]!
+      const existsInIndexedDb = !!(await getEntryFromIndexedDB(source.id).catch(() => null))
+      const hasPending = await hasPendingSyncOperation(source.id, userId)
+      if (
+        shouldSkipOfflineRestore({
+          existsInMemory: logEntries.value.some((e) => e.id === source.id),
+          existsInIndexedDb,
+          hasPendingSync: hasPending,
+        })
+      ) {
+        result.skipped++
+        continue
+      }
+      const entry: LogEntry = {
+        ...source,
+        isImported: true,
+        importSource,
+        importBatchId: undefined,
+        originalEntryDate: source.date,
+      }
+      try {
+        await saveEntryToIndexedDB(entry, userId)
+        queued.push({ entryId: entry.id, entryData: buildImportDbRow(entry, userId) })
+        newlyStored.push(entry)
+        storedEntries.push(entry)
+        noteImportedTags(entry)
+      } catch (error) {
+        result.errors.push(
+          `Entry ${entry.date} ${entry.registration}: ${importErrorMessage(error)}`
+        )
+      }
+      if ((i + 1) % IMPORT_UI_YIELD_EVERY === 0) {
+        setImportBusy(`Saving ${i + 1} / ${rows.length}`)
+        await yieldToImportUi()
+      }
+    }
+    if (queued.length === 0) return
+    try {
+      await addInsertsToSyncQueue(userId, queued)
+    } catch (error) {
+      for (const entry of newlyStored) {
+        await deleteEntryFromIndexedDB(entry.id).catch(() => undefined)
+        const idx = storedEntries.findIndex((row) => row.id === entry.id)
+        if (idx >= 0) storedEntries.splice(idx, 1)
+      }
+      result.errors.push(
+        `Could not queue entries for sync: ${importErrorMessage(error, 'unknown error')}`
+      )
+    }
   }
 
   isBulkLoadInProgress.value = true
   try {
     if (isAuthenticated.value && user.value && !cloudReachable) {
       const userId = user.value.id
-      const queued: Array<{ entryId: string; entryData: unknown }> = []
-      for (let i = 0; i < toInsert.length; i++) {
-        const entry: LogEntry = {
-          ...toInsert[i]!,
-          isImported: true,
-          importSource,
-          importBatchId: undefined,
-          originalEntryDate: toInsert[i]!.date,
-        }
-        try {
-          await saveEntryToIndexedDB(entry, userId)
-          queued.push({ entryId: entry.id, entryData: buildImportDbRow(entry, userId) })
-          storedEntries.push(entry)
-          for (const tag of entry.tags || []) {
-            const trimmed = tag.trim()
-            if (trimmed) importedTagPresets.add(trimmed)
-          }
-        } catch (error) {
-          result.errors.push(
-            `Entry ${entry.date} ${entry.registration}: ${error instanceof Error ? error.message : 'Failed to save'}`
-          )
-        }
-        if ((i + 1) % IMPORT_UI_YIELD_EVERY === 0) {
-          setImportBusy(`Saving ${i + 1} / ${toInsert.length}`)
-          await yieldToImportUi()
-        }
-      }
-      try {
-        await addInsertsToSyncQueue(userId, queued)
-      } catch (error) {
-        // Saved locally but not queued: drop the local copies so nothing sits unsynced forever.
-        for (const entry of storedEntries) {
-          await deleteEntryFromIndexedDB(entry.id).catch(() => undefined)
-        }
-        storedEntries.length = 0
-        result.errors.push(`Could not queue entries for sync: ${error instanceof Error ? error.message : 'unknown error'}`)
-      }
+      await queueRemainingImportRows(toInsert, userId)
       await refreshQueueLength()
       result.imported = storedEntries.length
       if (storedEntries.length > 0) {
-        logEntries.value = sortEntriesByDateAndOOOI([...logEntries.value, ...storedEntries])
+        logEntries.value = sortEntriesByDateAndOOOI(
+          mergeLogEntriesById(logEntries.value, storedEntries)
+        )
       }
     } else if (isAuthenticated.value && user.value) {
       const userId = user.value.id
+      let stopForNetwork = false
       for (let i = 0; i < toInsert.length; i += IMPORT_INSERT_BATCH) {
         const chunk = toInsert.slice(i, i + IMPORT_INSERT_BATCH)
         setImportBusy(`Importing ${Math.min(i + chunk.length, toInsert.length)} / ${toInsert.length}`)
@@ -12935,9 +13166,13 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
 
         const dbRows = chunk.map((entry) => buildImportDbRow(entry, userId))
         try {
-          const { data, error } = await (supabase.from('log_entries') as any)
-            .insert(dbRows)
-            .select()
+          const nativeUpsert =
+            importPreviewMetadata.value?.detectedSource === 'logifi-native' ||
+            importPreviewMetadata.value?.selectedProvider === 'logifi_native'
+          const table = supabase.from('log_entries') as any
+          const { data, error } = nativeUpsert
+            ? await table.upsert(dbRows, { onConflict: 'id' }).select()
+            : await table.insert(dbRows).select()
 
           if (error) throw error
 
@@ -12952,33 +13187,55 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
               break
             }
             chunkSaved.push(mapInsertedRowToLogEntry(entry, row))
-            for (const tag of entry.tags || []) {
-              const trimmed = tag.trim()
-              if (trimmed) importedTagPresets.add(trimmed)
-            }
+            noteImportedTags(entry)
           }
           if (!matchedAll || chunkSaved.length !== chunk.length) {
             console.warn('[importEntries] Batch insert id match failed; retrying one-by-one')
-            storedEntries.push(...(await insertImportRowsOneByOne(chunk, userId)))
+            const oneByOne = await insertImportRowsOneByOne(chunk, userId)
+            storedEntries.push(...oneByOne.saved)
+            if (oneByOne.stopForNetwork) {
+              stopForNetwork = true
+              break
+            }
           } else {
             storedEntries.push(...chunkSaved)
           }
         } catch (chunkError) {
+          if (shouldQueueRemainingImport(chunkError)) {
+            console.warn('[importEntries] Batch insert lost the network; queueing remaining rows')
+            stopForNetwork = true
+            break
+          }
           console.warn('[importEntries] Batch insert failed; retrying one-by-one:', chunkError)
-          storedEntries.push(...(await insertImportRowsOneByOne(chunk, userId)))
+          const oneByOne = await insertImportRowsOneByOne(chunk, userId)
+          storedEntries.push(...oneByOne.saved)
+          if (oneByOne.stopForNetwork) {
+            stopForNetwork = true
+            break
+          }
         }
+      }
+
+      const remotelySaved = storedEntries.slice()
+      if (stopForNetwork) {
+        await queueRemainingImportRows(remainingImportEntries(toInsert, storedEntries), userId)
+        await refreshQueueLength()
       }
 
       result.imported = storedEntries.length
 
-      if (storedEntries.length > 0) {
+      if (remotelySaved.length > 0) {
         try {
-          const remoteIds = new Set(storedEntries.map((e) => e.id))
-          await persistSyncedEntriesToIndexedDB(storedEntries, remoteIds, userId)
+          const remoteIds = new Set(remotelySaved.map((e) => e.id))
+          await persistSyncedEntriesToIndexedDB(remotelySaved, remoteIds, userId)
         } catch (idbErr) {
           console.warn('[importEntries] IndexedDB batch save failed:', idbErr)
         }
-        logEntries.value = sortEntriesByDateAndOOOI([...logEntries.value, ...storedEntries])
+      }
+      if (storedEntries.length > 0) {
+        logEntries.value = sortEntriesByDateAndOOOI(
+          mergeLogEntriesById(logEntries.value, storedEntries)
+        )
       }
     } else {
       for (let i = 0; i < toInsert.length; i++) {
@@ -13003,7 +13260,9 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
       }
       result.imported = storedEntries.length
       if (storedEntries.length > 0) {
-        logEntries.value = sortEntriesByDateAndOOOI([...logEntries.value, ...storedEntries])
+        logEntries.value = sortEntriesByDateAndOOOI(
+          mergeLogEntriesById(logEntries.value, storedEntries)
+        )
       }
     }
   } finally {
@@ -13140,7 +13399,8 @@ async function handleCSVImport(event: Event): Promise<void> {
 async function processCSVFile(file: File, provider?: ImportProviderKey): Promise<void> {
   setImportBusy('Reading file…')
   try {
-    const text = await file.text()
+    const bytes = await file.arrayBuffer()
+    const text = decodeImportTextBuffer(bytes)
     const sourceOverride = provider ? providerKeyToBridgeSource(provider) : undefined
     const parsed = parseBridgeFile(text, sourceOverride)
 
@@ -13265,6 +13525,7 @@ async function processCSVFile(file: File, provider?: ImportProviderKey): Promise
       importPreviewAllEntries.value = []
       importPreviewEntries.value = rejectedEntries
       importPreviewStatistics.value = statistics
+      const unmappedWarning = unmappedImportColumnsWarning(parsed.headers, parsed.rows)
       importPreviewMetadata.value = {
         fileName: file.name,
         fileType: parsed.delimiter === '\t' ? 'TSV' : 'CSV',
@@ -13272,7 +13533,10 @@ async function processCSVFile(file: File, provider?: ImportProviderKey): Promise
         detectedSource: parsed.source,
         selectedProvider: provider ?? null,
         durationFormat: null,
-        bridgeWarnings: provider ? [`Provider forced: ${provider}`] : [],
+        bridgeWarnings: [
+          ...(unmappedWarning ? [unmappedWarning] : []),
+          ...(provider ? [`Provider forced: ${provider}`] : []),
+        ],
       }
       showImportPreview.value = true
       return
@@ -13297,6 +13561,7 @@ async function processCSVFile(file: File, provider?: ImportProviderKey): Promise
       parsed.rows,
       parsedEntryDurations(entries)
     )
+    const unmappedWarning = unmappedImportColumnsWarning(parsed.headers, parsed.rows)
     importPreviewMetadata.value = {
       fileName: file.name,
       fileType: parsed.delimiter === '\t' ? 'TSV' : 'CSV',
@@ -13306,6 +13571,7 @@ async function processCSVFile(file: File, provider?: ImportProviderKey): Promise
       durationFormat,
       bridgeWarnings: [
         ...(truncationWarning ? [truncationWarning] : []),
+        ...(unmappedWarning ? [unmappedWarning] : []),
         ...(parsed.skippedAircraftRows > 0
           ? [`Skipped ${parsed.skippedAircraftRows} aircraft table row(s)`]
           : []),
@@ -14301,18 +14567,21 @@ async function renameCrewMember(oldName: string, newName: string): Promise<void>
         const BATCH_SIZE = 100
         for (let i = 0; i < entryIdList.length; i += BATCH_SIZE) {
           const batchIds = entryIdList.slice(i, i + BATCH_SIZE)
-          const { error } = await (supabase.from('log_entries') as any)
+          const { data, error } = await (supabase.from('log_entries') as any)
             .update({ training_elements: trimmedNewName })
             .eq('user_id', userId)
             .in('id', batchIds)
+            .select(LOG_ENTRY_WRITE_META_COLUMNS)
           if (error) {
             console.error('[renameCrewMember] log_entries', error)
             ok = false
+          } else {
+            await applyOwnWriteMetaFromResponse(data)
           }
         }
         if (ok) {
           ok = await markEntriesSyncedInIndexedDB(
-            entriesToSync,
+            stampedLocalEntries(entriesToSync),
             userId,
             saveSyncedEntryToIndexedDB,
             'renameCrewMember'
@@ -15962,7 +16231,7 @@ async function backfillFamilySimType(familyName: string, type: SimTypeKey | null
       let ok = true
       try {
         for (const entry of entriesToUpdate) {
-          const { error } = await (supabase.from('log_entries') as any)
+          const { data, error } = await (supabase.from('log_entries') as any)
             .update({
               aircraft_category_class: entry.aircraftCategoryClass,
               flight_time: entry.flightTime,
@@ -15970,14 +16239,18 @@ async function backfillFamilySimType(familyName: string, type: SimTypeKey | null
             })
             .eq('id', entry.id)
             .eq('user_id', userId)
+            .select(LOG_ENTRY_WRITE_META_COLUMNS)
+            .maybeSingle()
           if (error) {
             console.warn('[backfillFamilySimType] update failed for', entry.id, error)
             ok = false
+          } else {
+            await applyOwnWriteMetaFromResponse(data, entry.id)
           }
         }
         if (ok) {
           ok = await markEntriesSyncedInIndexedDB(
-            entriesToUpdate,
+            stampedLocalEntries(entriesToUpdate),
             userId,
             saveSyncedEntryToIndexedDB,
             'backfillFamilySimType'
@@ -16083,13 +16356,16 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
       const BATCH_SIZE = 100
       for (let i = 0; i < entryIdList.length; i += BATCH_SIZE) {
         const batchIds = entryIdList.slice(i, i + BATCH_SIZE)
-        const { error } = await (supabase.from('log_entries') as any)
+        const { data: updatedMeta, error } = await (supabase.from('log_entries') as any)
           .update({ aircraft_make_model: trimmedNewName })
           .eq('user_id', userId)
           .in('id', batchIds)
+          .select(LOG_ENTRY_WRITE_META_COLUMNS)
         if (error) {
           console.error('[renameAircraftFamily] log_entries', error)
           ok = false
+        } else {
+          await applyOwnWriteMetaFromResponse(updatedMeta)
         }
       }
 
@@ -16107,7 +16383,7 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
         logEntries.value = logEntries.value.map((entry) => {
           if (!entryIds.has(entry.id)) return entry
           const row = rowById.get(entry.id)
-          return {
+          const next = {
             ...entry,
             aircraftMakeModel: trimmedNewName,
             version: (row?.version as number | undefined) ?? entry.version,
@@ -16115,6 +16391,13 @@ async function renameAircraftFamily(canonicalFamilyKey: string, newFamilyName: s
             updatedAt: (row?.updated_at as string | undefined) ?? entry.updatedAt,
             createdAt: (row?.created_at as string | undefined) ?? entry.createdAt,
           }
+          if (inlineEditEntry.value?.id === entry.id) {
+            inlineEditEntry.value = applyWriteMetaToEntry(
+              { ...inlineEditEntry.value, aircraftMakeModel: trimmedNewName },
+              { version: next.version, dataHash: next.dataHash }
+            )
+          }
+          return next
         })
         for (const entry of logEntries.value) {
           if (entryIds.has(entry.id)) {
@@ -16528,16 +16811,19 @@ async function toggleEntryFlag(entry: LogEntry): Promise<void> {
     tryRemoteSync: async () => {
       if (!userId) return false
       try {
-        const { error } = await (supabase.from('log_entries') as any)
+        const { data, error } = await (supabase.from('log_entries') as any)
           .update({ flagged: newFlaggedValue })
           .eq('id', entry.id)
           .eq('user_id', userId)
+          .select(LOG_ENTRY_WRITE_META_COLUMNS)
+          .maybeSingle()
         if (error) {
           console.error('[toggleEntryFlag]', error)
           return false
         }
+        await applyOwnWriteMetaFromResponse(data, entry.id)
         return await markEntriesSyncedInIndexedDB(
-          [entry],
+          stampedLocalEntries([entry]),
           userId,
           saveSyncedEntryToIndexedDB,
           'toggleEntryFlag'
@@ -17911,10 +18197,7 @@ async function handlePartnerEntryApplied(entry: LogEntry): Promise<void> {
       ? logEntries.value.map((row) => (row.id === normalized.id ? normalized : row))
       : [...logEntries.value, normalized]
   )
-  if (expandedEntryId.value === normalized.id) {
-    captureInlineOooiDerivedTimeBaseline(normalized.oooi)
-    inlineEditEntry.value = { ...normalized }
-  }
+  // Inbound partner rows must not replace an open form or advance its version.
 }
 
 async function handleEntryRestored(entryId: string) {
@@ -18734,18 +19017,22 @@ async function maybeConsolidateAircraftByTail(): Promise<void> {
   for (const entry of changedEntries) {
     try {
       if (isAuthenticated.value && user.value) {
-        const { error } = await (supabase.from('log_entries') as any)
+        const { data, error } = await (supabase.from('log_entries') as any)
           .update({
             aircraft_make_model: entry.aircraftMakeModel,
             aircraft_category_class: entry.aircraftCategoryClass || null,
           })
           .eq('user_id', user.value.id)
           .eq('id', entry.id)
+          .select(LOG_ENTRY_WRITE_META_COLUMNS)
+          .maybeSingle()
         if (error) {
           console.warn('[ConsolidateAircraft] Supabase update failed for', entry.id, error)
           continue
         }
-        await saveSyncedEntryToIndexedDB(entry, user.value.id)
+        await applyOwnWriteMetaFromResponse(data, entry.id)
+        const stamped = stampedLocalEntries([entry])[0] ?? entry
+        await saveSyncedEntryToIndexedDB(stamped, user.value.id)
       } else {
         await updateEntryInIndexedDB(entry, { userId })
       }
@@ -19189,13 +19476,17 @@ if (typeof window !== 'undefined') {
       
       // Update each entry
       for (const entry of entriesToUpdate) {
-        const { error: updateError } = await (supabase
+        const { data: updated, error: updateError } = await (supabase
           .from('log_entries') as any)
           .update({ training_elements: newName })
           .eq('id', entry.id)
+          .select(LOG_ENTRY_WRITE_META_COLUMNS)
+          .maybeSingle()
         
         if (updateError) {
           console.error(`Error updating entry ${entry.id}:`, updateError)
+        } else {
+          await applyOwnWriteMetaFromResponse(updated, entry.id)
         }
       }
       

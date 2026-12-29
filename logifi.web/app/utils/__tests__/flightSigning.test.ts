@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  importedEntryBlocksElectronicSign,
   matchesPendingInstructorInbox,
   partnerUnsignedDraftLabel,
   requiresInstructorSignature,
@@ -128,5 +129,25 @@ describe('requiresInstructorSignature', () => {
     )
     expect(pin).toContain('v_caller IS DISTINCT FROM p_instructor_id')
     expect(pin).not.toContain("'partner'")
+  })
+})
+
+describe('importedEntryBlocksElectronicSign', () => {
+  it('blocks paper and CSV imports from electronic signing', () => {
+    expect(importedEntryBlocksElectronicSign(true, 'csv')).toBe(true)
+    expect(importedEntryBlocksElectronicSign(true, 'paper')).toBe(true)
+    expect(importedEntryBlocksElectronicSign(true, null)).toBe(true)
+    expect(importedEntryBlocksElectronicSign(true, undefined)).toBe(true)
+  })
+
+  it('allows partner lesson drafts even when is_imported is true', () => {
+    expect(importedEntryBlocksElectronicSign(true, 'partner:northwind')).toBe(false)
+    expect(importedEntryBlocksElectronicSign(true, 'partner:acme-aviation')).toBe(false)
+  })
+
+  it('does not block hand-entered flights', () => {
+    expect(importedEntryBlocksElectronicSign(false, null)).toBe(false)
+    expect(importedEntryBlocksElectronicSign(false, 'partner:northwind')).toBe(false)
+    expect(importedEntryBlocksElectronicSign(null, 'csv')).toBe(false)
   })
 })

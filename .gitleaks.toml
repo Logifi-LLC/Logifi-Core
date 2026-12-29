@@ -1,0 +1,39 @@
+title = "Logifi-Core"
+
+[extend]
+useDefault = true
+
+# Documented placeholder lines in env.example only (not the whole file).
+[[allowlists]]
+description = "env.example placeholder lines"
+condition = "AND"
+paths = ['''(^|/)logifi\.web/env\.example$''']
+regexTarget = "line"
+regexes = [
+  '''NUXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key''',
+  '''NUXT_PUBLIC_SUPABASE_URL=https://your-project\.supabase\.co''',
+]
+
+# Intentional public anon JWTs (payload contains base64 "role":"anon").
+[[allowlists]]
+description = "supabase public anon JWT payload marker"
+regexTarget = "match"
+regexes = ['''InJvbGUiOiJhbm9uI''']
+
+# Single committed Sentry scrub test constant (unsigned test token, not Supabase).
+[[allowlists]]
+description = "sentryScrub.test.ts FAKE_JWT constant only"
+condition = "AND"
+paths = ['''(^|/)logifi\.web/shared/__tests__/sentryScrub\.test\.ts$''']
+regexTarget = "match"
+regexes = ['''eyJhbGciOiJub25lIn0\.eyJzdWIiOiJ0ZXN0In0\.c2lnbmF0dXJl''']
+
+[[rules]]
+id = "supabase-service-role-env"
+description = "Supabase service role key assignment"
+regex = '''(?i)(SUPABASE_SERVICE_ROLE_KEY|supabase[_-]?service[_-]?role)\s*[=:]\s*['"]?eyJ[a-zA-Z0-9_\-]+\.'''
+
+[[rules]]
+id = "supabase-service-role-jwt"
+description = "Supabase service_role JWT payload marker"
+regex = '''eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*InJvbGUiOiJzZXJ2aWNlX3JvbGUi[A-Za-z0-9_\-]*\.[A-Za-z0-9_\-]+'''

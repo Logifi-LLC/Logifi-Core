@@ -1,7 +1,7 @@
 import { defineEventHandler, createError } from 'h3'
 import { getSupabaseClient, getUserIdFromEvent } from '../../utils/supabase'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
-import { grantWelcomeCredits, reconcileCreditsBalanceFromLedger } from '../../utils/creditsBalance'
+import { getCreditsBalance, grantWelcomeCredits } from '../../utils/creditsBalance'
 import { eventWaitUntil } from '../../utils/eventWaitUntil'
 import { sendWelcomeEmail } from '../../utils/welcomeEmail'
 
@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  let credits = await reconcileCreditsBalanceFromLedger(service, userId)
+  let credits = await getCreditsBalance(service, userId)
   let welcomeGranted = false
   if (credits <= 0) {
     const welcome = await grantWelcomeCredits(service, userId)

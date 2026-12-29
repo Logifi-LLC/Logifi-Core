@@ -10,15 +10,29 @@ import { absorbQualificationTags } from '../../app/utils/qualificationTags'
 import type { BridgeSource } from './types'
 import {
   formatRegistrationForExport,
+  inferSlashDateOrder,
   normalizeImportHoldCount,
   normalizeImportNumber,
   parseImportBoolean,
   parseImportDate,
   parseImportDuration,
   splitAirportCodes,
+  type SlashDateOrder,
 } from './formatters'
 import { parseLogtenApproach1 } from './logtenDynamicExport'
 import { looksLikePersonName } from '../looksLikePersonName'
+
+const LOGIFI_NATIVE_EXACT_DURATION = { exactMinutes: true } as const
+
+function parseImportDurationForSource(
+  value: number | null | string | undefined,
+  source?: BridgeSource
+): number | null {
+  return parseImportDuration(
+    value,
+    source === 'logifi-native' ? LOGIFI_NATIVE_EXACT_DURATION : undefined
+  )
+}
 
 /** True when a CSV/JSON key is present, including a blank cell. */
 export function hasField(
@@ -111,18 +125,33 @@ function findRegistration(rawEntry: Record<string, unknown>): string {
   return formatRegistrationForExport(registration)
 }
 
+const DATE_FIELD_KEYS = [
+  'flight_flightDate',
+  'Flight_Date',
+  'Flight Date',
+  'FlightDate',
+  'Date',
+  'date',
+  'DATE',
+  'flight date',
+] as const
+
+let importSlashDateOrder: SlashDateOrder | null = null
+
+export function prepareImportDateParsing(rows: readonly Record<string, unknown>[]): void {
+  const samples = rows
+    .map((row) => findFieldValue(row, [...DATE_FIELD_KEYS]))
+    .filter((value) => value.trim().length > 0)
+  importSlashDateOrder = inferSlashDateOrder(samples)
+}
+
+export function clearImportDateParsing(): void {
+  importSlashDateOrder = null
+}
+
 function findDate(rawEntry: Record<string, unknown>): string | null {
-  const dateValue = findFieldValue(rawEntry, [
-    'flight_flightDate',
-    'Flight_Date',
-    'Flight Date',
-    'FlightDate',
-    'Date',
-    'date',
-    'DATE',
-    'flight date',
-  ])
-  return parseImportDate(dateValue)
+  const dateValue = findFieldValue(rawEntry, [...DATE_FIELD_KEYS])
+  return parseImportDate(dateValue, { slashOrder: importSlashDateOrder })
 }
 
 /** ForeFlight flights with a blank AircraftID keep hours under this placeholder. */
@@ -296,20 +325,25 @@ const NESTED_DURATION_KEYS = [
 /** JSON / native Logifi rows often carry hours on flightTime.* rather than flat columns. */
 function applyNestedDurationFields(
   entry: LogEntry,
-  rawEntry: Record<string, unknown>
+  rawEntry: Record<string, unknown>,
+  source?: BridgeSource
 ): void {
   const nested = rawEntry.flightTime
   if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
     const ft = nested as Record<string, unknown>
     for (const key of NESTED_DURATION_KEYS) {
       if (entry.flightTime[key] != null) continue
-      const parsed = parseImportDuration(ft[key] as number | string | null | undefined)
+      const parsed = parseImportDurationForSource(
+        ft[key] as number | string | null | undefined,
+        source
+      )
       if (parsed != null) entry.flightTime[key] = parsed
     }
   }
   if (entry.categoryClassTime == null && rawEntry.categoryClassTime != null) {
-    entry.categoryClassTime = parseImportDuration(
-      rawEntry.categoryClassTime as number | string | null | undefined
+    entry.categoryClassTime = parseImportDurationForSource(
+      rawEntry.categoryClassTime as number | string | null | undefined,
+      source
     )
   }
 }
@@ -317,6 +351,11 @@ function applyNestedDurationFields(
 function extractBaseModelName(model: string): string {
   if (!model?.trim()) return ''
   const trimmed = model.trim()
+  const variantPattern = /^([A-Z]{1,3}-\d{2,4}(?:[A-Z]|-[A-Z0-9]+)*)/i
+  const variantMatch = trimmed.match(variantPattern)
+  if (variantMatch?.[1] && /[A-Z]-\d|[A-Z]{2,}/i.test(variantMatch[1])) {
+    return variantMatch[1].toUpperCase()
+  }
   const modelPattern = /^([A-Z]{1,3})-(\d{2,4})/i
   const match = trimmed.match(modelPattern)
   if (match?.[1] && match[2]) return `${match[1].toUpperCase()}-${match[2]}`
@@ -354,14 +393,25 @@ function parseRouteFields(rawEntry: Record<string, unknown>): {
   ])
 
   if ((!departure || departure === 'UNKNOWN') && route) {
-    const routeParts = route.trim().split(/\s+/).filter((part) => part.length >= 3)
-    const firstAirport = routeParts[0]
-    const lastAirport = routeParts.length > 1 ? routeParts[routeParts.length - 1] : null
+    const dashed = route
+      .trim()
+      .split(/[-–]/)
+      .map((part) => part.trim().toUpperCase())
+      .filter((part) => part.length >= 3)
+    if (dashed.length >= 2) {
+      departure = dashed[0]!
+      destination = dashed[dashed.length - 1]!
+      route = dashed.length > 2 ? dashed.slice(1, -1).join('-') : ''
+    } else {
+      const routeParts = route.trim().split(/\s+/).filter((part) => part.length >= 3)
+      const firstAirport = routeParts[0]
+      const lastAirport = routeParts.length > 1 ? routeParts[routeParts.length - 1] : null
 
-    if (firstAirport) departure = firstAirport.toUpperCase()
-    if (lastAirport) {
-      destination = lastAirport.toUpperCase()
-      route = routeParts.length > 2 ? routeParts.slice(1, -1).join(' ') : ''
+      if (firstAirport) departure = firstAirport.toUpperCase()
+      if (lastAirport) {
+        destination = lastAirport.toUpperCase()
+        route = routeParts.length > 2 ? routeParts.slice(1, -1).join(' ') : ''
+      }
     }
   }
 
@@ -665,7 +715,10 @@ function readNativeMeters(rawEntry: Record<string, unknown>): MeterReadings | un
   for (const column of NATIVE_METER_COLUMNS) {
     if (!hasField(rawEntry, [...column.names])) continue
     seen = true
-    meters[column.key] = parseImportDuration(findFieldValue(rawEntry, [...column.names]))
+    meters[column.key] = parseImportDuration(
+      findFieldValue(rawEntry, [...column.names]),
+      LOGIFI_NATIVE_EXACT_DURATION
+    )
   }
   if (!seen || !metersHasValue(meters)) return undefined
   return meters
@@ -734,7 +787,8 @@ function applyLogifiNativeCsvFields(
 
   if (hasField(rawEntry, NATIVE_CATEGORY_CLASS_TIME_FIELDS)) {
     entry.categoryClassTime = parseImportDuration(
-      findFieldValue(rawEntry, NATIVE_CATEGORY_CLASS_TIME_FIELDS)
+      findFieldValue(rawEntry, NATIVE_CATEGORY_CLASS_TIME_FIELDS),
+      LOGIFI_NATIVE_EXACT_DURATION
     )
   }
 
@@ -817,12 +871,21 @@ function applyLogifiNativeCsvFields(
       rawEntry.import_metadata
   )
   if (importMetadata) entry.importMetadata = importMetadata
+
+  const entryId = findFieldValue(rawEntry, ['Entry ID', 'ID', 'id'])
+  if (entryId && entryId.length <= 128 && !/[<>\r\n]/.test(entryId)) {
+    entry.id = entryId
+  }
 }
 
 export function mapRawRowToLogEntry(
   rawEntry: Record<string, unknown>,
   options?: { source?: BridgeSource; generateId?: () => string }
 ): LogEntry | null {
+  const importSource = options?.source
+  const dur = (value: number | null | string | undefined) =>
+    parseImportDurationForSource(value, importSource)
+
   const dateStr = findDate(rawEntry)
   if (!dateStr) return null
 
@@ -837,16 +900,14 @@ export function mapRawRowToLogEntry(
 
   const { departure, destination, route } = parseRouteFields(rawEntry)
   const picTime =
-    parseImportDuration(
+    dur(
       findFieldValue(rawEntry, ['flight_pic', 'PIC', 'pic', 'PilotInCommand']) ||
         rawEntry.flight_pic ||
         rawEntry.PIC
     ) ?? 0
   const sicTime =
-    parseImportDuration(
-      findFieldValue(rawEntry, ['flight_sic', 'SIC', 'sic']) || rawEntry.flight_sic
-    ) ?? 0
-  const dualReceivedTime = parseImportDuration(
+    dur(findFieldValue(rawEntry, ['flight_sic', 'SIC', 'sic']) || rawEntry.flight_sic) ?? 0
+  const dualReceivedTime = dur(
     findFieldValue(rawEntry, [
       'flight_dualReceived',
       'DualReceived',
@@ -854,7 +915,7 @@ export function mapRawRowToLogEntry(
       'dual',
     ])
   )
-  const dualGivenTime = parseImportDuration(
+  const dualGivenTime = dur(
     findFieldValue(rawEntry, [
       'flight_dualGiven',
       'DualGiven',
@@ -864,17 +925,10 @@ export function mapRawRowToLogEntry(
     ])
   )
 
-  const hasLogtenOOOI = !!(
-    findFieldValue(rawEntry, ['flight_actualDepartureTime']) ||
-    findFieldValue(rawEntry, ['flight_actualArrivalTime'])
-  )
-
   const aircraftMakeModel = resolveAircraftMakeModel(rawEntry)
   const aircraftTypeCode = findFieldValue(rawEntry, AIRCRAFT_TYPE_CODE_FIELDS)
 
-  const simulatedHours = parseImportDuration(
-    findFieldValue(rawEntry, ['SimulatedFlight', 'simulatedflight'])
-  )
+  const simulatedHours = dur(findFieldValue(rawEntry, ['SimulatedFlight', 'simulatedflight']))
   const logbookTypeRaw = findFieldValue(rawEntry, [
     'Logbook Type',
     'logbookType',
@@ -915,7 +969,7 @@ export function mapRawRowToLogEntry(
       if (label.trim()) return label
       return inferCategoryClassFromAircraftHints(aircraftTypeCode, aircraftMakeModel)
     })(),
-    categoryClassTime: parseImportDuration(
+    categoryClassTime: dur(
       findFieldValue(rawEntry, [
         'flight_totalTime',
         'Total Flight Time',
@@ -970,28 +1024,20 @@ export function mapRawRowToLogEntry(
     logbookType,
     flightTime: {
       ...createEmptyFlightTime(),
-      total: hasLogtenOOOI
-        ? null
-        : parseImportDuration(
-            findFieldValue(rawEntry, [
-              'flight_totalTime',
-              'Total Flight Time',
-              'TotalTime',
-              'Total Time',
-              'total',
-            ])
-          ),
-      pic: parseImportDuration(
-        findFieldValue(rawEntry, ['flight_pic', 'PIC', 'pic', 'PilotInCommand'])
+      total: dur(
+        findFieldValue(rawEntry, [
+          'flight_totalTime',
+          'Total Flight Time',
+          'TotalTime',
+          'Total Time',
+          'total',
+        ])
       ),
-      sic: parseImportDuration(
-        findFieldValue(rawEntry, ['flight_sic', 'SIC', 'sic'])
-      ),
+      pic: dur(findFieldValue(rawEntry, ['flight_pic', 'PIC', 'pic', 'PilotInCommand'])),
+      sic: dur(findFieldValue(rawEntry, ['flight_sic', 'SIC', 'sic'])),
       dual: dualReceivedTime,
-      solo: parseImportDuration(
-        findFieldValue(rawEntry, ['flight_solo', 'Solo', 'Solo Time', 'solo'])
-      ),
-      night: parseImportDuration(
+      solo: dur(findFieldValue(rawEntry, ['flight_solo', 'Solo', 'Solo Time', 'solo'])),
+      night: dur(
         findFieldValue(rawEntry, [
           'flight_nightTime',
           'flight_night',
@@ -999,10 +1045,8 @@ export function mapRawRowToLogEntry(
           'Night Time',
         ])
       ),
-      nvg: parseImportDuration(
-        findFieldValue(rawEntry, ['NVG', 'nvg', 'Night Vision Goggle'])
-      ),
-      actualInstrument: parseImportDuration(
+      nvg: dur(findFieldValue(rawEntry, ['NVG', 'nvg', 'Night Vision Goggle'])),
+      actualInstrument: dur(
         findFieldValue(rawEntry, [
           'flight_actualInstrument',
           'ActualInstrument',
@@ -1014,7 +1058,7 @@ export function mapRawRowToLogEntry(
         ])
       ),
       dualGiven: dualGivenTime,
-      crossCountry: parseImportDuration(
+      crossCountry: dur(
         findFieldValue(rawEntry, [
           'flight_crossCountry',
           'CrossCountry',
@@ -1023,7 +1067,7 @@ export function mapRawRowToLogEntry(
           'X-C',
         ])
       ),
-      simulatedInstrument: parseImportDuration(
+      simulatedInstrument: dur(
         findFieldValue(rawEntry, [
           'flight_simulatedInstrument',
           'SimulatedInstrument',
@@ -1090,7 +1134,7 @@ export function mapRawRowToLogEntry(
     }
   }
 
-  applyNestedDurationFields(entry, rawEntry)
+  applyNestedDurationFields(entry, rawEntry, importSource)
 
   const isVoid = parseImportBoolean(
     findFieldValue(rawEntry, ['Is Void', 'isVoid', 'is_void'])
@@ -1123,10 +1167,15 @@ export function mapRawRowsToLogEntries(
   const entries: LogEntry[] = []
   let skipped = 0
 
-  for (const row of rows) {
-    const entry = mapRawRowToLogEntry(row, options)
-    if (entry) entries.push(entry)
-    else skipped++
+  try {
+    prepareImportDateParsing(rows)
+    for (const row of rows) {
+      const entry = mapRawRowToLogEntry(row, options)
+      if (entry) entries.push(entry)
+      else skipped++
+    }
+  } finally {
+    clearImportDateParsing()
   }
 
   return { entries, skipped }

@@ -357,7 +357,10 @@ export default defineEventHandler(async (event) => {
   const includeScheduled = body.includeScheduled === true
   const includeDeadheads = body.includeDeadheads === true
 
-  let scheduleMonthPages: Awaited<ReturnType<typeof fetchFlicaScheduleMonthPages>> = []
+  let scheduleFetch: Awaited<ReturnType<typeof fetchFlicaScheduleMonthPages>> = {
+    pages: [],
+    warnings: [],
+  }
   let session!: FlicaSession
   try {
     session = await loginFlica({
@@ -365,7 +368,7 @@ export default defineEventHandler(async (event) => {
       username: integration.username,
       password,
     })
-    scheduleMonthPages = await fetchFlicaScheduleMonthPages(session, {
+    scheduleFetch = await fetchFlicaScheduleMonthPages(session, {
       dateFrom,
       dateTo,
       tripIdPattern: portal.tripIdPattern,
@@ -402,6 +405,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 502, statusMessage: message })
   }
 
+  const scheduleMonthPages = scheduleFetch.pages
   const scheduleHtml = scheduleMonthPages.map((page) => page.html).join('\n')
   const parseOpts = {
     tripIdPattern: portal.tripIdPattern,
@@ -485,7 +489,7 @@ export default defineEventHandler(async (event) => {
   const excludedScheduled = pre.excludedScheduled + post.excludedScheduled
   const mapped: FcvMappedEntry[] = filtered.map(mapAirlineLegToFcvMappedEntry)
 
-  const warningParts: string[] = []
+  const warningParts: string[] = [...scheduleFetch.warnings]
   const providerName = getProviderDisplayName()
   if (!isEnrichProviderConfigured() && filtered.length > 0) {
     const missingKey =
