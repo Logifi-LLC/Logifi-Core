@@ -170,6 +170,19 @@ export function applyPlatOcrToGrid(grid: PlatGridHandle, ocrJson: unknown): void
   }
 }
 
+export function platGridCellFingerprint(rows: Array<{ cells?: Record<string, string> }>): string {
+  return JSON.stringify(rows.map((row) => row.cells ?? {}))
+}
+
+export function shouldReapplyPlatSpreadAfterPrefetch(input: {
+  openedWithOcr: boolean
+  openedFingerprint: string
+  currentFingerprint: string
+}): boolean {
+  if (input.openedWithOcr) return false
+  return input.openedFingerprint === input.currentFingerprint
+}
+
 /** Keep a typed four-digit year from the cell; do not rewrite digifiDateNormalize (PR #363). */
 export function explicitPlatDateYear(raw: string): number | null {
   const trimmed = (raw || '').trim()

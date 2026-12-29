@@ -43,6 +43,13 @@ describe('pilot-facing Plat statuses', () => {
     expect(phone).toContain('Tips: flat page, good light, turn flash on, fill the frame, avoid glare.')
   })
 
+  it('lists every selected photo and keeps uploading after one failure', () => {
+    expect(phone).toContain('platPhoneUploadJobsFromNames')
+    expect(phone).toContain('runPlatPhoneUploadQueue')
+    expect(phone).toContain('retryUpload')
+    expect(phone).toContain('Retry')
+  })
+
   it('offers the delivery packet only after every page is in the logbook', () => {
     expect(platDeliveryPacketReady({ imported: 0, total: 0 })).toBe(false)
     expect(platDeliveryPacketReady({ imported: 1, total: 2 })).toBe(false)

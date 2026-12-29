@@ -56,4 +56,11 @@ describe('plat-work real Digifi builder', () => {
     expect(platWork).toContain('Fix blank date, tail, or destination before confirming')
     expect(platWork).toContain('const rows = platRowsFromBuilderGrid(grid)')
   })
+
+  it('does not reload the grid after prefetch when staff already edited it', () => {
+    expect(platWork).toContain('shouldReapplyPlatSpreadAfterPrefetch')
+    expect(platWork).toContain(':disabled="busy || !canGoPrev"')
+    expect(platWork).toContain(':disabled="busy || !canGoNext"')
+    expect(platWork).toContain('Leave this spread without saving?')
+  })
 })

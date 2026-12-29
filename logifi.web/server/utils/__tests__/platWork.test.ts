@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildPlatPagePatch, canAccessPlatPage, parsePlatWorkFilters } from '../platWork'
 
@@ -112,5 +114,10 @@ describe('plat worker update guardrails', () => {
         body: { status: 'approved' },
       })
     ).toMatchObject({ ok: false, statusCode: 403 })
+  })
+
+  it('excludes imported pages from the default worker queue', () => {
+    const source = readFileSync(resolve(__dirname, '../../api/plat/work/pages.get.ts'), 'utf8')
+    expect(source).toContain(".neq('status', 'imported')")
   })
 })

@@ -3,10 +3,12 @@ import { useLogbookBuilderGrid } from '../../composables/useLogbookBuilderGrid'
 import {
   applyExplicitPlatDateYear,
   applyPlatOcrToGrid,
+  platGridCellFingerprint,
   platRowsFromBuilderGrid,
   restorePlatLayoutToGrid,
   restorePlatRowsToGrid,
   serializePlatGridLayout,
+  shouldReapplyPlatSpreadAfterPrefetch,
 } from '../platBuilderLayout'
 import { correctionsFromRows, rowsFromExtracted } from '../platOpsView'
 
@@ -294,5 +296,30 @@ describe('plat builder layout and rows', () => {
     expect(dateCol).toBeTruthy()
     grid.setCell(0, dateCol!.id, '1998-06-14')
     expect(platRowsFromBuilderGrid(grid)[0]?.date).toBe('1998-06-14')
+  })
+
+  it('reapplies OCR after prefetch only when the opened spread was blank and untouched', () => {
+    const fingerprint = platGridCellFingerprint([{ cells: { a: '1' } }])
+    expect(
+      shouldReapplyPlatSpreadAfterPrefetch({
+        openedWithOcr: true,
+        openedFingerprint: fingerprint,
+        currentFingerprint: fingerprint,
+      })
+    ).toBe(false)
+    expect(
+      shouldReapplyPlatSpreadAfterPrefetch({
+        openedWithOcr: false,
+        openedFingerprint: fingerprint,
+        currentFingerprint: platGridCellFingerprint([{ cells: { a: '2' } }]),
+      })
+    ).toBe(false)
+    expect(
+      shouldReapplyPlatSpreadAfterPrefetch({
+        openedWithOcr: false,
+        openedFingerprint: fingerprint,
+        currentFingerprint: fingerprint,
+      })
+    ).toBe(true)
   })
 })

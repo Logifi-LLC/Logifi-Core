@@ -13,10 +13,12 @@ import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import {
   applyPlatOcrToGrid,
+  platGridCellFingerprint,
   platRowsFromBuilderGrid,
   restorePlatLayoutToGrid,
   restorePlatRowsToGrid,
   serializePlatGridLayout,
+  shouldReapplyPlatSpreadAfterPrefetch,
   type PlatBuilderLayout,
 } from '~/utils/platBuilderLayout'
 import { priorPlatSpreadTotals } from '~/utils/platBuilderTotals'
@@ -102,6 +104,8 @@ const photoOpen = ref(false)
 const notesOpen = ref(false)
 const pageNote = ref('')
 const busy = ref(false)
+const openedSpreadHadOcr = ref(true)
+const openedGridFingerprint = ref('')
 const digifiBusy = ref(false)
 const nextStatus = ref('')
 const message = ref<string | null>(null)
@@ -211,15 +215,19 @@ function applySpreadToGrid(spread: PlatSpreadGroup<SessionPage>) {
   const corrections = rowsFromExtracted(page?.workerCorrections)
   pageNote.value = pageNoteFromCorrections(page?.workerCorrections)
   notesOpen.value = pageNote.value.trim().length > 0
+  openedSpreadHadOcr.value = Boolean(page?.ocrJson)
   if (corrections.length) {
     restorePlatRowsToGrid(grid, corrections)
-    return
-  }
-  if (page?.ocrJson) {
+  } else if (page?.ocrJson) {
     applyPlatOcrToGrid(grid, page.ocrJson)
-    return
+  } else {
+    grid.clearGrid()
   }
-  grid.clearGrid()
+  openedGridFingerprint.value = platGridCellFingerprint(grid.rows.value)
+}
+
+function gridIsDirty(): boolean {
+  return platGridCellFingerprint(grid.rows.value) !== openedGridFingerprint.value
 }
 
 async function saveGridLayout() {
@@ -301,6 +309,10 @@ async function openSpread(index: number) {
 }
 
 async function jumpSpread(index: number) {
+  if (busy.value) return
+  if (gridIsDirty() && typeof window !== 'undefined' && !window.confirm('Leave this spread without saving?')) {
+    return
+  }
   reviewingSpreads.value = true
   sessionComplete.value = platSessionIsComplete(spreads.value)
   await openSpread(index)
@@ -395,7 +407,17 @@ async function confirmSpread() {
       await openSpread(spreadIndex.value + 1)
       void coordinator.value?.flush().then(() => {
         nextStatus.value = coordinator.value?.nextStatus() ?? ''
-        if (spreads.value[spreadIndex.value]) applySpreadToGrid(spreads.value[spreadIndex.value]!)
+        const current = spreads.value[spreadIndex.value]
+        if (
+          current &&
+          shouldReapplyPlatSpreadAfterPrefetch({
+            openedWithOcr: openedSpreadHadOcr.value,
+            openedFingerprint: openedGridFingerprint.value,
+            currentFingerprint: platGridCellFingerprint(grid.rows.value),
+          })
+        ) {
+          applySpreadToGrid(current)
+        }
       })
     } else {
       const firstOpen = spreads.value.findIndex((spread) =>
@@ -678,7 +700,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   :class="btnClass"
-                  :disabled="!canGoPrev"
+                  :disabled="busy || !canGoPrev"
                   @click="jumpSpread(spreadIndex - 1)"
                 >
                   Prev
@@ -687,6 +709,7 @@ onUnmounted(() => {
                   class="min-h-11 min-w-44 rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   :class="isDarkMode ? 'border-white/10 bg-gray-950 text-gray-100' : 'border-gray-200 bg-white text-gray-900'"
                   :value="String(spreadIndex)"
+                  :disabled="busy"
                   @change="jumpSpread(Number(($event.target as HTMLSelectElement).value))"
                 >
                   <option
@@ -700,7 +723,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   :class="btnClass"
-                  :disabled="!canGoNext"
+                  :disabled="busy || !canGoNext"
                   @click="jumpSpread(spreadIndex + 1)"
                 >
                   Next

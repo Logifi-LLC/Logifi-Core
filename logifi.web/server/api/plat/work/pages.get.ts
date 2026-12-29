@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
     .limit(200)
 
   if (filters.status) request = request.eq('status', filters.status)
+  else request = request.neq('status', 'imported')
   if (filters.userId) request = request.eq('user_id', filters.userId)
   if (filters.sessionId) request = request.eq('session_id', filters.sessionId)
   if (staff.role === 'plat_worker') {
