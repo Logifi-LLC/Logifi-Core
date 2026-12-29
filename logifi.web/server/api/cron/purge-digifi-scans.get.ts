@@ -1,14 +1,18 @@
 import { createError, defineEventHandler, getRequestHeader } from 'h3'
 import { authorizationMatchesCronSecret, readCronSecret } from '../../utils/cronAuth'
 import {
+  createSupabaseDigifiCaptureSessionSource,
+  purgeStaleDigifiCaptureSessions,
+} from '../../utils/digifiCapturePurge'
+import {
   createSupabaseDigifiScanSessionSource,
   purgeExpiredDigifiScans,
 } from '../../utils/digifiScanPurge'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
 
 /**
- * Daily Vercel Cron (08:17 UTC). Deletes digifi-scans objects past digifi_scan_sessions.expires_at,
- * then the session rows. Requires Authorization: Bearer $CRON_SECRET.
+ * Daily Vercel Cron (08:17 UTC). Deletes expired digifi-scans and digifi-capture objects,
+ * then their session rows. Requires Authorization: Bearer $CRON_SECRET.
  */
 export default defineEventHandler(async (event) => {
   const secret = readCronSecret()
@@ -28,16 +32,29 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const result = await purgeExpiredDigifiScans(createSupabaseDigifiScanSessionSource(service))
-  console.info('[digifi-scan-purge]', result)
+  const scanResult = await purgeExpiredDigifiScans(createSupabaseDigifiScanSessionSource(service))
+  console.info('[digifi-scan-purge]', scanResult)
 
-  if (!result.ok) {
+  const captureResult = await purgeStaleDigifiCaptureSessions(
+    createSupabaseDigifiCaptureSessionSource(service)
+  )
+  console.info('[digifi-capture-purge]', captureResult)
+
+  if (!scanResult.ok) {
     throw createError({
       statusCode: 500,
       statusMessage: 'Digifi scan purge did not finish',
-      data: result,
+      data: scanResult,
     })
   }
 
-  return result
+  if (!captureResult.ok) {
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'Digifi capture purge did not finish',
+      data: captureResult,
+    })
+  }
+
+  return { scan: scanResult, capture: captureResult }
 })

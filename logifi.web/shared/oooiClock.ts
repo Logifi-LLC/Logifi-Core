@@ -224,13 +224,26 @@ export function oooiPairDurationMinutes(opts: OooiPairDurationOpts): number | nu
   if (!flightDate) return clockPairMinutes(start, end)
 
   const startDt = oooiClockToUtc(flightDate, start, false, startTimezone)
-  const endDt = oooiClockToUtc(flightDate, end, false, endTimezone)
-  if (!startDt || !endDt) return clockPairMinutes(start, end)
+  if (!startDt) return clockPairMinutes(start, end)
 
-  let diffMin = endDt.toUTC().diff(startDt.toUTC(), 'minutes').minutes
-  if (diffMin < 0) diffMin += 24 * 60
-  if (diffMin <= 0 || diffMin > 24 * 60) return null
-  return diffMin
+  const tryEndOnDate = (endDateYmd: string): number | null => {
+    const endDt = oooiClockToUtc(endDateYmd, end, false, endTimezone)
+    if (!endDt) return null
+    const diffMin = endDt.toUTC().diff(startDt.toUTC(), 'minutes').minutes
+    if (!Number.isFinite(diffMin) || diffMin <= 0 || diffMin > 24 * 60) return null
+    return diffMin
+  }
+
+  const flightStart = DateTime.fromISO(flightDate)
+  for (let extraDays = 0; extraDays <= 2; extraDays += 1) {
+    const endDateYmd =
+      extraDays === 0 ? flightDate : flightStart.plus({ days: extraDays }).toISODate()
+    if (!endDateYmd) continue
+    const diffMin = tryEndOnDate(endDateYmd)
+    if (diffMin !== null) return diffMin
+  }
+
+  return clockPairMinutes(start, end)
 }
 
 /**

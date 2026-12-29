@@ -13,7 +13,11 @@ import {
 } from '~/utils/indexedDB'
 import { insertLogEntryTombstone } from '~/utils/logEntryInboundSync'
 import { SYNC_QUEUE_ITEM_TIMEOUT_MS, withTimeout } from '~/utils/promiseTimeout'
-import { isTransientSyncError, isTransientSyncErrorMessage } from '~/utils/syncTransientErrors'
+import {
+  formatSyncQueueError,
+  isTransientSyncError,
+  isTransientSyncErrorMessage,
+} from '~/utils/syncTransientErrors'
 import { reportPilotImpact } from '~/utils/sentryPilotImpact'
 import { useOffline } from './useOffline'
 
@@ -219,7 +223,7 @@ export const useSyncQueue = () => {
       const newRetryCount = item.retryCount + 1
       await updateSyncQueueEntry(item.id, {
         retryCount: newRetryCount,
-        lastError: error.message || String(error),
+        lastError: formatSyncQueueError(error),
       })
 
       if (newRetryCount >= MAX_RETRIES) {

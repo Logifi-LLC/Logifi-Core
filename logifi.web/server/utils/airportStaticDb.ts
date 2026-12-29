@@ -13,6 +13,7 @@ interface NwprAirport {
   latitude?: number
   longitude?: number
   timezone?: string | number
+  tz?: string
 }
 
 function buildAirportClientDb(airports: readonly NwprAirport[]): AirportClientDb {
@@ -42,7 +43,11 @@ function buildAirportClientDb(airports: readonly NwprAirport[]): AirportClientDb
       ...(elevationFt != null && Number.isFinite(elevationFt) ? { elevationFt } : {}),
       ...(a.latitude != null ? { latitude: Number(a.latitude) } : {}),
       ...(a.longitude != null ? { longitude: Number(a.longitude) } : {}),
-      ...(a.timezone != null && a.timezone !== '' ? { timezone: a.timezone } : {}),
+      ...(typeof a.tz === 'string' && a.tz.includes('/')
+        ? { tz: a.tz }
+        : a.timezone != null && a.timezone !== ''
+          ? { timezone: a.timezone }
+          : {}),
     }
   }
 

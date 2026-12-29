@@ -1,6 +1,6 @@
 import { isAirportClientDbLoaded, setAirportClientDb } from '../../shared/airportClientDb'
 import { findAirportClientRow, normalizeAirportCodeInput } from '../../shared/airportDbCore'
-import { normalizeTimezoneToIANA } from '../../shared/airportTimezone'
+import { resolveAirportRowIanaTimezone } from '../../shared/airportTimezone'
 import { getServerAirportClientDb } from './airportStaticDb'
 
 /**
@@ -24,8 +24,6 @@ export function getAirportIanaTimezoneServer(code: string | null | undefined): s
   if (normalizedCode.length < 3 || normalizedCode.length > 4) return null
 
   const match = findAirportClientRow(getServerAirportClientDb(), normalizedCode)
-  if (!match?.row.timezone) return null
-  return normalizeTimezoneToIANA(
-    typeof match.row.timezone === 'string' ? match.row.timezone : String(match.row.timezone)
-  )
+  if (!match) return null
+  return resolveAirportRowIanaTimezone(match.row)
 }

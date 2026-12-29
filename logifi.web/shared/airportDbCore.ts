@@ -9,6 +9,8 @@ export interface AirportClientRow {
   elevationFt?: number
   latitude?: number
   longitude?: number
+  /** IANA zone from airport source data (preferred over numeric `timezone`). */
+  tz?: string
   timezone?: string | number
 }
 
