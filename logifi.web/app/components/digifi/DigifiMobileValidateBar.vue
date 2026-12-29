@@ -11,7 +11,11 @@ import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { useToast } from '~/composables/useToast'
 import { supabase } from '~/lib/supabase'
-import { triggerLogTenHandoff } from '~/utils/logtenHandoff'
+import {
+  triggerLogTenHandoff,
+  openLogTenHandoffUrl,
+  type LogTenHandoffBatch,
+} from '~/utils/logtenHandoff'
 import { digifiImportSucceeded } from '~/utils/digifiNextPage'
 
 const grid = inject<ReturnType<typeof useLogbookBuilderGrid>>('logbookBuilderGrid')
@@ -32,6 +36,8 @@ const savingTemplate = ref(false)
 const validating = ref(false)
 const importing = ref(false)
 const sendingToLogTen = ref(false)
+const logTenBatches = ref<LogTenHandoffBatch[] | null>(null)
+const logTenBatchIndex = ref(0)
 const errorLines = ref<string[]>([])
 const showSummary = ref(false)
 const summaryResult = ref<{ validRowCount: number; columnTotals: ColumnTotalRow[] } | null>(null)
@@ -145,6 +151,26 @@ async function handleImportAndScanNext() {
   }
 }
 
+function sendLogTenBatch() {
+  const batches = logTenBatches.value
+  if (!batches?.length) return
+  const index = logTenBatchIndex.value
+  if (index >= batches.length) return
+  openLogTenHandoffUrl(batches[index].url)
+  showToast('Opened LogTen Pro', { type: 'success' })
+  if (index + 1 >= batches.length) {
+    logTenBatches.value = null
+    logTenBatchIndex.value = 0
+  } else {
+    logTenBatchIndex.value = index + 1
+  }
+}
+
+function dismissLogTenBatches() {
+  logTenBatches.value = null
+  logTenBatchIndex.value = 0
+}
+
 async function handleSendToLogTen() {
   if (!summaryResult.value) return
   sendingToLogTen.value = true
@@ -156,6 +182,7 @@ async function handleSendToLogTen() {
       defaultRole: grid!.defaultImportRole?.value ?? 'PIC',
       defaultYear: unref(grid.defaultYear) ?? null,
       tailIndex: undefined,
+      exactImportDurations: true,
     })
     if (entries.length === 0) throw new Error('No entries to send')
 
@@ -178,7 +205,14 @@ async function handleSendToLogTen() {
     }
 
     const result = triggerLogTenHandoff(entries)
-    if (!result.success) throw new Error(result.error || 'Failed to send to LogTen')
+    if (!result.success) {
+      if (result.batches && result.batches.length > 1) {
+        logTenBatches.value = result.batches
+        logTenBatchIndex.value = 0
+        return
+      }
+      throw new Error(result.error || 'Failed to send to LogTen')
+    }
     showToast('Opened LogTen Pro', { type: 'success' })
   } catch (error: unknown) {
     errorLines.value = [error instanceof Error ? error.message : 'Failed to send to LogTen']
@@ -311,8 +345,32 @@ async function handleSendToLogTen() {
     >
       {{ importing ? 'Importing…' : 'Import and Scan Next Page' }}
     </button>
+    <div
+      v-if="logTenBatches && logTenBatches.length > 1 && showSummary"
+      class="rounded-2xl border px-4 py-3 space-y-2"
+      :class="isDarkMode ? 'border-orange-400/40 bg-orange-500/10' : 'border-orange-200 bg-orange-50'"
+    >
+      <p class="text-xs" :class="isDarkMode ? 'text-orange-100' : 'text-orange-900'">
+        Split into {{ logTenBatches.length }} batches. Tap each to open LogTen Pro.
+      </p>
+      <button
+        type="button"
+        class="w-full min-h-[52px] rounded-2xl bg-orange-600 px-3 py-3 text-sm font-semibold text-white"
+        @click="sendLogTenBatch"
+      >
+        Send batch {{ logTenBatchIndex + 1 }} of {{ logTenBatches.length }}
+      </button>
+      <button
+        type="button"
+        class="w-full min-h-[44px] rounded-xl border text-xs font-semibold"
+        :class="isDarkMode ? 'border-white/15 text-gray-200' : 'border-gray-300 text-gray-700'"
+        @click="dismissLogTenBatches"
+      >
+        Dismiss
+      </button>
+    </div>
     <button
-      v-if="preferredSink === 'logten' && showSummary"
+      v-if="preferredSink === 'logten' && showSummary && !(logTenBatches && logTenBatches.length > 1)"
       type="button"
       class="w-full rounded-xl border px-3 py-2 text-xs font-semibold disabled:opacity-50"
       :class="
