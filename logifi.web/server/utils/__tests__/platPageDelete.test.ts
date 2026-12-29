@@ -60,7 +60,7 @@ describe('staff plat page deletion', () => {
     expect(eq).toHaveBeenCalledWith('id', 'page-1')
   })
 
-  it('refuses to remove another user's private bucket path', async () => {
+  it("refuses to remove another user's private bucket path", async () => {
     const remove = vi.fn()
     const service = {
       storage: { from: vi.fn(() => ({ remove })) },
