@@ -7194,6 +7194,14 @@ import {
   reconcilePilotProfileWithRemote,
 } from '../utils/pilotProfileRemoteMerge'
 import { isTransientSyncError } from '../utils/syncTransientErrors'
+import {
+  importErrorMessage,
+  isLogEntryPrimaryKeyConflict,
+  remapBackupEntryIds,
+  remainingImportEntries,
+  shouldQueueRemainingImport,
+  shouldSkipOfflineRestore,
+} from '../utils/importRestorePolicy'
 import { apiFetch } from '../utils/apiFetch'
 import { useSyncQueue } from '../composables/useSyncQueue'
 import { useExport } from '../composables/useExport'
@@ -12864,77 +12872,138 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
     }
   }
 
+  async function insertOneImportRow(
+    entry: LogEntry,
+    userId: string
+  ): Promise<{ data: Record<string, unknown> }> {
+    const nativeUpsert =
+      importPreviewMetadata.value?.detectedSource === 'logifi-native' ||
+      importPreviewMetadata.value?.selectedProvider === 'logifi_native'
+    const table = supabase.from('log_entries') as any
+    const { data, error } = nativeUpsert
+      ? await table.upsert(buildImportDbRow(entry, userId), { onConflict: 'id' }).select().single()
+      : await table.insert(buildImportDbRow(entry, userId)).select().single()
+    if (error) throw error
+    return { data: data as Record<string, unknown> }
+  }
+
+  function noteImportedTags(entry: LogEntry): void {
+    for (const tag of entry.tags || []) {
+      const trimmed = tag.trim()
+      if (trimmed) importedTagPresets.add(trimmed)
+    }
+  }
+
   async function insertImportRowsOneByOne(
     chunk: LogEntry[],
     userId: string
-  ): Promise<LogEntry[]> {
+  ): Promise<{ saved: LogEntry[]; stopForNetwork: boolean }> {
     const saved: LogEntry[] = []
     for (const entry of chunk) {
       try {
-        const nativeUpsert =
-          importPreviewMetadata.value?.detectedSource === 'logifi-native' ||
-          importPreviewMetadata.value?.selectedProvider === 'logifi_native'
-        const table = supabase.from('log_entries') as any
-        const { data, error } = nativeUpsert
-          ? await table.upsert(buildImportDbRow(entry, userId), { onConflict: 'id' }).select().single()
-          : await table.insert(buildImportDbRow(entry, userId)).select().single()
-        if (error) throw error
-        saved.push(mapInsertedRowToLogEntry(entry, data as any))
-        for (const tag of entry.tags || []) {
-          const trimmed = tag.trim()
-          if (trimmed) importedTagPresets.add(trimmed)
-        }
+        const { data } = await insertOneImportRow(entry, userId)
+        saved.push(mapInsertedRowToLogEntry(entry, data))
+        noteImportedTags(entry)
       } catch (error) {
+        if (shouldQueueRemainingImport(error)) {
+          return { saved, stopForNetwork: true }
+        }
+        if (isLogEntryPrimaryKeyConflict(error)) {
+          const { data: existing } = await (supabase.from('log_entries') as any)
+            .select('id')
+            .eq('id', entry.id)
+            .maybeSingle()
+          if (existing) {
+            result.skipped++
+            continue
+          }
+          const newId = generateEntryId()
+          remapBackupEntryIds(toInsert, entry.id, newId)
+          try {
+            const retried = await insertOneImportRow(entry, userId)
+            saved.push(mapInsertedRowToLogEntry(entry, retried.data))
+            noteImportedTags(entry)
+            continue
+          } catch (retryError) {
+            if (shouldQueueRemainingImport(retryError)) {
+              return { saved, stopForNetwork: true }
+            }
+            console.error('Error saving imported entry:', retryError)
+            result.errors.push(
+              `Entry ${entry.date} ${entry.registration}: ${importErrorMessage(retryError)}`
+            )
+            continue
+          }
+        }
         console.error('Error saving imported entry:', error)
         result.errors.push(
-          `Entry ${entry.date} ${entry.registration}: ${error instanceof Error ? error.message : 'Failed to save'}`
+          `Entry ${entry.date} ${entry.registration}: ${importErrorMessage(error)}`
         )
       }
     }
-    return saved
+    return { saved, stopForNetwork: false }
+  }
+
+  async function queueRemainingImportRows(rows: LogEntry[], userId: string): Promise<void> {
+    const queued: Array<{ entryId: string; entryData: unknown }> = []
+    const newlyStored: LogEntry[] = []
+    for (let i = 0; i < rows.length; i++) {
+      const source = rows[i]!
+      const existsInIndexedDb = !!(await getEntryFromIndexedDB(source.id).catch(() => null))
+      const hasPending = await hasPendingSyncOperation(source.id, userId)
+      if (
+        shouldSkipOfflineRestore({
+          existsInMemory: logEntries.value.some((e) => e.id === source.id),
+          existsInIndexedDb,
+          hasPendingSync: hasPending,
+        })
+      ) {
+        result.skipped++
+        continue
+      }
+      const entry: LogEntry = {
+        ...source,
+        isImported: true,
+        importSource,
+        importBatchId: undefined,
+        originalEntryDate: source.date,
+      }
+      try {
+        await saveEntryToIndexedDB(entry, userId)
+        queued.push({ entryId: entry.id, entryData: buildImportDbRow(entry, userId) })
+        newlyStored.push(entry)
+        storedEntries.push(entry)
+        noteImportedTags(entry)
+      } catch (error) {
+        result.errors.push(
+          `Entry ${entry.date} ${entry.registration}: ${importErrorMessage(error)}`
+        )
+      }
+      if ((i + 1) % IMPORT_UI_YIELD_EVERY === 0) {
+        setImportBusy(`Saving ${i + 1} / ${rows.length}`)
+        await yieldToImportUi()
+      }
+    }
+    if (queued.length === 0) return
+    try {
+      await addInsertsToSyncQueue(userId, queued)
+    } catch (error) {
+      for (const entry of newlyStored) {
+        await deleteEntryFromIndexedDB(entry.id).catch(() => undefined)
+        const idx = storedEntries.findIndex((row) => row.id === entry.id)
+        if (idx >= 0) storedEntries.splice(idx, 1)
+      }
+      result.errors.push(
+        `Could not queue entries for sync: ${importErrorMessage(error, 'unknown error')}`
+      )
+    }
   }
 
   isBulkLoadInProgress.value = true
   try {
     if (isAuthenticated.value && user.value && !cloudReachable) {
       const userId = user.value.id
-      const queued: Array<{ entryId: string; entryData: unknown }> = []
-      for (let i = 0; i < toInsert.length; i++) {
-        const entry: LogEntry = {
-          ...toInsert[i]!,
-          isImported: true,
-          importSource,
-          importBatchId: undefined,
-          originalEntryDate: toInsert[i]!.date,
-        }
-        try {
-          await saveEntryToIndexedDB(entry, userId)
-          queued.push({ entryId: entry.id, entryData: buildImportDbRow(entry, userId) })
-          storedEntries.push(entry)
-          for (const tag of entry.tags || []) {
-            const trimmed = tag.trim()
-            if (trimmed) importedTagPresets.add(trimmed)
-          }
-        } catch (error) {
-          result.errors.push(
-            `Entry ${entry.date} ${entry.registration}: ${error instanceof Error ? error.message : 'Failed to save'}`
-          )
-        }
-        if ((i + 1) % IMPORT_UI_YIELD_EVERY === 0) {
-          setImportBusy(`Saving ${i + 1} / ${toInsert.length}`)
-          await yieldToImportUi()
-        }
-      }
-      try {
-        await addInsertsToSyncQueue(userId, queued)
-      } catch (error) {
-        // Saved locally but not queued: drop the local copies so nothing sits unsynced forever.
-        for (const entry of storedEntries) {
-          await deleteEntryFromIndexedDB(entry.id).catch(() => undefined)
-        }
-        storedEntries.length = 0
-        result.errors.push(`Could not queue entries for sync: ${error instanceof Error ? error.message : 'unknown error'}`)
-      }
+      await queueRemainingImportRows(toInsert, userId)
       await refreshQueueLength()
       result.imported = storedEntries.length
       if (storedEntries.length > 0) {
@@ -12944,6 +13013,7 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
       }
     } else if (isAuthenticated.value && user.value) {
       const userId = user.value.id
+      let stopForNetwork = false
       for (let i = 0; i < toInsert.length; i += IMPORT_INSERT_BATCH) {
         const chunk = toInsert.slice(i, i + IMPORT_INSERT_BATCH)
         setImportBusy(`Importing ${Math.min(i + chunk.length, toInsert.length)} / ${toInsert.length}`)
@@ -12972,32 +13042,52 @@ async function importEntries(entries: LogEntry[], importDuplicates: boolean = fa
               break
             }
             chunkSaved.push(mapInsertedRowToLogEntry(entry, row))
-            for (const tag of entry.tags || []) {
-              const trimmed = tag.trim()
-              if (trimmed) importedTagPresets.add(trimmed)
-            }
+            noteImportedTags(entry)
           }
           if (!matchedAll || chunkSaved.length !== chunk.length) {
             console.warn('[importEntries] Batch insert id match failed; retrying one-by-one')
-            storedEntries.push(...(await insertImportRowsOneByOne(chunk, userId)))
+            const oneByOne = await insertImportRowsOneByOne(chunk, userId)
+            storedEntries.push(...oneByOne.saved)
+            if (oneByOne.stopForNetwork) {
+              stopForNetwork = true
+              break
+            }
           } else {
             storedEntries.push(...chunkSaved)
           }
         } catch (chunkError) {
+          if (shouldQueueRemainingImport(chunkError)) {
+            console.warn('[importEntries] Batch insert lost the network; queueing remaining rows')
+            stopForNetwork = true
+            break
+          }
           console.warn('[importEntries] Batch insert failed; retrying one-by-one:', chunkError)
-          storedEntries.push(...(await insertImportRowsOneByOne(chunk, userId)))
+          const oneByOne = await insertImportRowsOneByOne(chunk, userId)
+          storedEntries.push(...oneByOne.saved)
+          if (oneByOne.stopForNetwork) {
+            stopForNetwork = true
+            break
+          }
         }
+      }
+
+      const remotelySaved = storedEntries.slice()
+      if (stopForNetwork) {
+        await queueRemainingImportRows(remainingImportEntries(toInsert, storedEntries), userId)
+        await refreshQueueLength()
       }
 
       result.imported = storedEntries.length
 
-      if (storedEntries.length > 0) {
+      if (remotelySaved.length > 0) {
         try {
-          const remoteIds = new Set(storedEntries.map((e) => e.id))
-          await persistSyncedEntriesToIndexedDB(storedEntries, remoteIds, userId)
+          const remoteIds = new Set(remotelySaved.map((e) => e.id))
+          await persistSyncedEntriesToIndexedDB(remotelySaved, remoteIds, userId)
         } catch (idbErr) {
           console.warn('[importEntries] IndexedDB batch save failed:', idbErr)
         }
+      }
+      if (storedEntries.length > 0) {
         logEntries.value = sortEntriesByDateAndOOOI(
           mergeLogEntriesById(logEntries.value, storedEntries)
         )
