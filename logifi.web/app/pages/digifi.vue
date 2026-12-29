@@ -91,21 +91,21 @@
               <img
                 src="/images/logifi-app-icon.webp"
                 alt=""
-                width="48"
-                height="48"
-                class="h-12 w-12 rounded-[22%] border border-gray-700/70 object-cover"
+                width="64"
+                height="64"
+                class="h-16 w-16 rounded-[22%] border border-gray-500 object-cover"
               />
-              <span class="text-sm font-semibold text-gray-400">Logifi</span>
+              <span class="text-base font-semibold text-gray-100">Logifi</span>
             </div>
             <div class="flex flex-col items-center gap-2">
               <img
                 src="/images/logten-app-icon.webp"
                 alt=""
-                width="48"
-                height="48"
-                class="h-12 w-12 rounded-[22%] border border-gray-700/70 object-cover"
+                width="64"
+                height="64"
+                class="h-16 w-16 rounded-[22%] border border-gray-700/70 object-cover"
               />
-              <span class="text-sm font-semibold text-gray-400">LogTen</span>
+              <span class="text-base font-semibold text-gray-100">LogTen</span>
             </div>
           </div>
           
