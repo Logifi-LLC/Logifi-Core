@@ -284,6 +284,11 @@ describe('logbookDataBridge formatters', () => {
     expect(formatRegistrationForExport('#123456')).toBe('#123456')
   })
 
+  it('preserves foreign registration hyphens', () => {
+    expect(formatRegistrationForExport('C-GABC')).toBe('C-GABC')
+    expect(formatRegistrationForExport('c-gxyz')).toBe('C-GXYZ')
+  })
+
   it('formats and parses dates per platform', () => {
     expect(formatExportDate('2024-06-13', 'iso')).toBe('2024-06-13')
     expect(formatExportDate('2024-06-13', 'mdy')).toBe('06/13/2024')

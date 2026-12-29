@@ -25,11 +25,12 @@ export default defineEventHandler(async (event) => {
   }
 
   const supabase = getSupabaseClient(event)
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('flica_integrations')
     .delete()
     .eq('user_id', userId)
     .eq('airline_code', airlineCode)
+    .select('user_id')
 
   if (error) {
     console.error('Failed to disconnect FLICA:', error)
@@ -39,5 +40,5 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  return { success: true }
+  return { success: true, deleted: data?.length ?? 0 }
 })
