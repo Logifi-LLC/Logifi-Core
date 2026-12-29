@@ -48,6 +48,7 @@ export type Database = {
           pending_instructor_id: string | null
           amends_entry_id: string | null
           is_void: boolean
+          logbook_type: string
         }
         Insert: {
           id?: string
@@ -91,6 +92,7 @@ export type Database = {
           pending_instructor_id?: string | null
           amends_entry_id?: string | null
           is_void?: boolean
+          logbook_type?: string
         }
         Update: {
           id?: string
@@ -134,6 +136,59 @@ export type Database = {
           pending_instructor_id?: string | null
           amends_entry_id?: string | null
           is_void?: boolean
+          logbook_type?: string
+        }
+      }
+      crew_profiles: {
+        Row: {
+          id: string
+          user_id: string
+          name: string
+          certificate_number: string | null
+          certificate_type: string | null
+          notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          name: string
+          certificate_number?: string | null
+          certificate_type?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          name?: string
+          certificate_number?: string | null
+          certificate_type?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      log_entry_deletions: {
+        Row: {
+          id: string
+          user_id: string
+          entry_id: string
+          deleted_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          entry_id: string
+          deleted_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          entry_id?: string
+          deleted_at?: string
         }
       }
       logbook_transfer_requests: {
@@ -944,6 +999,9 @@ export type Database = {
           layout: string
           default_row_count: number
           columns: Record<string, unknown>
+          tags_column_width: number | null
+          default_import_role: string | null
+          two_page_split_index: number | null
           created_at: string
           updated_at: string
         }
@@ -954,6 +1012,9 @@ export type Database = {
           layout?: string
           default_row_count?: number
           columns?: Record<string, unknown>
+          tags_column_width?: number | null
+          default_import_role?: string | null
+          two_page_split_index?: number | null
           created_at?: string
           updated_at?: string
         }
@@ -964,6 +1025,9 @@ export type Database = {
           layout?: string
           default_row_count?: number
           columns?: Record<string, unknown>
+          tags_column_width?: number | null
+          default_import_role?: string | null
+          two_page_split_index?: number | null
           created_at?: string
           updated_at?: string
         }
