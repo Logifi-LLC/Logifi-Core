@@ -80,7 +80,7 @@ function platEditorRowFromDigifiEntry(
   const aircraftCell = cellValue(source, columns, 'aircraft')
   const identCell = cellValue(source, columns, 'identification')
 
-  mapped.date = dateCell ? entry.date : ''
+  mapped.date = dateCell ? applyExplicitPlatDateYear(entry.date, dateCell) : ''
   mapped.departure = fromToCell || departureCell ? (entry.departure === 'UNKNOWN' ? '' : entry.departure) : ''
   mapped.destination = fromToCell || destinationCell ? (entry.destination === 'UNKNOWN' ? '' : entry.destination) : ''
   mapped.aircraft = aircraftCell ? (entry.aircraftMakeModel === 'Unknown' ? aircraftCell : entry.aircraftMakeModel) : ''
@@ -181,10 +181,12 @@ export function explicitPlatDateYear(raw: string): number | null {
 }
 
 export function applyExplicitPlatDateYear(isoDate: string, rawCell: string): string {
-  const year = explicitPlatDateYear(rawCell)
-  const parts = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  const trimmed = (rawCell || '').trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed
+  const year = explicitPlatDateYear(trimmed)
+  const parts = isoDate.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
   if (!year || !parts?.[2] || !parts[3]) return isoDate
-  return `${String(year).padStart(4, '0')}-${parts[2]}-${parts[3]}`
+  return `${String(year).padStart(4, '0')}-${parts[2].padStart(2, '0')}-${parts[3].padStart(2, '0')}`
 }
 
 export function platRowsFromBuilderGrid(grid: PlatGridHandle): PlatEditorRow[] {

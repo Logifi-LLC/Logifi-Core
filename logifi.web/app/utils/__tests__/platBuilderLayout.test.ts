@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { useLogbookBuilderGrid } from '../../composables/useLogbookBuilderGrid'
 import {
+  applyExplicitPlatDateYear,
   applyPlatOcrToGrid,
   platRowsFromBuilderGrid,
   restorePlatLayoutToGrid,
@@ -283,13 +284,15 @@ describe('plat builder layout and rows', () => {
   })
 
   it('keeps an explicit four-digit year instead of the Year box', () => {
+    expect(applyExplicitPlatDateYear('2026-06-14', '1998-06-14')).toBe('1998-06-14')
+    expect(applyExplicitPlatDateYear('2026-06-14', '06/14/1998')).toBe('1998-06-14')
+    expect(applyExplicitPlatDateYear('2018-08-23', '8/23')).toBe('2018-08-23')
+
     const grid = useLogbookBuilderGrid()
     grid.defaultYear.value = 2026
     const dateCol = grid.columns.value.find((column) => column.fieldKey === 'date')
-    const identCol = grid.columns.value.find((column) => column.fieldKey === 'identification')
-    expect(dateCol && identCol).toBeTruthy()
+    expect(dateCol).toBeTruthy()
     grid.setCell(0, dateCol!.id, '1998-06-14')
-    grid.setCell(0, identCol!.id, 'N100AA')
     expect(platRowsFromBuilderGrid(grid)[0]?.date).toBe('1998-06-14')
   })
 })
