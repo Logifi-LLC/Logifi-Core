@@ -99,6 +99,11 @@ const ROW_SENTINEL = '\u001e'
 export interface FlicaParseOptions {
   /** Default year when schedule text omits it (YYYY). */
   defaultYear?: number
+  /**
+   * Calendar year of the month page being parsed (from BlockDate / fetch target).
+   * Wins over "Last Updated" on the HTML, which can stamp the next calendar year in January.
+   */
+  scheduleYear?: number
   /** Pilot employee id from schedule header. */
   selfEmployeeId?: string
   /** Pilot last name for crew self-detection */
@@ -111,13 +116,40 @@ export interface FlicaParseOptions {
 }
 
 function inferYear(text: string, defaultYear?: number): number {
+  if (defaultYear && defaultYear >= 2000 && defaultYear <= 2100) return defaultYear
   const m = text.match(LAST_UPDATED_YEAR_RE)
   if (m) {
     const y = parseInt(m[1], 10)
     if (Number.isFinite(y) && y >= 2000 && y <= 2100) return y
   }
-  if (defaultYear && defaultYear >= 2000 && defaultYear <= 2100) return defaultYear
   return new Date().getFullYear()
+}
+
+function resolveScheduleYear(text: string, options: FlicaParseOptions): number {
+  const forced = options.scheduleYear
+  if (forced && forced >= 2000 && forced <= 2100) return forced
+  return inferYear(text, options.defaultYear)
+}
+
+export type FlicaScheduleMonthPage = { html: string; year: number }
+
+/** Parse each fetched month with that month's calendar year (not page "Last Updated"). */
+export function parseFlicaScheduleMonthPages(
+  pages: readonly FlicaScheduleMonthPage[],
+  options: Omit<FlicaParseOptions, 'defaultYear' | 'scheduleYear'> = {}
+): AirlineLeg[] {
+  const legs: AirlineLeg[] = []
+  for (const page of pages) {
+    if (!page.html?.trim()) continue
+    legs.push(
+      ...parseFlicaSchedule(page.html, {
+        ...options,
+        scheduleYear: page.year,
+        defaultYear: page.year,
+      })
+    )
+  }
+  return legs
 }
 
 function inferSelfFromHeader(text: string): { employeeId?: string; lastName?: string } {
@@ -865,7 +897,7 @@ export function parseFlicaSchedule(
     selfLastName: options.selfLastName ?? selfHints.lastName,
   }
 
-  const year = inferYear(text, options.defaultYear)
+  const year = resolveScheduleYear(text, opts)
   const regexes = flicaTripRegexes(options.tripIdPattern)
   const legs: AirlineLeg[] = []
   let currentTrip: string | null = null

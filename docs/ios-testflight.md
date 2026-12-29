@@ -120,6 +120,8 @@ NUXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 # TestFlight and App Store both talk to production. `dev.logifi.io` is not a live host
 # (NXDOMAIN → iOS `[POST] /api/flica/connect: <no response> Load failed`).
 NUXT_PUBLIC_API_BASE=https://www.logifi.io
+# Same DSN as Vercel production so iOS client errors reach Sentry (tag app=ios).
+NUXT_PUBLIC_SENTRY_DSN=https://your-sentry-dsn@o….ingest.sentry.io/…
 ```
 
 ### 3.2 Supabase redirect URLs
