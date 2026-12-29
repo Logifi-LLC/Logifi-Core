@@ -19,10 +19,47 @@ export interface LogTenPackage {
   entities: LogTenEntity[]
 }
 
-export function buildLogTenFlightEntity(entry: LogEntry): LogTenEntity {
+export const LOGTEN_URL_MAX_LENGTH = 100_000
+
+const LOGTEN_URL_PREFIX = 'logten://v2/addEntities?package='
+
+function getSimulatorBucketTime(entry: LogEntry): number {
+  return (entry.flightTime.ffs ?? 0) + (entry.flightTime.ftd ?? 0) + (entry.flightTime.atd ?? 0)
+}
+
+/** Time used for stable flight_key when total is zero (sim-only rows). */
+export function timeForLogTenFlightKey(entry: LogEntry): number {
+  const total = entry.flightTime.total ?? 0
+  if (total > 0) return total
+  const sim = getSimulatorBucketTime(entry)
+  if (sim > 0) return sim
+  return total
+}
+
+function buildLogTenFlightKeyBase(entry: LogEntry): string {
+  const tail = (entry.registration ?? '').trim()
+  const from = formatAirportCode(entry.departure)
+  const to = formatAirportCode(entry.destination)
+  const time = formatDecimalHours(timeForLogTenFlightKey(entry))
+  return [entry.date, tail, from, to, time].join('|')
+}
+
+/** Stable LogTen flight_key values for a full send (before batching). */
+export function buildLogTenFlightKeys(entries: LogEntry[]): string[] {
+  const occurrence = new Map<string, number>()
+  return entries.map((entry) => {
+    const base = buildLogTenFlightKeyBase(entry)
+    const seen = (occurrence.get(base) ?? 0) + 1
+    occurrence.set(base, seen)
+    const suffix = seen === 1 ? '' : `-${seen}`
+    return `digifi-${base}${suffix}`
+  })
+}
+
+export function buildLogTenFlightEntity(entry: LogEntry, flightKey?: string): LogTenEntity {
   const entity: LogTenEntity = {
     entity_name: 'Flight',
-    flight_key: entry.id,
+    flight_key: flightKey ?? entry.id,
     flight_flightDate: formatExportDate(entry.date, 'mdy'),
     flight_from: formatAirportCode(entry.departure),
     flight_to: formatAirportCode(entry.destination),
@@ -98,10 +135,9 @@ export function buildLogTenFlightEntity(entry: LogEntry): LogTenEntity {
     entity.flight_dualGiven = formatDecimalHours(entry.flightTime.dualGiven)
   }
 
-  // Flight times - Simulator (FFS, FTD, ATD combined as "ground")
-  const simulatorTime = (entry.flightTime.ffs ?? 0) + (entry.flightTime.ftd ?? 0) + (entry.flightTime.atd ?? 0)
-  if (simulatorTime > 0) {
-    entity.flight_ground = formatDecimalHours(simulatorTime)
+  const simulatorBucketTime = getSimulatorBucketTime(entry)
+  if (simulatorBucketTime > 0) {
+    entity.flight_simulator = formatDecimalHours(simulatorBucketTime)
   }
 
   // Flight times - Night Vision Goggles
@@ -189,16 +225,17 @@ export function buildLogTenFlightEntity(entry: LogEntry): LogTenEntity {
     entity.flight_ifrCapacity = true
   }
 
-  // Logbook type - simulator flag
   if (entry.logbookType === 'simulator') {
-    entity.flight_simulator = formatDecimalHours(entry.flightTime.total)
     entity.flight_type = 3 // Simulator type per LogTen API
+    if (!entity.flight_simulator && entry.flightTime.total) {
+      entity.flight_simulator = formatDecimalHours(entry.flightTime.total)
+    }
   }
 
   return entity
 }
 
-export function buildLogTenPackage(entries: LogEntry[]): LogTenPackage {
+export function buildLogTenPackage(entries: LogEntry[], flightKeys?: string[]): LogTenPackage {
   return {
     metadata: {
       application: 'Digifi/Logifi',
@@ -208,22 +245,76 @@ export function buildLogTenPackage(entries: LogEntry[]): LogTenPackage {
       dateAndTimeFormat: 'MM/dd/yyyy HH:mm',
       timesAreZulu: false,
     },
-    entities: entries.map(buildLogTenFlightEntity),
+    entities: entries.map((entry, index) =>
+      buildLogTenFlightEntity(entry, flightKeys?.[index]),
+    ),
   }
 }
 
-export function buildLogTenUrl(entries: LogEntry[]): string {
-  const pkg = buildLogTenPackage(entries)
+export function buildLogTenUrl(entries: LogEntry[], flightKeys?: string[]): string {
+  const pkg = buildLogTenPackage(entries, flightKeys)
   const jsonString = JSON.stringify(pkg)
   const encoded = encodeURIComponent(jsonString)
-  return `logten://v2/addEntities?package=${encoded}`
+  return `${LOGTEN_URL_PREFIX}${encoded}`
+}
+
+export interface LogTenHandoffBatch {
+  url: string
+  entryCount: number
+}
+
+export interface LogTenHandoffPlan {
+  batches: LogTenHandoffBatch[]
+  flightKeys: string[]
+}
+
+export function planLogTenHandoff(entries: LogEntry[]): LogTenHandoffPlan {
+  const flightKeys = buildLogTenFlightKeys(entries)
+  if (entries.length === 0) {
+    return { batches: [], flightKeys: [] }
+  }
+
+  const batches: LogTenHandoffBatch[] = []
+  let batchStart = 0
+
+  while (batchStart < entries.length) {
+    let batchEnd = batchStart + 1
+    while (
+      batchEnd <= entries.length &&
+      buildLogTenUrl(
+        entries.slice(batchStart, batchEnd),
+        flightKeys.slice(batchStart, batchEnd),
+      ).length <= LOGTEN_URL_MAX_LENGTH
+    ) {
+      batchEnd += 1
+    }
+
+    const fits = batchEnd - 1 > batchStart
+    const end = fits ? batchEnd - 1 : batchStart + 1
+    const sliceEntries = entries.slice(batchStart, end)
+    const sliceKeys = flightKeys.slice(batchStart, end)
+    batches.push({
+      url: buildLogTenUrl(sliceEntries, sliceKeys),
+      entryCount: sliceEntries.length,
+    })
+    batchStart = end
+  }
+
+  return { batches, flightKeys }
 }
 
 export interface LogTenHandoffResult {
   success: boolean
   url?: string
-  tooLarge?: boolean
+  /** When the send must be split across multiple user taps. */
+  batches?: LogTenHandoffBatch[]
   error?: string
+}
+
+export function openLogTenHandoffUrl(url: string): void {
+  if (typeof window !== 'undefined') {
+    window.location.href = url
+  }
 }
 
 export function triggerLogTenHandoff(entries: LogEntry[]): LogTenHandoffResult {
@@ -232,21 +323,18 @@ export function triggerLogTenHandoff(entries: LogEntry[]): LogTenHandoffResult {
   }
 
   try {
-    const url = buildLogTenUrl(entries)
-    
-    if (url.length > 100000) {
-      return {
-        success: false,
-        tooLarge: true,
-        url,
-      }
+    const plan = planLogTenHandoff(entries)
+
+    if (plan.batches.length === 1) {
+      const { url } = plan.batches[0]
+      openLogTenHandoffUrl(url)
+      return { success: true, url }
     }
 
-    if (typeof window !== 'undefined') {
-      window.location.href = url
+    return {
+      success: false,
+      batches: plan.batches,
     }
-
-    return { success: true, url }
   } catch (error) {
     return {
       success: false,
