@@ -57,17 +57,3 @@ export function remainingImportEntries(
 export function shouldQueueRemainingImport(error: unknown): boolean {
   return isTransientSyncError(error)
 }
-
-/**
- * True when this device loaded an older version than the server now has.
- * Missing versions (older iOS clients) never block: the update stays unfiltered.
- */
-export function shouldBlockStaleOverwrite(opts: {
-  localVersion?: number | null
-  serverVersion?: number | null
-}): boolean {
-  if (typeof opts.localVersion !== 'number' || typeof opts.serverVersion !== 'number') {
-    return false
-  }
-  return opts.serverVersion > opts.localVersion
-}

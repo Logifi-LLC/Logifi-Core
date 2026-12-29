@@ -7195,7 +7195,6 @@ import {
   isLogEntryPrimaryKeyConflict,
   remapBackupEntryIds,
   remainingImportEntries,
-  shouldBlockStaleOverwrite,
   shouldQueueRemainingImport,
   shouldSkipOfflineRestore,
 } from '../utils/importRestorePolicy'
@@ -10296,8 +10295,6 @@ async function saveInlineEdit(): Promise<boolean> {
   }
 
   const targetId = inlineEditEntry.value.id
-  const loadedVersion =
-    typeof inlineEditEntry.value.version === 'number' ? inlineEditEntry.value.version : undefined
 
   // Save to Supabase if authenticated, otherwise save to localStorage
   if (isAuthenticated.value && user.value) {
@@ -10421,12 +10418,7 @@ async function saveInlineEdit(): Promise<boolean> {
         await addToQueue(
           'update',
           targetId,
-          {
-            ...dbEntry,
-            id: targetId,
-            user_id: user.value.id,
-            ...(typeof loadedVersion === 'number' ? { version: loadedVersion } : {}),
-          },
+          { ...dbEntry, id: targetId, user_id: user.value.id },
           user.value.id,
           { awaitSync: shouldAwaitSyncForSigningIntent() }
         )
@@ -10558,12 +10550,13 @@ async function saveInlineEdit(): Promise<boolean> {
       let updateResult: any = null
       let error: any = null
       try {
-        let updateQuery = (supabase.from('log_entries') as any).update(dbEntry).eq('id', targetId)
-        if (typeof loadedVersion === 'number') {
-          updateQuery = updateQuery.eq('version', loadedVersion)
-        }
         const updateResponse = await withTimeout(
-          updateQuery.select().maybeSingle(),
+          (supabase
+            .from('log_entries') as any)
+            .update(dbEntry)
+            .eq('id', targetId)
+            .select()
+            .maybeSingle(),
           DIRECT_MUTATION_TIMEOUT_MS,
           'Inline edit update'
         )
@@ -10571,66 +10564,25 @@ async function saveInlineEdit(): Promise<boolean> {
         error = updateResponse.error
       } catch (updateErr) {
         if (isTransientSyncError(updateErr)) {
-          return queueInlineEditForSync(
-            targetId,
-            updatedEntry,
-            typeof loadedVersion === 'number' ? { ...dbEntry, version: loadedVersion } : dbEntry,
-            true
-          )
+          return queueInlineEditForSync(targetId, updatedEntry, dbEntry, true)
         }
         throw updateErr
       }
 
       if (error) {
         if (isTransientSyncError(error)) {
-          return queueInlineEditForSync(
-            targetId,
-            updatedEntry,
-            typeof loadedVersion === 'number' ? { ...dbEntry, version: loadedVersion } : dbEntry,
-            true
-          )
+          return queueInlineEditForSync(targetId, updatedEntry, dbEntry, true)
         }
         console.error('[SaveInlineEdit] Update error:', error)
         throw error
       }
       
-      // 0 rows updated: stale version, RLS, or missing row
+      // 0 rows updated (e.g. RLS): persist locally and queue for sync
       if (!updateResult) {
-        if (typeof loadedVersion === 'number') {
-          const { data: current } = await (supabase.from('log_entries') as any)
-            .select('*')
-            .eq('id', targetId)
-            .maybeSingle()
-          if (
-            current &&
-            shouldBlockStaleOverwrite({
-              localVersion: loadedVersion,
-              serverVersion: current.version,
-            })
-          ) {
-            const savedEntry = mapSupabaseRowToLogEntry(current)
-            await adoptEntryIntoLocalState(savedEntry, targetId)
-            expandedEntryId.value = savedEntry.id
-            captureInlineOooiDerivedTimeBaseline(savedEntry.oooi)
-            inlineEditEntry.value = savedEntry
-            afterInlineSaveSuccess(savedEntry)
-            showToast('This flight was changed on another device. Reloaded the cloud copy.', {
-              type: 'info',
-              duration: 6000,
-            })
-            return false
-          }
-        }
         console.log('[SaveInlineEdit] Update returned 0 rows, saving to IndexedDB and queueing for sync')
         await updateEntryInIndexedDB(updatedEntry, { userId: user.value.id, synced: false })
         const awaitSync = shouldAwaitSyncForSigningIntent()
-        await addToQueue(
-          'update',
-          targetId,
-          typeof loadedVersion === 'number' ? { ...dbEntry, version: loadedVersion } : dbEntry,
-          user.value.id,
-          { awaitSync }
-        )
+        await addToQueue('update', targetId, dbEntry, user.value.id, { awaitSync })
         logEntries.value = sortEntriesByDateAndOOOI(
           logEntries.value.map((e) => (e.id === targetId ? updatedEntry : e))
         )

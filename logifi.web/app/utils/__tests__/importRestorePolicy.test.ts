@@ -4,7 +4,6 @@ import {
   isLogEntryPrimaryKeyConflict,
   remapBackupEntryIds,
   remainingImportEntries,
-  shouldBlockStaleOverwrite,
   shouldQueueRemainingImport,
   shouldSkipOfflineRestore,
 } from '../importRestorePolicy'
@@ -118,14 +117,5 @@ describe('shouldQueueRemainingImport', () => {
   it('queues on network failures, not constraint errors', () => {
     expect(shouldQueueRemainingImport(new Error('Failed to fetch'))).toBe(true)
     expect(shouldQueueRemainingImport({ code: '23505', message: 'duplicate key' })).toBe(false)
-  })
-})
-
-describe('shouldBlockStaleOverwrite', () => {
-  it('blocks only when both versions exist and the server is newer', () => {
-    expect(shouldBlockStaleOverwrite({ localVersion: 1, serverVersion: 3 })).toBe(true)
-    expect(shouldBlockStaleOverwrite({ localVersion: 3, serverVersion: 3 })).toBe(false)
-    expect(shouldBlockStaleOverwrite({ localVersion: null, serverVersion: 3 })).toBe(false)
-    expect(shouldBlockStaleOverwrite({ localVersion: 1, serverVersion: null })).toBe(false)
   })
 })

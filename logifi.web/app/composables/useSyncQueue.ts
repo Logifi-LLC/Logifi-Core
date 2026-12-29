@@ -11,7 +11,6 @@ import {
   updateEntryInIndexedDB,
   type SyncQueueEntry
 } from '~/utils/indexedDB'
-import { shouldBlockStaleOverwrite } from '~/utils/importRestorePolicy'
 import { insertLogEntryTombstone } from '~/utils/logEntryInboundSync'
 import { SYNC_QUEUE_ITEM_TIMEOUT_MS, withTimeout } from '~/utils/promiseTimeout'
 import {
@@ -434,34 +433,18 @@ export const useSyncQueue = () => {
       }
     }
 
-    let updateQuery = supabase.from('log_entries').update(updateData).eq('id', supabaseId)
-    if (typeof version === 'number') {
-      updateQuery = updateQuery.eq('version', version)
-    }
-    const { data, error } = await updateQuery.select().maybeSingle()
+    const { data, error } = await supabase
+      .from('log_entries')
+      .update(updateData)
+      .eq('id', supabaseId)
+      .select()
+      .maybeSingle()
 
     if (error) {
       console.error('[SyncQueue] Update error:', error.code, error.message, error.details)
       throw error
     }
     if (!data) {
-      if (typeof version === 'number') {
-        const { data: current } = await supabase
-          .from('log_entries')
-          .select('id, version')
-          .eq('id', supabaseId)
-          .maybeSingle()
-        if (
-          current &&
-          shouldBlockStaleOverwrite({
-            localVersion: version,
-            serverVersion: current.version,
-          })
-        ) {
-          console.warn('[SyncQueue] Skipping stale queued update for', item.entryId)
-          return true
-        }
-      }
       const existing = await findExistingInsertRow(
         (item.entryData ?? {}) as Record<string, unknown>,
         item
