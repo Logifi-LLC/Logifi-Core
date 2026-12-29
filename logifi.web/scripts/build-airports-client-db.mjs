@@ -43,7 +43,11 @@ function buildDb(airports) {
     if (elevationFt != null && Number.isFinite(elevationFt)) row.elevationFt = elevationFt
     if (a.latitude != null) row.latitude = Number(a.latitude)
     if (a.longitude != null) row.longitude = Number(a.longitude)
-    if (a.timezone != null && a.timezone !== '') row.timezone = a.timezone
+    if (typeof a.tz === 'string' && a.tz.includes('/')) {
+      row.tz = a.tz
+    } else if (a.timezone != null && a.timezone !== '') {
+      row.timezone = a.timezone
+    }
 
     rows[icao] = row
   }

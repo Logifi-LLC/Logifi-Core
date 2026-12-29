@@ -357,7 +357,7 @@ export function buildTotalsReportCsv(report: TotalsReport): string {
   return buildCsvContent(headers, rows, { bom: true })
 }
 
-interface EntrySplit {
+export interface EntrySplit {
   airplane: AirplaneTotals
   sim: SimTotals
 }
@@ -388,7 +388,7 @@ function noteLastFlown(row: RowAccumulator, entry: LogEntry): void {
   if (row.lastFlown == null || ymd > row.lastFlown) row.lastFlown = ymd
 }
 
-function splitEntryTimes(entry: LogEntry): EntrySplit {
+export function splitEntryTimes(entry: LogEntry): EntrySplit {
   const ft = entry.flightTime ?? {}
   const ffs = num(effectiveHours(entry, 'ffs') ?? ft.ffs)
   const ftd = num(effectiveHours(entry, 'ftd') ?? ft.ftd)
