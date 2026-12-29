@@ -656,6 +656,8 @@ export type Database = {
           cfi_number: string | null
           cfi_expiration: string | null
           signing_pin_hash: string | null
+          signing_pin_failed_attempts: number
+          signing_pin_locked_until: string | null
           digifi_learning_opt_in: boolean
           digifi_learning_opted_in_at: string | null
           digifi_preferred_sink: 'logten' | 'logifi' | null
@@ -682,6 +684,8 @@ export type Database = {
           cfi_number?: string | null
           cfi_expiration?: string | null
           signing_pin_hash?: string | null
+          signing_pin_failed_attempts?: number
+          signing_pin_locked_until?: string | null
           digifi_learning_opt_in?: boolean
           digifi_learning_opted_in_at?: string | null
           digifi_preferred_sink?: 'logten' | 'logifi' | null
@@ -716,6 +720,8 @@ export type Database = {
           medical_class?: string | null
           medical_expires_on?: string | null
           signing_pin_hash?: string | null
+          signing_pin_failed_attempts?: number
+          signing_pin_locked_until?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -1490,6 +1496,7 @@ export type Database = {
           p_rendered_body: string
           p_expires_at?: string | null
           p_id?: string | null
+          p_created_at?: string | null
         }
         Returns: string
       }
@@ -1504,6 +1511,7 @@ export type Database = {
           p_rendered_body: string
           p_expires_at?: string | null
           p_id?: string | null
+          p_created_at?: string | null
         }
         Returns: string
       }

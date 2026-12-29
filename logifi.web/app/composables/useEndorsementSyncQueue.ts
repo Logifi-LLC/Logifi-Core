@@ -8,6 +8,7 @@ import {
   removeFromEndorsementSyncQueue,
   saveEndorsementToIndexedDB,
   updateEndorsementInIndexedDB,
+  updateEndorsementSyncQueueEntry,
   type EndorsementSyncQueueEntry,
 } from '~/utils/endorsementIndexedDB'
 import { useOffline } from '~/composables/useOffline'
@@ -17,6 +18,21 @@ const RETRY_DELAY_BASE = 1000
 
 let processChain: Promise<void> = Promise.resolve()
 const activeUserId = ref<string | null>(null)
+
+export type EndorsementQueueOutcome = { success: boolean; error?: string }
+
+export function isPermanentEndorsementSyncError(message: string): boolean {
+  const m = message.toLowerCase()
+  if (m.includes('signing pin is locked')) return false
+  if (m.includes('invalid pin')) return true
+  if (m.includes('cannot be signed in status')) return true
+  if (m.includes('has not set a signing pin')) return true
+  if (m.includes('certificate is expired')) return true
+  if (m.includes('instructor name is required')) return true
+  if (m.includes('certificate number is required')) return true
+  if (m.includes('certificate expiration is required')) return true
+  return false
+}
 
 async function getLocalAuthUserId(): Promise<string | null> {
   const {
@@ -35,11 +51,67 @@ function isBenignDuplicateError(message: string): boolean {
   return /endorsement id conflict/i.test(message)
 }
 
+function toErrorMessage(error: unknown): string {
+  if (typeof error === 'string') return error
+  if (error instanceof Error) return error.message
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message: unknown }).message
+    if (typeof message === 'string' && message) return message
+  }
+  return String(error)
+}
+
+async function revertLocalAfterFailedSync(
+  item: EndorsementSyncQueueEntry,
+  userId: string,
+  message: string
+): Promise<void> {
+  const local = await getEndorsementFromIndexedDB(item.endorsementId)
+  if (!local) return
+  let revert = { ...local }
+  if (
+    item.operation === 'sign' &&
+    local.status === 'signed' &&
+    local.signature_hash === 'pending-local'
+  ) {
+    revert = {
+      ...revert,
+      status: 'draft',
+      signed_at: null,
+      signature_hash: null,
+      cfi_number: null,
+      cfi_expiration: null,
+      instructor_full_name: null,
+    }
+  }
+  try {
+    await updateEndorsementInIndexedDB(revert, {
+      userId,
+      synced: false,
+      lastSyncError: message,
+    })
+  } catch {
+    // Keep queue processing even if local revert fails.
+  }
+}
+
+async function stripPinFromPayload(item: EndorsementSyncQueueEntry, lastError: string): Promise<void> {
+  if (item.operation !== 'sign') return
+  const payload = { ...(item.payload ?? {}) }
+  delete payload.p_pin
+  try {
+    await updateEndorsementSyncQueueEntry(item.id, { payload, lastError })
+  } catch {
+    // Item is dropped next; PIN strip is best-effort.
+  }
+}
+
 export const useEndorsementSyncQueue = () => {
   const { isOnline } = useOffline()
   const queueLength = ref(0)
   const isProcessing = ref(false)
   const syncError = ref<string | null>(null)
+  const itemOutcomes = new Map<string, EndorsementQueueOutcome>()
 
   const setActiveUserId = (userId: string | null) => {
     activeUserId.value = userId
@@ -49,6 +121,9 @@ export const useEndorsementSyncQueue = () => {
   const refreshQueueLength = async (): Promise<void> => {
     queueLength.value = await getEndorsementSyncQueueLength(activeUserId.value ?? undefined)
   }
+
+  const getItemOutcome = (queueId: string): EndorsementQueueOutcome | undefined =>
+    itemOutcomes.get(queueId)
 
   const enqueue = async (
     item: Omit<EndorsementSyncQueueEntry, 'id' | 'timestamp' | 'retryCount'>
@@ -139,51 +214,46 @@ export const useEndorsementSyncQueue = () => {
     syncError.value = null
     try {
       const queue = await getEndorsementSyncQueue(userId)
+      const blockedEndorsementIds = new Set<string>()
+      let scheduledRetry = false
       for (const item of queue) {
+        if (blockedEndorsementIds.has(item.endorsementId)) continue
         try {
           const ok = await processQueueItem(item)
-          if (!ok) break
+          if (!ok) {
+            blockedEndorsementIds.add(item.endorsementId)
+            continue
+          }
+          itemOutcomes.set(item.id, { success: true })
         } catch (error: unknown) {
-          const message = error instanceof Error ? error.message : String(error)
+          const message = toErrorMessage(error)
+          await revertLocalAfterFailedSync(item, userId, message)
+
+          if (isPermanentEndorsementSyncError(message)) {
+            await stripPinFromPayload(item, message)
+            await removeFromEndorsementSyncQueue(item.id)
+            itemOutcomes.set(item.id, { success: false, error: message })
+            continue
+          }
+
           const newRetryCount = item.retryCount + 1
-          const { updateEndorsementSyncQueueEntry } = await import('~/utils/endorsementIndexedDB')
           await updateEndorsementSyncQueueEntry(item.id, {
             retryCount: newRetryCount,
             lastError: message,
           })
-          const local = await getEndorsementFromIndexedDB(item.endorsementId)
-          if (local) {
-            let revert = { ...local }
-            if (
-              item.operation === 'sign' &&
-              local.status === 'signed' &&
-              local.signature_hash === 'pending-local'
-            ) {
-              revert = {
-                ...revert,
-                status: 'draft',
-                signed_at: null,
-                signature_hash: null,
-                cfi_number: null,
-                cfi_expiration: null,
-                instructor_full_name: null,
-              }
-            }
-            await updateEndorsementInIndexedDB(revert, {
-              userId,
-              synced: false,
-              lastSyncError: message,
-            }).catch(() => {})
-          }
+          itemOutcomes.set(item.id, { success: false, error: message })
+          blockedEndorsementIds.add(item.endorsementId)
 
           if (newRetryCount >= MAX_RETRIES) {
             syncError.value = message
-            break
+            continue
           }
-          setTimeout(() => {
-            void processQueue({ silent: true })
-          }, getRetryDelay(newRetryCount))
-          break
+          if (!scheduledRetry) {
+            scheduledRetry = true
+            setTimeout(() => {
+              void processQueue({ silent: true })
+            }, getRetryDelay(newRetryCount))
+          }
         }
       }
     } finally {
@@ -227,5 +297,6 @@ export const useEndorsementSyncQueue = () => {
     refreshQueueLength,
     setActiveUserId,
     startBackgroundSync,
+    getItemOutcome,
   }
 }
