@@ -65,7 +65,7 @@
           </form>
 
           <NuxtLink
-            to="/login"
+            :to="signInPath"
             referrerpolicy="no-referrer"
             class="inline-flex min-h-[44px] w-full items-center justify-center px-4 py-3 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-xl font-bold hover:bg-gray-200 dark:hover:bg-gray-700 transition-all"
           >
@@ -81,7 +81,13 @@
 import { nextTick, onMounted, ref } from 'vue'
 import { useAuth } from '~/composables/useAuth'
 import { supabase } from '~/lib/supabase'
-import { confirmAuthOtp, type ConfirmAuthOtpFailureReason } from '~/utils/confirmAuthOtp'
+import {
+  AUTH_CONFIRM_DEFAULT_NEXT,
+  confirmAuthOtp,
+  type ConfirmAuthOtpFailureReason,
+} from '~/utils/confirmAuthOtp'
+import { digifiLoginPath, readDigifiEntry } from '~/utils/digifiEntry'
+import { completeDigifiSignIn } from '~/utils/digifiSignIn'
 import { withTimeout } from '~/utils/promiseTimeout'
 
 useSeoMeta({
@@ -93,7 +99,8 @@ useHead({
   meta: [{ name: 'referrer', content: 'no-referrer' }],
 })
 
-const { initAuth, resetPassword } = useAuth()
+const { initAuth, resetPassword, user } = useAuth()
+const signInPath = readDigifiEntry() ? digifiLoginPath() : '/login'
 const route = useRoute()
 const pendingTokenHash = route.query.token_hash
 const pendingType = route.query.type
@@ -141,7 +148,13 @@ onMounted(async () => {
     })
 
     if (result.ok) {
-      await navigateTo(result.nextPath)
+      const digifiPath =
+        result.nextPath === AUTH_CONFIRM_DEFAULT_NEXT && user.value
+          ? await completeDigifiSignIn(user.value, {
+              confirmedSignup: result.type === 'signup' || result.type === 'email',
+            })
+          : null
+      await navigateTo(digifiPath ?? result.nextPath)
       return
     }
 

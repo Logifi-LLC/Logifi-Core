@@ -5,6 +5,8 @@
         v-if="showAuth"
         :initial-tab="authTab"
         :notice="authNotice"
+        :brand="brand"
+        :digifi-return-path="digifiReturn"
         @close="closeAuth"
         @success="handleAuthSuccess"
       />
@@ -16,10 +18,11 @@
 import AuthModal from '~/components/AuthModal.vue'
 import { useAuthEntryPage } from '~/composables/useAuthEntryPage'
 
-const { showAuth, authTab, authNotice, handleAuthSuccess, closeAuth } = useAuthEntryPage('signin')
+const { showAuth, authTab, authNotice, brand, digifiReturn, handleAuthSuccess, closeAuth } = useAuthEntryPage('signin')
 
 useSeoMeta({
-  title: 'Sign in — Logifi',
-  description: 'Sign in to your Logifi pilot logbook.',
+  title: () => (brand.value === 'digifi' ? 'Sign in | Digifi' : 'Sign in — Logifi'),
+  description: () =>
+    brand.value === 'digifi' ? 'Sign in to Digifi.' : 'Sign in to your Logifi pilot logbook.',
 })
 </script>

@@ -2,17 +2,23 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import AuthModal from '../../app/components/AuthModal.vue'
+import { readDigifiEntry } from '~/utils/digifiEntry'
 
 const signUp = vi.hoisted(() => vi.fn())
 const signIn = vi.hoisted(() => vi.fn())
 const resetPassword = vi.hoisted(() => vi.fn())
 const resendSignupConfirmation = vi.hoisted(() => vi.fn())
+const signInWithGoogle = vi.hoisted(() => vi.fn())
+const completeDigifiSignIn = vi.hoisted(() => vi.fn())
+
+vi.mock('~/utils/digifiSignIn', () => ({ completeDigifiSignIn }))
 
 vi.mock('~/composables/useAuth', () => ({
   useAuth: () => ({
     signUp,
     signIn,
-    signInWithGoogle: vi.fn(),
+    signInWithGoogle,
+    user: ref({ id: 'user-1' }),
     signInWithApple: vi.fn(),
     resetPassword,
     resendSignupConfirmation,
@@ -183,6 +189,71 @@ describe('AuthModal signup validation and focus', () => {
     await nextTick()
 
     expect(wrapper.text()).toContain('Resend confirmation email')
+    wrapper.unmount()
+  })
+})
+
+describe('AuthModal opened from Digifi', () => {
+  const DIGIFI = { brand: 'digifi', digifiReturnPath: '/digifi-scan', initialTab: 'signin' }
+
+  beforeEach(() => {
+    localStorage.clear()
+    signUp.mockReset()
+    signIn.mockReset()
+    signInWithGoogle.mockReset().mockResolvedValue({ success: true })
+    completeDigifiSignIn.mockReset().mockResolvedValue('/digifi-scan')
+  })
+
+  function clickGoogle(wrapper: ReturnType<typeof mountModal>) {
+    return wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Continue with Google')!
+      .trigger('click')
+  }
+
+  async function submit(wrapper: ReturnType<typeof mountModal>) {
+    await wrapper.get('#email').setValue('you@example.com')
+    await wrapper.get('#password').setValue('secret12')
+    await wrapper.get('button.w-full.py-4').trigger('click')
+    await flushPromises()
+  }
+
+  it('shows the Digifi logo and no Logifi branding', () => {
+    const wrapper = mountModal(DIGIFI)
+    expect(wrapper.get('img').attributes('alt')).toBe('Digifi')
+    expect(wrapper.text()).toContain('Sign In to Digifi')
+    expect(wrapper.text()).not.toContain('Logifi')
+    expect(wrapper.html()).not.toContain('blue-')
+    wrapper.unmount()
+  })
+
+  it('remembers the Digifi page before Google, and Logifi clears it', async () => {
+    const digifi = mountModal(DIGIFI)
+    await clickGoogle(digifi)
+    expect(readDigifiEntry()).toBe('/digifi-scan')
+    digifi.unmount()
+
+    const logifi = mountModal({ initialTab: 'signin' })
+    await clickGoogle(logifi)
+    expect(readDigifiEntry()).toBeNull()
+    logifi.unmount()
+  })
+
+  it('records the source before reporting success', async () => {
+    signIn.mockResolvedValue({ success: true })
+    const wrapper = mountModal(DIGIFI)
+    await submit(wrapper)
+    expect(completeDigifiSignIn).toHaveBeenCalledWith({ id: 'user-1' })
+    expect(wrapper.emitted('success')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('marks an email signup as Digifi', async () => {
+    signUp.mockResolvedValue({ success: true, requiresEmailConfirmation: true })
+    const wrapper = mountModal({ ...DIGIFI, initialTab: 'signup' })
+    await submit(wrapper)
+    expect(signUp).toHaveBeenCalledWith('you@example.com', 'secret12', { signupSource: 'digifi' })
+    expect(readDigifiEntry()).toBe('/digifi-scan')
     wrapper.unmount()
   })
 })

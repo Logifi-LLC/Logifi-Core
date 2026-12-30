@@ -19,7 +19,8 @@
     >
       <!-- Top Branding Section -->
       <div class="pt-10 pb-6 flex flex-col items-center border-b" :class="[isDarkMode ? 'border-gray-800 bg-gray-900/50' : 'border-gray-50 bg-gray-50/50']">
-        <LogifiAppLogo class="mb-4" />
+        <DigifiLogo v-if="isDigifi" class="mb-4" size="md" :on-dark="isDarkMode" />
+        <LogifiAppLogo v-else class="mb-4" />
         <h3
           id="auth-modal-title"
           :class="['text-2xl font-bold font-quicksand', isDarkMode ? 'text-white' : 'text-gray-900']"
@@ -60,8 +61,8 @@
             'flex-1 py-2 text-sm font-bold font-quicksand rounded-lg transition-all duration-200',
             activeTab === 'signin'
               ? (isDarkMode 
-                  ? 'bg-gray-700 text-blue-400 shadow-sm' 
-                  : 'bg-white text-blue-600 shadow-sm')
+                  ? ['bg-gray-700 shadow-sm', accent.tabDark]
+                  : ['bg-white shadow-sm', accent.tabLight])
               : (isDarkMode 
                   ? 'text-gray-500 hover:text-gray-300' 
                   : 'text-gray-500 hover:text-gray-700')
@@ -75,8 +76,8 @@
             'flex-1 py-2 text-sm font-bold font-quicksand rounded-lg transition-all duration-200',
             activeTab === 'signup'
               ? (isDarkMode 
-                  ? 'bg-gray-700 text-blue-400 shadow-sm' 
-                  : 'bg-white text-blue-600 shadow-sm')
+                  ? ['bg-gray-700 shadow-sm', accent.tabDark]
+                  : ['bg-white shadow-sm', accent.tabLight])
               : (isDarkMode 
                   ? 'text-gray-500 hover:text-gray-300' 
                   : 'text-gray-500 hover:text-gray-700')
@@ -126,7 +127,7 @@
             class="w-full min-h-11 py-3 rounded-xl font-bold font-quicksand text-sm transition-all border"
             :class="[
               inboxResend.canResend
-                ? 'bg-blue-600 text-white hover:bg-blue-700 border-blue-600'
+                ? ['text-white', accent.outlineButton]
                 : isDarkMode
                   ? 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed'
                   : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed',
@@ -195,7 +196,7 @@
             class="w-full min-h-11 py-3 rounded-xl font-bold font-quicksand text-sm transition-all border"
             :class="[
               resetResend.canResend
-                ? 'bg-blue-600 text-white hover:bg-blue-700 border-blue-600'
+                ? ['text-white', accent.outlineButton]
                 : isDarkMode
                   ? 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed'
                   : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed',
@@ -304,7 +305,8 @@
               <button
                 v-if="showUnconfirmedResend"
                 type="button"
-                class="text-sm font-bold text-blue-600 hover:text-blue-700 underline-offset-2 hover:underline min-h-11"
+                class="text-sm font-bold underline-offset-2 hover:underline min-h-11"
+                :class="accent.link"
                 :disabled="!signInResend.canResend || isResendingSignIn"
                 @click="handleResendFromSignIn"
               >
@@ -360,7 +362,8 @@
               :aria-invalid="emailAriaInvalid"
               :aria-describedby="emailAriaDescribedBy"
               :class="[
-                'w-full pl-11 pr-4 py-3 rounded-xl border text-base font-quicksand transition-all focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none',
+                'w-full pl-11 pr-4 py-3 rounded-xl border text-base font-quicksand transition-all focus:ring-2 outline-none',
+                accent.focus,
                 isDarkMode 
                   ? 'bg-gray-800 border-gray-700 text-white placeholder-gray-600' 
                   : 'bg-white border-gray-200 text-gray-900 placeholder:text-gray-300',
@@ -400,7 +403,7 @@
               :class="[
                 isLoading || isSendingPasswordReset
                   ? 'text-gray-400 cursor-not-allowed'
-                  : 'text-blue-600 hover:text-blue-700',
+                  : accent.link,
               ]"
               :disabled="isLoading || isSendingPasswordReset"
               @click="handleForgotPassword"
@@ -426,7 +429,8 @@
               :aria-invalid="passwordAriaInvalid"
               :aria-describedby="passwordAriaDescribedBy"
               :class="[
-                'w-full pl-11 pr-4 py-3 rounded-xl border text-base font-quicksand transition-all focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none',
+                'w-full pl-11 pr-4 py-3 rounded-xl border text-base font-quicksand transition-all focus:ring-2 outline-none',
+                accent.focus,
                 isDarkMode 
                   ? 'bg-gray-800 border-gray-700 text-white placeholder-gray-600' 
                   : 'bg-white border-gray-200 text-gray-900 placeholder:text-gray-300',
@@ -451,7 +455,8 @@
             <button
               v-if="!showReferralField"
               type="button"
-              class="text-sm font-bold text-blue-600 hover:text-blue-700 min-h-11 text-left"
+              class="text-sm font-bold min-h-11 text-left"
+              :class="accent.link"
               @click="showReferralField = true"
             >
               Have a code?
@@ -474,7 +479,8 @@
                 @input="referralTouched = true"
                 :disabled="isLoading"
                 :class="[
-                  'w-full px-4 py-3 rounded-xl border text-base font-quicksand transition-all focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none',
+                  'w-full px-4 py-3 rounded-xl border text-base font-quicksand transition-all focus:ring-2 outline-none',
+                accent.focus,
                   isDarkMode
                     ? 'bg-gray-800 border-gray-700 text-white placeholder-gray-600'
                     : 'bg-white border-gray-200 text-gray-900 placeholder:text-gray-300',
@@ -482,7 +488,7 @@
                 ]"
                 placeholder="Optional"
               />
-              <p v-if="referralApplied" class="text-sm font-semibold text-blue-600">Referral code applied</p>
+              <p v-if="referralApplied" class="text-sm font-semibold" :class="accent.text">Referral code applied</p>
             </div>
           </div>
           <p 
@@ -491,9 +497,9 @@
             :class="[isDarkMode ? 'text-gray-400' : 'text-gray-600']"
           >
             By signing up, you agree to our
-            <NuxtLink to="/terms" class="text-blue-500 hover:text-blue-600 hover:underline">Terms of Service</NuxtLink>
+            <NuxtLink :to="isDigifi ? '/terms?from=digifi' : '/terms'" class="hover:underline" :class="accent.legal">Terms of Service</NuxtLink>
             and
-            <NuxtLink to="/privacy" class="text-blue-500 hover:text-blue-600 hover:underline">Privacy Policy</NuxtLink>.
+            <NuxtLink :to="isDigifi ? '/privacy?from=digifi' : '/privacy'" class="hover:underline" :class="accent.legal">Privacy Policy</NuxtLink>.
           </p>
         </div>
 
@@ -503,10 +509,11 @@
           @click="handleSubmit"
           :disabled="isLoading"
           :class="[
-            'w-full py-4 rounded-xl font-bold font-quicksand text-sm transition-all shadow-lg shadow-blue-500/10 hover:shadow-blue-500/20 active:scale-[0.98]',
+            'w-full py-4 rounded-xl font-bold font-quicksand text-sm transition-all shadow-lg active:scale-[0.98]',
+            accent.submitShadow,
             isLoading
               ? (isDarkMode ? 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700' : 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200')
-              : 'bg-blue-600 text-white hover:bg-blue-700'
+              : ['text-white', accent.submit]
           ]"
         >
           <span v-if="isLoading" class="flex items-center justify-center gap-2">
@@ -514,13 +521,13 @@
             Processing...
           </span>
           <span v-else>
-            {{ activeTab === 'signin' ? 'Sign In to Logifi' : 'Create My Account' }}
+            {{ activeTab === 'signin' ? `Sign In to ${isDigifi ? 'Digifi' : 'Logifi'}` : 'Create My Account' }}
           </span>
         </button>
 
         <!-- Footer Help -->
         <p class="text-center text-xs font-medium font-quicksand text-gray-400 mt-6">
-          Need help? <a href="mailto:info@logifi.io" class="text-blue-600 hover:underline">Contact Support</a>
+          Need help? <a href="mailto:info@logifi.io" class="hover:underline" :class="accent.text">Contact Support</a>
         </p>
         </template>
       </div>
@@ -544,6 +551,10 @@ import { isEmailNotConfirmedError, signInErrorUserMessage } from '~/utils/authEr
 import { useResendCooldown } from '~/composables/useResendCooldown'
 import { isAppleWebOAuthAvailable } from '~/utils/appleWebSignIn'
 import { MIN_PASSWORD_LENGTH } from '~/utils/accountCredentialUpdate'
+import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
+import { clearDigifiEntry, rememberDigifiEntry } from '~/utils/digifiEntry'
+import { resolveDigifiAppRoute } from '~/utils/digifiMobileReview'
+import { completeDigifiSignIn } from '~/utils/digifiSignIn'
 
 const welcomeCredits = WELCOME_CREDITS
 
@@ -558,8 +569,51 @@ const props = withDefaults(
     referralOpenCount?: number
     /** One-line banner (e.g. after account deletion). */
     notice?: string | null
+    /** Same account either way. Digifi changes the look and where sign-in returns. */
+    brand?: 'logifi' | 'digifi'
+    /** Digifi page to open after sign-in. */
+    digifiReturnPath?: string
   }>(),
-  { dismissible: true, initialTab: 'signin', referralOpenCount: 0, notice: null }
+  {
+    dismissible: true,
+    initialTab: 'signin',
+    referralOpenCount: 0,
+    notice: null,
+    brand: 'logifi',
+    digifiReturnPath: undefined,
+  }
+)
+
+const isDigifi = computed(() => props.brand === 'digifi')
+
+const accent = computed(() =>
+  isDigifi.value
+    ? {
+        tabDark: 'text-orange-400',
+        tabLight: 'text-orange-700',
+        text: props.isDarkMode ? 'text-orange-400' : 'text-orange-700',
+        link: props.isDarkMode
+          ? 'text-orange-400 hover:text-orange-300'
+          : 'text-orange-700 hover:text-orange-800',
+        legal: props.isDarkMode
+          ? 'text-orange-400 hover:text-orange-300'
+          : 'text-orange-700 hover:text-orange-800',
+        focus: 'focus:ring-orange-500/20 focus:border-orange-500',
+        outlineButton: 'bg-orange-600 hover:bg-orange-700 border-orange-600',
+        submit: 'bg-orange-600 hover:bg-orange-700',
+        submitShadow: 'shadow-orange-500/10 hover:shadow-orange-500/20',
+      }
+    : {
+        tabDark: 'text-blue-400',
+        tabLight: 'text-blue-600',
+        text: 'text-blue-600',
+        link: 'text-blue-600 hover:text-blue-700',
+        legal: 'text-blue-500 hover:text-blue-600',
+        focus: 'focus:ring-blue-500/20 focus:border-blue-500',
+        outlineButton: 'bg-blue-600 hover:bg-blue-700 border-blue-600',
+        submit: 'bg-blue-600 hover:bg-blue-700',
+        submitShadow: 'shadow-blue-500/10 hover:shadow-blue-500/20',
+      }
 )
 
 const emit = defineEmits<{
@@ -580,6 +634,7 @@ const {
   signInWithApple,
   resetPassword,
   resendSignupConfirmation,
+  user,
   isLoading: authLoading,
   error: authErrorState,
 } = useAuth()
@@ -742,7 +797,8 @@ onUnmounted(() => {
 
 const authError = ref<string | null>(null)
 const successMessage = ref<string | null>(null)
-const isLoading = computed(() => authLoading.value)
+const isFinishingDigifi = ref(false)
+const isLoading = computed(() => authLoading.value || isFinishingDigifi.value)
 /** Native Apple on iOS; web Apple only when NUXT_PUBLIC_APPLE_WEB_SIGNIN is on. */
 const showAppleSignIn = isCapacitorIos() || isAppleWebOAuthAvailable()
 
@@ -809,6 +865,27 @@ function persistTypedReferralCode(): boolean {
   return true
 }
 
+/** Google, Apple, and email links leave this page, so note which product they started from. */
+function markSignInOrigin() {
+  if (isDigifi.value) {
+    rememberDigifiEntry(
+      props.digifiReturnPath ?? resolveDigifiAppRoute({ isIos: isCapacitorIos() })
+    )
+  } else {
+    clearDigifiEntry()
+  }
+}
+
+async function finishDigifiSignIn() {
+  if (!user.value) return
+  isFinishingDigifi.value = true
+  try {
+    await completeDigifiSignIn(user.value)
+  } finally {
+    isFinishingDigifi.value = false
+  }
+}
+
 function completeAuthSuccess(delayMs: number) {
   setTimeout(() => {
     resetIosInputZoom()
@@ -844,11 +921,14 @@ const handleSubmit = async () => {
 
   authError.value = null
   successMessage.value = null
+  markSignInOrigin()
 
   try {
     if (activeTab.value === 'signup') {
       if (!persistTypedReferralCode()) return
-      const result = await signUp(email.value, password.value)
+      const result = isDigifi.value
+        ? await signUp(email.value, password.value, { signupSource: 'digifi' })
+        : await signUp(email.value, password.value)
       if (result.success) {
         if (result.requiresEmailConfirmation) {
           pendingSignupEmail.value = email.value.trim()
@@ -858,6 +938,7 @@ const handleSubmit = async () => {
           resendInboxFeedback.value = null
           password.value = ''
         } else {
+          if (isDigifi.value) await finishDigifiSignIn()
           successMessage.value = 'Account created successfully! You are now signed in.'
           completeAuthSuccess(1500)
         }
@@ -869,6 +950,7 @@ const handleSubmit = async () => {
       if (result.success) {
         showUnconfirmedResend.value = false
         resendSignInFeedback.value = null
+        if (isDigifi.value) await finishDigifiSignIn()
         handoffSignedInSession()
       } else if (result.error) {
         showUnconfirmedResend.value = isEmailNotConfirmedError(result.error)
@@ -900,6 +982,7 @@ const handleForgotPassword = async () => {
   authError.value = null
   successMessage.value = null
   isSendingPasswordReset.value = true
+  markSignInOrigin()
 
   try {
     const result = await resetPassword(emailValue)
@@ -925,11 +1008,13 @@ const handleAppleSignIn = async () => {
   authError.value = null
   successMessage.value = null
 
+  markSignInOrigin()
   const result = await signInWithApple()
   if ('cancelled' in result && result.cancelled) return
   if (result.success) {
     // Native iOS returns a session immediately; web OAuth redirects away.
     if (isCapacitorIos()) {
+      if (isDigifi.value) await finishDigifiSignIn()
       handoffSignedInSession()
     }
     return
@@ -947,6 +1032,7 @@ const handleGoogleSignIn = async () => {
   authError.value = null
   successMessage.value = null
 
+  markSignInOrigin()
   const result = await signInWithGoogle()
   if (!result.success && result.error) {
     authError.value = result.error

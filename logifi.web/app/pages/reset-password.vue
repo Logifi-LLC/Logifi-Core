@@ -33,7 +33,8 @@
         <!-- Form -->
         <div v-else class="space-y-6">
           <div class="text-center space-y-4">
-            <LogifiAppLogo class="mx-auto" />
+            <DigifiLogo v-if="startedOnDigifi" class="mx-auto" size="md" :on-dark="isDark" />
+            <LogifiAppLogo v-else class="mx-auto" />
             <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Set a new password</h1>
             <p class="text-sm text-gray-500 dark:text-gray-400">Choose a strong password for your account.</p>
           </div>
@@ -114,9 +115,13 @@ import { ref, computed, onMounted, nextTick } from 'vue'
 import { useAuth } from '~/composables/useAuth'
 import { useToast } from '~/composables/useToast'
 import { MIN_PASSWORD_LENGTH } from '~/utils/accountCredentialUpdate'
+import { readDigifiEntry } from '~/utils/digifiEntry'
+import { completeDigifiSignIn } from '~/utils/digifiSignIn'
+import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 
 const { isPasswordRecoverySession, completePasswordReset } = useAuth()
 const { showToast } = useToast()
+const startedOnDigifi = readDigifiEntry() !== null
 
 const pageReady = ref(false)
 const newPassword = ref('')
@@ -152,7 +157,8 @@ const handleSubmit = async () => {
     const result = await completePasswordReset(newPassword.value)
     if (result.success) {
       showToast('Password updated successfully. You are now logged in.', { type: 'success' })
-      await navigateTo('/dashboard')
+      const digifiPath = result.user ? await completeDigifiSignIn(result.user) : null
+      await navigateTo(digifiPath ?? '/dashboard')
     } else {
       formError.value = result.error ?? 'Could not update password.'
     }

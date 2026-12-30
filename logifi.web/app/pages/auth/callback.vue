@@ -54,13 +54,21 @@ import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { claimStoredReferral } from '~/utils/referralClaimClient'
 import { isAuthEmailVerified } from '~/utils/referralClaimAttempt'
 import { captureReferralFromSearch, storeReferralCode } from '~/utils/referralCapture'
+import { DIGIFI_HOME_PATH, digifiLoginPath, readDigifiEntry } from '~/utils/digifiEntry'
+import { completeDigifiSignIn } from '~/utils/digifiSignIn'
 
 type CallbackKind = 'signup' | 'recovery' | 'signin'
 
 const { initAuth, isAuthenticated, user, session, isPasswordRecoverySession } = useAuth()
 const { isIos } = useCapacitorPlatform()
 
-const errorHomePath = computed(() => (isIos.value ? '/dashboard' : '/'))
+const digifiPath = ref<string | null>(null)
+const startedOnDigifi = ref(false)
+
+const errorHomePath = computed(() => {
+  if (startedOnDigifi.value) return isIos.value ? digifiLoginPath() : DIGIFI_HOME_PATH
+  return isIos.value ? '/dashboard' : '/'
+})
 
 const isProcessing = ref(true)
 const isSuccess = ref(false)
@@ -116,14 +124,10 @@ const successTitle = computed(() => {
 })
 
 const successSubtitle = computed(() => {
-  switch (callbackKind.value) {
-    case 'signup':
-      return "You're signed in. Redirecting to your dashboard..."
-    case 'recovery':
-      return 'Redirecting to your dashboard...'
-    default:
-      return 'Redirecting to your dashboard...'
-  }
+  const redirecting = digifiPath.value
+    ? 'Redirecting to Digifi...'
+    : 'Redirecting to your dashboard...'
+  return callbackKind.value === 'signup' ? `You're signed in. ${redirecting}` : redirecting
 })
 
 const REDIRECT_MS = 2000
@@ -136,6 +140,7 @@ const processCallback = async () => {
     const type = parseSupabaseAuthType()
     callbackKind.value = resolveCallbackKind(type)
     const isRecovery = type === 'recovery'
+    startedOnDigifi.value = readDigifiEntry() !== null
 
     await initAuth()
     await nextTick()
@@ -159,11 +164,14 @@ const processCallback = async () => {
           emailVerified: isAuthEmailVerified(user.value),
         })
       }
+      digifiPath.value = await completeDigifiSignIn(user.value, {
+        confirmedSignup: callbackKind.value === 'signup',
+      })
       isProcessing.value = false
       isSuccess.value = true
 
       setTimeout(() => {
-        navigateTo('/dashboard')
+        navigateTo(digifiPath.value ?? '/dashboard')
       }, REDIRECT_MS)
     } else {
       if (typeof window !== 'undefined') {
