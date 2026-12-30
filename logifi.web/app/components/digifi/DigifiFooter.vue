@@ -19,7 +19,7 @@
           <a :href="`mailto:${SUPPORT_EMAIL}`" :class="linkClass">{{ SUPPORT_EMAIL }}</a>
         </nav>
       </div>
-      <p class="mt-4 text-xs" :class="isDark ? 'text-gray-400' : 'text-gray-600'">
+      <p class="mt-4 text-xs" :class="isDark ? 'text-slate-400' : 'text-gray-600'">
         by Logifi
         <span class="mx-1.5" aria-hidden="true">·</span>
         <NuxtLink

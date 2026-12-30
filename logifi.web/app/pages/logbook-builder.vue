@@ -253,11 +253,14 @@ const showDigifiSettings = ref(false)
 const digifiSettingsStack = ref<Array<'root' | 'account' | 'digifi' | 'invite' | 'account-email' | 'account-password'>>(['root'])
 
 const isDigifiMode = computed(() => route.query.digifi === 'open')
+const preferredSinkLoaded = ref(false)
 
 watchEffect(() => {
   if (isDigifiMode.value && isAuthenticated.value) {
     fetchBalance()
-    loadPreferredSink()
+    void loadPreferredSink().then(() => {
+      preferredSinkLoaded.value = true
+    })
   }
 })
 
@@ -267,7 +270,7 @@ let destinationChoiceDeferred = false
 
 // Show destination chooser on first Digifi entry if no preference set
 watchEffect(() => {
-  if (isDigifiMode.value && isAuthenticated.value && preferredSink.value === null && !showDigifiDestinationModal.value) {
+  if (isDigifiMode.value && isAuthenticated.value && preferredSinkLoaded.value && preferredSink.value === null && !showDigifiDestinationModal.value) {
     // Small delay to let other modals settle
     setTimeout(() => {
       if (preferredSink.value === null && !destinationChoiceDeferred) {

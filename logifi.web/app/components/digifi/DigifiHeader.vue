@@ -11,9 +11,11 @@
       </NuxtLink>
 
       <nav class="flex items-center gap-1 sm:gap-4" aria-label="Digifi">
-        <a href="#how-it-works" :class="[linkClass, 'hidden md:inline-flex']">How it works</a>
-        <a href="#pricing" :class="[linkClass, 'hidden md:inline-flex']">Pricing</a>
-        <a href="#questions" :class="[linkClass, 'hidden md:inline-flex']">Questions</a>
+        <div class="hidden items-center gap-4 md:flex">
+          <a href="#how-it-works" :class="linkClass">How it works</a>
+          <a href="#pricing" :class="linkClass">Pricing</a>
+          <a href="#questions" :class="linkClass">Questions</a>
+        </div>
         <button v-if="!signedIn" type="button" :class="linkClass" @click="emit('sign-in')">
           Sign In
         </button>
