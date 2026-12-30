@@ -3,18 +3,20 @@ import { __setAirportClientDbForTests } from '../../../shared/airportClientDb'
 import { loadAirportClientDbFixture } from '../../../shared/__tests__/airportTestDb'
 
 const platform = vi.hoisted(() => ({ native: false }))
-const fetchMock = vi.hoisted(() => vi.fn())
+const apiFetchMock = vi.hoisted(() => vi.fn())
 
 vi.mock('~/composables/useCapacitorPlatform', () => ({
   isCapacitorNative: () => platform.native,
 }))
 
-vi.stubGlobal('$fetch', fetchMock)
+vi.mock('~/utils/apiFetch', () => ({
+  apiFetch: apiFetchMock,
+}))
 
 describe('useAirportLookup', () => {
   beforeEach(async () => {
     platform.native = false
-    fetchMock.mockReset()
+    apiFetchMock.mockReset()
     __setAirportClientDbForTests(loadAirportClientDbFixture())
     if (typeof window !== 'undefined') {
       window.localStorage.clear()
@@ -29,20 +31,39 @@ describe('useAirportLookup', () => {
     const info = await lookupAirport('KJFK')
 
     expect(info?.code).toBe('KJFK')
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(apiFetchMock).not.toHaveBeenCalled()
   })
 
-  it('skips API on native when local miss', async () => {
+  it('skips API when allowNetwork is false (import path)', async () => {
     platform.native = true
     const { useAirportLookup } = await import('../useAirportLookup')
     const { lookupAirport } = useAirportLookup()
-    const info = await lookupAirport('ZZZZ')
+    const info = await lookupAirport('ZZZZ', { allowNetwork: false })
     expect(info).toBeNull()
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(apiFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('falls back to API on native when local miss', async () => {
+    platform.native = true
+    apiFetchMock.mockResolvedValue({
+      success: true,
+      data: {
+        code: 'C65',
+        name: 'Plymouth Municipal Airport',
+        latitude: 41.3651,
+        longitude: -86.3005,
+        source: 'US Airport Supplement (OurAirports)',
+      },
+    })
+    const { useAirportLookup } = await import('../useAirportLookup')
+    const { lookupAirport } = useAirportLookup()
+    const info = await lookupAirport('C65')
+    expect(info?.name).toBe('Plymouth Municipal Airport')
+    expect(apiFetchMock).toHaveBeenCalledWith('/api/lookup-airport?code=C65')
   })
 
   it('falls back to API on web when local miss', async () => {
-    fetchMock.mockResolvedValue({
+    apiFetchMock.mockResolvedValue({
       success: true,
       data: {
         code: 'QZZZ',
@@ -56,6 +77,18 @@ describe('useAirportLookup', () => {
     const { lookupAirport } = useAirportLookup()
     const info = await lookupAirport('QZZZ')
     expect(info?.name).toBe('Supplement Field')
-    expect(fetchMock).toHaveBeenCalledWith('/api/lookup-airport?code=QZZZ')
+    expect(apiFetchMock).toHaveBeenCalledWith('/api/lookup-airport?code=QZZZ')
+  })
+
+  it('does not refetch server not-found codes in the same session', async () => {
+    apiFetchMock.mockResolvedValue({
+      success: false,
+      error: 'Airport not found',
+    })
+    const { useAirportLookup } = await import('../useAirportLookup')
+    const { lookupAirport } = useAirportLookup()
+    await lookupAirport('ZZZZ')
+    await lookupAirport('ZZZZ')
+    expect(apiFetchMock).toHaveBeenCalledTimes(1)
   })
 })
