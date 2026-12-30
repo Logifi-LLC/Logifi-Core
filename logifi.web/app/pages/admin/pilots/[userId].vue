@@ -46,8 +46,8 @@ useHead(() => ({
 
 const pageClass = computed(() =>
   isDarkMode.value
-    ? 'min-h-screen overflow-x-hidden bg-gray-950 text-gray-100 font-quicksand'
-    : 'min-h-screen overflow-x-hidden bg-gray-50 text-gray-900 font-quicksand'
+    ? 'min-h-screen overflow-x-hidden bg-gray-950 pb-[env(safe-area-inset-bottom)] text-gray-100 font-quicksand'
+    : 'min-h-screen overflow-x-hidden bg-gray-50 pb-[env(safe-area-inset-bottom)] text-gray-900 font-quicksand'
 )
 const cardClass = computed(() =>
   isDarkMode.value
