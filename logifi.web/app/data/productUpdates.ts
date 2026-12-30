@@ -14,6 +14,21 @@ export type ProductUpdate = {
 
 export const PRODUCT_UPDATES: ProductUpdate[] = [
   {
+    id: '2026-12-flight-map-1-2-0',
+    date: '2026-12-30',
+    title: 'Flight Map and a big cleanup',
+    tagline: "See every route you've flown",
+    summary: 'A new Flight Map, sharper ACARS scans, and a long list of fixes.',
+    bullets: [
+      'New Flight Map shows your flights on a globe, colored like your logbook entries.',
+      'ACARS Scan now reads the flight number and date from the right line.',
+      'Instrument currency counts your recent approaches correctly, and an instrument checkride restores it.',
+      "FLICA imports keep the right year across New Year's.",
+      'Times from imports and LogTen stay exact to the minute.',
+      'If you edit a flight on two devices, Logifi asks before overwriting.',
+    ],
+  },
+  {
     id: '2026-12-exact-minute-times',
     date: '2026-12-15',
     title: 'Exact minute times',
