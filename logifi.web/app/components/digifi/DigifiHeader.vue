@@ -5,9 +5,9 @@
     <div class="mx-auto flex h-20 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
       <NuxtLink
         :to="DIGIFI_HOME_PATH"
-        class="rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange-400"
+        class="rounded focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-orange-400"
       >
-        <DigifiLogo />
+        <DigifiLogo size="header" />
       </NuxtLink>
 
       <nav class="flex items-center gap-1 sm:gap-4" aria-label="Digifi">
@@ -16,7 +16,13 @@
           <a href="#pricing" :class="linkClass">Pricing</a>
           <a href="#questions" :class="linkClass">Questions</a>
         </div>
-        <button v-if="!signedIn" type="button" :class="linkClass" @click="emit('sign-in')">
+        <!-- No room on the narrowest phones. Start Scanning opens the same box, with its Sign In tab. -->
+        <button
+          v-if="!signedIn"
+          type="button"
+          :class="[linkClass, 'max-[359px]:hidden']"
+          @click="emit('sign-in')"
+        >
           Sign In
         </button>
         <button
