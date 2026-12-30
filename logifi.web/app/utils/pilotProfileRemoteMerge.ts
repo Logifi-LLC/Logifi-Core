@@ -210,9 +210,14 @@ export function reconcilePilotProfileWithRemote<T extends PilotProfileCloudField
 ): PilotProfileReconcileResult {
   const localWinsOnClock = opts.localUpdatedAt > opts.remoteUpdatedAt && opts.localUpdatedAt > 0
 
-  if (opts.dirty || localWinsOnClock) {
+  if (opts.dirty) {
     const changed = fillLocalPilotProfileFromRemoteWhereStillDefault(local, remote, defaults)
     return { changed, shouldFlush: true, markClean: false }
+  }
+
+  if (localWinsOnClock) {
+    const changed = mergePilotProfileFromRemoteIntoLocal(local, remote, defaults)
+    return { changed, shouldFlush: false, markClean: true }
   }
 
   const changed = mergePilotProfileFromRemoteIntoLocal(local, remote, defaults)

@@ -38,7 +38,7 @@ import {
   type SimDeviceType,
 } from '~/utils/importSimulator'
 import { sanitizeFlightConditions } from '~/utils/flightConditions'
-import { normalizeDigifiDateCell } from '~/utils/digifiDateNormalize'
+import { isDigifiDateIsoResolved, normalizeDigifiDateCell } from '~/utils/digifiDateNormalize'
 import type { DigifiSpreadYearState } from '~/utils/digifiSpreadYear'
 import {
   customColumnTagsOnRows,
@@ -58,8 +58,11 @@ function generateEntryId(): string {
   return crypto.randomUUID?.() ?? `entry-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 }
 
-function parseDurationCell(val: string | undefined): number | null {
-  return parseImportDuration(val)
+function parseDurationCell(
+  val: string | undefined,
+  exactImportDurations?: boolean
+): number | null {
+  return parseImportDuration(val, exactImportDurations ? { exactMinutes: true } : undefined)
 }
 
 function parseCountCell(val: string | undefined): number | null {
@@ -91,6 +94,8 @@ export interface GridToEntriesOptions {
   defaultYear?: number | null
   /** Known tail → make/model index from existing logbook entries. */
   tailIndex?: AircraftTailIndex
+  /** Preserve H:MM minutes for LogTen handoff (default import still rounds to tenths). */
+  exactImportDurations?: boolean
 }
 
 async function loadTailIndexForImport(userId: string): Promise<AircraftTailIndex> {
@@ -127,7 +132,16 @@ export function builderRowsWithData(columns: BuilderColumn[], rows: BuilderRow[]
 
 /** Build LogEntry[] from grid rows using column mapping. Only includes rows that have at least one non-empty cell. */
 export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
-  const { columns, rows, defaultRole = 'PIC', defaultYear, tailIndex } = options
+  const {
+    columns,
+    rows,
+    defaultRole = 'PIC',
+    defaultYear,
+    tailIndex,
+    exactImportDurations,
+  } = options
+  const parseDuration = (val: string | undefined) =>
+    parseDurationCell(val, exactImportDurations)
   const sortedCols = [...columns].sort((a, b) => a.order - b.order)
   const entries: LogEntry[] = []
   let lastDateIso: string | null = null
@@ -146,6 +160,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
     let registration = ''
     let aircraftCategoryClass = ''
     let remarks = ''
+    let flightNumber: string | null = null
     let flightConditions: string[] = []
     let isSimulator = false
     let simulatorCellValue = ''
@@ -153,7 +168,6 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
     let rowRole = ''
     let trainingElements = ''
     let trainingInstructor = ''
-    let flightNumber = ''
     let dayRaw = ''
     let nightBlank = true
 
@@ -199,7 +213,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
           const ccVal = (col as { categoryClassValue?: string }).categoryClassValue
           if (ccVal && val) {
             aircraftCategoryClass = ccVal
-            flightTime.total = parseDurationCell(val) ?? flightTime.total
+            flightTime.total = parseDuration(val) ?? flightTime.total
           } else if (val) {
             aircraftCategoryClass = val.trim()
           }
@@ -229,35 +243,35 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
           if (val) remarks = val
           break
         case 'pic':
-          flightTime.pic = parseDurationCell(val) ?? flightTime.pic
+          flightTime.pic = parseDuration(val) ?? flightTime.pic
           break
         case 'sic':
-          flightTime.sic = parseDurationCell(val) ?? flightTime.sic
+          flightTime.sic = parseDuration(val) ?? flightTime.sic
           break
         case 'dualR':
-          flightTime.dual = parseDurationCell(val) ?? flightTime.dual
+          flightTime.dual = parseDuration(val) ?? flightTime.dual
           break
         case 'solo':
-          flightTime.solo = parseDurationCell(val) ?? flightTime.solo
+          flightTime.solo = parseDuration(val) ?? flightTime.solo
           break
         case 'night':
           if (val) nightBlank = false
-          flightTime.night = parseDurationCell(val) ?? flightTime.night
+          flightTime.night = parseDuration(val) ?? flightTime.night
           break
         case 'nvg':
-          flightTime.nvg = parseDurationCell(val) ?? flightTime.nvg
+          flightTime.nvg = parseDuration(val) ?? flightTime.nvg
           break
         case 'actual':
-          flightTime.actualInstrument = parseDurationCell(val) ?? flightTime.actualInstrument
+          flightTime.actualInstrument = parseDuration(val) ?? flightTime.actualInstrument
           break
         case 'hood':
-          flightTime.simulatedInstrument = parseDurationCell(val) ?? flightTime.simulatedInstrument
+          flightTime.simulatedInstrument = parseDuration(val) ?? flightTime.simulatedInstrument
           break
         case 'dualG':
-          flightTime.dualGiven = parseDurationCell(val) ?? flightTime.dualGiven
+          flightTime.dualGiven = parseDuration(val) ?? flightTime.dualGiven
           break
         case 'xc':
-          flightTime.crossCountry = parseDurationCell(val) ?? flightTime.crossCountry
+          flightTime.crossCountry = parseDuration(val) ?? flightTime.crossCountry
           break
         case 'dayLandings':
           performance.dayLandings = parseCountCell(val) ?? performance.dayLandings
@@ -278,7 +292,7 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
           if (val) trainingInstructor = val
           break
         case 'total':
-          flightTime.total = parseDurationCell(val) ?? flightTime.total
+          flightTime.total = parseDuration(val) ?? flightTime.total
           break
         default:
           break
@@ -291,15 +305,10 @@ export function gridToEntries(options: GridToEntriesOptions): LogEntry[] {
         ? defaultYear
         : new Date().getFullYear()
     date = normalizeDateWithRollover(date, defaultYear, lastDateIso, spreadYear)
-    if (!date) {
-      // Fallback to today's date in LOCAL calendar (not UTC to avoid timezone shifts)
-      const now = new Date()
-      const year = now.getFullYear()
-      const month = String(now.getMonth() + 1).padStart(2, '0')
-      const day = String(now.getDate()).padStart(2, '0')
-      date = `${year}-${month}-${day}`
+    if (rawDateStr.trim() && !isDigifiDateIsoResolved(date)) {
+      date = ''
     }
-    if (rawDateStr.trim()) {
+    if (rawDateStr.trim() && isDigifiDateIsoResolved(date)) {
       lastDateIso = date
 
       // If the user entered a two-digit year (MM/DD/YY) and it changed the year
@@ -459,7 +468,7 @@ export async function validateOnly(
 ): Promise<ValidateOnlyResult> {
   const result: ValidateOnlyResult = { valid: false, errors: [] }
   const { validateEntry } = useValidation()
-  const { isAuthenticated, user } = useAuth()
+  const { isAuthenticated, user, getAccessToken } = useAuth()
 
   const tailIndex =
     isAuthenticated.value && user.value
@@ -672,7 +681,8 @@ function runLogbookBuilderImportBatchSideEffects(
 
 function runLogbookBuilderDigifiLearningSideEffects(
   grid: ReturnType<typeof useLogbookBuilderGrid>,
-  userId: string
+  userId: string,
+  getAccessToken: () => string | null
 ): void {
   void persistDigifiCorrectionFeedback(grid, userId).catch((error) => {
     console.warn('[digifi] failed to persist correction feedback', error)
@@ -688,8 +698,11 @@ function runLogbookBuilderDigifiLearningSideEffects(
     grid.columns.value
   )
   if (Object.keys(columnCorrections).length > 0) {
+    const token = getAccessToken()
+    if (!token) return
     void apiFetch('/api/digifi/scan-events/import-corrections', {
       method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
       body: {
         spreadId: grid.spreadId.value,
         columnCorrections,
@@ -727,7 +740,7 @@ export async function runValidateAndImport(
 ): Promise<ValidateAndImportResult> {
   const result: ValidateAndImportResult = { imported: 0, errors: [] }
   const { validateEntry } = useValidation()
-  const { isAuthenticated, user } = useAuth()
+  const { isAuthenticated, user, getAccessToken } = useAuth()
 
   const tailIndex =
     isAuthenticated.value && user.value
@@ -750,6 +763,28 @@ export async function runValidateAndImport(
   if (!isAuthenticated.value || !user.value) {
     result.errors.push({ rowIndex: -1, message: 'Please sign in to import entries.' })
     return result
+  }
+
+  const spreadId = grid.spreadId.value
+  if (spreadId) {
+    await initIndexedDB()
+    const priorEntries = await getAllEntriesFromIndexedDB(user.value.id)
+    const alreadyImportedSpread = priorEntries.some((e) => {
+      const meta = e.importMetadata as { spreadId?: string } | null | undefined
+      return (
+        e.importSource === 'logbook_builder' &&
+        typeof meta?.spreadId === 'string' &&
+        meta.spreadId === spreadId
+      )
+    })
+    if (alreadyImportedSpread) {
+      result.errors.push({
+        rowIndex: -1,
+        message:
+          'This spread was already imported. Start a new spread before importing these rows again.',
+      })
+      return result
+    }
   }
 
   const digifiBlockers = grid.getDigifiImportBlockers?.() ?? []
@@ -780,16 +815,15 @@ export async function runValidateAndImport(
   const savedRows = new Set<BuilderRow>()
 
   for (const [index, entry] of entries.entries()) {
-    const entryToStore: LogEntry = {
-      ...entry,
-      isImported: true,
-      importSource: 'logbook_builder',
-      originalEntryDate: entry.date,
-      importMetadata: { importedAt },
-    }
-    const dbEntry = buildLogbookBuilderDbRow(entry, userId, null, importedAt)
-
     try {
+      const entryToStore: LogEntry = {
+        ...entry,
+        isImported: true,
+        importSource: 'logbook_builder',
+        originalEntryDate: entry.date,
+        importMetadata: { importedAt, spreadId: grid.spreadId.value },
+      }
+      const dbEntry = buildLogbookBuilderDbRow(entry, userId, null, importedAt)
       await saveEntryToIndexedDB(entryToStore, userId)
       await addToQueue('insert', entry.id, dbEntry, userId)
       queuedEntryIds.push(entry.id)
@@ -806,7 +840,7 @@ export async function runValidateAndImport(
     await ensureCustomColumnTagPresets(userId, grid.columns.value, grid.rows.value)
     runLogbookBuilderImportBatchSideEffects(userId, queuedEntryIds, result.imported)
     if (result.errors.length === 0) {
-      runLogbookBuilderDigifiLearningSideEffects(grid, userId)
+      runLogbookBuilderDigifiLearningSideEffects(grid, userId, getAccessToken)
       grid.clearGrid()
       clearBuilderDraft(userId)
     } else {

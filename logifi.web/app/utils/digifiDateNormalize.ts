@@ -30,10 +30,7 @@ export function normalizeDigifiDateCell(
   if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)) {
     const parts = parseDigifiIsoDateParts(s)
     if (!parts) return s
-    if (lockedYear != null) {
-      return formatDigifiIsoDate(resolveYear(parts.m, parts.d, lockedYear), parts.m, parts.d)
-    }
-    return s
+    return formatDigifiIsoDate(parts.y, parts.m, parts.d)
   }
 
   const slashParts = s.split(/[/-]/).map((p) => p.trim())
@@ -50,9 +47,6 @@ export function normalizeDigifiDateCell(
     const yRaw = slashParts[2]
     const parsedY = parseInt(yRaw, 10)
     if (Number.isFinite(m) && Number.isFinite(d) && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      if (lockedYear != null) {
-        return formatDigifiIsoDate(resolveYear(m, d, lockedYear), m, d)
-      }
       let y: number
       if (!Number.isFinite(parsedY)) {
         y = year
@@ -66,6 +60,8 @@ export function normalizeDigifiDateCell(
         }
       } else if (parsedY >= 1000) {
         y = parsedY
+      } else if (lockedYear != null) {
+        y = resolveYear(m, d, lockedYear)
       } else {
         y = year
       }
@@ -73,6 +69,15 @@ export function normalizeDigifiDateCell(
     }
   }
   return s
+}
+
+/** True when a Digifi date cell normalized to a canonical YYYY-MM-DD calendar day. */
+export function isDigifiDateIsoResolved(value: string): boolean {
+  const trimmed = (value || '').trim()
+  if (!trimmed) return false
+  const parts = parseDigifiIsoDateParts(trimmed)
+  if (!parts) return false
+  return formatDigifiIsoDate(parts.y, parts.m, parts.d) === trimmed
 }
 
 export function normalizeDigifiCellDate(

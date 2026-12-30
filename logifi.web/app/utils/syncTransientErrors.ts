@@ -1,11 +1,15 @@
 /** Shared classification for offline sync / remote mutation fallbacks. */
 
-function errorMessage(error: unknown): string {
+export function syncErrorMessage(error: unknown): string {
   if (!error) return ''
   if (typeof error === 'string') return error
   if (error instanceof Error) return error.message
   const rec = error as { message?: string }
   return typeof rec.message === 'string' ? rec.message : String(error)
+}
+
+function errorMessage(error: unknown): string {
+  return syncErrorMessage(error)
 }
 
 function errorCode(error: unknown): string | undefined {
@@ -70,7 +74,26 @@ export function isTransientSyncError(error: unknown): boolean {
   return message.length === 0
 }
 
+/** Persist HTTP status in queue lastError so retries stay transient after max retries. */
+export function formatSyncQueueError(error: unknown): string {
+  const message = errorMessage(error)
+  const status = errorStatus(error)
+  if (status != null) return `[http:${status}] ${message}`
+  return message
+}
+
+function httpStatusFromQueueError(lastError: string): number | undefined {
+  const match = lastError.match(/^\[http:(\d{3})\]\s*/)
+  if (!match) return undefined
+  const status = Number(match[1])
+  return Number.isFinite(status) ? status : undefined
+}
+
 export function isTransientSyncErrorMessage(lastError?: string): boolean {
   if (!lastError) return true
+  const status = httpStatusFromQueueError(lastError)
+  if (status != null) {
+    return isTransientSyncError({ status, message: lastError })
+  }
   return isTransientSyncError({ message: lastError })
 }

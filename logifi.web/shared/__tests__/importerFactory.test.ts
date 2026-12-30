@@ -70,6 +70,7 @@ describe('ImporterFactory', () => {
     expect(providerKeyToBridgeSource('foreflight')).toBe('foreflight')
     expect(providerKeyToBridgeSource('myflightbook')).toBe('myflightbook')
     expect(providerKeyToBridgeSource('logten')).toBe('logten')
+    expect(providerKeyToBridgeSource('logifi_native')).toBe('logifi-native')
     expect(providerKeyToBridgeSource('custom_csv')).toBe('generic')
   })
 

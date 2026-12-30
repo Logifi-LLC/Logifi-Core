@@ -7,8 +7,10 @@ import {
   correctionsFromRows,
   correctionsPayload,
   isPdfMime,
+  emptyPlatEditorRow,
   nextReviewPageId,
   pageNoteFromCorrections,
+  platEditorRowPublishIssues,
   periodDeltaLabel,
   rowsFromExtracted,
   seriesValues,
@@ -90,6 +92,14 @@ describe('plat ops view helpers', () => {
     })
     expect(rowsFromExtracted(packed)[0]?.note).toBe('Check tail number')
     expect(pageNoteFromCorrections(packed)).toBe('Blurry date column')
+
+    const withGrid = correctionsPayload(
+      [{ ...legacy[0]!, note: 'Check tail number' }],
+      'Blurry date column',
+      { cells: [{ 'col-date': '06/15' }], tags: [[]], layout: { name: 'Paper' }, year: 2024 }
+    )
+    expect(withGrid.grid?.cells[0]?.['col-date']).toBe('06/15')
+    expect(rowsFromExtracted(withGrid)[0]?.note).toBe('Check tail number')
   })
 
   it('builds analytics range dates, sparkline points, and period deltas', () => {
@@ -144,5 +154,25 @@ describe('plat ops view helpers', () => {
     expect(adminPage).toContain('jobSections.completed')
     expect(adminPage).toContain('Completed (')
     expect(jobCard).toContain('View Logbook')
+  })
+
+  it('flags blank date, tail, and destination on the editor before publish', () => {
+    expect(
+      platEditorRowPublishIssues({
+        ...emptyPlatEditorRow(),
+        aircraft: 'C172',
+        departure: 'KAAA',
+      })
+    ).toEqual(['Date is required', 'Tail is required', 'Destination is required'])
+    expect(
+      platEditorRowPublishIssues({
+        ...emptyPlatEditorRow(),
+        date: '2024-06-15',
+        aircraft: 'C172',
+        registration: 'N1',
+        departure: 'KAAA',
+        destination: 'KBBB',
+      })
+    ).toEqual([])
   })
 })

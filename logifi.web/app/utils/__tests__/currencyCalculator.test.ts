@@ -411,11 +411,11 @@ describe('currencyCalculator', () => {
   })
 
   describe('calculateInstrumentCurrency', () => {
-    it('should return expired status when no instrument entries provided', () => {
+    it('should return missing status when no instrument entries provided', () => {
       const result = calculateInstrumentCurrency([])
       
       expect(result.isCurrent).toBe(false)
-      expect(result.status).toBe('expired')
+      expect(result.status).toBe('missing')
     })
 
     it('should return current status when instrument requirement is met', () => {
@@ -589,16 +589,190 @@ describe('currencyCalculator', () => {
         const result = calculateInstrumentCurrency([instrumentPack('2025-06-10')], new Date(2025, 5, 15))
         expect(result.isCurrent).toBe(true)
       })
+
+      // The prior-history lookup is one level only. #366 made it recursive, which
+      // carried one old lapse forward forever. The first batch after the lapse
+      // still needs an IPC; a later batch is compared with the preceding one.
+      it('checks a lapse against the immediately preceding instrument experience', () => {
+        const base = [instrumentPack('2024-01-10')]
+        const afterGrace = calculateInstrumentCurrency(
+          [...base, instrumentPack('2026-03-10')],
+          new Date(2026, 2, 11)
+        )
+        expect(afterGrace.needsIpc).toBe(true)
+        expect(afterGrace.isCurrent).toBe(false)
+
+        const secondBatch = calculateInstrumentCurrency(
+          [...base, instrumentPack('2026-03-10'), instrumentPack('2026-06-10')],
+          new Date(2026, 5, 11)
+        )
+        expect(secondBatch.needsIpc).toBe(false)
+        expect(secondBatch.isCurrent).toBe(true)
+      })
+
+      it('is current with continuous recent flying after a lapse years ago', () => {
+        const flight = (date: string) => instrumentPack(date, {
+          performance: {
+            dayTakeoffs: 0,
+            dayLandings: 0,
+            nightTakeoffs: null,
+            nightLandings: null,
+            approachCount: 3,
+            holdingProcedures: 1,
+          },
+        })
+        const entries = [
+          instrumentPack('2022-10-10'),
+          ...['2024-03-10', '2024-09-10', '2025-03-10', '2025-09-10', '2026-03-10'].map((date) => instrumentPack(date)),
+          ...['2026-08-10', '2026-09-10', '2026-10-10', '2026-11-10', '2026-12-10'].map(flight),
+        ]
+        const result = calculateInstrumentCurrency(entries, new Date(2026, 11, 15))
+        expect(result.isCurrent).toBe(true)
+        expect(result.status).toBe('current')
+        expect(result.needsIpc).toBe(false)
+        expect(result.approaches).toBeGreaterThanOrEqual(6)
+        expect(result.holdingProcedures).toBeGreaterThan(0)
+      })
+
+      it('is current when all repeated flying is within the last six months after an old lapse', () => {
+        const entries = [
+          instrumentPack('2022-10-10'),
+          ...['2026-08-10', '2026-10-10', '2026-12-10'].map((date) => instrumentPack(date)),
+        ]
+        const result = calculateInstrumentCurrency(entries, new Date(2026, 11, 15))
+        expect(result.isCurrent).toBe(true)
+        expect(result.needsIpc).toBe(false)
+      })
+
+      it('still needs an IPC after a recent lapse past grace without an IPC or Checkride', () => {
+        // 2025-08-10: current through 2026-02-28, grace through 2026-08-31.
+        const base = [
+          instrumentPack('2025-08-10'),
+          instrumentPack('2026-12-10'),
+        ]
+        for (const extra of [
+          [],
+          [createTestEntry({ date: '2026-12-01', tags: ['Flight Review'] })],
+          [createTestEntry({ date: '2026-12-01', remarks: 'Checkride' })],
+          [createTestEntry({ date: '2026-12-20', tags: ['Checkride'] })],
+        ]) {
+          const result = calculateInstrumentCurrency([...base, ...extra], new Date(2026, 11, 15))
+          expect(result.isCurrent).toBe(false)
+          expect(result.status).toBe('expired')
+          expect(result.needsIpc).toBe(true)
+        }
+      })
+
+      function instrumentTime(field: 'actualInstrument' | 'simulatedInstrument', value: number): LogEntry['flightTime'] {
+        return { ...createTestEntry({}).flightTime, [field]: value }
+      }
+
+      function instrumentPerformance(approaches: number, holding: number): LogEntry['performance'] {
+        return {
+          dayTakeoffs: 0,
+          dayLandings: 0,
+          nightTakeoffs: null,
+          nightLandings: null,
+          approachCount: approaches,
+          holdingProcedures: holding,
+        }
+      }
+
+      const checkrideCases: [string, Partial<LogEntry>][] = [
+        ['Checkride', { performance: instrumentPerformance(1, 0) }],
+        ['checkride', { performance: instrumentPerformance(0, 1) }],
+        [' CHECKRIDE ', { flightTime: instrumentTime('actualInstrument', 0.5) }],
+        ['Checkride', { flightTime: instrumentTime('simulatedInstrument', 0.5) }],
+      ]
+
+      it.each(checkrideCases)('restores currency after a lapse with a %s tag and instrument content', (tag, content) => {
+        const result = calculateInstrumentCurrency(
+          [
+            instrumentPack('2025-08-10'),
+            createTestEntry({ date: '2026-12-10', tags: [tag], ...content }),
+          ],
+          new Date(2026, 11, 15)
+        )
+        expect(result.isCurrent).toBe(true)
+        expect(result.needsIpc).toBe(false)
+        expect(result.restoredByIpc).toBe(true)
+        expect(result.qualifyingEntries).toHaveLength(1)
+        expectYmd(result.expirationDate, '2027-06-30')
+      })
+
+      const nonInstrumentCheckrides: [string, Partial<LogEntry>][] = [
+        ['no instrument data', { flightConditions: ['VFR'] }],
+        ['zero instrument values', {
+          performance: instrumentPerformance(0, 0),
+          flightTime: instrumentTime('actualInstrument', 0),
+        }],
+        ['only an IFR flight condition', { flightConditions: ['IFR'] }],
+      ]
+
+      it.each(nonInstrumentCheckrides)('does not restore currency after a lapse with a Checkride and %s', (_name, content) => {
+        const result = calculateInstrumentCurrency(
+          [
+            instrumentPack('2025-08-10'),
+            createTestEntry({ date: '2026-12-09', performance: instrumentPerformance(1, 0) }),
+            createTestEntry({ date: '2026-12-10', tags: ['Checkride'], ...content }),
+          ],
+          new Date(2026, 11, 15)
+        )
+        expect(result.isCurrent).toBe(false)
+        expect(result.status).toBe('expired')
+        expect(result.needsIpc).toBe(true)
+        expect(result.restoredByIpc).toBe(false)
+      })
+
+      it('restores currency after a lapse with an IPC tag and no instrument content', () => {
+        const result = calculateInstrumentCurrency(
+          [
+            instrumentPack('2025-08-10'),
+            createTestEntry({ date: '2026-12-10', tags: ['IPC'] }),
+          ],
+          new Date(2026, 11, 15)
+        )
+        expect(result.isCurrent).toBe(true)
+        expect(result.needsIpc).toBe(false)
+        expect(result.restoredByIpc).toBe(true)
+      })
+
+      it('lets later approaches extend currency restored by an instrument Checkride', () => {
+        const result = calculateInstrumentCurrency(
+          [
+            instrumentPack('2024-01-15'),
+            createTestEntry({
+              date: '2025-06-01',
+              tags: ['Checkride'],
+              flightTime: instrumentTime('simulatedInstrument', 1),
+            }),
+            instrumentPack('2025-11-10'),
+          ],
+          new Date(2026, 2, 1)
+        )
+        expect(result.isCurrent).toBe(true)
+        expectYmd(result.expirationDate, '2026-05-31')
+      })
+    })
+
+    it('shows missing (not needs IPC) when the logbook has no IFR history', () => {
+      const vfrOnly = [createTestEntry({ date: '2026-12-01' })]
+      const result = calculateInstrumentCurrency(vfrOnly, new Date(2026, 11, 28))
+      expect(result.status).toBe('missing')
+      expect(result.needsIpc).toBe(false)
+      expect(formatCurrencyChip('instrument', result)).toBe('No IFR logged')
     })
 
     it('does not treat IPC in remarks as an IPC', () => {
       const entries = [
+        instrumentPack('2023-08-10'),
         createTestEntry({
-          date: '2024-03-10',
+          date: '2025-02-15',
           remarks: 'Completed IPC with examiner',
+          flightConditions: ['IFR'],
         }),
       ]
-      const result = calculateInstrumentCurrency(entries, new Date(2024, 3, 1))
+      const result = calculateInstrumentCurrency(entries, new Date(2025, 1, 20))
       expect(result.isCurrent).toBe(false)
       expect(result.restoredByIpc).toBeFalsy()
       expect(result.needsIpc).toBe(true)

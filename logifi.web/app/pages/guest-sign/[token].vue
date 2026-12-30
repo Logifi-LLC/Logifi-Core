@@ -27,6 +27,9 @@ type SessionResponse = {
     destination: string | null
     registration: string | null
     aircraftMakeModel: string | null
+    dual: number | null
+    total: number | null
+    dataHash: string | null
   } | null
 }
 
@@ -149,6 +152,9 @@ async function submitSignature(): Promise<void> {
     form.append('guestName', guestName.value.trim())
     form.append('guestCertificate', guestCertificate.value.trim())
     form.append('guestCertificateExpiration', guestCertificateExpiration.value.trim())
+    if (session.value?.entry?.dataHash) {
+      form.append('expectedDataHash', session.value.entry.dataHash)
+    }
     form.append('signature', blob, 'signature.png')
 
     await apiFetch('/api/guest-sign/complete', {
@@ -217,6 +223,14 @@ onBeforeUnmount(() => {
           <p class="text-slate-400 text-xs">
             {{ session.entry.registration || '—' }}
             <span v-if="session.entry.aircraftMakeModel"> · {{ session.entry.aircraftMakeModel }}</span>
+          </p>
+          <p
+            v-if="session.entry.dual != null || session.entry.total != null"
+            class="text-slate-300"
+          >
+            <span v-if="session.entry.dual != null">Dual {{ session.entry.dual }}</span>
+            <span v-if="session.entry.dual != null && session.entry.total != null"> </span>
+            <span v-if="session.entry.total != null">Total {{ session.entry.total }}</span>
           </p>
         </div>
 

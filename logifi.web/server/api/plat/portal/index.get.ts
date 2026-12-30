@@ -7,6 +7,7 @@ import {
 } from '../../../utils/platUpload'
 import { pickPlatPortalSession, summarizePlatPortalPages } from '../../../utils/platPortal'
 import { loadOwnedPlatPortalSessions, requirePlatPortalUser } from '../../../utils/platPortalAuth'
+import { platOwnedStorageTarget } from '../../../utils/platStorageGuard'
 
 export default defineEventHandler(async (event) => {
   const { userId, service } = await requirePlatPortalUser(event)
@@ -22,6 +23,7 @@ export default defineEventHandler(async (event) => {
     .eq('user_id', userId)
     .eq('session_id', session.id)
     .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
 
   if (error) {
     console.error('[plat-portal] page list failed:', error.message)
@@ -35,6 +37,7 @@ export default defineEventHandler(async (event) => {
     .eq('user_id', userId)
     .eq('session_id', session.id)
     .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
 
   if (documentsError) {
     console.error('[plat-portal] document list failed:', documentsError.message)
@@ -44,9 +47,12 @@ export default defineEventHandler(async (event) => {
   const signedDocuments = await Promise.all(
     (documentRows ?? []).map(async (doc) => {
       const bucket = doc.storage_bucket || PLAT_DOCUMENTS_BUCKET
-      const { data: signed } = await service.storage
-        .from(bucket)
-        .createSignedUrl(doc.storage_path, 600, { download: doc.file_name })
+      const owned = platOwnedStorageTarget(userId, bucket, doc.storage_path)
+      const { data: signed } = owned
+        ? await service.storage
+            .from(bucket)
+            .createSignedUrl(doc.storage_path, 600, { download: doc.file_name })
+        : { data: null }
       return {
         id: doc.id,
         file_name: doc.file_name,
@@ -61,9 +67,11 @@ export default defineEventHandler(async (event) => {
 
   const signedPages = await Promise.all(
     rows.map(async (page) => {
-      const { data: signed } = await service.storage
-        .from(page.storage_bucket || PLAT_UPLOAD_BUCKET)
-        .createSignedUrl(page.storage_path, 600)
+      const bucket = page.storage_bucket || PLAT_UPLOAD_BUCKET
+      const owned = platOwnedStorageTarget(userId, bucket, page.storage_path)
+      const { data: signed } = owned
+        ? await service.storage.from(bucket).createSignedUrl(page.storage_path, 600)
+        : { data: null }
       return {
         id: page.id,
         page_number: page.page_number,

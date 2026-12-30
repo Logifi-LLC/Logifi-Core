@@ -58,7 +58,7 @@ export function shouldClearStoredReferral(result: {
   attributed: boolean
   reason?: string
 }): boolean {
-  if (result.reason === 'self') return false
+  if (result.reason === 'self' || result.reason === 'rate_limited') return false
   return result.attributed || Boolean(result.reason)
 }
 

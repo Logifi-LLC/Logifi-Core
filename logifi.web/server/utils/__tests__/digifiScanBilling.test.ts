@@ -13,8 +13,8 @@ vi.mock('../creditsBalance', () => ({
 }))
 
 describe('shouldDeferDigifiSpreadBilling', () => {
-  it('defers billing for two-page left scans only', () => {
-    expect(shouldDeferDigifiSpreadBilling('two-page', 'left')).toBe(true)
+  it('never defers billing, including two-page left', () => {
+    expect(shouldDeferDigifiSpreadBilling('two-page', 'left')).toBe(false)
     expect(shouldDeferDigifiSpreadBilling('two-page', 'right')).toBe(false)
     expect(shouldDeferDigifiSpreadBilling('single', 'left')).toBe(false)
     expect(shouldDeferDigifiSpreadBilling('single', 'right')).toBe(false)
@@ -42,7 +42,10 @@ describe('finalizeDigifiScanBilling', () => {
     expect(linkSpreadChargeToScanSession).not.toHaveBeenCalled()
   })
 
-  it('does not charge two-page left page until right page completes', async () => {
+  it('charges two-page left on first persist success', async () => {
+    consumeCreditForSpread.mockResolvedValue({ ok: true, charged: true, balance: 3 })
+    linkSpreadChargeToScanSession.mockResolvedValue(undefined)
+
     const result = await finalizeDigifiScanBilling({} as never, 'user-1', {
       spreadId: '550e8400-e29b-41d4-a716-446655440000',
       layout: 'two-page',
@@ -52,8 +55,11 @@ describe('finalizeDigifiScanBilling', () => {
       fallbackBalance: 4,
     })
 
-    expect(result).toEqual({ ok: true, charged: false, balance: 4 })
-    expect(consumeCreditForSpread).not.toHaveBeenCalled()
+    expect(result).toEqual({ ok: true, charged: true, balance: 3 })
+    expect(consumeCreditForSpread).toHaveBeenCalledWith({} as never, 'user-1', {
+      spreadId: '550e8400-e29b-41d4-a716-446655440000',
+      layout: 'two-page',
+    })
   })
 
   it('charges only after successful session persist', async () => {
@@ -82,7 +88,7 @@ describe('finalizeDigifiScanBilling', () => {
     )
   })
 
-  it('does not link session when spread was already charged', async () => {
+  it('still links the session when the spread was already reserved', async () => {
     consumeCreditForSpread.mockResolvedValue({ ok: true, charged: false, balance: 3 })
 
     await finalizeDigifiScanBilling({} as never, 'user-1', {
@@ -95,6 +101,11 @@ describe('finalizeDigifiScanBilling', () => {
     })
 
     expect(consumeCreditForSpread).toHaveBeenCalled()
-    expect(linkSpreadChargeToScanSession).not.toHaveBeenCalled()
+    expect(linkSpreadChargeToScanSession).toHaveBeenCalledWith(
+      {} as never,
+      'user-1',
+      '550e8400-e29b-41d4-a716-446655440000',
+      'scan-2'
+    )
   })
 })

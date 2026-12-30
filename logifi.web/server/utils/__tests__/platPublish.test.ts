@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   collectImportedPlatPageIds,
   mapPlatRowToLogEntry,
+  preparePlatPagePublish,
   selectPagesToPublish,
   verifiedRowsForPage,
 } from '../platPublish'
@@ -272,6 +275,36 @@ describe('admin publish idempotency', () => {
     })
     expect(missing?.aircraft_category_class).toBe('ASEL')
 
+    const jet = mapPlatRowToLogEntry({
+      userId: PAGE.user_id,
+      pageId: PAGE.id,
+      batchId: '66666666-6666-4666-8666-666666666666',
+      row: {
+        date: '2024-06-15',
+        aircraft_make_model: 'B737',
+        registration: 'N737FICT',
+        departure: 'KAAA',
+        destination: 'KBBB',
+        flight_time: { total: 1.2 },
+      },
+    })
+    expect(jet?.aircraft_category_class).toBe('AMEL')
+
+    const unknownType = mapPlatRowToLogEntry({
+      userId: PAGE.user_id,
+      pageId: PAGE.id,
+      batchId: '66666666-6666-4666-8666-666666666666',
+      row: {
+        date: '2024-06-15',
+        aircraft_make_model: 'Lancair',
+        registration: 'N1EX',
+        departure: 'KAAA',
+        destination: 'KBBB',
+        flight_time: { total: 1.2 },
+      },
+    })
+    expect(unknownType).toBeNull()
+
     const multi = mapPlatRowToLogEntry({
       userId: PAGE.user_id,
       pageId: PAGE.id,
@@ -287,5 +320,55 @@ describe('admin publish idempotency', () => {
       },
     })
     expect(multi?.aircraft_category_class).toBe('AMEL')
+  })
+
+  it('refuses a page when any row is missing required fields', () => {
+    const prepared = preparePlatPagePublish({
+      ...PAGE,
+      worker_corrections: [
+        PAGE.worker_corrections[0],
+        {
+          date: '2024-06-16',
+          aircraft_make_model: 'C172',
+          registration: '',
+          departure: 'KAAA',
+          destination: '',
+        },
+      ],
+    })
+    expect(prepared.entries).toEqual([])
+    expect(prepared.errors.some((message) => message.includes('Row 2'))).toBe(true)
+  })
+
+  it('allows a simulator row without airports using a placeholder', () => {
+    const insert = mapPlatRowToLogEntry({
+      userId: PAGE.user_id,
+      pageId: PAGE.id,
+      batchId: '66666666-6666-4666-8666-666666666666',
+      row: {
+        date: '2024-06-15',
+        aircraft_make_model: 'FTD',
+        logbook_type: 'simulator',
+        aircraft_category_class: 'ASEL',
+        flight_time: { total: 1.2, ftd: 1.2 },
+      },
+    })
+    expect(insert).toMatchObject({
+      registration: 'SIM',
+      departure: 'SIM',
+      destination: 'SIM',
+      logbook_type: 'simulator',
+    })
+    expect(insert?.flight_time).toMatchObject({ ftd: 1.2 })
+  })
+
+  it('publishes through publish_plat_page and emails only when the session is complete', () => {
+    const source = readFileSync(
+      resolve(__dirname, '../../api/admin/plat/publish.post.ts'),
+      'utf8'
+    )
+    expect(source).toContain("rpc('publish_plat_page'")
+    expect(source).toContain('platPublishCompletion')
+    expect(source).toContain('preparePlatPagePublish')
   })
 })

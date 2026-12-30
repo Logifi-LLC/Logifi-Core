@@ -3,7 +3,7 @@ import { platDeliveryPacketReady } from './platPilotFacing'
 
 export function normalizePlatCategoryClass(value: string | null | undefined): string {
   const raw = (value ?? '').trim()
-  if (!raw) return 'ASEL'
+  if (!raw) return ''
   return normalizeCategoryClassLabel(raw) || raw
 }
 
@@ -26,6 +26,9 @@ export type PlatEditorRow = {
   dualGiven?: string
   solo?: string
   nvg?: string
+  ffs?: string
+  ftd?: string
+  atd?: string
   approaches?: string
   remarks: string
   note: string
@@ -126,6 +129,9 @@ export function emptyPlatEditorRow(): PlatEditorRow {
     dualGiven: '',
     solo: '',
     nvg: '',
+    ffs: '',
+    ftd: '',
+    atd: '',
     approaches: '',
     remarks: '',
     note: '',
@@ -152,14 +158,25 @@ export function pageNoteFromCorrections(value: unknown): string {
   return record ? readText(record, ['pageNote', 'page_note']) : ''
 }
 
-export function correctionsPayload(rows: PlatEditorRow[], pageNote: string): {
+export function correctionsPayload(
+  rows: PlatEditorRow[],
+  pageNote: string,
+  grid?: { cells: Array<Record<string, string>>; tags?: string[][]; layout: unknown; year: number | null } | null
+): {
   rows: Array<Record<string, unknown>>
   pageNote: string
+  grid?: { cells: Array<Record<string, string>>; tags?: string[][]; layout: unknown; year: number | null }
 } {
-  return {
+  const payload: {
+    rows: Array<Record<string, unknown>>
+    pageNote: string
+    grid?: { cells: Array<Record<string, string>>; tags?: string[][]; layout: unknown; year: number | null }
+  } = {
     rows: correctionsFromRows(rows),
     pageNote: pageNote.trim(),
   }
+  if (grid) payload.grid = grid
+  return payload
 }
 
 export function rowsFromExtracted(value: unknown): PlatEditorRow[] {
@@ -200,6 +217,9 @@ export function rowsFromExtracted(value: unknown): PlatEditorRow[] {
         readText(flightTime, ['dualGiven']) || readText(row, ['dualGiven', 'dual_given', 'dualG']),
       solo: readText(flightTime, ['solo']) || readText(row, ['solo']),
       nvg: readText(flightTime, ['nvg']) || readText(row, ['nvg']),
+      ffs: readText(flightTime, ['ffs']) || readText(row, ['ffs']),
+      ftd: readText(flightTime, ['ftd']) || readText(row, ['ftd']),
+      atd: readText(flightTime, ['atd']) || readText(row, ['atd']),
       approaches:
         readText(performance, ['approachCount', 'approaches']) ||
         readText(row, ['approaches', 'approach', 'approach_count', 'approachCount']),
@@ -247,6 +267,9 @@ export function correctionsFromRows(rows: PlatEditorRow[]): Array<Record<string,
     dual_given: numberOrNull(row.dualGiven ?? ''),
     solo: numberOrNull(row.solo ?? ''),
     nvg: numberOrNull(row.nvg ?? ''),
+    ffs: numberOrNull(row.ffs ?? ''),
+    ftd: numberOrNull(row.ftd ?? ''),
+    atd: numberOrNull(row.atd ?? ''),
     approaches: numberOrNull(row.approaches ?? ''),
     remarks: row.remarks,
     note: row.note,
@@ -262,6 +285,9 @@ export function correctionsFromRows(rows: PlatEditorRow[]): Array<Record<string,
       dualGiven: numberOrNull(row.dualGiven ?? ''),
       solo: numberOrNull(row.solo ?? ''),
       nvg: numberOrNull(row.nvg ?? ''),
+      ffs: numberOrNull(row.ffs ?? ''),
+      ftd: numberOrNull(row.ftd ?? ''),
+      atd: numberOrNull(row.atd ?? ''),
     },
     performance: {
       dayLandings: numberOrNull(row.dayLandings),
@@ -284,6 +310,16 @@ export function correctionsFromRows(rows: PlatEditorRow[]): Array<Record<string,
     training_instructor: row.trainingInstructor ?? '',
     flight_number: row.flightNumber ?? '',
   }))
+}
+
+export function platEditorRowPublishIssues(row: PlatEditorRow): string[] {
+  const issues: string[] = []
+  const sim = row.logbookType === 'simulator'
+  if (!row.date.trim()) issues.push('Date is required')
+  if (!row.aircraft.trim()) issues.push('Aircraft is required')
+  if (!sim && !row.registration.trim()) issues.push('Tail is required')
+  if (!sim && !row.destination.trim()) issues.push('Destination is required')
+  return issues
 }
 
 export function nextReviewPageId(

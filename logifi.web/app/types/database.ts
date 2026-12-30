@@ -145,6 +145,58 @@ export type Database = {
           logbook_type?: string | null
         }
       }
+      crew_profiles: {
+        Row: {
+          id: string
+          user_id: string
+          name: string
+          certificate_number: string | null
+          certificate_type: string | null
+          notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          name: string
+          certificate_number?: string | null
+          certificate_type?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          name?: string
+          certificate_number?: string | null
+          certificate_type?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      log_entry_deletions: {
+        Row: {
+          id: string
+          user_id: string
+          entry_id: string
+          deleted_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          entry_id: string
+          deleted_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          entry_id?: string
+          deleted_at?: string
+        }
+      }
       logbook_transfer_requests: {
         Row: {
           id: string
@@ -1074,6 +1126,9 @@ export type Database = {
           layout: string
           default_row_count: number
           columns: Record<string, unknown>
+          tags_column_width: number | null
+          default_import_role: string | null
+          two_page_split_index: number | null
           created_at: string
           updated_at: string
         }
@@ -1084,6 +1139,9 @@ export type Database = {
           layout?: string
           default_row_count?: number
           columns?: Record<string, unknown>
+          tags_column_width?: number | null
+          default_import_role?: string | null
+          two_page_split_index?: number | null
           created_at?: string
           updated_at?: string
         }
@@ -1094,6 +1152,9 @@ export type Database = {
           layout?: string
           default_row_count?: number
           columns?: Record<string, unknown>
+          tags_column_width?: number | null
+          default_import_role?: string | null
+          two_page_split_index?: number | null
           created_at?: string
           updated_at?: string
         }
@@ -1556,6 +1617,24 @@ export type Database = {
         }
         Returns: number
       }
+      service_apply_credit_delta: {
+        Args: {
+          p_user_id: string
+          p_delta: number
+          p_type: string
+          p_description?: string | null
+          p_spread_id?: string | null
+          p_payment_method?: string | null
+          p_reference_id?: string | null
+        }
+        Returns: number
+      }
+      service_reconcile_credits_from_ledger: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: number
+      }
       purge_user_data_for_account_deletion: {
         Args: {
           p_user_id: string
@@ -1618,6 +1697,7 @@ export type Database = {
           p_entry_id: string
           p_instructor_id: string
           p_pin: string
+          p_expected_data_hash?: string | null
         }
         Returns: string
       }
@@ -1632,6 +1712,7 @@ export type Database = {
           p_rendered_body: string
           p_expires_at?: string | null
           p_id?: string | null
+          p_created_at?: string | null
         }
         Returns: string
       }
@@ -1646,6 +1727,7 @@ export type Database = {
           p_rendered_body: string
           p_expires_at?: string | null
           p_id?: string | null
+          p_created_at?: string | null
         }
         Returns: string
       }
@@ -1723,6 +1805,7 @@ export type Database = {
           p_guest_certificate_number: string
           p_guest_certificate_expiration: string
           p_drawn_signature_url: string
+          p_expected_data_hash?: string | null
         }
         Returns: string
       }
@@ -1733,6 +1816,7 @@ export type Database = {
           p_guest_certificate_number: string
           p_guest_certificate_expiration: string
           p_drawn_signature_url: string
+          p_expected_data_hash?: string | null
         }
         Returns: string
       }
@@ -1765,6 +1849,18 @@ export type Database = {
           p_version: number
         }
         Returns: undefined
+      }
+      publish_plat_page: {
+        Args: {
+          p_page_id: string
+          p_batch_id: string
+          p_entries: unknown
+        }
+        Returns: {
+          ok: boolean
+          alreadyImported: boolean
+          importedEntries: number
+        }
       }
     }
   }

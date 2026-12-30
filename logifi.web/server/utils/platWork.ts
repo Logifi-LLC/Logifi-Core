@@ -1,6 +1,7 @@
+import { platPageNumberForSpreadSide } from '../../app/utils/platSpreadCapture'
 import type { PlatformRole } from './platAuth'
 import { isLogifiAdminRole } from './platAuth'
-import { parseOptionalPageNumber } from './platUpload'
+import { parseOptionalPageNumber, parseOptionalSpreadNumber, parsePlatPageSide } from './platUpload'
 
 export const PLAT_PAGE_STATUSES = [
   'uploaded',
@@ -89,6 +90,8 @@ export type PlatPagePatchInput = {
   claim?: unknown
   worker_corrections?: unknown
   page_number?: unknown
+  spread_number?: unknown
+  page_side?: unknown
   status?: unknown
   user_id?: unknown
 }
@@ -143,6 +146,30 @@ export function buildPlatPagePatch(input: {
       return { ok: false, statusCode: 400, statusMessage: 'page_number must be a positive integer' }
     }
     patch.page_number = pageNumber
+  }
+
+  if (input.body.spread_number !== undefined) {
+    const spreadNumber = parseOptionalSpreadNumber(input.body.spread_number)
+    if (spreadNumber === undefined) {
+      return { ok: false, statusCode: 400, statusMessage: 'spread_number must be a positive integer' }
+    }
+    patch.spread_number = spreadNumber
+  }
+
+  if (input.body.page_side !== undefined) {
+    const pageSide = parsePlatPageSide(input.body.page_side)
+    if (pageSide === undefined) {
+      return { ok: false, statusCode: 400, statusMessage: 'page_side must be left, right, or single' }
+    }
+    patch.page_side = pageSide
+  }
+
+  if (
+    typeof patch.spread_number === 'number' &&
+    (patch.page_side === 'left' || patch.page_side === 'right' || patch.page_side === 'single') &&
+    input.body.page_number === undefined
+  ) {
+    patch.page_number = platPageNumberForSpreadSide(patch.spread_number, patch.page_side)
   }
 
   if (input.body.status !== undefined) {

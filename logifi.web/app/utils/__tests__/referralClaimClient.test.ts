@@ -61,5 +61,11 @@ describe('referral claim client', () => {
         { interactive: false }
       )
     ).toBeNull()
+    expect(
+      claimResultMessage(
+        { ok: false, attributed: false, reason: 'rate_limited' },
+        { interactive: true }
+      )
+    ).toBe('Try again in a bit')
   })
 })

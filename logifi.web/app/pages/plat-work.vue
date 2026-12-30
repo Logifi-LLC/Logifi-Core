@@ -13,10 +13,15 @@ import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import {
   applyPlatOcrToGrid,
+  capturePlatGridSnapshot,
+  platGridCellFingerprint,
+  platGridSnapshotFromCorrections,
   platRowsFromBuilderGrid,
+  restorePlatGridSnapshot,
   restorePlatLayoutToGrid,
   restorePlatRowsToGrid,
   serializePlatGridLayout,
+  shouldReapplyPlatSpreadAfterPrefetch,
   type PlatBuilderLayout,
 } from '~/utils/platBuilderLayout'
 import { priorPlatSpreadTotals } from '~/utils/platBuilderTotals'
@@ -29,6 +34,7 @@ import {
 import {
   correctionsPayload,
   pageNoteFromCorrections,
+  platEditorRowPublishIssues,
   rowsFromExtracted,
 } from '~/utils/platOpsView'
 import { createPlatSpreadPrefetchCoordinator } from '~/utils/platSpreadPrefetch'
@@ -101,6 +107,8 @@ const photoOpen = ref(false)
 const notesOpen = ref(false)
 const pageNote = ref('')
 const busy = ref(false)
+const openedSpreadHadOcr = ref(true)
+const openedGridFingerprint = ref('')
 const digifiBusy = ref(false)
 const nextStatus = ref('')
 const message = ref<string | null>(null)
@@ -207,18 +215,25 @@ function hasCachedOcr(index: number): boolean {
 
 function applySpreadToGrid(spread: PlatSpreadGroup<SessionPage>) {
   const page = primaryPage(spread)
+  const snapshot = platGridSnapshotFromCorrections(page?.workerCorrections)
   const corrections = rowsFromExtracted(page?.workerCorrections)
   pageNote.value = pageNoteFromCorrections(page?.workerCorrections)
   notesOpen.value = pageNote.value.trim().length > 0
-  if (corrections.length) {
+  openedSpreadHadOcr.value = Boolean(page?.ocrJson)
+  if (snapshot) {
+    restorePlatGridSnapshot(grid, snapshot)
+  } else if (corrections.length) {
     restorePlatRowsToGrid(grid, corrections)
-    return
-  }
-  if (page?.ocrJson) {
+  } else if (page?.ocrJson) {
     applyPlatOcrToGrid(grid, page.ocrJson)
-    return
+  } else {
+    grid.clearGrid()
   }
-  grid.clearGrid()
+  openedGridFingerprint.value = platGridCellFingerprint(grid.rows.value)
+}
+
+function gridIsDirty(): boolean {
+  return platGridCellFingerprint(grid.rows.value) !== openedGridFingerprint.value
 }
 
 async function saveGridLayout() {
@@ -300,6 +315,10 @@ async function openSpread(index: number) {
 }
 
 async function jumpSpread(index: number) {
+  if (busy.value) return
+  if (gridIsDirty() && typeof window !== 'undefined' && !window.confirm('Leave this spread without saving?')) {
+    return
+  }
   reviewingSpreads.value = true
   sessionComplete.value = platSessionIsComplete(spreads.value)
   await openSpread(index)
@@ -354,17 +373,24 @@ async function loadSession() {
 async function confirmSpread() {
   const spread = currentSpread.value
   if (!spread) return
+  const rows = platRowsFromBuilderGrid(grid)
+  const rowIssues = rows.flatMap((row, index) =>
+    platEditorRowPublishIssues(row).map((issue) => `Row ${index + 1}: ${issue}`)
+  )
+  if (rowIssues.length) {
+    errorMessage.value = rowIssues[0] ?? 'Fix blank date, tail, or destination before confirming'
+    return
+  }
   busy.value = true
   message.value = null
   errorMessage.value = null
   try {
     await saveGridLayout()
-    const rows = platRowsFromBuilderGrid(grid)
     const primary = primaryPage(spread)
     for (const page of spread.pages) {
       const payload =
         page.id === primary?.id
-          ? correctionsPayload(rows, pageNote.value)
+          ? correctionsPayload(rows, pageNote.value, capturePlatGridSnapshot(grid))
           : { rows: [], pageNote: pageNote.value, linkedPrimaryPageId: primary?.id ?? null }
       await apiFetch(`/api/plat/work/pages/${page.id}`, {
         method: 'PATCH',
@@ -387,7 +413,17 @@ async function confirmSpread() {
       await openSpread(spreadIndex.value + 1)
       void coordinator.value?.flush().then(() => {
         nextStatus.value = coordinator.value?.nextStatus() ?? ''
-        if (spreads.value[spreadIndex.value]) applySpreadToGrid(spreads.value[spreadIndex.value]!)
+        const current = spreads.value[spreadIndex.value]
+        if (
+          current &&
+          shouldReapplyPlatSpreadAfterPrefetch({
+            openedWithOcr: openedSpreadHadOcr.value,
+            openedFingerprint: openedGridFingerprint.value,
+            currentFingerprint: platGridCellFingerprint(grid.rows.value),
+          })
+        ) {
+          applySpreadToGrid(current)
+        }
       })
     } else {
       const firstOpen = spreads.value.findIndex((spread) =>
@@ -398,6 +434,34 @@ async function confirmSpread() {
   } catch (error: unknown) {
     errorMessage.value =
       (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not confirm spread'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function savePagePairing(page: SessionPage) {
+  if (page.status === 'imported') return
+  if (!page.spreadNumber || !page.pageSide) {
+    errorMessage.value = 'Set spread number and side'
+    return
+  }
+  busy.value = true
+  errorMessage.value = null
+  message.value = null
+  try {
+    await apiFetch(`/api/plat/work/pages/${page.id}`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: {
+        spread_number: page.spreadNumber,
+        page_side: page.pageSide,
+      },
+    })
+    await loadSession()
+    message.value = 'Pairing saved'
+  } catch (error: unknown) {
+    errorMessage.value =
+      (error as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Could not save pairing'
   } finally {
     busy.value = false
   }
@@ -478,7 +542,11 @@ async function publishSession() {
   publishMessage.value = null
   errorMessage.value = null
   try {
-    const result = await apiFetch<{ importedPages: number; importedEntries: number }>(
+    const result = await apiFetch<{
+      importedPages: number
+      importedEntries: number
+      errors?: Array<{ pageId: string; messages: string[] }>
+    }>(
       '/api/admin/plat/publish',
       {
         method: 'POST',
@@ -487,7 +555,10 @@ async function publishSession() {
       }
     )
     confirmPublish.value = false
-    publishMessage.value = `Published ${result.importedPages} pages and ${result.importedEntries} flights.`
+    const firstError = result.errors?.[0]?.messages[0]
+    publishMessage.value = firstError
+      ? `Published ${result.importedPages} pages and ${result.importedEntries} flights. ${firstError}`
+      : `Published ${result.importedPages} pages and ${result.importedEntries} flights.`
     await loadSession()
     reviewingSpreads.value = false
     sessionComplete.value = true
@@ -663,7 +734,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   :class="btnClass"
-                  :disabled="!canGoPrev"
+                  :disabled="busy || !canGoPrev"
                   @click="jumpSpread(spreadIndex - 1)"
                 >
                   Prev
@@ -672,6 +743,7 @@ onUnmounted(() => {
                   class="min-h-11 min-w-44 rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   :class="isDarkMode ? 'border-white/10 bg-gray-950 text-gray-100' : 'border-gray-200 bg-white text-gray-900'"
                   :value="String(spreadIndex)"
+                  :disabled="busy"
                   @change="jumpSpread(Number(($event.target as HTMLSelectElement).value))"
                 >
                   <option
@@ -685,7 +757,7 @@ onUnmounted(() => {
                 <button
                   type="button"
                   :class="btnClass"
-                  :disabled="!canGoNext"
+                  :disabled="busy || !canGoNext"
                   @click="jumpSpread(spreadIndex + 1)"
                 >
                   Next
@@ -742,6 +814,40 @@ onUnmounted(() => {
                 class="space-y-2"
               >
                 <p class="text-sm">{{ platPageListLabel(page) }} · {{ page.status.replace('_', ' ') }}</p>
+                <div
+                  v-if="page.status !== 'imported'"
+                  class="flex flex-wrap items-end gap-2"
+                >
+                  <label class="block text-xs" :class="muted">
+                    Spread
+                    <input
+                      type="number"
+                      min="1"
+                      :class="inputClass"
+                      :value="page.spreadNumber ?? ''"
+                      :disabled="busy"
+                      @change="page.spreadNumber = Number(($event.target as HTMLInputElement).value) || null"
+                    >
+                  </label>
+                  <label class="block text-xs" :class="muted">
+                    Side
+                    <select
+                      :class="inputClass"
+                      :value="page.pageSide ?? ''"
+                      :disabled="busy"
+                      @change="page.pageSide = ($event.target as HTMLSelectElement).value || null"
+                    >
+                      <option value="">Select</option>
+                      <option value="left">Left</option>
+                      <option value="right">Right</option>
+                      <option value="single">Single</option>
+                    </select>
+                  </label>
+                  <button type="button" :class="btnClass" :disabled="busy" @click="savePagePairing(page)">
+                    Save pair
+                  </button>
+                  <span v-if="!page.spreadNumber || !page.pageSide" class="text-xs" :class="muted">Unpaired</span>
+                </div>
                 <button
                   v-if="page.status !== 'imported' && deleteConfirmId !== page.id"
                   type="button"

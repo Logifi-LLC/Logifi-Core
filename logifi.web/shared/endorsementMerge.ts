@@ -16,7 +16,7 @@ export function mergeRemoteEndorsements(input: {
 }): { merged: EndorsementRow[]; removedIds: string[] } {
   const pendingLocalIds = new Set(
     input.syncQueue
-      .filter((q) => ['request', 'issue', 'import', 'sign'].includes(q.operation))
+      .filter((q) => ['request', 'issue', 'import', 'sign', 'cancel'].includes(q.operation))
       .map((q) => q.endorsementId)
   )
   const localById = new Map(input.localRows.map((r) => [r.id, r]))
@@ -31,10 +31,8 @@ export function mergeRemoteEndorsements(input: {
   for (const local of input.localRows) {
     const remote = remoteById.get(local.id)
     if (!remote) {
-      if (pendingLocalIds.has(local.id) || local.status !== 'cancelled') {
+      if (pendingLocalIds.has(local.id)) {
         merged.set(local.id, local)
-      } else {
-        removedIds.push(local.id)
       }
       continue
     }

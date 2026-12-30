@@ -16,6 +16,7 @@ describe('importFieldMap', () => {
   it('resolves Actual and Hood aliases for instrument time', () => {
     expect(resolveImportNumber({ Actual: '0.5' }, 'actualInstrument')).toBe(0.5)
     expect(resolveImportNumber({ Hood: '1.6' }, 'simulatedInstrument')).toBe(1.6)
+    expect(resolveImportNumber({ XC: '2.0' }, 'crossCountry')).toBe(2)
   })
 
   it('resolves NVG column', () => {

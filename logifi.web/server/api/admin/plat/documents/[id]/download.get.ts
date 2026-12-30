@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { PLAT_DOCUMENTS_BUCKET } from '../../../../../utils/platDocuments'
 import { requireLogifiAdmin } from '../../../../../utils/platAuth'
 import { isUuid } from '../../../../../utils/platUpload'
+import { resolvePlatOwnedStorageOrThrow } from '../../../../../utils/platStorageGuard'
 import { getSupabaseServiceClient } from '../../../../../utils/supabaseService'
 
 export default defineEventHandler(async (event) => {
@@ -18,7 +19,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: row, error } = await service
     .from('plat_documents')
-    .select('id, file_name, storage_bucket, storage_path')
+    .select('id, user_id, file_name, storage_bucket, storage_path')
     .eq('id', id)
     .maybeSingle()
 
@@ -30,7 +31,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Document not found' })
   }
 
-  const bucket = row.storage_bucket || PLAT_DOCUMENTS_BUCKET
+  const bucket = resolvePlatOwnedStorageOrThrow(
+    row.user_id,
+    row.storage_bucket,
+    row.storage_path,
+    PLAT_DOCUMENTS_BUCKET
+  )
   const { data: signed, error: signError } = await service.storage
     .from(bucket)
     .createSignedUrl(row.storage_path, 600, { download: row.file_name })

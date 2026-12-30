@@ -3,6 +3,10 @@ import { computed, onMounted, ref } from 'vue'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import {
+  platPhoneUploadJobsFromNames,
+  runPlatPhoneUploadQueue,
+} from '~/utils/platPhoneUploadQueue'
+import {
   nextPlatCaptureTarget,
   platCaptureHeading,
   platPageListLabel,
@@ -40,6 +44,7 @@ type SignResponse = {
 }
 
 type FileJob = {
+  file: File | null
   name: string
   status: 'queued' | 'uploading' | 'done' | 'error'
   progress: number
@@ -53,7 +58,6 @@ const EXT_TO_MIME: Record<string, string> = {
   webp: 'image/webp',
   heic: 'image/heic',
   heif: 'image/heif',
-  pdf: 'application/pdf',
 }
 
 const ALLOWED_MIME = new Set(Object.values(EXT_TO_MIME))
@@ -190,20 +194,31 @@ function putWithProgress(url: string, file: File, mimeType: string, onProgress: 
   })
 }
 
-async function uploadOne(file: File, target: { spreadNumber: number; pageSide: PlatPageSide; pageNumber: number }) {
+async function uploadOneAt(
+  index: number,
+  file: File,
+  target: { spreadNumber: number; pageSide: PlatPageSide; pageNumber: number }
+) {
   if (!session.value) return
-  const job: FileJob = { name: file.name, status: 'queued', progress: 0, error: null }
-  jobs.value = [...jobs.value, job]
-  const index = jobs.value.length - 1
+  const current = jobs.value[index] ?? {
+    file,
+    name: file.name,
+    status: 'queued' as const,
+    progress: 0,
+    error: null,
+  }
   try {
     if (session.value.uploadedCount >= session.value.maxPhotos) {
       throw new Error('This session is full.')
     }
     const mimeType = mimeForFile(file)
-    if (!ALLOWED_MIME.has(mimeType)) {
-      throw new Error('Unsupported file type.')
+    if (mimeType === 'application/pdf') {
+      throw new Error('PDF is not supported. Photograph or scan each page as JPEG, PNG, WebP, or HEIC.')
     }
-    jobs.value[index] = { ...job, status: 'uploading' }
+    if (!ALLOWED_MIME.has(mimeType)) {
+      throw new Error('Use JPEG, PNG, WebP, or HEIC photos. PDF is not supported.')
+    }
+    jobs.value[index] = { ...current, file, status: 'uploading', error: null }
     const signed = await apiFetch<SignResponse>('/api/plat/upload/sign', {
       method: 'POST',
       body: { token: props.token, mimeType, fileName: file.name, sizeBytes: file.size },
@@ -222,11 +237,12 @@ async function uploadOne(file: File, target: { spreadNumber: number; pageSide: P
         pageSide: target.pageSide,
       },
     })
-    jobs.value[index] = { ...jobs.value[index], status: 'done', progress: 100 }
+    jobs.value[index] = { ...jobs.value[index], file, status: 'done', progress: 100, error: null }
     session.value = await apiFetch<SessionResponse>(`/api/plat/upload/session/${props.token}`)
   } catch (error: unknown) {
     jobs.value[index] = {
       ...jobs.value[index],
+      file,
       status: 'error',
       error: error instanceof Error ? error.message : errorMessage(error, 'Could not upload file.'),
     }
@@ -237,17 +253,44 @@ async function uploadOne(file: File, target: { spreadNumber: number; pageSide: P
 async function uploadFiles(fileList: FileList | null) {
   if (!fileList?.length || !session.value) return
   uploading.value = true
+  const files = Array.from(fileList)
+  const start = jobs.value.length
+  jobs.value = [
+    ...jobs.value,
+    ...platPhoneUploadJobsFromNames(files.map((file) => file.name)).map((job, offset) => ({
+      ...job,
+      file: files[offset] ?? null,
+    })),
+  ]
   let target = {
     spreadNumber: spreadNumber.value,
     pageSide: pageSide.value,
     pageNumber: pageNumber.value,
   }
   try {
-    for (const file of Array.from(fileList)) {
-      await uploadOne(file, target)
+    await runPlatPhoneUploadQueue(files, async (file, offset) => {
+      await uploadOneAt(start + offset, file, target)
       target = nextPlatCaptureTarget(target)
       applyTarget(target)
-    }
+    })
+    resumeFromSession()
+  } finally {
+    uploading.value = false
+  }
+}
+
+async function retryUpload(index: number) {
+  const job = jobs.value[index]
+  if (!job?.file || job.status !== 'error' || !session.value) return
+  uploading.value = true
+  const target = {
+    spreadNumber: spreadNumber.value,
+    pageSide: pageSide.value,
+    pageNumber: pageNumber.value,
+  }
+  try {
+    await uploadOneAt(index, job.file, target)
+    applyTarget(nextPlatCaptureTarget(target))
     resumeFromSession()
   } catch {
     // Job row already shows the error.
@@ -375,7 +418,7 @@ onMounted(() => {
           ref="filesInput"
           class="sr-only"
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
           multiple
           :disabled="uploading || sessionFull"
           @change="onFileChange"
@@ -409,6 +452,15 @@ onMounted(() => {
               <span>{{ job.status }} {{ job.progress }}%</span>
             </div>
             <p v-if="job.error" :class="isDarkMode ? 'text-rose-300' : 'text-rose-600'">{{ job.error }}</p>
+            <button
+              v-if="job.status === 'error'"
+              type="button"
+              :class="btnClass"
+              :disabled="uploading"
+              @click="retryUpload(idx)"
+            >
+              Retry
+            </button>
           </li>
         </ul>
 

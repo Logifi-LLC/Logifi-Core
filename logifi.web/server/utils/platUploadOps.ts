@@ -1,22 +1,36 @@
 import { createError } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../app/types/database'
+import { compressDigifiImage } from './digifiImagePrep'
 import {
   PLAT_UPLOAD_BUCKET,
   buildPlatStoragePath,
   gatePlatUploadSession,
   inferPlatMime,
   isAllowedPlatMime,
+  isPlatHeicMime,
   isAllowedPlatSize,
   isSafePlatStoragePath,
   isUuid,
+  mimeForPlatStoragePath,
   newPlatPageId,
   parseOptionalPageNumber,
   parseOptionalSpreadNumber,
   parsePlatPageSide,
+  platUploadMimeRejectMessage,
 } from './platUpload'
 
 type Service = SupabaseClient<Database>
+
+const HEIC_CONVERT_ERROR = 'Could not convert HEIC. Export as JPEG or PNG and try again.'
+
+export async function convertPlatHeicBytesToJpeg(bytes: Buffer): Promise<Buffer> {
+  const converted = await compressDigifiImage(bytes, 'image/heic')
+  if (!converted.buffer.length) {
+    throw new Error(HEIC_CONVERT_ERROR)
+  }
+  return converted.buffer
+}
 
 export type PlatUploadSessionRow = {
   id: string
@@ -37,7 +51,7 @@ export async function signPlatUploadForSession(
   const sizeBytes = typeof input.sizeBytes === 'number' ? input.sizeBytes : Number(input.sizeBytes)
 
   if (!isAllowedPlatMime(mimeType)) {
-    throw createError({ statusCode: 400, statusMessage: 'Unsupported file type' })
+    throw createError({ statusCode: 400, statusMessage: platUploadMimeRejectMessage(mimeType) })
   }
   if (!isAllowedPlatSize(sizeBytes)) {
     throw createError({ statusCode: 413, statusMessage: 'File too large. Maximum size is 50 MB.' })
@@ -144,6 +158,42 @@ export async function completePlatUploadForSession(
     throw createError({ statusCode: 409, statusMessage: 'Uploaded file was not found' })
   }
 
+  let storedPath = storagePath
+  const uploadedMime = mimeForPlatStoragePath(storagePath)
+  if (uploadedMime === 'application/pdf') {
+    throw createError({ statusCode: 400, statusMessage: platUploadMimeRejectMessage(uploadedMime) })
+  }
+  if (isPlatHeicMime(uploadedMime)) {
+    const { data: blob, error: downloadError } = await service.storage
+      .from(PLAT_UPLOAD_BUCKET)
+      .download(storagePath)
+    if (downloadError || !blob) {
+      console.error('[plat-upload] HEIC download failed:', downloadError?.message)
+      throw createError({ statusCode: 400, statusMessage: HEIC_CONVERT_ERROR })
+    }
+    try {
+      const jpegBytes = await convertPlatHeicBytesToJpeg(Buffer.from(await blob.arrayBuffer()))
+      const jpegPath = buildPlatStoragePath(session.user_id, session.id, pageId, 'image/jpeg')
+      if (!jpegPath) {
+        throw createError({ statusCode: 400, statusMessage: 'Could not build storage path' })
+      }
+      const { error: uploadError } = await service.storage.from(PLAT_UPLOAD_BUCKET).upload(jpegPath, jpegBytes, {
+        contentType: 'image/jpeg',
+        upsert: true,
+      })
+      if (uploadError) {
+        console.error('[plat-upload] JPEG store failed:', uploadError.message)
+        throw createError({ statusCode: 502, statusMessage: 'Could not store converted JPEG' })
+      }
+      await service.storage.from(PLAT_UPLOAD_BUCKET).remove([storagePath])
+      storedPath = jpegPath
+    } catch (error) {
+      if (error && typeof error === 'object' && 'statusCode' in error) throw error
+      console.error('[plat-upload] HEIC convert failed:', error)
+      throw createError({ statusCode: 400, statusMessage: HEIC_CONVERT_ERROR })
+    }
+  }
+
   const { count } = await service
     .from('plat_pages')
     .select('id', { count: 'exact', head: true })
@@ -159,7 +209,7 @@ export async function completePlatUploadForSession(
       user_id: session.user_id,
       session_id: session.id,
       storage_bucket: PLAT_UPLOAD_BUCKET,
-      storage_path: storagePath,
+      storage_path: storedPath,
       page_number: pageNumber,
       spread_number: spreadNumber,
       page_side: pageSide,

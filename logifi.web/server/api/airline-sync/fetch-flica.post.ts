@@ -17,13 +17,13 @@ import {
 import {
   filterAirlineLegsWithStats,
   overlayFlicaPairingLegs,
-  parseFlicaSchedule,
+  parseFlicaScheduleMonthPages,
   summarizeFlicaHtml,
   FLICA_DEFAULT_NOW_ZONE,
 } from '../../utils/flicaParse'
 import {
   fetchFlicaPairingOverlays,
-  fetchScheduleHtml,
+  fetchFlicaScheduleMonthPages,
   loginFlica,
   FlicaClientError,
   type FlicaSession,
@@ -38,6 +38,7 @@ import {
 import { unsealSecret, SecretBoxError } from '../../utils/secretBox'
 import type { FcvMappedEntry } from '../../utils/fcvMap'
 import { normalizeCalendarYmd } from '../../../shared/localCalendarDate'
+import { reportPilotImpactHttpFailure } from '../../utils/sentryPilotImpact'
 
 interface FetchFlicaBody {
   dateFrom?: string
@@ -305,6 +306,7 @@ export default defineEventHandler(async (event) => {
 
   if (loadErr) {
     console.error('flica_integrations load failed:', loadErr)
+    reportPilotImpactHttpFailure('flica_autofi', 'Autofi FLICA integration load failed', 500, userId)
     throw createError({ statusCode: 500, statusMessage: 'Failed to load FLICA connection' })
   }
   if (!integration) {
@@ -319,11 +321,23 @@ export default defineEventHandler(async (event) => {
     password = unsealSecret(integration.password_ciphertext, integration.password_nonce)
   } catch (e) {
     if (e instanceof SecretBoxError) {
+      reportPilotImpactHttpFailure(
+        'flica_autofi',
+        'Autofi FLICA credential encryption not configured',
+        503,
+        userId
+      )
       throw createError({
         statusCode: 503,
         statusMessage: 'FLICA credential encryption is not configured (FLICA_CREDENTIALS_KEY)',
       })
     }
+    reportPilotImpactHttpFailure(
+      'flica_autofi',
+      'Autofi could not decrypt stored FLICA password',
+      500,
+      userId
+    )
     throw createError({
       statusCode: 500,
       statusMessage: 'Could not decrypt stored FLICA password. Disconnect and reconnect.',
@@ -343,7 +357,10 @@ export default defineEventHandler(async (event) => {
   const includeScheduled = body.includeScheduled === true
   const includeDeadheads = body.includeDeadheads === true
 
-  let scheduleHtml: string
+  let scheduleFetch: Awaited<ReturnType<typeof fetchFlicaScheduleMonthPages>> = {
+    pages: [],
+    warnings: [],
+  }
   let session!: FlicaSession
   try {
     session = await loginFlica({
@@ -351,7 +368,7 @@ export default defineEventHandler(async (event) => {
       username: integration.username,
       password,
     })
-    scheduleHtml = await fetchScheduleHtml(session, {
+    scheduleFetch = await fetchFlicaScheduleMonthPages(session, {
       dateFrom,
       dateTo,
       tripIdPattern: portal.tripIdPattern,
@@ -379,14 +396,18 @@ export default defineEventHandler(async (event) => {
             : 502
       const statusMessage =
         e.code === 'airline_sso' ? flicaAirlineSsoUserMessage(portal.label) : message
+      reportPilotImpactHttpFailure('flica_autofi', 'Autofi FLICA schedule fetch failed', status, userId, {
+        reason: e.code,
+      })
       throw createError({ statusCode: status, statusMessage })
     }
+    reportPilotImpactHttpFailure('flica_autofi', 'Autofi FLICA schedule fetch failed', 502, userId)
     throw createError({ statusCode: 502, statusMessage: message })
   }
 
-  const defaultYear = parseInt(dateFrom.slice(0, 4), 10)
+  const scheduleMonthPages = scheduleFetch.pages
+  const scheduleHtml = scheduleMonthPages.map((page) => page.html).join('\n')
   const parseOpts = {
-    defaultYear: Number.isFinite(defaultYear) ? defaultYear : undefined,
     tripIdPattern: portal.tripIdPattern,
   }
   const htmlSummary = summarizeFlicaHtml(scheduleHtml, portal.tripIdPattern)
@@ -394,17 +415,22 @@ export default defineEventHandler(async (event) => {
     airline: portal.airlineCode,
     bytes: htmlSummary.bytes,
     trips: htmlSummary.tripCount,
+    months: scheduleMonthPages.length,
   })
-  let parsed = parseFlicaSchedule(scheduleHtml, parseOpts)
+  let parsed = parseFlicaScheduleMonthPages(scheduleMonthPages, parseOpts)
   try {
-    const pairingLegs = await fetchFlicaPairingOverlays(session, scheduleHtml, {
-      dateFrom,
-      dateTo,
-      defaultYear: parseOpts.defaultYear,
-      tripIdPattern: portal.tripIdPattern,
-    })
-    if (pairingLegs.length > 0) {
-      parsed = overlayFlicaPairingLegs(parsed, pairingLegs)
+    const overlayLegs: AirlineLeg[] = []
+    for (const page of scheduleMonthPages) {
+      const monthOverlays = await fetchFlicaPairingOverlays(session, page.html, {
+        dateFrom,
+        dateTo,
+        defaultYear: page.year,
+        tripIdPattern: portal.tripIdPattern,
+      })
+      overlayLegs.push(...monthOverlays)
+    }
+    if (overlayLegs.length > 0) {
+      parsed = overlayFlicaPairingLegs(parsed, overlayLegs)
     }
   } catch {
     /* month HTML is still usable */
@@ -463,7 +489,7 @@ export default defineEventHandler(async (event) => {
   const excludedScheduled = pre.excludedScheduled + post.excludedScheduled
   const mapped: FcvMappedEntry[] = filtered.map(mapAirlineLegToFcvMappedEntry)
 
-  const warningParts: string[] = []
+  const warningParts: string[] = [...scheduleFetch.warnings]
   const providerName = getProviderDisplayName()
   if (!isEnrichProviderConfigured() && filtered.length > 0) {
     const missingKey =

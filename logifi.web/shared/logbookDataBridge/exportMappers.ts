@@ -9,6 +9,7 @@ import {
   formatWholeNumber,
   splitMakeModel,
 } from './formatters'
+import { formatExactLogifiHours } from '../../app/utils/logifiHourPrecision'
 import type { LogEntry } from '../../app/utils/logbookTypes'
 import { absorbQualificationTags } from '../../app/utils/qualificationTags'
 import {
@@ -55,6 +56,16 @@ export const FOREFLIGHT_FLIGHT_HEADERS = [
   'Holds',
   'PilotComments',
   'SimulatedFlight',
+  'Approach1',
+  'Approach2',
+  'Approach3',
+  'Approach4',
+  'Approach5',
+  'Approach6',
+  'Approach7',
+  'Approach8',
+  'Approach9',
+  'Approach10',
 ] as const
 
 export const MYFLIGHTBOOK_HEADERS = [
@@ -142,6 +153,18 @@ export const LOGTEN_HEADERS = [
   'flight_nightTakeoffs',
   'flight_nightLandings',
   'Remarks',
+  'flight_holds',
+  'flight_nightVisionGoggle',
+  'flight_selectedApproach1',
+  'flight_selectedApproach2',
+  'flight_selectedApproach3',
+  'flight_selectedApproach4',
+  'flight_selectedApproach5',
+  'flight_selectedApproach6',
+  'flight_selectedApproach7',
+  'flight_selectedApproach8',
+  'flight_selectedApproach9',
+  'flight_selectedApproach10',
 ] as const
 
 export const GENERIC_HEADERS = [
@@ -167,6 +190,7 @@ export const GENERIC_HEADERS = [
 
 export const LOGIFI_NATIVE_HEADERS = [
   'Date',
+  'Entry ID',
   'Role',
   'PIC Name',
   'SIC Name',
@@ -237,8 +261,9 @@ function formatLogifiBoolean(value: boolean | null | undefined): string {
   return value ? 'Yes' : 'No'
 }
 
+/** Up to four decimals so native CSV round-trip keeps clock minutes (e.g. 1.3833). */
 function formatLogifiHours(value: number | null | undefined): string {
-  return formatDecimalHours(value, { emptyWhenNull: true })
+  return formatExactLogifiHours(value)
 }
 
 function formatLogifiCount(value: number | null | undefined): string {
@@ -251,6 +276,19 @@ function formatLogifiApproaches(entry: LogEntry): string {
     .filter((approach) => approach.type && approach.count > 0)
     .map((approach) => `${approach.type} (${approach.count})`)
     .join('; ')
+}
+
+const APPROACH_EXPORT_SLOTS = 10
+
+function formatApproachExportSlots(entry: LogEntry): string[] {
+  const approaches = getApproachesFromPerformance(entry.performance).filter(
+    (approach) => approach.count > 0 && approach.type
+  )
+  return Array.from({ length: APPROACH_EXPORT_SLOTS }, (_, index) => {
+    const approach = approaches[index]
+    if (!approach) return ''
+    return `${approach.count};${approach.type}`
+  })
 }
 
 function formatLogifiTimestamp(value: string | null | undefined): string {
@@ -376,6 +414,7 @@ export function mapEntryToForeFlightFlightRow(entry: LogEntry): string[] {
     formatWholeNumber(entry.performance.holdingProcedures),
     entry.remarks || '',
     formatSimulatorHours(entry, { zeroAsEmpty: true }),
+    ...formatApproachExportSlots(entry),
   ]
 }
 
@@ -444,6 +483,9 @@ export function mapEntryToLogTenRow(entry: LogEntry): string[] {
     formatLogifiCount(entry.performance.nightTakeoffs),
     formatWholeNumber(entry.performance.nightLandings),
     entry.remarks || '',
+    formatLogifiCount(entry.performance.holdingProcedures),
+    formatDecimalHours(entry.flightTime.nvg, { emptyWhenZero: true }),
+    ...formatApproachExportSlots(entry),
   ]
 }
 
@@ -478,6 +520,7 @@ export function mapEntryToLogifiNativeRow(entry: LogEntry): string[] {
   const folded = absorbQualificationTags(entry)
   return [
     formatLogifiNativeDate(entry.date),
+    entry.id || '',
     entry.role || '',
     entry.picName?.trim() || '',
     entry.sicName?.trim() || '',

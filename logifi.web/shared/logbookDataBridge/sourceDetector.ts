@@ -44,6 +44,8 @@ function scoreSource(headers: string[], source: BridgeSource): number {
       if (set.has('registration')) score += 2
       if (set.has('aircraft category/class')) score += 2
       if (set.has('data hash')) score += 2
+      if (set.has('entry id')) score += 3
+      if (set.has('amends entry id')) score += 2
       break
     case 'generic':
       if (set.has('departure') && set.has('destination')) score += 1

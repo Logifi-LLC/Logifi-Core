@@ -105,6 +105,69 @@ describe('honeywellMcduFlightTimes spatial Vision grid', () => {
   })
 })
 
+describe('honeywellMcduFlightTimes Republic ACARS FLIGHT TIMES 1/2 header', () => {
+  const REF_DEC_22 = new Date('2026-12-22T12:00:00Z')
+
+  function parseDec22(
+    lines: Array<{ text: string; box?: { x: number; y: number; width: number; height: number } }>
+  ) {
+    return honeywellMcduFlightTimesParser.parse(lines, { referenceUtc: REF_DEC_22 })
+  }
+
+  const republicTextLines = [
+    'ACARS FLIGHT TIMES 1/2',
+    'CURRENT FLIGHT',
+    'FLT NO/DAY         DEP/DEST',
+    'RPA4552 /22      KIND/KLGA',
+    'OUT/FUEL           OFF/FUEL',
+    '17:21/ 10.8    17:37/ 10.4',
+    'IN/FUEL             ON/FUEL',
+    '19:15/  4.8    19:09/  5.1',
+    'BLOCK              FLIGHT',
+    '114/  6.0      01:45/  5.3',
+    '<RETURN                1918.0',
+  ].map((text) => ({ text }))
+
+  it('does not treat TIMES 1/2 page indicator as flight number MES1', () => {
+    const result = parseDec22(republicTextLines)
+    expect(result.fields.flightNumber).toBe('RPA4552')
+    expect(result.fields.date).toBe('2026-12-22')
+    expect(result.fields.departure).toBe('KIND')
+    expect(result.fields.destination).toBe('KLGA')
+    expect(result.fields.oooi.out).toBe('17:21')
+    expect(result.fields.oooi.off).toBe('17:37')
+    expect(result.fields.oooi.on).toBe('19:09')
+    expect(result.fields.oooi.in).toBe('19:15')
+    expect(result.fields.blockTimeHours).toBe(oooiBlockHoursFromMinutes(114))
+  })
+
+  it('ignores ACARS FLIGHT TIMES 2/2 page header in spatial layout', () => {
+    const h = 0.035
+    const result = parseDec22([
+      { text: 'ACARS FLIGHT TIMES 2/2', box: { x: 0.05, y: 0.9, width: 0.9, height: h } },
+      { text: 'CURRENT FLIGHT', box: { x: 0.05, y: 0.85, width: 0.9, height: h } },
+      { text: 'FLT NO/DAY', box: { x: 0.06, y: 0.78, width: 0.38, height: h } },
+      { text: 'DEP/DEST', box: { x: 0.52, y: 0.78, width: 0.38, height: h } },
+      { text: 'RPA4552 /22', box: { x: 0.06, y: 0.72, width: 0.38, height: h } },
+      { text: 'KIND/KLGA', box: { x: 0.52, y: 0.72, width: 0.38, height: h } },
+      { text: 'OUT/FUEL', box: { x: 0.06, y: 0.62, width: 0.38, height: h } },
+      { text: 'OFF/FUEL', box: { x: 0.52, y: 0.62, width: 0.38, height: h } },
+      { text: '17:21/ 10.8', box: { x: 0.06, y: 0.56, width: 0.38, height: h } },
+      { text: '17:37/ 10.4', box: { x: 0.52, y: 0.56, width: 0.38, height: h } },
+      { text: 'IN/FUEL', box: { x: 0.06, y: 0.46, width: 0.38, height: h } },
+      { text: 'ON/FUEL', box: { x: 0.52, y: 0.46, width: 0.38, height: h } },
+      { text: '19:15/ 4.8', box: { x: 0.06, y: 0.4, width: 0.38, height: h } },
+      { text: '19:09/ 5.1', box: { x: 0.52, y: 0.4, width: 0.38, height: h } },
+      { text: 'BLOCK', box: { x: 0.06, y: 0.3, width: 0.38, height: h } },
+      { text: 'FLIGHT', box: { x: 0.52, y: 0.3, width: 0.38, height: h } },
+      { text: '114/ 6.0', box: { x: 0.06, y: 0.24, width: 0.38, height: h } },
+      { text: '01:45/ 5.3', box: { x: 0.52, y: 0.24, width: 0.38, height: h } },
+    ])
+    expect(result.fields.flightNumber).toBe('RPA4552')
+    expect(result.fields.date).toBe('2026-12-22')
+  })
+})
+
 describe('honeywellMcduFlightTimes text fallback', () => {
   it('keeps inline colon format', () => {
     const text = `

@@ -19,16 +19,29 @@ export interface HobbsMeterInputs {
   hobbsIn?: number | null
 }
 
+function formatHobbsReadingForKey(value: number): string {
+  return (Math.round(value * 10) / 10).toFixed(1)
+}
+
 export function hobbsMeterInputKey(inputs: HobbsMeterInputs): string {
   const out =
     inputs.hobbsOut != null && Number.isFinite(inputs.hobbsOut)
-      ? String(inputs.hobbsOut)
+      ? formatHobbsReadingForKey(inputs.hobbsOut)
       : ''
   const inn =
     inputs.hobbsIn != null && Number.isFinite(inputs.hobbsIn)
-      ? String(inputs.hobbsIn)
+      ? formatHobbsReadingForKey(inputs.hobbsIn)
       : ''
   return `${out}|${inn}`
+}
+
+/** Skip re-deriving role columns when Hobbs delta already matches stored total. */
+export function hobbsDeltaMatchesExistingTotal(
+  delta: number,
+  existingTotal: number | null | undefined
+): boolean {
+  if (existingTotal == null || !Number.isFinite(existingTotal)) return false
+  return Math.abs(existingTotal - delta) < 0.05
 }
 
 export function shouldApplyHobbsDerivedTimes(opts: {
@@ -36,9 +49,15 @@ export function shouldApplyHobbsDerivedTimes(opts: {
   inputsUnchangedFromOpen: boolean
   /** Hobbs Out/In did not change from the previous watcher tick. */
   hobbsUnchangedFromPrevious: boolean
+  /**
+   * True after this form has already written derived times.
+   * Retyping back to the opening Hobbs pair must re-derive so an in-between
+   * total does not stick.
+   */
+  derivedTimesHaveBeenApplied?: boolean
 }): boolean {
-  if (opts.inputsUnchangedFromOpen) return false
   if (opts.hobbsUnchangedFromPrevious) return false
+  if (opts.inputsUnchangedFromOpen && !opts.derivedTimesHaveBeenApplied) return false
   return true
 }
 

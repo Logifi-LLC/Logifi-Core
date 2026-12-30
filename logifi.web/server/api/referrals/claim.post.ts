@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
       ok: false,
       attributed: false,
       friendCreditsGranted: false,
-      reason: 'invalid_code',
+      reason: 'rate_limited',
     })
   }
 

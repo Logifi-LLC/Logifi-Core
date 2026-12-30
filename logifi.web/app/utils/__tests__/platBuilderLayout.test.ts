@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { useLogbookBuilderGrid } from '../../composables/useLogbookBuilderGrid'
 import {
+  applyExplicitPlatDateYear,
   applyPlatOcrToGrid,
+  capturePlatGridSnapshot,
+  platGridCellFingerprint,
+  platGridSnapshotFromCorrections,
   platRowsFromBuilderGrid,
+  restorePlatGridSnapshot,
   restorePlatLayoutToGrid,
   restorePlatRowsToGrid,
   serializePlatGridLayout,
+  shouldReapplyPlatSpreadAfterPrefetch,
 } from '../platBuilderLayout'
 import { correctionsFromRows, rowsFromExtracted } from '../platOpsView'
 
@@ -279,6 +285,84 @@ describe('plat builder layout and rows', () => {
     expect(platRowsFromBuilderGrid(grid)[0]?.aircraftCategoryClass).toBe('ASEL')
 
     grid.setCell(0, 'col-cat', '')
-    expect(platRowsFromBuilderGrid(grid)[0]?.aircraftCategoryClass).toBe('ASEL')
+    expect(platRowsFromBuilderGrid(grid)[0]?.aircraftCategoryClass).toBe('')
+  })
+
+  it('keeps an explicit four-digit year instead of the Year box', () => {
+    expect(applyExplicitPlatDateYear('2026-06-14', '1998-06-14')).toBe('1998-06-14')
+    expect(applyExplicitPlatDateYear('2026-06-14', '06/14/1998')).toBe('1998-06-14')
+    expect(applyExplicitPlatDateYear('2018-08-23', '8/23')).toBe('2018-08-23')
+
+    const grid = useLogbookBuilderGrid()
+    grid.defaultYear.value = 2026
+    const dateCol = grid.columns.value.find((column) => column.fieldKey === 'date')
+    expect(dateCol).toBeTruthy()
+    grid.setCell(0, dateCol!.id, '1998-06-14')
+    expect(platRowsFromBuilderGrid(grid)[0]?.date).toBe('1998-06-14')
+  })
+
+  it('reapplies OCR after prefetch only when the opened spread was blank and untouched', () => {
+    const fingerprint = platGridCellFingerprint([{ cells: { a: '1' } }])
+    expect(
+      shouldReapplyPlatSpreadAfterPrefetch({
+        openedWithOcr: true,
+        openedFingerprint: fingerprint,
+        currentFingerprint: fingerprint,
+      })
+    ).toBe(false)
+    expect(
+      shouldReapplyPlatSpreadAfterPrefetch({
+        openedWithOcr: false,
+        openedFingerprint: fingerprint,
+        currentFingerprint: platGridCellFingerprint([{ cells: { a: '2' } }]),
+      })
+    ).toBe(false)
+    expect(
+      shouldReapplyPlatSpreadAfterPrefetch({
+        openedWithOcr: false,
+        openedFingerprint: fingerprint,
+        currentFingerprint: fingerprint,
+      })
+    ).toBe(true)
+  })
+
+  it('restores an approved spread from raw grid cells, layout, and year', () => {
+    const grid = useLogbookBuilderGrid()
+    restorePlatLayoutToGrid(grid, {
+      name: 'Paper 14',
+      layout: 'single',
+      splitIndex: null,
+      defaultRowCount: 14,
+      defaultYear: 2019,
+      columns: [
+        { id: 'col-date', label: 'Date', fieldKey: 'date', order: 0 },
+        { id: 'col-from-to', label: 'From To', fieldKey: 'fromTo', order: 1 },
+        { id: 'col-asel', label: 'ASEL', fieldKey: 'categoryClass', order: 2, categoryClassValue: 'ASEL' },
+      ],
+    })
+    grid.defaultYear.value = 2019
+    grid.setCell(0, 'col-date', '8/23')
+    grid.setCell(0, 'col-from-to', 'KDFW KIAH KAUS')
+    grid.setCell(0, 'col-asel', '1.2')
+    grid.setRowTags(0, ['Checkride'])
+    const snapshot = capturePlatGridSnapshot(grid)
+    expect(snapshot.cells).toHaveLength(14)
+    expect(snapshot.year).toBe(2019)
+    expect(snapshot.layout.defaultRowCount).toBe(14)
+    expect(snapshot.cells[0]?.['col-from-to']).toBe('KDFW KIAH KAUS')
+
+    const packed = { rows: [{ date: '2019-08-23' }], pageNote: '', grid: snapshot }
+    expect(platGridSnapshotFromCorrections(packed)?.cells[0]?.['col-from-to']).toBe('KDFW KIAH KAUS')
+    expect(platGridSnapshotFromCorrections([{ date: '2019-08-23' }])).toBeNull()
+    expect(platGridSnapshotFromCorrections({ rows: [{ date: '2019-08-23' }] })).toBeNull()
+
+    const next = useLogbookBuilderGrid()
+    next.defaultYear.value = 2026
+    restorePlatGridSnapshot(next, snapshot)
+    expect(next.rowCount.value).toBe(14)
+    expect(next.defaultYear.value).toBe(2019)
+    expect(next.rows.value[0]?.cells['col-from-to']).toBe('KDFW KIAH KAUS')
+    expect(next.rows.value[0]?.cells['col-asel']).toBe('1.2')
+    expect(next.rows.value[0]?.tags).toEqual(['Checkride'])
   })
 })

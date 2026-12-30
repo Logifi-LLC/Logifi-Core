@@ -288,6 +288,9 @@ async function loadTemplates() {
 }
 
 function applyTemplate(template: (typeof templates.value)[0]) {
+  if (grid.gridHasFilledCells() && !window.confirm('Load this template? It will replace the current grid.')) {
+    return
+  }
   grid.loadTemplate({
     columns: template.columns,
     layout: template.layout as 'single' | 'two-page',

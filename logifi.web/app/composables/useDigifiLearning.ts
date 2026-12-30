@@ -82,7 +82,20 @@ export function useDigifiLearning() {
         console.error('[digifi-learning] Failed to delete vocabulary:', vocabResult.reason)
       }
 
-      if (feedbackResult.status === 'rejected' || vocabResult.status === 'rejected') {
+      const feedbackError =
+        feedbackResult.status === 'fulfilled' && feedbackResult.value?.error
+          ? feedbackResult.value.error
+          : feedbackResult.status === 'rejected'
+            ? feedbackResult.reason
+            : null
+      const vocabError =
+        vocabResult.status === 'fulfilled' && vocabResult.value?.error
+          ? vocabResult.value.error
+          : vocabResult.status === 'rejected'
+            ? vocabResult.reason
+            : null
+      if (feedbackError || vocabError) {
+        console.error('[digifi-learning] Failed to delete learning data:', feedbackError ?? vocabError)
         throw new Error('Failed to erase some Digifi learning data')
       }
     } finally {

@@ -24,7 +24,7 @@ export const REFERRAL_STORAGE_KEY = 'logifi_ref'
 
 const CODE_PATTERN = new RegExp(`^[${REFERRAL_CODE_ALPHABET}]{${REFERRAL_CODE_LENGTH}}$`)
 
-export type AttributionBlock = 'invalid_code' | 'unknown_code' | 'self' | 'already_referred'
+export type AttributionBlock = 'invalid_code' | 'unknown_code' | 'self' | 'already_referred' | 'rate_limited'
 
 export type ReferralRewardKind = 'friend_bonus' | 'referrer_bonus'
 

@@ -74,6 +74,14 @@ export async function fetchBtcpayInvoiceStatus(invoiceId: string): Promise<strin
   return data.status ?? 'Unknown'
 }
 
+/** Full invoice settlement only. InvoicePaymentSettled can fire on partial payments. */
+export function shouldGrantBtcpayInvoiceCredits(
+  eventType: string | undefined,
+  invoiceStatus: string | undefined
+): boolean {
+  return eventType === 'InvoiceSettled' && invoiceStatus === 'Settled'
+}
+
 export async function fetchBtcpayInvoice(invoiceId: string): Promise<{
   status?: string
   metadata?: Record<string, string>

@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
   }
   const { data: page, error } = await service
     .from('plat_pages')
-    .select('id, session_id, status, storage_bucket, storage_path')
+    .select('id, user_id, session_id, status, storage_bucket, storage_path')
     .eq('id', id)
     .maybeSingle()
 

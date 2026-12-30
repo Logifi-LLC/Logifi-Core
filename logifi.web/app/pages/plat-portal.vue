@@ -76,7 +76,6 @@ const EXT_TO_MIME: Record<string, string> = {
   webp: 'image/webp',
   heic: 'image/heic',
   heif: 'image/heif',
-  pdf: 'application/pdf',
 }
 const ALLOWED_MIME = new Set(Object.values(EXT_TO_MIME))
 
@@ -310,7 +309,12 @@ async function uploadFiles(
         throw new Error('This session is full.')
       }
       const mimeType = mimeForFile(file)
-      if (!ALLOWED_MIME.has(mimeType)) throw new Error('Unsupported file type.')
+      if (mimeType === 'application/pdf') {
+        throw new Error('PDF is not supported. Photograph or scan each page as JPEG, PNG, WebP, or HEIC.')
+      }
+      if (!ALLOWED_MIME.has(mimeType)) {
+        throw new Error('Use JPEG, PNG, WebP, or HEIC photos. PDF is not supported.')
+      }
       jobs.value[index] = { ...job, status: 'uploading' }
       const signed = await apiFetch<{
         pageId: string
@@ -580,13 +584,13 @@ onMounted(() => {
             @dragleave.prevent="dragOver = false"
             @drop.prevent="onDrop"
           >
-            <p class="text-sm" :class="muted">Drop photos or PDFs here, or choose files.</p>
+            <p class="text-sm" :class="muted">Drop photos here, or choose files.</p>
             <label class="mt-3 block">
-              <span class="sr-only">Choose photos or PDFs</span>
+              <span class="sr-only">Choose photos</span>
               <input
                 class="block w-full min-h-11 text-sm"
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
                 multiple
                 :disabled="uploading || sessionFull"
                 @change="onFileChange"
@@ -734,7 +738,7 @@ onMounted(() => {
             ref="missingSideInput"
             type="file"
             class="sr-only"
-            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
             @change="onMissingSideChange"
           >
           <p v-if="portal.pages.length === 0" class="text-sm" :class="muted">No pages yet.</p>

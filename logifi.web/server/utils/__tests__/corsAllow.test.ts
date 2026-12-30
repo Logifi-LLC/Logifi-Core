@@ -3,6 +3,7 @@ import {
   isCapacitorApiOrigin,
   isPartnerApiPath,
   resolveCorsAllowHeaders,
+  resolveCorsAllowMethods,
 } from '../corsAllow'
 
 describe('isCapacitorApiOrigin', () => {
@@ -26,6 +27,16 @@ describe('isPartnerApiPath', () => {
     expect(isPartnerApiPath('/api/partner')).toBe(true)
     expect(isPartnerApiPath('/api/fcv/import')).toBe(false)
     expect(isPartnerApiPath('/api/partners')).toBe(false)
+  })
+})
+
+describe('resolveCorsAllowMethods', () => {
+  it('allows Plat portal PATCH and DELETE from Capacitor', () => {
+    expect(resolveCorsAllowMethods()).toContain('PATCH')
+    expect(resolveCorsAllowMethods()).toContain('DELETE')
+    expect(resolveCorsAllowMethods()).toContain('GET')
+    expect(resolveCorsAllowMethods()).toContain('POST')
+    expect(resolveCorsAllowMethods()).toContain('OPTIONS')
   })
 })
 

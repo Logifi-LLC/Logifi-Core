@@ -75,7 +75,10 @@ export function resolveLightningReturnDestination(input: string | undefined): st
     if (parsed.protocol !== 'https:') {
       return null
     }
-    return parsed.toString()
+    if (host === 'logifi.io' || host.endsWith('.logifi.io')) {
+      return parsed.toString()
+    }
+    return null
   } catch {
     return null
   }

@@ -56,6 +56,11 @@ describe('buildLightningCheckoutSuccessUrl / resolveLightningReturnDestination',
     const settingsDest = Buffer.from('https://localhost:3000/settings', 'utf8').toString('base64url')
     expect(resolveLightningReturnDestination(settingsDest)).toBeNull()
   })
+
+  it('rejects an arbitrary https host even when the path is logbook-builder', () => {
+    const evilDest = Buffer.from('https://evil.example/logbook-builder?x=1', 'utf8').toString('base64url')
+    expect(resolveLightningReturnDestination(evilDest)).toBeNull()
+  })
 })
 
 describe('resolveOpennodePublicOrigin', () => {

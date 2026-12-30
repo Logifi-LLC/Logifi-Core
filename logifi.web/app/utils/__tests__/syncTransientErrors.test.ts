@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatSyncQueueError,
   isTransientSyncError,
   isTransientSyncErrorMessage,
+  syncErrorMessage,
 } from '../syncTransientErrors'
 
 describe('syncTransientErrors', () => {
+  it('reads message from a PostgREST plain object', () => {
+    expect(syncErrorMessage({ message: 'duplicate key value' })).toBe('duplicate key value')
+  })
+
   it('treats timeouts and network failures as transient', () => {
     expect(isTransientSyncError(new Error('Inline edit update timed out after 10000ms'))).toBe(
       true
@@ -23,5 +29,11 @@ describe('syncTransientErrors', () => {
       false
     )
     expect(isTransientSyncErrorMessage(undefined)).toBe(true)
+  })
+
+  it('keeps 5xx queue errors transient when status is stored in lastError', () => {
+    const formatted = formatSyncQueueError({ status: 503, message: 'Service Unavailable' })
+    expect(formatted).toBe('[http:503] Service Unavailable')
+    expect(isTransientSyncErrorMessage(formatted)).toBe(true)
   })
 })

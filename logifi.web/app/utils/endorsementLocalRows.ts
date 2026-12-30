@@ -1,5 +1,8 @@
 import type { EndorsementRow } from '~/utils/endorsementIndexedDB'
-import type { EndorsementTemplate } from '~/utils/endorsementCatalog'
+import {
+  recomputeEndorsementExpiresAtOnSign,
+  type EndorsementTemplate,
+} from '~/utils/endorsementCatalog'
 
 export function newEndorsementId(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
@@ -95,6 +98,11 @@ export function applyLocalSignedSnapshot(
     ...row,
     status: 'signed',
     signed_at: snapshot.signedAtIso,
+    expires_at: recomputeEndorsementExpiresAtOnSign(
+      row.created_at,
+      row.expires_at,
+      snapshot.signedAtIso
+    ),
     cfi_number: snapshot.cfiNumber,
     cfi_expiration: snapshot.cfiExpiration,
     instructor_full_name: snapshot.instructorFullName,

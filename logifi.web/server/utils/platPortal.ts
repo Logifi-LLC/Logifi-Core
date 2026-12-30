@@ -1,7 +1,10 @@
+import { PLAT_UPLOAD_SESSION_TTL_MS } from './platUpload'
+
 export const PILOT_NOTES_MAX = 4000
 export const PILOT_NOTE_MAX = 1000
 
 export type PlatPortalSessionRow = {
+  id?: string
   status: string
   expires_at: string
 }
@@ -17,14 +20,21 @@ export function platPortalFlagsFromSessions(
   return { hasPlatPortal, hasActivePlatSession }
 }
 
+function compareCreatedAtIdDesc(
+  a: { created_at: string; id?: string },
+  b: { created_at: string; id?: string }
+): number {
+  const created = new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  if (created !== 0) return created
+  return (b.id ?? '').localeCompare(a.id ?? '')
+}
+
 export function pickPlatPortalSession<T extends PlatPortalSessionRow & { created_at: string }>(
   sessions: T[],
   now = Date.now()
 ): T | null {
   if (sessions.length === 0) return null
-  const sorted = [...sessions].sort(
-    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-  )
+  const sorted = [...sessions].sort(compareCreatedAtIdDesc)
   return (
     sorted.find(
       (session) => session.status === 'active' && new Date(session.expires_at).getTime() > now
@@ -32,11 +42,50 @@ export function pickPlatPortalSession<T extends PlatPortalSessionRow & { created
   )
 }
 
-export function pickLatestPlatSession<T extends { created_at: string }>(sessions: T[]): T | null {
+export function pickLatestPlatSession<T extends { created_at: string; id?: string }>(
+  sessions: T[]
+): T | null {
   if (sessions.length === 0) return null
-  return [...sessions].sort(
-    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-  )[0] ?? null
+  return [...sessions].sort(compareCreatedAtIdDesc)[0] ?? null
+}
+
+export type PlatSessionReissueCandidate = {
+  id: string
+  created_at: string
+  page_count?: number
+}
+
+export function pickPlatSessionToReissue<T extends PlatSessionReissueCandidate>(
+  sessions: T[]
+): T | null {
+  if (sessions.length === 0) return null
+  const withPages = sessions.filter((session) => (session.page_count ?? 0) > 0)
+  const pool = withPages.length > 0 ? withPages : sessions
+  return [...pool].sort(compareCreatedAtIdDesc)[0] ?? null
+}
+
+export function platSessionReissuePatch(
+  nowMs: number,
+  token: string,
+  maxPhotos?: number
+): {
+  token: string
+  status: 'active'
+  expires_at: string
+  max_photos?: number
+} {
+  const patch: {
+    token: string
+    status: 'active'
+    expires_at: string
+    max_photos?: number
+  } = {
+    token,
+    status: 'active',
+    expires_at: new Date(nowMs + PLAT_UPLOAD_SESSION_TTL_MS).toISOString(),
+  }
+  if (typeof maxPhotos === 'number') patch.max_photos = maxPhotos
+  return patch
 }
 
 export function canPilotDeletePlatPage(status: string): boolean {

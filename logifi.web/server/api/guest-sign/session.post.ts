@@ -5,6 +5,7 @@ import {
   GUEST_SIGN_SESSION_TTL_MS,
   generateGuestSignToken,
 } from '../../utils/guestSign'
+import { importedEntryBlocksElectronicSign } from '../../../app/utils/flightSigning'
 
 export default defineEventHandler(async (event) => {
   const userId = await getUserIdFromEvent(event)
@@ -22,7 +23,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: entry, error: entryError } = await supabase
     .from('log_entries')
-    .select('id, user_id, is_imported, data_hash')
+    .select('id, user_id, is_imported, import_source, data_hash')
     .eq('id', entryId)
     .eq('user_id', userId)
     .maybeSingle()
@@ -34,7 +35,7 @@ export default defineEventHandler(async (event) => {
   if (!entry) {
     throw createError({ statusCode: 404, statusMessage: 'Entry not found' })
   }
-  if (entry.is_imported) {
+  if (importedEntryBlocksElectronicSign(entry.is_imported, entry.import_source)) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Imported entries cannot be signed electronically',

@@ -890,6 +890,21 @@ export function computeEndorsementExpiresAt(
   return d.toISOString()
 }
 
+/** Shift a request-time expiry so the same validity window starts at signing. */
+export function recomputeEndorsementExpiresAtOnSign(
+  createdAt: string | null | undefined,
+  expiresAt: string | null | undefined,
+  signedAtIso: string
+): string | null {
+  if (!expiresAt) return null
+  const signedAt = Date.parse(signedAtIso)
+  if (!Number.isFinite(signedAt)) return expiresAt
+  const created = createdAt ? Date.parse(createdAt) : Number.NaN
+  const expires = Date.parse(expiresAt)
+  if (!Number.isFinite(created) || !Number.isFinite(expires)) return expiresAt
+  return new Date(signedAt + (expires - created)).toISOString()
+}
+
 export function placeholderLabel(key: string): string {
   return key
     .split('_')

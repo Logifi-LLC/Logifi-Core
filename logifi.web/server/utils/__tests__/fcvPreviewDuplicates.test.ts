@@ -369,15 +369,78 @@ describe('fcvMappedToMatchShape', () => {
 })
 
 describe('findHeuristicMatchForFcvFlight', () => {
+  it('does not heuristic-match a different flight id from the same import source', () => {
+    const eveningA = flight({
+      fcv_flight_id: 'SYN_EVENING_A',
+      import_source: 'flica_aerodatabox',
+      date: '2026-04-16',
+      flight_number: '9901',
+      registration: 'N900ZZ',
+      departure: 'KBOS',
+      destination: 'KLGA',
+      oooi: { out: '2355' },
+    })
+    const logged = [
+      existingRow({
+        id: 'log-evening-b',
+        date: '2026-04-16',
+        registration: 'N900ZZ',
+        departure: 'KBOS',
+        destination: 'KLGA',
+        flight_number: '9901',
+        is_imported: true,
+        import_source: 'flica_aerodatabox',
+        fcv_flight_id: 'SYN_EVENING_B',
+        oooi: { out: '2355' },
+      }),
+    ]
+    expect(findHeuristicMatchForFcvFlight(eveningA, logged)).toBeNull()
+  })
+
   it('keeps a second same-route leg when the logged row has a different flight number', () => {
     const second = flight({ fcv_flight_id: 'fcv-4005', date: '2026-04-16', flight_number: '4005' })
     const logged = existingRow({ id: 'ex-4001', date: '2026-04-16', flight_number: '4001' })
     expect(findHeuristicMatchForFcvFlight(second, [logged])).toBeNull()
   })
 
-  it('matches any flight number when the existing row has none, so import must select flight_number', () => {
-    const second = flight({ fcv_flight_id: 'fcv-4005', date: '2026-04-16', flight_number: '4005' })
-    const withoutNumber = existingRow({ id: 'ex-4001', date: '2026-04-16' })
+  it('keeps second same-route leg when manual row has no flight number but different OUT', () => {
+    const morning = flight({
+      fcv_flight_id: 'fcv-5002',
+      date: '2026-08-10',
+      departure: 'KLGA',
+      destination: 'KDCA',
+      flight_number: '5002',
+      oooi: { out: '08:00' },
+    })
+    const afternoon = flight({
+      fcv_flight_id: 'fcv-5006',
+      date: '2026-08-10',
+      departure: 'KLGA',
+      destination: 'KDCA',
+      flight_number: '5006',
+      oooi: { out: '16:00' },
+    })
+    const manual = existingRow({
+      id: 'manual-1',
+      date: '2026-08-10',
+      departure: 'KLGA',
+      destination: 'KDCA',
+      oooi: { out: '12:00' },
+    })
+    const part = partitionFcvPreviewDuplicates([morning, afternoon], [manual], new Set())
+    expect(part.heuristicDuplicateIndices).toEqual([])
+  })
+
+  it('matches numbered preview to manual row only when OUT times align', () => {
+    const second = flight({
+      fcv_flight_id: 'fcv-4005',
+      date: '2026-04-16',
+      flight_number: '4005',
+      oooi: { out: '1000' },
+    })
+    const withoutNumber = existingRow({ id: 'ex-4001', date: '2026-04-16', oooi: { out: '10:00' } })
     expect(findHeuristicMatchForFcvFlight(second, [withoutNumber])?.id).toBe('ex-4001')
+    const mismatch = existingRow({ id: 'ex-4002', date: '2026-04-16', oooi: { out: '14:00' } })
+    expect(findHeuristicMatchForFcvFlight(second, [mismatch])).toBeNull()
   })
 })

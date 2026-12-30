@@ -102,7 +102,14 @@ const props = withDefaults(
   }
 )
 const emit = defineEmits<{
-  imported: [{ imported: number; linked: number; skipped: number; importBatchId?: string }]
+  imported: [{
+    imported: number
+    linked: number
+    skipped: number
+    importBatchId?: string
+    omittedFuture?: number
+    omittedFutureMessage?: string
+  }]
   'connection-changed': [{ connected: boolean }]
   status: [{ connected: boolean; airlineName: string | null; username: string | null }]
 }>()
@@ -1025,7 +1032,7 @@ async function fetchFlights() {
       showPreviewModal.value = true
     }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to fetch flights from schedule'
+    error.value = messageFromFlicaApiError(e, 'Failed to fetch flights from schedule')
   } finally {
     loadingFetch.value = false
   }
@@ -1046,7 +1053,7 @@ async function fetchSinceLastEntry() {
     dateTo.value = today
     await fetchFlights()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to fetch since last entry'
+    error.value = messageFromFlicaApiError(e, 'Failed to fetch since last entry')
   } finally {
     loadingSinceLast.value = false
   }
@@ -1095,6 +1102,8 @@ async function confirmImport() {
       imported: number
       linked?: number
       skipped: number
+      omittedFuture?: number
+      omittedFutureMessage?: string
       requires_crew_review?: boolean
       review_candidates?: CrewReviewCandidate[]
       catalog_person_names?: string[]
@@ -1125,6 +1134,9 @@ async function confirmImport() {
       linked: typeof result?.linked === 'number' ? result.linked : 0,
       skipped: typeof result?.skipped === 'number' ? result.skipped : 0,
       importBatchId: result?.import_batch_id,
+      omittedFuture: typeof result?.omittedFuture === 'number' ? result.omittedFuture : 0,
+      omittedFutureMessage:
+        typeof result?.omittedFutureMessage === 'string' ? result.omittedFutureMessage : undefined,
     }
     resetPreviewImportState()
     await nextTick()

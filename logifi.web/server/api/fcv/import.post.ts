@@ -8,6 +8,7 @@ import {
   alignMappedFcvEntry,
   buildAlignmentIndex,
   buildCatalogPersonAlignmentSeeds,
+  mergePreservingExistingJsonFields,
   normalizeCrewNameForMatching,
   resolveCrewName,
 } from '../../utils/fcvAlignment'
@@ -20,6 +21,11 @@ import {
   logEntryRowToExistingForDedup,
 } from '../../utils/fcvPreviewDuplicates'
 import { FLICA_IMPORT_SOURCE } from '../../utils/airlineLeg'
+import { reportPilotImpactHttpFailure } from '../../utils/sentryPilotImpact'
+import {
+  isLogEntryYmdWithinDbLimit,
+  scheduledLegsLeftOutMessage,
+} from '../../../shared/logEntryDateLimit'
 
 type CrewOverrideMode = 'pick' | 'rename' | 'asis'
 type FcvFlightAction = 'import' | 'link' | 'skip'
@@ -193,9 +199,9 @@ async function linkFcvFlightToExistingEntry(
     route: aligned.route,
     training_elements: aligned.training_elements ?? existing.training_elements,
     training_instructor: aligned.training_instructor ?? existing.training_instructor,
-    flight_time: aligned.flight_time,
-    performance: aligned.performance,
-    oooi: aligned.oooi,
+    flight_time: mergePreservingExistingJsonFields(existing.flight_time, aligned.flight_time),
+    performance: mergePreservingExistingJsonFields(existing.performance, aligned.performance),
+    oooi: aligned.oooi ?? existing.oooi,
     remarks: mergedRemarks,
     flight_conditions:
       Array.isArray(aligned.flight_conditions) && aligned.flight_conditions.length > 0
@@ -385,6 +391,9 @@ export default defineEventHandler(async (event) => {
 
   if (batchError || !batch) {
     console.error('import_batches insert failed:', batchError)
+    reportPilotImpactHttpFailure('fcv', 'Schedule import batch create failed', 500, userId, {
+      reason: batchImportSource,
+    })
     throw createError({
       statusCode: 500,
       statusMessage: 'Failed to create import batch',
@@ -395,6 +404,8 @@ export default defineEventHandler(async (event) => {
   let inserted = 0
   let linked = 0
   let skipped = 0
+  let failed = 0
+  let omittedFuture = 0
 
   const importDates = [
     ...new Set(
@@ -422,6 +433,10 @@ export default defineEventHandler(async (event) => {
   }
 
   for (const f of flights) {
+    if (!isLogEntryYmdWithinDbLimit(f.date)) {
+      omittedFuture++
+      continue
+    }
     const fcvId = f.fcv_flight_id
     if (!fcvId) {
       skipped++
@@ -481,7 +496,7 @@ export default defineEventHandler(async (event) => {
             }
           }
         } else {
-          skipped++
+          failed++
         }
         continue
       }
@@ -504,7 +519,7 @@ export default defineEventHandler(async (event) => {
     const { error: insertErr } = await supabase.from('log_entries').insert(entry)
     if (insertErr) {
       console.error('log_entries insert failed for fcv_flight_id', fcvId, insertErr)
-      skipped++
+      failed++
       continue
     }
     inserted++
@@ -524,15 +539,18 @@ export default defineEventHandler(async (event) => {
     .update({
       successful_imports: inserted + linked,
       duplicates_skipped: skipped,
-      errors: flights.length - inserted - linked - skipped,
+      errors: failed,
     })
     .eq('id', batchId)
 
   return {
-    success: true,
+    success: failed === 0,
     import_batch_id: batchId,
     imported: inserted,
     linked,
     skipped,
+    failed,
+    omittedFuture,
+    omittedFutureMessage: scheduledLegsLeftOutMessage(omittedFuture) ?? undefined,
   }
 })

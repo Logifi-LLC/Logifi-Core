@@ -200,6 +200,13 @@ describe('parseImportDuration', () => {
     expect(parseImportDuration('1,5')).toBe(1.5)
     expect(parseImportDuration('0,8')).toBe(0.8)
   })
+
+  it('exactMinutes skips tenths rounding when requested', () => {
+    expect(parseImportDuration('1:23', { exactMinutes: true })).toBeCloseTo(1 + 23 / 60, 8)
+    expect(parseImportDuration('0:20', { exactMinutes: true })).toBeCloseTo(20 / 60, 8)
+    expect(parseImportDuration('1.5', { exactMinutes: true })).toBe(1.5)
+    expect(parseImportDuration('0.8', { exactMinutes: true })).toBe(0.8)
+  })
 })
 
 describe('parseImportBoolean', () => {
@@ -284,6 +291,11 @@ describe('logbookDataBridge formatters', () => {
     expect(formatRegistrationForExport('#123456')).toBe('#123456')
   })
 
+  it('preserves foreign registration hyphens', () => {
+    expect(formatRegistrationForExport('C-GABC')).toBe('C-GABC')
+    expect(formatRegistrationForExport('c-gxyz')).toBe('C-GXYZ')
+  })
+
   it('formats and parses dates per platform', () => {
     expect(formatExportDate('2024-06-13', 'iso')).toBe('2024-06-13')
     expect(formatExportDate('2024-06-13', 'mdy')).toBe('06/13/2024')
@@ -293,6 +305,9 @@ describe('logbookDataBridge formatters', () => {
     expect(parseImportDate('2026-15-04')).toBeNull()
     expect(parseImportDate('Nov 14, 2026')).toBe('2026-11-14')
     expect(parseImportDate('4/5/26')).toBe('2026-04-05')
+    expect(parseImportDate('13/02/2025')).toBe('2025-02-13')
+    expect(parseImportDate('05/02/2025', { slashOrder: 'dmy' })).toBe('2025-02-05')
+    expect(parseImportDuration('1:30:00')).toBe(1.5)
   })
 
   it('keeps the written calendar day for ISO timestamps with a zone', () => {
@@ -525,6 +540,40 @@ describe('logbookDataBridge importMappers', () => {
     expect(entry?.performance.approachCount).toBe(2)
   })
 
+  it('exports approaches to ForeFlight and LogTen approach columns', () => {
+    const entry = createTestEntry({
+      performance: {
+        dayTakeoffs: null,
+        dayLandings: 1,
+        nightTakeoffs: null,
+        nightLandings: 0,
+        approachCount: 2,
+        approachType: 'ILS',
+        approaches: [
+          { type: 'ILS', count: 1 },
+          { type: 'RNAV', count: 1 },
+        ],
+        holdingProcedures: 1,
+      },
+      flightTime: {
+        ...createTestEntry().flightTime,
+        nvg: 0.4,
+      },
+    })
+    const ff = buildHeaderRowObject(
+      FOREFLIGHT_FLIGHT_HEADERS,
+      mapEntryToForeFlightFlightRow(entry)
+    )
+    expect(ff.Approach1).toBe('1;ILS')
+    expect(ff.Approach2).toBe('1;RNAV')
+    expect(ff.Approach3).toBe('')
+    const lt = buildHeaderRowObject(LOGTEN_HEADERS, mapEntryToLogTenRow(entry))
+    expect(lt.flight_selectedApproach1).toBe('1;ILS')
+    expect(lt.flight_selectedApproach2).toBe('1;RNAV')
+    expect(lt.flight_holds).toBe('1')
+    expect(lt.flight_nightVisionGoggle).toBe('0.4')
+  })
+
   it('maps numeric Holds from ForeFlight-style exports', () => {
     const entry = mapRawRowToLogEntry(
       {
@@ -538,6 +587,67 @@ describe('logbookDataBridge importMappers', () => {
       { source: 'foreflight' }
     )
     expect(entry?.performance.holdingProcedures).toBe(2)
+  })
+
+  it('maps LogTen holds, NVG, and approaches 7-10', () => {
+    const entry = mapRawRowToLogEntry(
+      {
+        flight_flightDate: '2025-11-11',
+        aircraft_aircraftID: 'N900SY',
+        flight_from: 'KORD',
+        flight_to: 'KMDW',
+        flight_totalTime: '1.2',
+        flight_holds: '2',
+        flight_nightVisionGoggle: '0.4',
+        flight_selectedApproach7: '1;ILS',
+        flight_selectedApproach10: '1;RNAV',
+      },
+      { source: 'logten' }
+    )
+    expect(entry?.performance.holdingProcedures).toBe(2)
+    expect(entry?.flightTime.nvg).toBe(0.4)
+    expect(entry?.performance.approaches).toEqual([
+      { type: 'ILS', count: 1 },
+      { type: 'RNAV', count: 1 },
+    ])
+  })
+
+  it('maps ForeFlight instructor, crew, Hobbs/Tach, Actual, Hood, and XC', () => {
+    const entry = mapRawRowToLogEntry(
+      {
+        Date: '2024-06-13',
+        AircraftID: 'N172P',
+        From: 'KIND',
+        To: 'KORD',
+        TotalTime: '1.5',
+        InstructorName: 'Pat Instructor',
+        Person1: 'Alex Pilot',
+        Person1Role: 'PIC',
+        Person2: 'Riley Officer',
+        Person2Role: 'SIC',
+        HobbsStart: '412.3',
+        HobbsEnd: '413.8',
+        TachStart: '900.1',
+        TachEnd: '901.6',
+        Actual: '0.5',
+        Hood: '0.3',
+        XC: '1.5',
+      },
+      { source: 'foreflight' }
+    )
+    expect(entry?.trainingElements).toBe('Pat Instructor')
+    expect(entry?.trainingInstructor).toBe('Instructor')
+    expect(entry?.picName).toBe('Alex Pilot')
+    expect(entry?.sicName).toBe('Riley Officer')
+    expect(entry?.meters).toEqual({
+      hobbsOut: 412.3,
+      hobbsIn: 413.8,
+      tachOut: 900.1,
+      tachIn: 901.6,
+    })
+    expect(entry?.flightTime.actualInstrument).toBe(0.5)
+    expect(entry?.flightTime.simulatedInstrument).toBe(0.3)
+    expect(entry?.flightTime.crossCountry).toBe(1.5)
   })
 
   it('maps LogTen Dynamic Export row with Flight # and Aircraft Type', () => {
@@ -578,23 +688,40 @@ describe('logbookDataBridge importMappers', () => {
     expect(entry?.aircraftMakeModel).toBe('EMBRAER (Brazil) EMB-170/175')
   })
 
-  it('assigns PIC time for LogTen Dynamic Export without pilot profile name', () => {
-    const rowWithoutPilotFlying = {
+  it('does not guess PIC from Pilot Flying or a listed captain when the profile name is unknown', () => {
+    const row = {
       ...LOGTEN_DYNAMIC_SAMPLE_ROW,
-      'Pilot Flying': '',
+      SIC: '1.2',
     }
-    const entry = mapRawRowToLogEntry(rowWithoutPilotFlying, { source: 'logten' })
+    const entry = mapRawRowToLogEntry(row, { source: 'logten' })
     expect(entry).not.toBeNull()
-    enrichLogtenDynamicExportRow(entry!, rowWithoutPilotFlying, '')
-    applyLogtenDynamicRoleAndTime(entry!, rowWithoutPilotFlying, '')
+    const mappedPic = entry!.flightTime.pic
+    const mappedSic = entry!.flightTime.sic
+    applyLogtenDynamicRoleAndTime(entry!, row, '')
 
-    expect(entry?.role).toBe('PIC')
-    expect(entry?.flightTime.pic).toBe(1.1)
+    expect(entry?.flightTime.pic).toBe(mappedPic)
+    expect(entry?.flightTime.sic).toBe(mappedSic)
+    expect(entry?.role).not.toBe('PIC')
   })
 
-  it('matches crew names flexibly by last name and first initial', () => {
+  it('matches Last, First crew names to First Last profile names', () => {
+    const row = {
+      ...LOGTEN_DYNAMIC_SAMPLE_ROW,
+      'PIC/P1 Crew': 'Smith, Pat',
+      'SIC/P2 Crew': 'Officer, Robin',
+      'Pilot Flying': '1',
+    }
+    const entry = mapRawRowToLogEntry(row, { source: 'logten' })
+    expect(entry).not.toBeNull()
+    applyLogtenDynamicRoleAndTime(entry!, row, 'Robin Officer')
+    expect(entry?.role).toBe('SIC')
+    expect(entry?.flightTime.sic).toBe(entry?.flightTime.total)
+    expect(entry?.flightTime.pic).toBeNull()
+  })
+
+  it('matches crew names flexibly by last name, first initial, and Last, First', () => {
     expect(namesMatchFlexible('Jane Example', 'JANE EXAMPLE')).toBe(true)
-    expect(namesMatchFlexible('Jane Example', 'Example, Jane')).toBe(false)
+    expect(namesMatchFlexible('Jane Example', 'Example, Jane')).toBe(true)
     expect(namesMatchFlexible('J Example', 'Jane Example')).toBe(true)
     expect(namesMatchFlexible('Jane', 'Jane Example')).toBe(true)
     expect(namesMatchFlexible('Jane Example', 'Jane')).toBe(true)
@@ -684,7 +811,7 @@ describe('logbookDataBridge importMappers', () => {
     expect(entry?.picName).toBe('Jane Example')
     expect(entry?.sicName).toBe('Alex Pilot')
     expect(entry?.flightTime.pic).toBe(1.1)
-    expect(entry?.flightTime.total).toBeNull()
+    expect(entry?.flightTime.total).toBe(1.1)
     expect(entry?.aircraftCategoryClass).toBe('AMEL')
     expect(entry?.performance.approaches).toEqual([{ type: '01', count: 1 }])
   })

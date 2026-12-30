@@ -1267,7 +1267,10 @@ async function drawAppendixPages(
       8
     )
     const body = (row.renderedBody || '').replace(/\s+/g, ' ').trim()
-    if (body) write(body.slice(0, 240), 8)
+    if (body) {
+      const lines = wrapTextToLinesWithFont(body, font, 8, PAGE_WIDTH - MARGIN_X * 2)
+      for (const line of lines) write(line, 8)
+    }
     y -= 6
   }
   return endorsementPages

@@ -25,6 +25,7 @@ import {
 } from './platSpreadDigifi'
 import type { DigifiScanMetaInput } from './digifiSchema'
 import type { DigifiScanRow } from '../../app/utils/digifiTypes'
+import { resolvePlatOwnedStorageOrThrow } from './platStorageGuard'
 
 const DIGIFI_MIME = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
@@ -52,8 +53,14 @@ async function downloadPageImage(
       statusMessage: 'Digifi needs a JPEG, PNG, or WebP photo for this page.',
     })
   }
+  const bucket = resolvePlatOwnedStorageOrThrow(
+    page.user_id,
+    page.storage_bucket,
+    page.storage_path,
+    PLAT_UPLOAD_BUCKET
+  )
   const { data, error } = await service.storage
-    .from(page.storage_bucket || PLAT_UPLOAD_BUCKET)
+    .from(bucket)
     .download(page.storage_path)
   if (error || !data) {
     console.error('[plat-digifi] download failed:', error?.message)

@@ -9,6 +9,7 @@ import {
   parseFlicaLastUpdatedMs,
   flicaHtmlHasTripHeader,
   parseFlicaSchedule,
+  parseFlicaScheduleMonthPages,
   parseFlicaScheduleOrThrow,
   FlicaScheduleParseError,
   pickFlicaGateHhmm,
@@ -351,12 +352,77 @@ WE 12  4442 LGA-RIC 1059 1226 0127
     expect(legs[0]?.scheduled_out_local?.startsWith('2026-08-12')).toBe(true)
   })
 
+  it('prefers schedule month year over a January Last Updated stamp on a December page', () => {
+    const text = `
+December Schedule
+PILOT SAMPLE
+(900101)
+Last Updated Jan 02, 2027 08:00:00 EST
+Z9A01 : 28DEC
+SU 28  6101 ORD-MKE0815 0945 0130
+`
+    const legs = parseFlicaSchedule(text, { scheduleYear: 2026, defaultYear: 2026 })
+    expect(legs).toHaveLength(1)
+    expect(legs[0]?.scheduled_out_local?.startsWith('2026-12-28')).toBe(true)
+  })
+
+  it('parses Dec/Jan month pages with each requested calendar year', () => {
+    const decPage = `
+December Schedule
+Last Updated Jan 02, 2027 08:00:00 EST
+Z9A01 : 28DEC
+SU 28  6101 ORD-MKE0815 0945 0130
+`
+    const janPage = `
+January Schedule
+Last Updated Jan 02, 2027 08:00:00 EST
+Z9B02 : 02JAN
+FR 02  6102 MKE-ORD0710 0825 0115
+`
+    const legs = parseFlicaScheduleMonthPages(
+      [
+        { html: decPage, year: 2026 },
+        { html: janPage, year: 2027 },
+      ],
+      {}
+    )
+    expect(legs.map((leg) => leg.scheduled_out_local?.slice(0, 10))).toEqual([
+      '2026-12-28',
+      '2027-01-02',
+    ])
+  })
+
   it('parses a 3-day pairing with AC-swap stars and crew at the end', () => {
     expectThreeDayPairing(parseFlicaSchedule(THREE_DAY_PAIRING_TSV, { defaultYear: 2026 }))
   })
 
   it('merges CA and FO when crew is split across table rows after D-END/Total', () => {
     expectThreeDayPairing(parseFlicaSchedule(THREE_DAY_SPLIT_CREW_HTML, { defaultYear: 2026 }))
+  })
+
+  it('does not apply a later pairing crew block to an earlier trip with the same id', () => {
+    const text = `
+August Schedule
+JANE EXAMPLE
+(900001)
+Last Updated Aug 18, 2026 09:00:00 EDT
+Z7A01 : 03AUG
+Base/Equip: LGA/EM7 CA01
+MO 03  1001 LGA-BOS 0800 0910 0110
+Crew:
+CA 900001 EXAMPLE, JANE
+Z7A01 : 18AUG
+Base/Equip: LGA/EM7 CA01FO01
+MO 18  2001 LGA-ORD 0700 0900 0200
+Crew:
+CA 900001 EXAMPLE, JANE FO 900002 DOE, RICHARD
+`
+    const legs = parseFlicaSchedule(text, { defaultYear: 2026 })
+    expect(legs).toHaveLength(2)
+    const early = legs.find((l) => l.flight_number === '1001')
+    const late = legs.find((l) => l.flight_number === '2001')
+    expect(early?.crew.some((c) => c.name.includes('DOE'))).toBe(false)
+    expect(late?.crew.some((c) => c.name.includes('DOE'))).toBe(true)
   })
 
   it('parses every trip in a month dump regardless of pairing length', () => {
@@ -643,9 +709,8 @@ CA 900001 EXAMPLE, JANE FO 900002 DOE, RICHARD
   })
 
   it('excludes a same-day leg that has not yet departed when nowIso is before its scheduled departure', () => {
-    // Aug 19 pairing: 4669 STL-LGA departs 0600, 4349 LGA-ATL departs 1150.
-    // "Now" is 09:30 local — 4669 already gone, 4349 not yet departed.
-    // nowIso must be a LOCAL datetime string (same tz as scheduled_out_local), not UTC.
+    // Aug 19: 4669 STL-LGA lands 09:29 Eastern; 4349 LGA-ATL departs 11:50.
+    // 10:00 is after 4669 gate-in + buffer; 4349 is still future.
     const pairing = parseFlicaSchedule(THREE_DAY_PAIRING_TSV, { defaultYear: 2026 })
     const stats = filterAirlineLegsWithStats(pairing, {
       dateFrom: '2026-08-19',
@@ -653,7 +718,7 @@ CA 900001 EXAMPLE, JANE FO 900002 DOE, RICHARD
       includeDeadheads: false,
       includeScheduled: false,
       todayYmd: '2026-08-19',
-      nowIso: '2026-08-19T09:30',
+      nowIso: '2026-08-19T10:00',
     })
     expect(stats.filtered.map((l) => l.flight_number)).toEqual(['4669'])
     expect(stats.excludedScheduled).toBe(1)
@@ -711,10 +776,10 @@ CA 900001 EXAMPLE, JANE
     expect(stats.excludedScheduled).toBe(1)
   })
 
-  it('uses departure-airport timezone so STL 06:00 Central is departed at 09:30 Eastern', () => {
+  it('uses departure-airport timezone so STL 06:00 Central is importable after LGA gate-in', () => {
     const pairing = parseFlicaSchedule(THREE_DAY_PAIRING_TSV, { defaultYear: 2026 })
     const nowMs = DateTime.fromObject(
-      { year: 2026, month: 8, day: 19, hour: 9, minute: 30 },
+      { year: 2026, month: 8, day: 19, hour: 10, minute: 0 },
       { zone: 'America/New_York' }
     ).toUTC().toMillis()
     const stats = filterAirlineLegsWithStats(pairing, {
@@ -779,8 +844,8 @@ CA 900001 EXAMPLE, JANE
       includeScheduled: false,
       nowMs,
     })
-    expect(stats.filtered.map((l) => l.flight_number)).toEqual(['4669', '4349'])
-    expect(stats.excludedScheduled).toBe(0)
+    expect(stats.filtered.map((l) => l.flight_number)).toEqual(['4669'])
+    expect(stats.excludedScheduled).toBe(1)
   })
 
   it('keeps legs in a range that crosses months (Aug 29–Sep 2 Autofi)', () => {
@@ -1136,5 +1201,15 @@ describe('detectOwnRole', () => {
   it('still falls back to a partial name match', () => {
     expect(detectOwnRole([{ position: 'FO', name: 'SMITHJ' }], { selfLastName: 'SMITH' })).toBe('SIC')
     expect(detectOwnRole(crew, { selfLastName: 'NOBODY' })).toBeNull()
+  })
+
+  it('prefers a full-name match before captain surname substring', () => {
+    const sharedSurname = [
+      { position: 'CA', name: 'SMITH, ROBERT', employeeId: '90001' },
+      { position: 'FO', name: 'SMITH, JORDAN', employeeId: '90002' },
+    ]
+    expect(
+      detectOwnRole(sharedSurname, { selfFullName: 'Jordan Smith', selfLastName: 'SMITH' })
+    ).toBe('SIC')
   })
 })

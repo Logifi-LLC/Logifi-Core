@@ -28,6 +28,7 @@ import {
   newEndorsementId,
 } from '~/utils/endorsementLocalRows'
 import { canSignEndorsementLocally } from '~/utils/endorsementSignAuth'
+import { cfiIdentityErrors } from '~/utils/cfiCertificateFields'
 import { readCachedAccountRole } from '~/utils/cachedAccountRole'
 import {
   ACCOUNT_SCOPED_STORAGE_KEYS,
@@ -120,6 +121,7 @@ export const useEndorsements = () => {
   const {
     enqueue,
     processQueue,
+    getItemOutcome,
     syncError: endorsementSyncError,
     queueLength: endorsementQueueLength,
     retryFailed: retryEndorsementSync,
@@ -278,12 +280,14 @@ export const useEndorsements = () => {
     endorsementId: string,
     operation: 'request' | 'issue' | 'sign' | 'cancel' | 'import',
     payload: Record<string, unknown>
-  ): Promise<void> => {
-    await enqueue({ endorsementId, operation, payload, userId })
+  ): Promise<{ success: boolean; error?: string }> => {
+    const queueId = await enqueue({ endorsementId, operation, payload, userId })
     await refreshQueueLength()
     if (isOnline.value) {
       await processQueue({ silent: true })
+      return getItemOutcome(queueId) ?? { success: true }
     }
+    return { success: true }
   }
 
   const requestEndorsement = async (
@@ -306,7 +310,7 @@ export const useEndorsements = () => {
         expiresAt: payload.expiresAt,
       })
       await saveEndorsementToIndexedDB(row, userId, false)
-      await queueOrRun(userId, id, 'request', {
+      const outcome = await queueOrRun(userId, id, 'request', {
         p_instructor_id: input.counterpartyId,
         p_id: id,
         p_template_code: payload.p_template_code,
@@ -316,8 +320,12 @@ export const useEndorsements = () => {
         p_field_values: payload.p_field_values,
         p_rendered_body: payload.p_rendered_body,
         p_expires_at: payload.p_expires_at,
+        p_created_at: row.created_at,
       })
       await paintFromIndexedDB(userId)
+      if (!outcome.success) {
+        throw new Error(outcome.error || 'Failed to request endorsement')
+      }
       return { success: true, data: id }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to request endorsement'
@@ -352,7 +360,7 @@ export const useEndorsements = () => {
         expiresAt: payload.expiresAt,
       })
       await saveEndorsementToIndexedDB(row, userId, false)
-      await queueOrRun(userId, id, 'issue', {
+      const outcome = await queueOrRun(userId, id, 'issue', {
         p_student_id: input.counterpartyId,
         p_id: id,
         p_template_code: payload.p_template_code,
@@ -362,8 +370,12 @@ export const useEndorsements = () => {
         p_field_values: payload.p_field_values,
         p_rendered_body: payload.p_rendered_body,
         p_expires_at: payload.p_expires_at,
+        p_created_at: row.created_at,
       })
       await paintFromIndexedDB(userId)
+      if (!outcome.success) {
+        throw new Error(outcome.error || 'Failed to issue endorsement')
+      }
       return { success: true, data: id }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to issue endorsement'
@@ -403,6 +415,14 @@ export const useEndorsements = () => {
       if (!auth.allowed) throw new Error(auth.reason || 'Not allowed to sign')
 
       const profile = readPilotProfileFields(userId)
+      const identity = cfiIdentityErrors({
+        name: profile.fullName,
+        certificateNumber: profile.cfiNumber,
+        expiration: profile.cfiExpiration,
+      })
+      const identityError = identity.name || identity.certificateNumber || identity.expiration
+      if (identityError) throw new Error(identityError)
+
       const signedAtIso = new Date().toISOString()
       const signedRow = applyLocalSignedSnapshot(existing, {
         cfiNumber: profile.cfiNumber,
@@ -411,12 +431,15 @@ export const useEndorsements = () => {
         signedAtIso,
       })
       await updateEndorsementInIndexedDB(signedRow, { userId, synced: false, lastSyncError: null })
-      await queueOrRun(userId, endorsementId, 'sign', {
+      const outcome = await queueOrRun(userId, endorsementId, 'sign', {
         p_endorsement_id: endorsementId,
         p_pin: trimmed,
         p_signed_at: signedAtIso,
       })
       await paintFromIndexedDB(userId)
+      if (!outcome.success) {
+        throw new Error(outcome.error || 'Failed to sign endorsement')
+      }
       return { success: true, data: endorsementId }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to sign endorsement'
@@ -440,8 +463,11 @@ export const useEndorsements = () => {
         { ...row, status: 'cancelled', updated_at: new Date().toISOString() },
         { userId, synced: false }
       )
-      await queueOrRun(userId, endorsementId, 'cancel', {})
+      const outcome = await queueOrRun(userId, endorsementId, 'cancel', {})
       await paintFromIndexedDB(userId)
+      if (!outcome.success) {
+        throw new Error(outcome.error || 'Failed to cancel endorsement')
+      }
       return { success: true, data: true }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to cancel endorsement'
@@ -481,7 +507,7 @@ export const useEndorsements = () => {
         expiresAt,
       })
       await saveEndorsementToIndexedDB(row, userId, false)
-      await queueOrRun(userId, id, 'import', {
+      const outcome = await queueOrRun(userId, id, 'import', {
         p_id: id,
         p_template_code: input.template.code,
         p_title: input.template.title,
@@ -496,6 +522,9 @@ export const useEndorsements = () => {
         p_expires_at: expiresAt,
       })
       await paintFromIndexedDB(userId)
+      if (!outcome.success) {
+        throw new Error(outcome.error || 'Failed to record paper endorsement')
+      }
       return { success: true, data: id }
     } catch (err) {
       const errorMessage =

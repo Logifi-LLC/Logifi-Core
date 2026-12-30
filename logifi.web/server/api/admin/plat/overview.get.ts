@@ -18,6 +18,7 @@ export default defineEventHandler(async (event) => {
       .from('plat_upload_sessions')
       .select('id, user_id, created_by, status, max_photos, expires_at, created_at, closed_at, token, pilot_notes, uploads_submitted_at')
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(50),
     service
       .from('user_profiles')
@@ -41,6 +42,7 @@ export default defineEventHandler(async (event) => {
         .select('id, user_id, session_id, assigned_worker_id, page_number, spread_number, page_side, status, created_at, worker_corrections')
         .in('session_id', sessionIds)
         .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
     : { data: [], error: null }
 
   if (pagesResult.error) {

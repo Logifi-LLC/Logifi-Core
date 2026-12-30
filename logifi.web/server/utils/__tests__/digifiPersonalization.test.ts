@@ -206,7 +206,7 @@ describe('Digifi registration personalization', () => {
     expect(row.cellMeta?.['aircraft-col']?.strategy).toBe('tail_match')
   })
 
-  it('backfills aircraft from history when OCR type conflicts on the same spread', () => {
+  it('does not overwrite aircraft when OCR type conflicts with tail history', () => {
     const columns: DigifiTemplateColumn[] = [
       { id: 'aircraft-col', fieldKey: 'aircraft', label: 'Aircraft', order: 0 },
       { id: 'ident-col', fieldKey: 'identification', label: 'Ident', order: 1 },
@@ -228,7 +228,7 @@ describe('Digifi registration personalization', () => {
 
     backfillDigifiAircraftFromTail(row, 'N564CA', tailIndex, columns)
 
-    expect(row.cells['aircraft-col']).toBe('C172S')
-    expect(row.cellMeta?.['aircraft-col']?.strategy).toBe('tail_match')
+    expect(row.cells['aircraft-col']).toBe('DA20C1')
+    expect(row.cellMeta?.['aircraft-col']?.strategy).toBeUndefined()
   })
 })

@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { PLAT_UPLOAD_BUCKET, isUuid } from '../../../../utils/platUpload'
 import { canPilotDeletePlatPage } from '../../../../utils/platPortal'
 import { requirePlatPortalUser } from '../../../../utils/platPortalAuth'
+import { resolvePlatOwnedStorageOrThrow } from '../../../../utils/platStorageGuard'
 
 export default defineEventHandler(async (event) => {
   const { userId, service } = await requirePlatPortalUser(event)
@@ -30,8 +31,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const bucket = resolvePlatOwnedStorageOrThrow(
+    page.user_id,
+    page.storage_bucket,
+    page.storage_path,
+    PLAT_UPLOAD_BUCKET
+  )
   const { error: storageError } = await service.storage
-    .from(page.storage_bucket || PLAT_UPLOAD_BUCKET)
+    .from(bucket)
     .remove([page.storage_path])
 
   if (storageError) {

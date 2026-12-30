@@ -6,12 +6,17 @@ import {
   GENERIC_FLICA_TRIP_ID_PATTERN,
   REPUBLIC_TRIP_ID_PATTERN,
 } from '../../shared/flicaTripId'
+import { flicaCrewNamesMatch } from '../../shared/flicaCrewName'
 import {
   FLICA_IMPORT_SOURCE,
   hhmmToLocalDatetime,
   type AirlineLeg,
   type AirlineLegCrewMember,
 } from './airlineLeg'
+import { resolveFcvBlockHours } from './fcvMap'
+
+/** Minutes after scheduled gate-in before a leg counts as completed without actuals. */
+const FLICA_IMPORT_COMPLETION_BUFFER_MIN = 20
 
 export { FLICA_TRIP_ID_PATTERN, GENERIC_FLICA_TRIP_ID_PATTERN, REPUBLIC_TRIP_ID_PATTERN }
 
@@ -99,10 +104,17 @@ const ROW_SENTINEL = '\u001e'
 export interface FlicaParseOptions {
   /** Default year when schedule text omits it (YYYY). */
   defaultYear?: number
+  /**
+   * Calendar year of the month page being parsed (from BlockDate / fetch target).
+   * Wins over "Last Updated" on the HTML, which can stamp the next calendar year in January.
+   */
+  scheduleYear?: number
   /** Pilot employee id from schedule header. */
   selfEmployeeId?: string
   /** Pilot last name for crew self-detection */
   selfLastName?: string
+  /** Full pilot name for crew self-detection (wins over surname substring). */
+  selfFullName?: string
   /**
    * Pairing-id regex source from the carrier table. Omitted means Republic,
    * so existing callers keep the Republic shape.
@@ -111,13 +123,45 @@ export interface FlicaParseOptions {
 }
 
 function inferYear(text: string, defaultYear?: number): number {
+  if (defaultYear && defaultYear >= 2000 && defaultYear <= 2100) return defaultYear
   const m = text.match(LAST_UPDATED_YEAR_RE)
   if (m) {
     const y = parseInt(m[1], 10)
     if (Number.isFinite(y) && y >= 2000 && y <= 2100) return y
   }
-  if (defaultYear && defaultYear >= 2000 && defaultYear <= 2100) return defaultYear
   return new Date().getFullYear()
+}
+
+function resolveScheduleYear(text: string, options: FlicaParseOptions): number {
+  const forced = options.scheduleYear
+  if (forced && forced >= 2000 && forced <= 2100) return forced
+  return inferYear(text, options.defaultYear)
+}
+
+export type FlicaScheduleMonthPage = { html: string; year: number; month?: number }
+
+export type FlicaScheduleMonthFetchResult = {
+  pages: FlicaScheduleMonthPage[]
+  warnings: string[]
+}
+
+/** Parse each fetched month with that month's calendar year (not page "Last Updated"). */
+export function parseFlicaScheduleMonthPages(
+  pages: readonly FlicaScheduleMonthPage[],
+  options: Omit<FlicaParseOptions, 'defaultYear' | 'scheduleYear'> = {}
+): AirlineLeg[] {
+  const legs: AirlineLeg[] = []
+  for (const page of pages) {
+    if (!page.html?.trim()) continue
+    legs.push(
+      ...parseFlicaSchedule(page.html, {
+        ...options,
+        scheduleYear: page.year,
+        defaultYear: page.year,
+      })
+    )
+  }
+  return legs
 }
 
 function inferSelfFromHeader(text: string): { employeeId?: string; lastName?: string } {
@@ -406,23 +450,53 @@ export function flicaScheduledOutMs(leg: Pick<AirlineLeg, 'scheduled_out_local' 
   return dt ? dt.toUTC().toMillis() : null
 }
 
+/** Instant of FLICA In in the arrival airport's local zone. */
+export function flicaScheduledInMs(
+  leg: Pick<AirlineLeg, 'scheduled_in_local' | 'arr_airport'>
+): number | null {
+  const raw = leg.scheduled_in_local
+  if (!raw) return null
+  const tz = getAirportIanaTimezoneServer(leg.arr_airport) ?? FLICA_DEFAULT_NOW_ZONE
+  const dt = parseLocalDatetimeInZone(raw, tz)
+  return dt ? dt.toUTC().toMillis() : null
+}
+
 /**
- * True when the leg has already operated: AeroDataBox Off/On, or FLICA Out is
- * not after `nowMs` in the departure airport timezone.
+ * True when the leg is complete enough to import: gate-in actuals, or scheduled
+ * in plus a short buffer. Scheduled-out alone is not enough (avoids in-flight imports).
  */
 export function hasFlicaLegDeparted(
   leg: Pick<
     AirlineLeg,
-    'scheduled_out_local' | 'dep_airport' | 'actual_off_local' | 'actual_on_local'
+    | 'scheduled_out_local'
+    | 'scheduled_in_local'
+    | 'dep_airport'
+    | 'arr_airport'
+    | 'actual_off_local'
+    | 'actual_on_local'
+    | 'actual_in_local'
   >,
   nowMs: number
 ): boolean {
+  const actualIn =
+    typeof leg.actual_in_local === 'string' && leg.actual_in_local.trim().length > 0
   const off = typeof leg.actual_off_local === 'string' && leg.actual_off_local.trim().length > 0
   const on = typeof leg.actual_on_local === 'string' && leg.actual_on_local.trim().length > 0
-  if (off || on) return true
+  if (actualIn || on) return true
+  if (off && !actualIn) {
+    const inMs = flicaScheduledInMs(leg)
+    if (inMs != null) {
+      return nowMs >= inMs + FLICA_IMPORT_COMPLETION_BUFFER_MIN * 60_000
+    }
+    return false
+  }
+  const inMs = flicaScheduledInMs(leg)
+  if (inMs != null) {
+    return nowMs >= inMs + FLICA_IMPORT_COMPLETION_BUFFER_MIN * 60_000
+  }
   const outMs = flicaScheduledOutMs(leg)
   if (outMs == null) return false
-  return outMs <= nowMs
+  return nowMs >= outMs + FLICA_IMPORT_COMPLETION_BUFFER_MIN * 60_000
 }
 
 export function parseFlicaLastUpdatedMs(htmlOrText: string): number | null {
@@ -519,6 +593,12 @@ export function detectOwnRole(
 
   const byId = selfId ? crew.find((m) => m.employeeId === selfId) : undefined
   if (byId) return normalizeRoleFromPosition(byId.position)
+
+  const selfFull = opts.selfFullName?.trim()
+  if (selfFull) {
+    const byFullName = crew.find((m) => flicaCrewNamesMatch(m.name, selfFull))
+    if (byFullName) return normalizeRoleFromPosition(byFullName.position)
+  }
   if (!selfLast) return null
 
   const wholeWord = new RegExp(`(^|[^A-Z])${selfLast.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Z])`)
@@ -865,7 +945,7 @@ export function parseFlicaSchedule(
     selfLastName: options.selfLastName ?? selfHints.lastName,
   }
 
-  const year = inferYear(text, options.defaultYear)
+  const year = resolveScheduleYear(text, opts)
   const regexes = flicaTripRegexes(options.tripIdPattern)
   const legs: AirlineLeg[] = []
   let currentTrip: string | null = null
@@ -874,15 +954,16 @@ export function parseFlicaSchedule(
   let currentEquip: string | null = null
   let currentSeatFromEquip: 'PIC' | 'SIC' | null = null
   let prevLegYmd: string | null = null
+  let tripLegStartIndex = 0
 
   const applyCrewToCurrentTrip = (crew: AirlineLegCrewMember[]) => {
     currentCrew = mergeCrewMembers(currentCrew, crew)
     const role = resolveRole(currentCrew, opts, currentSeatFromEquip)
-    for (const leg of legs) {
-      if (leg.trip_number === currentTrip) {
-        leg.crew = [...currentCrew]
-        leg.role = role
-      }
+    for (let i = tripLegStartIndex; i < legs.length; i++) {
+      const leg = legs[i]
+      if (!leg || leg.trip_number !== currentTrip) continue
+      leg.crew = [...currentCrew]
+      leg.role = role
     }
   }
 
@@ -894,17 +975,18 @@ export function parseFlicaSchedule(
       currentEquip = null
       currentSeatFromEquip = null
       prevLegYmd = null
+      tripLegStartIndex = legs.length
       continue
     }
     if (hit.kind === 'equip') {
       currentEquip = hit.equip
       currentSeatFromEquip = hit.seatFromEquip
       const role = resolveRole(currentCrew, opts, currentSeatFromEquip)
-      for (const leg of legs) {
-        if (leg.trip_number === currentTrip && !leg.role) {
-          leg.role = role
-          if (currentEquip && !leg.fcv_aircraft_type) leg.fcv_aircraft_type = currentEquip
-        }
+      for (let i = tripLegStartIndex; i < legs.length; i++) {
+        const leg = legs[i]
+        if (!leg || leg.trip_number !== currentTrip || leg.role) continue
+        leg.role = role
+        if (currentEquip && !leg.fcv_aircraft_type) leg.fcv_aircraft_type = currentEquip
       }
       continue
     }
@@ -926,9 +1008,24 @@ export function parseFlicaSchedule(
     const depHhmm = gate.depHhmm
     const arrHhmm = gate.arrHhmm
     const blockHhmm = gate.blockHhmm
-    const blockMinutes = parseBlockMinutes(blockHhmm)
     const scheduledOut = hhmmToLocalDatetime(dateYmd, depHhmm)
     const scheduledIn = hhmmToLocalDatetime(dateYmd, arrHhmm)
+    let blockMinutes = parseBlockMinutes(blockHhmm)
+    if (scheduledOut && scheduledIn && depHhmm && arrHhmm) {
+      const depTz = getAirportIanaTimezoneServer(hit.dep)
+      const arrTz = getAirportIanaTimezoneServer(hit.arr)
+      if (depTz && arrTz && depTz !== arrTz) {
+        const tzHours = resolveFcvBlockHours({
+          scheduled_out_local: scheduledOut,
+          scheduled_in_local: scheduledIn,
+          dep_airport: hit.dep,
+          arr_airport: hit.arr,
+        })
+        if (tzHours != null && tzHours > 0) {
+          blockMinutes = Math.round(tzHours * 60)
+        }
+      }
+    }
     const role = resolveRole(currentCrew, opts, currentSeatFromEquip)
 
     legs.push({

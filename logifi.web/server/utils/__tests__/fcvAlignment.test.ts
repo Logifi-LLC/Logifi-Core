@@ -2,12 +2,43 @@ import { describe, expect, it } from 'vitest'
 import {
   alignMappedFcvEntry,
   buildAlignmentIndex,
+  mergePreservingExistingJsonFields,
   buildCatalogPersonAlignmentSeeds,
   normalizeCrewNameForMatching,
   normalizeFcvAircraftType,
   resolveCrewName,
 } from '../fcvAlignment'
 import type { FcvMappedEntry } from '../fcvMap'
+
+describe('mergePreservingExistingJsonFields', () => {
+  it('keeps hand-logged times and landings when FCV block totals are the only incoming fields', () => {
+    const existing = {
+      total: 1.2,
+      pic: 1.2,
+      actualInstrument: 0.4,
+      dualGiven: 0.5,
+    }
+    const incoming = { total: 1.3, pic: 1.3, crossCountry: 1.3 }
+    const flightTime = mergePreservingExistingJsonFields(existing, incoming)
+    expect(flightTime).toMatchObject({
+      total: 1.3,
+      pic: 1.3,
+      crossCountry: 1.3,
+      actualInstrument: 0.4,
+      dualGiven: 0.5,
+    })
+
+    const performance = mergePreservingExistingJsonFields(
+      { dayLandings: 1, approachCount: 2, holdingProcedures: 1 },
+      { approachCount: null }
+    )
+    expect(performance).toMatchObject({
+      dayLandings: 1,
+      approachCount: 2,
+      holdingProcedures: 1,
+    })
+  })
+})
 
 describe('normalizeFcvAircraftType', () => {
   it('maps Republic FLICA EM7 to ERJ-175', () => {

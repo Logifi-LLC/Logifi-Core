@@ -1,6 +1,15 @@
 import type { LogEntry } from '~/utils/logbookTypes'
-import { formatExportDate, formatDecimalHours, formatAirportCode } from '../../shared/logbookDataBridge/formatters'
+import { formatExportDate, formatAirportCode } from '../../shared/logbookDataBridge/formatters'
 import { getApproachesFromPerformance } from '~/utils/logbookTypes'
+import { formatClockHours } from '~/utils/timeDisplay'
+
+/** LogTen accepts H:MM; use exact minutes from grid values (not import tenths). */
+function formatLogTenDuration(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return '0:00'
+  }
+  return formatClockHours(Number(value))
+}
 
 export interface LogTenEntity {
   entity_name: string
@@ -19,14 +28,54 @@ export interface LogTenPackage {
   entities: LogTenEntity[]
 }
 
-export function buildLogTenFlightEntity(entry: LogEntry): LogTenEntity {
+export const LOGTEN_URL_MAX_LENGTH = 100_000
+
+const LOGTEN_URL_PREFIX = 'logten://v2/addEntities?package='
+
+function getSimulatorBucketTime(entry: LogEntry): number {
+  return (entry.flightTime.ffs ?? 0) + (entry.flightTime.ftd ?? 0) + (entry.flightTime.atd ?? 0)
+}
+
+/** Time used for stable flight_key when total is zero (sim-only rows). */
+export function timeForLogTenFlightKey(entry: LogEntry): number {
+  const total = entry.flightTime.total ?? 0
+  if (total > 0) return total
+  const sim = getSimulatorBucketTime(entry)
+  if (sim > 0) return sim
+  return total
+}
+
+function buildLogTenFlightKeyBase(entry: LogEntry): string {
+  const tail = (entry.registration ?? '').trim()
+  const from = formatAirportCode(entry.departure)
+  const to = formatAirportCode(entry.destination)
+  const time = formatLogTenDuration(timeForLogTenFlightKey(entry))
+  return [entry.date, tail, from, to, time].join('|')
+}
+
+/** Stable LogTen flight_key values for a full send (before batching). */
+export function buildLogTenFlightKeys(entries: LogEntry[]): string[] {
+  const occurrence = new Map<string, number>()
+  return entries.map((entry) => {
+    const base = buildLogTenFlightKeyBase(entry)
+    const seen = (occurrence.get(base) ?? 0) + 1
+    occurrence.set(base, seen)
+    const suffix = seen === 1 ? '' : `-${seen}`
+    return `digifi-${base}${suffix}`
+  })
+}
+
+export function buildLogTenFlightEntity(entry: LogEntry, flightKey?: string): LogTenEntity {
   const entity: LogTenEntity = {
     entity_name: 'Flight',
-    flight_key: entry.id,
+    flight_key: flightKey ?? entry.id,
     flight_flightDate: formatExportDate(entry.date, 'mdy'),
     flight_from: formatAirportCode(entry.departure),
     flight_to: formatAirportCode(entry.destination),
-    flight_totalTime: formatDecimalHours(entry.flightTime.total),
+  }
+
+  if (entry.logbookType !== 'simulator') {
+    entity.flight_totalTime = formatLogTenDuration(entry.flightTime.total)
   }
 
   // Aircraft information
@@ -57,56 +106,55 @@ export function buildLogTenFlightEntity(entry: LogEntry): LogTenEntity {
 
   // Flight times - PIC/SIC
   if (entry.flightTime.pic) {
-    entity.flight_pic = formatDecimalHours(entry.flightTime.pic)
+    entity.flight_pic = formatLogTenDuration(entry.flightTime.pic)
   }
   if (entry.flightTime.sic) {
-    entity.flight_sic = formatDecimalHours(entry.flightTime.sic)
+    entity.flight_sic = formatLogTenDuration(entry.flightTime.sic)
   }
 
   // Flight times - Night
   if (entry.flightTime.night) {
-    entity.flight_night = formatDecimalHours(entry.flightTime.night)
+    entity.flight_night = formatLogTenDuration(entry.flightTime.night)
   }
 
   // Flight times - Cross Country
   if (entry.flightTime.crossCountry) {
-    entity.flight_crossCountry = formatDecimalHours(entry.flightTime.crossCountry)
+    entity.flight_crossCountry = formatLogTenDuration(entry.flightTime.crossCountry)
   }
 
   // Flight times - Dual Received
   if (entry.flightTime.dual) {
-    entity.flight_dualReceived = formatDecimalHours(entry.flightTime.dual)
+    entity.flight_dualReceived = formatLogTenDuration(entry.flightTime.dual)
   }
 
   // Flight times - Solo
   if (entry.flightTime.solo) {
-    entity.flight_solo = formatDecimalHours(entry.flightTime.solo)
+    entity.flight_solo = formatLogTenDuration(entry.flightTime.solo)
   }
 
   // Flight times - Actual Instrument
   if (entry.flightTime.actualInstrument) {
-    entity.flight_actualInstrument = formatDecimalHours(entry.flightTime.actualInstrument)
+    entity.flight_actualInstrument = formatLogTenDuration(entry.flightTime.actualInstrument)
   }
 
   // Flight times - Simulated Instrument (hood)
   if (entry.flightTime.simulatedInstrument) {
-    entity.flight_simulatedInstrument = formatDecimalHours(entry.flightTime.simulatedInstrument)
+    entity.flight_simulatedInstrument = formatLogTenDuration(entry.flightTime.simulatedInstrument)
   }
 
   // Flight times - Dual Given
   if (entry.flightTime.dualGiven) {
-    entity.flight_dualGiven = formatDecimalHours(entry.flightTime.dualGiven)
+    entity.flight_dualGiven = formatLogTenDuration(entry.flightTime.dualGiven)
   }
 
-  // Flight times - Simulator (FFS, FTD, ATD combined as "ground")
-  const simulatorTime = (entry.flightTime.ffs ?? 0) + (entry.flightTime.ftd ?? 0) + (entry.flightTime.atd ?? 0)
-  if (simulatorTime > 0) {
-    entity.flight_ground = formatDecimalHours(simulatorTime)
+  const simulatorBucketTime = getSimulatorBucketTime(entry)
+  if (simulatorBucketTime > 0) {
+    entity.flight_simulator = formatLogTenDuration(simulatorBucketTime)
   }
 
   // Flight times - Night Vision Goggles
   if (entry.flightTime.nvg) {
-    entity.flight_nightVisionGoggle = formatDecimalHours(entry.flightTime.nvg)
+    entity.flight_nightVisionGoggle = formatLogTenDuration(entry.flightTime.nvg)
   }
 
   // Performance - Landings
@@ -189,16 +237,17 @@ export function buildLogTenFlightEntity(entry: LogEntry): LogTenEntity {
     entity.flight_ifrCapacity = true
   }
 
-  // Logbook type - simulator flag
   if (entry.logbookType === 'simulator') {
-    entity.flight_simulator = formatDecimalHours(entry.flightTime.total)
     entity.flight_type = 3 // Simulator type per LogTen API
+    if (!entity.flight_simulator && entry.flightTime.total) {
+      entity.flight_simulator = formatLogTenDuration(entry.flightTime.total)
+    }
   }
 
   return entity
 }
 
-export function buildLogTenPackage(entries: LogEntry[]): LogTenPackage {
+export function buildLogTenPackage(entries: LogEntry[], flightKeys?: string[]): LogTenPackage {
   return {
     metadata: {
       application: 'Digifi/Logifi',
@@ -208,22 +257,76 @@ export function buildLogTenPackage(entries: LogEntry[]): LogTenPackage {
       dateAndTimeFormat: 'MM/dd/yyyy HH:mm',
       timesAreZulu: false,
     },
-    entities: entries.map(buildLogTenFlightEntity),
+    entities: entries.map((entry, index) =>
+      buildLogTenFlightEntity(entry, flightKeys?.[index]),
+    ),
   }
 }
 
-export function buildLogTenUrl(entries: LogEntry[]): string {
-  const pkg = buildLogTenPackage(entries)
+export function buildLogTenUrl(entries: LogEntry[], flightKeys?: string[]): string {
+  const pkg = buildLogTenPackage(entries, flightKeys)
   const jsonString = JSON.stringify(pkg)
   const encoded = encodeURIComponent(jsonString)
-  return `logten://v2/addEntities?package=${encoded}`
+  return `${LOGTEN_URL_PREFIX}${encoded}`
+}
+
+export interface LogTenHandoffBatch {
+  url: string
+  entryCount: number
+}
+
+export interface LogTenHandoffPlan {
+  batches: LogTenHandoffBatch[]
+  flightKeys: string[]
+}
+
+export function planLogTenHandoff(entries: LogEntry[]): LogTenHandoffPlan {
+  const flightKeys = buildLogTenFlightKeys(entries)
+  if (entries.length === 0) {
+    return { batches: [], flightKeys: [] }
+  }
+
+  const batches: LogTenHandoffBatch[] = []
+  let batchStart = 0
+
+  while (batchStart < entries.length) {
+    let batchEnd = batchStart + 1
+    while (
+      batchEnd <= entries.length &&
+      buildLogTenUrl(
+        entries.slice(batchStart, batchEnd),
+        flightKeys.slice(batchStart, batchEnd),
+      ).length <= LOGTEN_URL_MAX_LENGTH
+    ) {
+      batchEnd += 1
+    }
+
+    const fits = batchEnd - 1 > batchStart
+    const end = fits ? batchEnd - 1 : batchStart + 1
+    const sliceEntries = entries.slice(batchStart, end)
+    const sliceKeys = flightKeys.slice(batchStart, end)
+    batches.push({
+      url: buildLogTenUrl(sliceEntries, sliceKeys),
+      entryCount: sliceEntries.length,
+    })
+    batchStart = end
+  }
+
+  return { batches, flightKeys }
 }
 
 export interface LogTenHandoffResult {
   success: boolean
   url?: string
-  tooLarge?: boolean
+  /** When the send must be split across multiple user taps. */
+  batches?: LogTenHandoffBatch[]
   error?: string
+}
+
+export function openLogTenHandoffUrl(url: string): void {
+  if (typeof window !== 'undefined') {
+    window.location.href = url
+  }
 }
 
 export function triggerLogTenHandoff(entries: LogEntry[]): LogTenHandoffResult {
@@ -232,21 +335,18 @@ export function triggerLogTenHandoff(entries: LogEntry[]): LogTenHandoffResult {
   }
 
   try {
-    const url = buildLogTenUrl(entries)
-    
-    if (url.length > 100000) {
-      return {
-        success: false,
-        tooLarge: true,
-        url,
-      }
+    const plan = planLogTenHandoff(entries)
+
+    if (plan.batches.length === 1) {
+      const { url } = plan.batches[0]
+      openLogTenHandoffUrl(url)
+      return { success: true, url }
     }
 
-    if (typeof window !== 'undefined') {
-      window.location.href = url
+    return {
+      success: false,
+      batches: plan.batches,
     }
-
-    return { success: true, url }
   } catch (error) {
     return {
       success: false,

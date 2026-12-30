@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { getSupabaseServiceClient } from '../../../../utils/supabaseService'
 import { requirePlatStaff } from '../../../../utils/platAuth'
 import { PLAT_UPLOAD_BUCKET, isUuid, mimeForPlatStoragePath } from '../../../../utils/platUpload'
+import { platOwnedStorageTarget } from '../../../../utils/platStorageGuard'
 import { canAccessPlatPage } from '../../../../utils/platWork'
 import { displayPlatName } from '../../../../utils/platOverview'
 import { loadPlatPeople } from '../../../../utils/platPeople'
@@ -40,6 +41,8 @@ export default defineEventHandler(async (event) => {
     .eq('session_id', id)
     .order('spread_number', { ascending: true, nullsFirst: false })
     .order('page_number', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
   if (pagesError) {
     console.error('[plat-work] session pages failed:', pagesError.message)
     throw createError({ statusCode: 500, statusMessage: 'Could not load session pages' })
@@ -51,9 +54,11 @@ export default defineEventHandler(async (event) => {
   const people = await loadPlatPeople(service, [session.user_id])
   const signedPages = []
   for (const page of visible) {
-    const { data: signed } = await service.storage
-      .from(page.storage_bucket || PLAT_UPLOAD_BUCKET)
-      .createSignedUrl(page.storage_path, 600)
+    const bucket = page.storage_bucket || PLAT_UPLOAD_BUCKET
+    const owned = platOwnedStorageTarget(page.user_id, bucket, page.storage_path)
+    const { data: signed } = owned
+      ? await service.storage.from(bucket).createSignedUrl(page.storage_path, 600)
+      : { data: null }
     signedPages.push({
       id: page.id,
       userId: page.user_id,

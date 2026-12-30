@@ -47,6 +47,7 @@ describe('staff plat page deletion', () => {
     await expect(
       deletePlatStoredPage(service as never, {
         id: 'page-1',
+        user_id: 'pilot',
         status: 'approved',
         storage_bucket: 'logbooks',
         storage_path: 'pilot/plat/session/page-1.jpg',
@@ -57,6 +58,24 @@ describe('staff plat page deletion', () => {
     expect(remove).toHaveBeenCalledWith(['pilot/plat/session/page-1.jpg'])
     expect(service.from).toHaveBeenCalledWith('plat_pages')
     expect(eq).toHaveBeenCalledWith('id', 'page-1')
+  })
+
+  it("refuses to remove another user's private bucket path", async () => {
+    const remove = vi.fn()
+    const service = {
+      storage: { from: vi.fn(() => ({ remove })) },
+      from: vi.fn(),
+    }
+    await expect(
+      deletePlatStoredPage(service as never, {
+        id: 'page-1',
+        user_id: 'attacker',
+        status: 'uploaded',
+        storage_bucket: 'flight-signatures',
+        storage_path: 'victim/entry.png',
+      })
+    ).rejects.toMatchObject({ statusCode: 400, message: 'Invalid storage path' })
+    expect(remove).not.toHaveBeenCalled()
   })
 })
 

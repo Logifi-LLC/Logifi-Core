@@ -1,15 +1,14 @@
 import type { DigifiTemplateColumn } from '../../app/utils/digifiTypes'
 import { isDigifiManualOnlyField } from '../../app/utils/logbookBuilderTypes'
 import { normalizeDigifiRegistrationKey } from '../../app/utils/digifiFeedback'
-import {
-  formatDigifiIsoDate,
-  parseDigifiIsoDateParts,
-  resolveDigifiSpreadYear,
-  type DigifiSpreadYearState,
-} from '../../app/utils/digifiSpreadYear'
+import { type DigifiSpreadYearState } from '../../app/utils/digifiSpreadYear'
+import { normalizeDigifiDateCell } from '../../app/utils/digifiDateNormalize'
 import type { LogbookColumnKey } from '../../app/utils/logbookTypes'
 import { normalizeDigifiRemarksCell } from '../../app/utils/digifiRemarksNormalize'
-import { parseImportDuration } from '../../shared/logbookDataBridge/formatters'
+import {
+  normalizeImportNumber,
+  parseImportDuration,
+} from '../../shared/logbookDataBridge/formatters'
 
 const NUMERIC_KEYS: Set<LogbookColumnKey> = new Set([
   'pic',
@@ -17,6 +16,7 @@ const NUMERIC_KEYS: Set<LogbookColumnKey> = new Set([
   'dualR',
   'solo',
   'night',
+  'nvg',
   'actual',
   'hood',
   'dualG',
@@ -41,15 +41,15 @@ export function splitAirportCodes(value: string): string[] {
 const CLOCK_DURATION_RE = /^\d+\s*[:+]\s*\d{1,2}$/
 
 function normalizeNumeric(val: string): string {
-  const s = val.replace(/\$/g, '').replace(/,/g, '').trim()
+  const s = val.replace(/\$/g, '').trim()
   if (!s) return ''
   if (CLOCK_DURATION_RE.test(s)) {
     const hours = parseImportDuration(s)
     return hours == null ? s : String(hours)
   }
-  const n = parseFloat(s)
-  if (!Number.isFinite(n) || n < 0) return s
-  return String(Math.round(n * 10) / 10)
+  const normalized = normalizeImportNumber(s)
+  if (normalized == null) return s
+  return String(normalized)
 }
 
 function normalizeAirport(val: string, fieldKey: LogbookColumnKey): string {
@@ -137,64 +137,7 @@ function normalizeDate(
   lastDateIso?: string | null,
   yearState?: DigifiSpreadYearState
 ): string {
-  const s = val.trim()
-  if (!s) return ''
-  const lockedYear =
-    typeof defaultYear === 'number' && Number.isFinite(defaultYear) ? defaultYear : null
-  const year = lockedYear ?? new Date().getFullYear()
-  const resolveYear = (m: number, d: number, baseYear: number): number => {
-    const y = resolveDigifiSpreadYear(m, d, baseYear, lastDateIso, yearState?.year)
-    if (yearState) yearState.year = y
-    return y
-  }
-
-  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)) {
-    const parts = parseDigifiIsoDateParts(s)
-    if (!parts) return s
-    if (lockedYear != null) {
-      return formatDigifiIsoDate(resolveYear(parts.m, parts.d, lockedYear), parts.m, parts.d)
-    }
-    return s
-  }
-
-  const slashParts = s.split(/[/-]/).map((p) => p.trim())
-  if (slashParts.length === 2) {
-    const m = parseInt(slashParts[0], 10)
-    const d = parseInt(slashParts[1], 10)
-    if (Number.isFinite(m) && Number.isFinite(d) && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      return formatDigifiIsoDate(resolveYear(m, d, year), m, d)
-    }
-  }
-  if (slashParts.length === 3) {
-    const m = parseInt(slashParts[0], 10)
-    const d = parseInt(slashParts[1], 10)
-    const yRaw = slashParts[2]
-    const parsedY = parseInt(yRaw, 10)
-    if (Number.isFinite(m) && Number.isFinite(d) && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      if (lockedYear != null) {
-        return formatDigifiIsoDate(resolveYear(m, d, lockedYear), m, d)
-      }
-      let y = year
-      if (Number.isFinite(parsedY)) {
-        if (yRaw.length === 2) {
-          // Two-digit year: use current century, but allow reasonable range (1950-2049)
-          // E.g. 26 → 2026, 50 → 2050, 49 → 2049, but 50+ could be 1950-1999
-          const currentCentury = Math.floor(year / 100) * 100
-          const candidate = currentCentury + parsedY
-          // If candidate year is more than 50 years in the future, assume previous century
-          if (candidate > year + 50) {
-            y = currentCentury - 100 + parsedY
-          } else {
-            y = candidate
-          }
-        } else if (parsedY >= 1000) {
-          y = parsedY
-        }
-      }
-      return formatDigifiIsoDate(y, m, d)
-    }
-  }
-  return s
+  return normalizeDigifiDateCell(val, defaultYear, lastDateIso ?? null, yearState)
 }
 
 export function normalizeCellValue(

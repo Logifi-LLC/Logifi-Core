@@ -174,14 +174,15 @@ async function createJob(user: RoleUser) {
   errorMessage.value = null
   message.value = null
   try {
-    const result = await apiFetch<{ mobileUrl: string }>('/api/plat/upload/session', {
+    const result = await apiFetch<{ mobileUrl: string; extended?: boolean }>('/api/plat/upload/session', {
       method: 'POST',
       headers: authHeaders(),
       body: { targetUserId: user.id },
     })
     createdUrl.value = result.mobileUrl
     createdQr.value = qrSvgDataUrl(result.mobileUrl, 200)
-    message.value = `Upload link ready for ${user.name || user.email || 'pilot'}`
+    const who = user.name || user.email || 'pilot'
+    message.value = result.extended ? `Upload link extended for ${who}` : `Upload link ready for ${who}`
     await loadOverview()
   } catch (error) {
     fail(error, 'Could not create upload session')

@@ -50,4 +50,33 @@ describe('plat-work real Digifi builder', () => {
     expect(platWork).toContain('Prev')
     expect(platWork).toContain('Next')
   })
+
+  it('blocks confirm when date, tail, or destination is blank', () => {
+    expect(platWork).toContain('platEditorRowPublishIssues')
+    expect(platWork).toContain('Fix blank date, tail, or destination before confirming')
+    expect(platWork).toContain('const rows = platRowsFromBuilderGrid(grid)')
+  })
+
+  it('does not reload the grid after prefetch when staff already edited it', () => {
+    expect(platWork).toContain('shouldReapplyPlatSpreadAfterPrefetch')
+    expect(platWork).toContain(':disabled="busy || !canGoPrev"')
+    expect(platWork).toContain(':disabled="busy || !canGoNext"')
+    expect(platWork).toContain('Leave this spread without saving?')
+  })
+
+  it('lets staff assign spread number and side on unpaired pages', () => {
+    expect(platWork).toContain('savePagePairing')
+    expect(platWork).toContain('Save pair')
+    expect(platWork).toContain('Unpaired')
+    expect(platWork).toContain('Set spread number and side')
+    expect(platWork).toContain('spread_number: page.spreadNumber')
+    expect(platWork).toContain('page_side: page.pageSide')
+  })
+
+  it('reopens an approved spread from the saved grid snapshot', () => {
+    expect(platWork).toContain('capturePlatGridSnapshot')
+    expect(platWork).toContain('platGridSnapshotFromCorrections')
+    expect(platWork).toContain('restorePlatGridSnapshot')
+    expect(platWork).toContain('correctionsPayload(rows, pageNote.value, capturePlatGridSnapshot(grid))')
+  })
 })

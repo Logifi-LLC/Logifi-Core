@@ -5,6 +5,7 @@ import type {
   DigifiSpreadRecoveryResponse,
 } from '~/utils/digifiTypes'
 import { foldExtractedPilotIntoRemarks } from '~/utils/digifiRemarksPilotMatch'
+import { apiFetch } from '~/utils/apiFetch'
 
 type Grid = ReturnType<typeof useLogbookBuilderGrid>
 
@@ -63,9 +64,9 @@ export async function recoverDigifiSpreadFromServer(input: {
 }): Promise<{ recoveredPages: number }> {
   const { grid, spreadId, getAccessToken } = input
 
-  let response: DigifiSpreadRecoveryResponse
+  let response: DigifiSpreadRecoveryResponse | null = null
   try {
-    response = await $fetch<DigifiSpreadRecoveryResponse>(
+    response = await apiFetch<DigifiSpreadRecoveryResponse>(
       `/api/digifi/spread/${encodeURIComponent(spreadId)}`,
       {
         method: 'GET',
@@ -73,6 +74,10 @@ export async function recoverDigifiSpreadFromServer(input: {
       }
     )
   } catch {
+    return { recoveredPages: 0 }
+  }
+
+  if (!response || !Array.isArray(response.pages)) {
     return { recoveredPages: 0 }
   }
 

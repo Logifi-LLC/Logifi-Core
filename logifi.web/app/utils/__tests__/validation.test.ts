@@ -658,6 +658,26 @@ describe('validation', () => {
       expect(errors.length).toBe(0)
     })
 
+    it('should not require total time on void amendments', () => {
+      const entry = createTestEntry({
+        isVoid: true,
+        date: '2024-01-15',
+        flightTime: {
+          total: 0,
+          pic: null,
+          sic: null,
+          dual: null,
+          solo: null,
+          night: null,
+          actualInstrument: null,
+          simulatedInstrument: null,
+          crossCountry: null,
+        },
+      })
+      const results = validatePart61RequiredFields(entry)
+      expect(results.filter((r) => r.type === 'error')).toHaveLength(0)
+    })
+
     it('should error when date is missing', () => {
       const entry = createTestEntry({
         date: ''
