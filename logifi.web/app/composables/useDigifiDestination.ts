@@ -1,9 +1,8 @@
 import { ref, computed } from 'vue'
 import { supabase } from '~/lib/supabase'
 import { useAuth } from '~/composables/useAuth'
-import { digifiDestinationOption, type DigifiDestination } from '~/utils/digifiDestinations'
 
-type DigifiSink = DigifiDestination | null
+type DigifiSink = 'logten' | 'logifi' | null
 
 let _preferredSink: ReturnType<typeof ref<DigifiSink>> | null = null
 let _isLoading: ReturnType<typeof ref<boolean>> | null = null
@@ -25,9 +24,11 @@ export function useDigifiDestination() {
   const { user } = useAuth()
   const { preferredSink, isLoading } = getState()
 
-  const sinkLabel = computed(
-    () => digifiDestinationOption(preferredSink.value)?.label ?? 'Not set'
-  )
+  const sinkLabel = computed(() => {
+    if (preferredSink.value === 'logten') return 'LogTen Pro'
+    if (preferredSink.value === 'logifi') return 'Logifi logbook'
+    return 'Not set'
+  })
 
   async function loadPreferredSink(): Promise<void> {
     if (!user.value?.id) return

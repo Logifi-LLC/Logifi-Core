@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, ref, computed } from 'vue'
+import { inject, ref, computed, unref } from 'vue'
 import { useRoute } from 'vue-router'
 import { formatBuilderValidationErrors } from '~/utils/builderValidationMessages'
 import { useLogbookBuilderTemplateMatch } from '~/composables/useLogbookBuilderTemplateMatch'
@@ -12,9 +12,16 @@ import {
 } from '~/utils/platBuilderTotals'
 import { useTheme } from '~/composables/useTheme'
 import { useToast } from '~/composables/useToast'
-import { useDigifiSend } from '~/composables/useDigifiSend'
-import { DIGIFI_DESTINATIONS, digifiDestinationOption, type DigifiDestination } from '~/utils/digifiDestinations'
-import { buildLogTenPackage, buildLogTenFlightKeys } from '~/utils/logtenHandoff'
+import { useAuth } from '~/composables/useAuth'
+import { supabase } from '~/lib/supabase'
+import { gridToEntries } from '~/composables/useLogbookBuilderImport'
+import {
+  triggerLogTenHandoff,
+  openLogTenHandoffUrl,
+  buildLogTenPackage,
+  buildLogTenFlightKeys,
+  type LogTenHandoffBatch,
+} from '~/utils/logtenHandoff'
 import { digifiImportSucceeded } from '~/utils/digifiNextPage'
 
 const props = withDefaults(defineProps<{
@@ -33,7 +40,7 @@ const emit = defineEmits<{
 const grid = inject<ReturnType<typeof useLogbookBuilderGrid>>('logbookBuilderGrid')
 if (!grid) throw new Error('LogbookBuilderValidateBar must be used inside a page that provides logbookBuilderGrid')
 
-const preferredSink = inject<Ref<DigifiDestination | null>>('digifiPreferredSink', ref(null))
+const preferredSink = inject<Ref<'logten' | 'logifi' | null>>('digifiPreferredSink', ref(null))
 const startDigifiNextPage = inject<(() => void | Promise<void>) | null>('startDigifiNextPage', null)
 
 const route = useRoute()
@@ -41,6 +48,7 @@ const isDigifiMode = computed(() => route.query.digifi === 'open')
 
 const { isDark } = useTheme()
 const { showToast } = useToast()
+const { isAuthenticated, user } = useAuth()
 
 const { showSaveTemplate } = useLogbookBuilderTemplateMatch()
 
@@ -49,23 +57,9 @@ const errorLines = ref<string[]>([])
 const showConfirm = ref(false)
 const confirmResult = ref<{ validRowCount: number; columnTotals: ColumnTotalRow[] } | null>(null)
 const importing = ref(false)
-const {
-  sending,
-  sent,
-  logTenBatches,
-  logTenBatchIndex,
-  reviewedEntries,
-  resetSend,
-  sendTo,
-  sendLogTenBatch,
-  dismissLogTenBatches,
-} = useDigifiSend(grid)
-/** Preferred destination first, then the rest. */
-const destinationButtons = computed(() =>
-  [...DIGIFI_DESTINATIONS].sort(
-    (a, b) => Number(b.id === preferredSink.value) - Number(a.id === preferredSink.value)
-  )
-)
+const sendingToLogTen = ref(false)
+const logTenBatches = ref<LogTenHandoffBatch[] | null>(null)
+const logTenBatchIndex = ref(0)
 const liveTotals = computed(() =>
   liveBuilderColumnTotals(grid!.visibleColumns.value, grid!.rows.value)
 )
@@ -86,7 +80,8 @@ const sessionTotalRows = computed(() => {
 async function handleValidate() {
   validating.value = true
   errorLines.value = []
-  handleBack()
+  showConfirm.value = false
+  confirmResult.value = null
   try {
     const { validateOnly } = await import('~/composables/useLogbookBuilderImport')
     const result: ValidateOnlyResult = await validateOnly(grid!)
@@ -106,7 +101,6 @@ async function handleValidate() {
 function handleBack() {
   showConfirm.value = false
   confirmResult.value = null
-  resetSend()
 }
 
 async function handlePlatConfirm() {
@@ -178,33 +172,97 @@ async function handleImportAndScanNext() {
   }
 }
 
-async function handleSend(destination: Exclude<DigifiDestination, 'logifi'>) {
+async function handleSendToLogTen() {
   if (props.platMode) return
   if (!confirmResult.value) return
+  sendingToLogTen.value = true
   errorLines.value = []
+
   try {
-    await sendTo(destination)
+    const entries = gridToEntries({
+      columns: grid!.columns.value,
+      rows: grid!.rows.value,
+      defaultRole: grid!.defaultImportRole?.value ?? 'PIC',
+      defaultYear: unref((grid as any).defaultYear) ?? null,
+      tailIndex: undefined,
+      exactImportDurations: true,
+    })
+
+    if (entries.length === 0) {
+      throw new Error('No entries to send')
+    }
+
+    if (isAuthenticated.value && user.value) {
+      const { data: profile } = await (supabase as any)
+        .from('user_profiles')
+        .select('digifi_learning_opt_in')
+        .eq('id', user.value.id)
+        .single()
+
+      // Treat null/undefined as opted in (default TRUE, opt-out model)
+      const isOptedIn = profile?.digifi_learning_opt_in ?? true
+      if (isOptedIn) {
+        const { persistDigifiCorrectionFeedback } = await import('~/composables/useLogbookBuilderImport')
+        const { persistDigifiVocabulary } = await import('~/composables/useDigifiVocabulary')
+        try {
+          await persistDigifiCorrectionFeedback(grid!, user.value.id)
+          await persistDigifiVocabulary(grid!, user.value.id)
+        } catch (error) {
+          console.warn('[digifi] failed to persist learning data before LogTen handoff', error)
+        }
+      }
+    }
+
+    const result = triggerLogTenHandoff(entries)
+    if (!result.success) {
+      if (result.batches && result.batches.length > 1) {
+        logTenBatches.value = result.batches
+        logTenBatchIndex.value = 0
+        return
+      }
+      throw new Error(result.error || 'Failed to send to LogTen')
+    }
+
+    showToast('Opened LogTen Pro with your entries', { type: 'success' })
   } catch (e: any) {
-    errorLines.value = [e?.message ?? 'Could not send these flights.']
+    errorLines.value = [e?.message ?? 'Failed to send to LogTen']
+  } finally {
+    sendingToLogTen.value = false
   }
 }
 
-function handleDestination(destination: DigifiDestination) {
-  return destination === 'logifi' ? handleImport() : handleSend(destination)
+function sendLogTenBatch() {
+  const batches = logTenBatches.value
+  if (!batches?.length) return
+  const index = logTenBatchIndex.value
+  if (index >= batches.length) return
+
+  openLogTenHandoffUrl(batches[index].url)
+  showToast('Opened LogTen Pro', { type: 'success' })
+
+  if (index + 1 >= batches.length) {
+    logTenBatches.value = null
+    logTenBatchIndex.value = 0
+  } else {
+    logTenBatchIndex.value = index + 1
+  }
 }
 
-async function handleScanNext() {
-  handleBack()
-  try {
-    await startDigifiNextPage?.()
-  } catch (e: any) {
-    errorLines.value = [e?.message ?? 'Could not open the next scan.']
-  }
+function dismissLogTenBatches() {
+  logTenBatches.value = null
+  logTenBatchIndex.value = 0
 }
 
 function downloadLogTenPackage() {
   try {
-    const entries = reviewedEntries()
+    const entries = gridToEntries({
+      columns: grid!.columns.value,
+      rows: grid!.rows.value,
+      defaultRole: grid!.defaultImportRole?.value ?? 'PIC',
+      defaultYear: unref((grid as any).defaultYear) ?? null,
+      tailIndex: undefined,
+      exactImportDurations: true,
+    })
 
     const flightKeys = buildLogTenFlightKeys(entries)
     const pkg = buildLogTenPackage(entries, flightKeys)
@@ -299,9 +357,7 @@ function downloadLogTenPackage() {
         <p class="text-sm font-medium text-gray-900 dark:text-white">
           {{ platMode
             ? `${confirmResult?.validRowCount ?? 0} row(s) will be saved to this spread.`
-            : isDigifiMode
-              ? `${confirmResult?.validRowCount ?? 0} row(s) ready.`
-              : `${confirmResult?.validRowCount ?? 0} row(s) will be imported.` }}
+            : `${confirmResult?.validRowCount ?? 0} row(s) will be imported.` }}
         </p>
         <div v-if="platMode" class="flex flex-wrap items-center gap-3">
           <button
@@ -325,7 +381,7 @@ function downloadLogTenPackage() {
         <!-- Digifi mode: sink choices (emphasize preferred) -->
         <div v-else-if="isDigifiMode" class="space-y-3">
           <p class="text-sm font-medium" :class="isDark ? 'text-gray-300' : 'text-gray-700'">
-            {{ digifiDestinationOption(preferredSink)?.action ?? 'Where do you want to send these flights?' }}
+            {{ preferredSink === 'logten' ? 'Send to LogTen Pro' : preferredSink === 'logifi' ? 'Import to Logifi' : 'Where do you want to send these entries?' }}
           </p>
           <div class="flex flex-wrap items-center gap-3">
             <button
@@ -336,48 +392,87 @@ function downloadLogTenPackage() {
               Back
             </button>
 
+            <!-- LogTen button (primary if preferred) -->
             <button
-              v-for="option in destinationButtons"
-              :key="option.id"
+              v-if="preferredSink === 'logten' || !preferredSink"
               type="button"
-              :data-testid="`digifi-send-${option.id}`"
-              class="rounded border px-4 py-2 text-sm font-semibold shadow-sm disabled:opacity-50"
-              :class="
-                option.id === preferredSink
-                  ? 'border-orange-600 bg-orange-600 text-white hover:bg-orange-700'
+              class="rounded px-4 py-2 text-sm font-medium disabled:opacity-50 shadow-sm font-semibold"
+              :class="[
+                preferredSink === 'logten'
+                  ? isDark
+                    ? 'bg-orange-600 text-white hover:bg-orange-700 border border-orange-600'
+                    : 'bg-orange-600 text-white hover:bg-orange-700 border border-orange-600'
                   : isDark
-                    ? 'border-orange-500/40 bg-orange-600/10 text-orange-300 hover:bg-orange-600/20'
-                    : 'border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100'
-              "
-              :disabled="importing || sending"
-              @click="handleDestination(option.id)"
+                    ? 'border border-orange-500/40 bg-orange-600/20 text-orange-300 hover:bg-orange-600/30'
+                    : 'border border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100'
+              ]"
+              :disabled="sendingToLogTen"
+              @click="handleSendToLogTen"
             >
-              {{ importing && option.id === 'logifi' ? 'Importing…' : option.action }}
+              {{ sendingToLogTen ? 'Sending…' : 'Send to LogTen Pro' }}
+            </button>
+
+            <!-- Logifi button (primary if preferred) -->
+            <button
+              v-if="preferredSink === 'logifi' || !preferredSink"
+              type="button"
+              class="rounded px-4 py-2 text-sm font-medium disabled:opacity-50 shadow-sm font-semibold"
+              :class="[
+                preferredSink === 'logifi'
+                  ? isDark
+                    ? 'bg-blue-600 text-white hover:bg-blue-700 border border-blue-600'
+                    : 'bg-blue-600 text-white hover:bg-blue-700 border border-blue-600'
+                  : isDark
+                    ? 'border border-blue-500/40 bg-blue-600/20 text-blue-300 hover:bg-blue-600/30'
+                    : 'border border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100'
+              ]"
+              :disabled="importing"
+              @click="handleImport"
+            >
+              {{ importing ? 'Importing…' : 'Import to Logifi' }}
+            </button>
+
+            <!-- Alternative option (smaller, if preference is set) -->
+            <button
+              v-if="preferredSink === 'logten'"
+              type="button"
+              class="min-h-[44px] rounded border px-3 py-1.5 text-xs font-medium disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+              :class="[
+                isDark
+                  ? 'border-blue-500/30 bg-blue-600/10 text-blue-300 hover:bg-blue-600/20'
+                  : 'border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100'
+              ]"
+              :disabled="importing"
+              @click="handleImport"
+            >
+              Or import to Logifi
+            </button>
+
+            <button
+              v-if="preferredSink === 'logifi'"
+              type="button"
+              class="min-h-[44px] rounded border px-3 py-1.5 text-xs font-medium disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+              :class="[
+                isDark
+                  ? 'border-orange-500/30 bg-orange-600/10 text-orange-300 hover:bg-orange-600/20'
+                  : 'border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100'
+              ]"
+              :disabled="sendingToLogTen"
+              @click="handleSendToLogTen"
+            >
+              Or send to LogTen Pro
             </button>
             <button
-              v-if="!preferredSink || preferredSink === 'logifi'"
               type="button"
               data-testid="import-and-scan-next"
               class="rounded px-4 py-2 text-sm font-medium disabled:opacity-50 shadow-sm border"
               :class="isDark
-                ? 'border-white/15 bg-white/5 text-gray-200 hover:bg-white/10'
-                : 'border-gray-300 bg-white text-gray-900 hover:bg-gray-50'"
-              :disabled="importing || sending"
+                ? 'border-blue-500/40 bg-blue-600/20 text-blue-300 hover:bg-blue-600/30'
+                : 'border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100'"
+              :disabled="importing"
               @click="handleImportAndScanNext"
             >
               {{ importing ? 'Importing…' : 'Import and Scan Next Page' }}
-            </button>
-            <button
-              v-if="sent"
-              type="button"
-              data-testid="scan-next-page"
-              class="rounded border px-4 py-2 text-sm font-medium shadow-sm"
-              :class="isDark
-                ? 'border-white/15 bg-white/5 text-gray-200 hover:bg-white/10'
-                : 'border-gray-300 bg-white text-gray-900 hover:bg-gray-50'"
-              @click="handleScanNext"
-            >
-              Scan Next Page
             </button>
           </div>
         </div>
@@ -411,10 +506,10 @@ function downloadLogTenPackage() {
           <button
             type="button"
             class="rounded border border-blue-300 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20"
-            :disabled="sending"
-            @click="handleSend('logten')"
+            :disabled="sendingToLogTen"
+            @click="handleSendToLogTen"
           >
-            {{ sending ? 'Sending…' : 'Send to LogTen Pro' }}
+            {{ sendingToLogTen ? 'Sending…' : 'Send to LogTen Pro' }}
           </button>
         </div>
         <div

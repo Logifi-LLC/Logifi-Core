@@ -866,7 +866,7 @@ export type Database = {
           signing_pin_hash: string | null
           digifi_learning_opt_in: boolean
           digifi_learning_opted_in_at: string | null
-          digifi_preferred_sink: 'logten' | 'foreflight' | 'myflightbook' | 'logifi' | null
+          digifi_preferred_sink: 'logten' | 'logifi' | null
           digifi_pilot_notes: string | null
           digifi_pilot_notes_priors: Record<string, unknown> | null
           digifi_ai_consent_at: string | null
@@ -894,7 +894,7 @@ export type Database = {
           signing_pin_hash?: string | null
           digifi_learning_opt_in?: boolean
           digifi_learning_opted_in_at?: string | null
-          digifi_preferred_sink?: 'logten' | 'foreflight' | 'myflightbook' | 'logifi' | null
+          digifi_preferred_sink?: 'logten' | 'logifi' | null
           digifi_pilot_notes?: string | null
           digifi_pilot_notes_priors?: Record<string, unknown> | null
           digifi_ai_consent_at?: string | null
@@ -921,7 +921,7 @@ export type Database = {
           cfi_expiration?: string | null
           digifi_learning_opt_in?: boolean
           digifi_learning_opted_in_at?: string | null
-          digifi_preferred_sink?: 'logten' | 'foreflight' | 'myflightbook' | 'logifi' | null
+          digifi_preferred_sink?: 'logten' | 'logifi' | null
           digifi_pilot_notes?: string | null
           digifi_pilot_notes_priors?: Record<string, unknown> | null
           digifi_ai_consent_at?: string | null
