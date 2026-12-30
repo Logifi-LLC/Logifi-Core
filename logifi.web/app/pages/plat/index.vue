@@ -219,6 +219,8 @@ import { PLAT_PAGE_FAQ } from '../../../shared/platPageFaq'
 import { serializeJsonLd } from '../../../shared/marketingPages'
 import { MARKETING_SHELL_SEO, SUPPORT_EMAIL, shellPageStructuredData } from '../../../shared/publicSeo'
 
+definePageMeta({ middleware: 'plat-web-only' })
+
 const platFaq = PLAT_PAGE_FAQ
 
 const handoffOptions = [
