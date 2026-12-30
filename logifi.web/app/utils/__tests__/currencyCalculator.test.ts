@@ -590,7 +590,10 @@ describe('currencyCalculator', () => {
         expect(result.isCurrent).toBe(true)
       })
 
-      it('does not let a second approach batch restore currency after grace without an IPC', () => {
+      // The prior-history lookup is one level only. #366 made it recursive, which
+      // carried one old lapse forward forever. The first batch after the lapse
+      // still needs an IPC; a later batch is compared with the preceding one.
+      it('checks a lapse against the immediately preceding instrument experience', () => {
         const base = [instrumentPack('2024-01-10')]
         const afterGrace = calculateInstrumentCurrency(
           [...base, instrumentPack('2026-03-10')],
@@ -603,8 +606,89 @@ describe('currencyCalculator', () => {
           [...base, instrumentPack('2026-03-10'), instrumentPack('2026-06-10')],
           new Date(2026, 5, 11)
         )
-        expect(secondBatch.needsIpc).toBe(true)
-        expect(secondBatch.isCurrent).toBe(false)
+        expect(secondBatch.needsIpc).toBe(false)
+        expect(secondBatch.isCurrent).toBe(true)
+      })
+
+      it('is current with continuous recent flying after a lapse years ago', () => {
+        const flight = (date: string) => instrumentPack(date, {
+          performance: {
+            dayTakeoffs: 0,
+            dayLandings: 0,
+            nightTakeoffs: null,
+            nightLandings: null,
+            approachCount: 3,
+            holdingProcedures: 1,
+          },
+        })
+        const entries = [
+          instrumentPack('2022-10-10'),
+          ...['2024-03-10', '2024-09-10', '2025-03-10', '2025-09-10', '2026-03-10'].map((date) => instrumentPack(date)),
+          ...['2026-08-10', '2026-09-10', '2026-10-10', '2026-11-10', '2026-12-10'].map(flight),
+        ]
+        const result = calculateInstrumentCurrency(entries, new Date(2026, 11, 15))
+        expect(result.isCurrent).toBe(true)
+        expect(result.status).toBe('current')
+        expect(result.needsIpc).toBe(false)
+        expect(result.approaches).toBeGreaterThanOrEqual(6)
+        expect(result.holdingProcedures).toBeGreaterThan(0)
+      })
+
+      it('is current when all repeated flying is within the last six months after an old lapse', () => {
+        const entries = [
+          instrumentPack('2022-10-10'),
+          ...['2026-08-10', '2026-10-10', '2026-12-10'].map((date) => instrumentPack(date)),
+        ]
+        const result = calculateInstrumentCurrency(entries, new Date(2026, 11, 15))
+        expect(result.isCurrent).toBe(true)
+        expect(result.needsIpc).toBe(false)
+      })
+
+      it('still needs an IPC after a recent lapse past grace without an IPC or Checkride', () => {
+        // 2025-08-10: current through 2026-02-28, grace through 2026-08-31.
+        const base = [
+          instrumentPack('2025-08-10'),
+          instrumentPack('2026-12-10'),
+        ]
+        for (const extra of [
+          [],
+          [createTestEntry({ date: '2026-12-01', tags: ['Flight Review'] })],
+          [createTestEntry({ date: '2026-12-01', remarks: 'Checkride' })],
+          [createTestEntry({ date: '2026-12-20', tags: ['Checkride'] })],
+        ]) {
+          const result = calculateInstrumentCurrency([...base, ...extra], new Date(2026, 11, 15))
+          expect(result.isCurrent).toBe(false)
+          expect(result.status).toBe('expired')
+          expect(result.needsIpc).toBe(true)
+        }
+      })
+
+      it.each(['Checkride', 'checkride', ' CHECKRIDE '])('restores currency after a lapse with the %s tag', (tag) => {
+        const result = calculateInstrumentCurrency(
+          [
+            instrumentPack('2025-08-10'),
+            createTestEntry({ date: '2026-12-10', tags: [tag] }),
+          ],
+          new Date(2026, 11, 15)
+        )
+        expect(result.isCurrent).toBe(true)
+        expect(result.needsIpc).toBe(false)
+        expect(result.restoredByIpc).toBe(true)
+        expect(result.qualifyingEntries).toHaveLength(1)
+        expectYmd(result.expirationDate, '2027-06-30')
+      })
+
+      it('lets later approaches extend currency restored by a Checkride', () => {
+        const result = calculateInstrumentCurrency(
+          [
+            instrumentPack('2024-01-15'),
+            createTestEntry({ date: '2025-06-01', tags: ['Checkride'] }),
+            instrumentPack('2025-11-10'),
+          ],
+          new Date(2026, 2, 1)
+        )
+        expect(result.isCurrent).toBe(true)
+        expectYmd(result.expirationDate, '2026-05-31')
       })
     })
 

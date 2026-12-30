@@ -422,7 +422,7 @@
                 v-else-if="instrumentCurrency.restoredByIpc"
                 :class="['text-xs font-quicksand pt-1', isDarkMode ? 'text-gray-400' : 'text-gray-500']"
               >
-                Restored by IPC
+                Restored by IPC or Checkride
               </p>
             </div>
           </div>
