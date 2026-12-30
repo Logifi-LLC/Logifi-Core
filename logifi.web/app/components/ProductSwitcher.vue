@@ -3,7 +3,7 @@
     class="inline-flex w-full max-w-md sm:w-auto sm:max-w-none rounded-xl border shadow-sm overflow-hidden font-quicksand"
     :class="borderClass"
     role="group"
-    :aria-label="labelledBy ? undefined : 'Logifi, Digifi, and Plat'"
+    :aria-label="labelledBy ? undefined : isNative ? 'Logifi and Digifi' : 'Logifi, Digifi, and Plat'"
     :aria-labelledby="labelledBy || undefined"
   >
     <NuxtLink
@@ -18,7 +18,9 @@
     >
       Digifi
     </NuxtLink>
+    <!-- Plat shows a price without in-app purchase, so the native app leaves it out. -->
     <NuxtLink
+      v-if="!isNative"
       to="/plat"
       :class="[linkBase, 'border-l', activeClass('plat'), borderBetweenClass]"
     >
@@ -39,7 +41,7 @@ const props = defineProps<{
   labelledBy?: string
 }>()
 
-const { isIos } = useCapacitorPlatform()
+const { isIos, isNative } = useCapacitorPlatform()
 
 const linkBase =
   'flex flex-1 min-w-0 min-h-11 items-center justify-center px-3 sm:px-5 py-2.5 text-sm font-bold transition-all text-center'

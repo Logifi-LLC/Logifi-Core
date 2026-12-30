@@ -4,8 +4,8 @@ import LogbookBuilderGrid from '~/components/logbook-builder/LogbookBuilderGrid.
 import LogbookBuilderToolbar from '~/components/logbook-builder/LogbookBuilderToolbar.vue'
 import LogbookBuilderValidateBar from '~/components/logbook-builder/LogbookBuilderValidateBar.vue'
 import LogbookBuilderDigifiPanel from '~/components/logbook-builder/LogbookBuilderDigifiPanel.vue'
+import DigifiAppHeader from '~/components/digifi/DigifiAppHeader.vue'
 import DigifiFooter from '~/components/digifi/DigifiFooter.vue'
-import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import DigifiCommonMistakesPanel from '~/components/digifi/DigifiCommonMistakesPanel.vue'
 import { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
 import {
@@ -127,9 +127,6 @@ onMounted(() => {
 
   if (route.query.digifi === 'open') {
     showDigifiPanel.value = true
-    nextTick(() => {
-      digifiSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    })
   }
 
   const creditsResult = route.query.credits
@@ -402,100 +399,94 @@ watchEffect(async (onCleanup) => {
     class="min-h-screen min-w-0 overflow-x-hidden font-quicksand transition-colors duration-300 p-4 sm:p-6 lg:p-8"
     :class="isDark ? 'bg-gray-950' : 'bg-gray-50'"
   >
+    <!-- Digifi mode header with Feedback + avatar -->
+    <DigifiAppHeader
+      v-if="isDigifiMode"
+      class="-mx-4 -mt-4 mb-6 sm:-mx-6 sm:-mt-6 lg:-mx-8 lg:-mt-8"
+      :is-dark="isDark"
+    >
+      <nav class="flex items-center gap-2 sm:gap-3">
+        <button
+          type="button"
+          @click="showInstructions = !showInstructions"
+          class="hidden sm:inline-flex min-h-[44px] items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium font-quicksand transition-colors border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+          :class="[
+            isDark
+              ? 'bg-white/5 hover:bg-white/10 border-white/10 text-gray-300'
+              : 'bg-gray-100 hover:bg-gray-200 border-gray-200 text-gray-700'
+          ]"
+          aria-label="Show Digifi directions"
+        >
+          <Icon name="ri:compass-line" size="14" />
+          Directions
+        </button>
+        <button
+          type="button"
+          @click="showDigifiCommonMistakes = !showDigifiCommonMistakes"
+          class="hidden sm:inline-flex min-h-[44px] items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium font-quicksand transition-colors border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+          :class="[
+            isDark
+              ? 'bg-orange-600/10 hover:bg-orange-600/20 border-orange-500/30 text-orange-300'
+              : 'bg-orange-50 hover:bg-orange-100 border-orange-200 text-orange-700'
+          ]"
+          aria-label="Show common Digifi errors"
+        >
+          <Icon name="ri:error-warning-line" size="14" />
+          Common Errors
+        </button>
+        <NuxtLink
+          to="/feedback?from=digifi"
+          class="hidden md:inline-flex min-h-[44px] items-center text-xs font-medium font-quicksand transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+          :class="[
+            isDark
+              ? 'text-gray-300 hover:text-orange-400'
+              : 'text-gray-600 hover:text-orange-600'
+          ]"
+          aria-label="Send feedback about Digifi"
+        >
+          Feedback
+        </NuxtLink>
+        <div
+          class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium font-quicksand border"
+          :class="[
+            isDark
+              ? 'bg-orange-600/10 border-orange-500/30 text-orange-300'
+              : 'bg-orange-50 border-orange-200 text-orange-700'
+          ]"
+          aria-label="Digifi credits available"
+        >
+          <Icon name="ri:coins-line" size="14" />
+          <span>{{ creditsLoading ? '…' : displayCredits }}</span>
+        </div>
+        <button
+          type="button"
+          @click="openDigifiSettings()"
+          :class="[
+            'h-11 w-11 min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-sm sm:text-base font-bold transition-all duration-200 shadow-sm border overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
+            isDark 
+              ? 'bg-orange-600/20 text-orange-400 border-orange-500/30 hover:bg-orange-600/40' 
+              : 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100'
+          ]"
+          aria-label="Digifi Settings"
+        >
+          <template v-if="pilotInitials">
+            {{ pilotInitials }}
+          </template>
+          <Icon
+            v-else
+            name="ri:send-plane-line"
+            :size="20"
+          />
+        </button>
+      </nav>
+    </DigifiAppHeader>
+
     <div class="mx-auto max-w-7xl min-w-0 space-y-4">
-      <!-- Digifi mode header with Feedback + avatar -->
-      <div
-        v-if="isDigifiMode"
-        class="flex items-center justify-between pb-4 border-b"
-        :class="isDark ? 'border-white/10' : 'border-gray-400/50'"
-      >
-        <h1>
-          <NuxtLink
-            :to="DIGIFI_HOME_PATH"
-            class="inline-block rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange-500"
-          >
-            <DigifiLogo :on-dark="isDark" />
-          </NuxtLink>
-        </h1>
-        <nav class="flex items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            @click="showInstructions = !showInstructions"
-            class="hidden sm:inline-flex min-h-[44px] items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium font-quicksand transition-colors border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
-            :class="[
-              isDark
-                ? 'bg-white/5 hover:bg-white/10 border-white/10 text-gray-300'
-                : 'bg-gray-100 hover:bg-gray-200 border-gray-200 text-gray-700'
-            ]"
-            aria-label="Show Digifi directions"
-          >
-            <Icon name="ri:compass-line" size="14" />
-            Directions
-          </button>
-          <button
-            type="button"
-            @click="showDigifiCommonMistakes = !showDigifiCommonMistakes"
-            class="hidden sm:inline-flex min-h-[44px] items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium font-quicksand transition-colors border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
-            :class="[
-              isDark
-                ? 'bg-orange-600/10 hover:bg-orange-600/20 border-orange-500/30 text-orange-300'
-                : 'bg-orange-50 hover:bg-orange-100 border-orange-200 text-orange-700'
-            ]"
-            aria-label="Show common Digifi errors"
-          >
-            <Icon name="ri:error-warning-line" size="14" />
-            Common Errors
-          </button>
-          <NuxtLink
-            to="/feedback?from=digifi"
-            class="hidden md:inline-flex min-h-[44px] items-center text-xs font-medium font-quicksand transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
-            :class="[
-              isDark
-                ? 'text-gray-300 hover:text-orange-400'
-                : 'text-gray-600 hover:text-orange-600'
-            ]"
-            aria-label="Send feedback about Digifi"
-          >
-            Feedback
-          </NuxtLink>
-          <div
-            class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium font-quicksand border"
-            :class="[
-              isDark
-                ? 'bg-orange-600/10 border-orange-500/30 text-orange-300'
-                : 'bg-orange-50 border-orange-200 text-orange-700'
-            ]"
-            aria-label="Digifi credits available"
-          >
-            <Icon name="ri:coins-line" size="14" />
-            <span>{{ creditsLoading ? '…' : displayCredits }}</span>
-          </div>
-          <button
-            type="button"
-            @click="openDigifiSettings()"
-            :class="[
-              'h-11 w-11 min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-sm sm:text-base font-bold transition-all duration-200 shadow-sm border overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
-              isDark 
-                ? 'bg-orange-600/20 text-orange-400 border-orange-500/30 hover:bg-orange-600/40' 
-                : 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100'
-            ]"
-            aria-label="Digifi Settings"
-          >
-            <template v-if="pilotInitials">
-              {{ pilotInitials }}
-            </template>
-            <Icon
-              v-else
-              name="ri:send-plane-line"
-              :size="20"
-            />
-          </button>
-        </nav>
-      </div>
-      
+      <h1 v-if="isDigifiMode" class="sr-only">Digifi</h1>
+
       <!-- Normal Logifi mode header -->
       <div
-        v-else
+        v-if="!isDigifiMode"
         class="flex items-center justify-between pb-4 border-b"
         :class="isDark ? 'border-white/10' : 'border-gray-400/50'"
       >

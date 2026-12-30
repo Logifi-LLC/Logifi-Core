@@ -2,8 +2,9 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { navigateTo } from '#app'
 import DigifiCaptureZones from '~/components/digifi/DigifiCaptureZones.vue'
+import ProductSwitcher from '~/components/ProductSwitcher.vue'
+import DigifiAppHeader from '~/components/digifi/DigifiAppHeader.vue'
 import DigifiFooter from '~/components/digifi/DigifiFooter.vue'
-import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import IosAppPageShell from '~/components/ios/IosAppPageShell.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
@@ -15,7 +16,7 @@ import {
 } from '~/utils/digifiTypes'
 import { apiFetch } from '~/utils/apiFetch'
 import { useTheme } from '~/composables/useTheme'
-import { DIGIFI_HOME_PATH, digifiLoginPath } from '~/utils/digifiEntry'
+import { digifiLoginPath } from '~/utils/digifiEntry'
 import { DIGIFI_EYE_PATH } from '~/utils/digifiMobileReview'
 
 definePageMeta({ middleware: 'digifi-auth' })
@@ -207,6 +208,9 @@ onUnmounted(() => {
     </template>
 
     <div class="space-y-5">
+      <div class="mt-4 flex justify-center">
+        <ProductSwitcher active-product="digifi" :is-dark="isDarkMode" />
+      </div>
       <p :class="eyeBodyTextClass">
         Use your computer for setup and review. Eye is only for capturing pages.
       </p>
@@ -334,10 +338,8 @@ onUnmounted(() => {
   </IosAppPageShell>
 
   <main v-else :class="eyePageClass">
+    <DigifiAppHeader class="-mx-4 -mt-6 mb-8" :is-dark="isDarkMode" />
     <div class="mx-auto max-w-md space-y-5">
-      <NuxtLink :to="DIGIFI_HOME_PATH" class="inline-block">
-        <DigifiLogo :on-dark="isDarkMode" />
-      </NuxtLink>
       <header class="space-y-2">
         <div class="flex items-center gap-2">
           <h1 class="text-xl font-semibold">Digifi Eye</h1>

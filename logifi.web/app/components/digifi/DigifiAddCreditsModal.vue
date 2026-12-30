@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProductSwitcher from '~/components/ProductSwitcher.vue'
 import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import { ref, computed, watch, onUnmounted, onMounted } from 'vue'
 import type { PaymentMethod } from '~/utils/creditsPricing'
@@ -227,12 +228,12 @@ async function proceedToIapPurchase(productId: string) {
   <Teleport to="body">
     <div
       v-if="isOpen"
-      class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-sm"
+      class="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto p-4 bg-gray-900/40 backdrop-blur-sm"
       @click.self="emit('close')"
     >
       <div
         :class="[
-          'relative w-full max-w-lg rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] overflow-hidden',
+          'relative my-auto w-full max-w-lg rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] overflow-hidden',
           isDarkMode
             ? 'bg-gray-900 border border-gray-800'
             : 'bg-white border border-gray-100',
@@ -263,6 +264,11 @@ async function proceedToIapPurchase(productId: string) {
           >
             <Icon name="ri:close-line" size="20" />
           </button>
+        </div>
+
+        <!-- Hidden once a payment starts, so nobody leaves halfway through it. -->
+        <div v-if="step === 'form'" class="flex justify-center px-6 pt-5">
+          <ProductSwitcher active-product="digifi" :is-dark="isDarkMode" @click="emit('close')" />
         </div>
 
         <div v-if="step === 'success'" class="p-10 text-center space-y-3">

@@ -76,6 +76,7 @@
         
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
           <div class="flex flex-col items-center gap-4 mb-8">
+            <ProductSwitcher active-product="digifi" />
             <div class="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#3a1d0c] border border-orange-800/40 text-[#fdba74] text-xs font-semibold">
               First 10 pages free
             </div>
@@ -229,6 +230,7 @@
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
 import MarketingDigifiCostComparison from '~/components/MarketingDigifiCostComparison.vue'
+import ProductSwitcher from '~/components/ProductSwitcher.vue'
 import DigifiFooter from '~/components/digifi/DigifiFooter.vue'
 import DigifiHeader from '~/components/digifi/DigifiHeader.vue'
 import { useAuth } from '~/composables/useAuth'
