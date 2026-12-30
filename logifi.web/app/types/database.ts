@@ -872,6 +872,7 @@ export type Database = {
           digifi_ai_consent_at: string | null
           medical_class: string | null
           medical_expires_on: string | null
+          signup_source: 'digifi' | 'logifi' | null
           platform_role: 'pilot' | 'plat_worker' | 'admin'
           created_at: string
           updated_at: string
@@ -899,6 +900,7 @@ export type Database = {
           digifi_ai_consent_at?: string | null
           medical_class?: string | null
           medical_expires_on?: string | null
+          signup_source?: 'digifi' | 'logifi' | null
           platform_role?: 'pilot' | 'plat_worker' | 'admin'
           created_at?: string
           updated_at?: string
@@ -925,6 +927,7 @@ export type Database = {
           digifi_ai_consent_at?: string | null
           medical_class?: string | null
           medical_expires_on?: string | null
+          signup_source?: 'digifi' | 'logifi' | null
           platform_role?: 'pilot' | 'plat_worker' | 'admin'
           signing_pin_hash?: string | null
           created_at?: string
