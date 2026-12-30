@@ -649,7 +649,7 @@ watch(
 )
 
 watch(
-  () => props.suspectPairKeys,
+  () => [...(props.suspectPairKeys ?? [])].sort().join('|'),
   () => {
     const map = mapInstance.value
     if (map && mapReady.value) pushOverlayData(map)

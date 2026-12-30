@@ -335,12 +335,12 @@ async function loadEntries() {
       entries.value = []
       return
     }
+    // Only the route check needs these, so the map does not wait for them.
+    void loadFlightMapNavaids().then((loaded) => {
+      navaids.value = loaded
+    })
     await ensureAirportClientDbLoaded()
-    const [loadedNavaids] = await Promise.all([
-      loadFlightMapNavaids(),
-      ensureFlightMapAirportSourcesLoaded(),
-    ])
-    navaids.value = loadedNavaids
+    await ensureFlightMapAirportSourcesLoaded()
     airportsReady.value = true
     entries.value = await getAllEntriesFromIndexedDB(userId)
     entriesLoaded = true
