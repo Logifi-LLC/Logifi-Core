@@ -7,7 +7,7 @@ import ProductSwitcher from '~/components/ProductSwitcher.vue'
 const purchaseCredits = vi.fn()
 
 vi.mock('~/composables/useCapacitorPlatform', () => ({
-  useCapacitorPlatform: () => ({ isIos: { value: false } }),
+  useCapacitorPlatform: () => ({ isIos: ref(false), isNative: ref(false) }),
 }))
 vi.mock('~/composables/useTheme', () => ({ useTheme: () => ({ isDark: ref(false) }) }))
 vi.mock('~/composables/useIapPurchase', () => ({

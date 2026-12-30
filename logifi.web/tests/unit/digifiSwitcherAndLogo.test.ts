@@ -1,5 +1,6 @@
 import { mount, RouterLinkStub } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import DigifiAppHeader from '~/components/digifi/DigifiAppHeader.vue'
 import DigifiHeader from '~/components/digifi/DigifiHeader.vue'
 import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
@@ -8,7 +9,7 @@ import ProductSwitcher from '~/components/ProductSwitcher.vue'
 import digifiSvg from '../../public/images/digifi-logo.svg?raw'
 
 vi.mock('~/composables/useCapacitorPlatform', () => ({
-  useCapacitorPlatform: () => ({ isIos: { value: false } }),
+  useCapacitorPlatform: () => ({ isIos: ref(false), isNative: ref(false) }),
 }))
 
 const global = {
