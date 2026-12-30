@@ -327,7 +327,7 @@ export interface CurrencyStatus {
   gracePeriodEndsAt?: Date
   /** True when instrument currency has lapsed beyond the 61.57(d) grace period. */
   needsIpc?: boolean
-  /** True when an IPC tag (not remarks) is what currently restores 61.57(c)/(d). */
+  /** True when currency is restored by an IPC tag, or a Checkride tag with instrument content (not remarks). */
   restoredByIpc?: boolean
 }
 
