@@ -32,11 +32,9 @@ describe('ProductSwitcher', () => {
     expect(wrapper.attributes('aria-label')).toBe('Logifi, Digifi, and Plat')
   })
 
-  it('leaves out only Plat in the iOS app, with two equal tabs', async () => {
+  it('does not render in the native app', async () => {
     const wrapper = await openOn('ios')
-    const tabs = wrapper.findAll('a')
-    expect(tabs.map((tab) => tab.text())).toEqual(['Logifi', 'Digifi'])
-    expect(tabs.every((tab) => tab.classes().includes('flex-1'))).toBe(true)
-    expect(wrapper.attributes('aria-label')).toBe('Logifi and Digifi')
+    expect(wrapper.find('[role="group"]').exists()).toBe(false)
+    expect(wrapper.findAll('a')).toHaveLength(0)
   })
 })

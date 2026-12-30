@@ -5,9 +5,10 @@ import DigifiAddCreditsModal from '~/components/digifi/DigifiAddCreditsModal.vue
 import ProductSwitcher from '~/components/ProductSwitcher.vue'
 
 const purchaseCredits = vi.fn()
+const native = vi.hoisted(() => ({ value: false }))
 
 vi.mock('~/composables/useCapacitorPlatform', () => ({
-  useCapacitorPlatform: () => ({ isIos: ref(false), isNative: ref(false) }),
+  useCapacitorPlatform: () => ({ isIos: ref(native.value), isNative: ref(native.value) }),
 }))
 vi.mock('~/composables/useTheme', () => ({ useTheme: () => ({ isDark: ref(false) }) }))
 vi.mock('~/composables/useIapPurchase', () => ({
@@ -41,6 +42,7 @@ const open = () =>
 describe('Digifi credits box switcher', () => {
   beforeEach(() => {
     purchaseCredits.mockReset()
+    native.value = false
   })
 
   it('shows the switcher with Digifi selected and closes when a product is picked', async () => {
@@ -49,6 +51,12 @@ describe('Digifi credits box switcher', () => {
     expect(switcher.props('activeProduct')).toBe('digifi')
     await switcher.get('a').trigger('click')
     expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
+  it('hides the switcher in the native app', () => {
+    native.value = true
+    const wrapper = open()
+    expect(wrapper.findComponent(ProductSwitcher).exists()).toBe(false)
   })
 
   it('hides the switcher once a payment has started', async () => {
