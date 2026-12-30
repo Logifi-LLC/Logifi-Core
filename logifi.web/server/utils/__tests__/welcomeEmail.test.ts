@@ -104,12 +104,12 @@ describe('buildWelcomeEmailContent', () => {
 })
 
 describe('buildDigifiWelcomeEmailContent', () => {
-  it('describes the credits and every destination', () => {
+  it('describes the credits and both destinations', () => {
     const { subject, text, html } = buildDigifiWelcomeEmailContent()
     expect(subject).toBe(DIGIFI_WELCOME_EMAIL_SUBJECT)
     for (const body of [text, html]) {
       expect(body).toContain(`Your first ${WELCOME_CREDITS} pages are free. After that, each page uses one credit.`)
-      expect(body).toContain('LogTen, ForeFlight, MyFlightbook, or Logifi')
+      expect(body).toContain('LogTen or Logifi')
       expect(body).toContain('https://www.logifi.io/digifi')
       expect(body).not.toContain('\u2014')
     }

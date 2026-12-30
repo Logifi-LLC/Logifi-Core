@@ -3,7 +3,7 @@ export const DIGIFI_PAGE_FAQ = [
   {
     question: 'Do I scan my own paper logbook?',
     answer:
-      'Yes. Digifi is do-it-yourself. You photograph your logbook pages, review the transcription in a grid, and send the flights to LogTen, ForeFlight, MyFlightbook, or Logifi when you are ready.',
+      'Yes. Digifi is do-it-yourself. You photograph your logbook pages, review the transcription in a grid, and send the flights to LogTen or Logifi when you are ready.',
   },
   {
     question: 'How many Digifi pages are free?',

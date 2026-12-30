@@ -41,7 +41,7 @@ export function buildDigifiWelcomeEmailContent(
   const steps = [
     '1. Photograph a page. Flat, bright, and in frame works best.',
     '2. Check the entries against the paper.',
-    '3. Send them to LogTen, ForeFlight, MyFlightbook, or Logifi.',
+    '3. Send them to LogTen or Logifi.',
   ]
   const credits = `Your first ${freePages} pages are free. After that, each page uses one credit.`
 

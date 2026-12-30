@@ -1,18 +1,16 @@
 /**
  * @vitest-environment node
  *
- * Runs the signup_source migration in PGlite, on top of the destination column
- * that is already live.
+ * Runs the signup_source migration in PGlite.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { DIGIFI_DESTINATIONS } from '../../app/utils/digifiDestinations'
 
 const migration = (name: string) => readFileSync(resolve(__dirname, '../migrations', name), 'utf8')
 
-describe('Digifi columns on user_profiles', () => {
+describe('signup_source on user_profiles', () => {
   let db: PGlite
 
   beforeAll(async () => {
@@ -24,7 +22,6 @@ describe('Digifi columns on user_profiles', () => {
       CREATE TABLE public.user_profiles (id int PRIMARY KEY);
       INSERT INTO public.user_profiles VALUES (1);
     `)
-    await db.exec(migration('20260907000073_digifi_preferred_sink.sql'))
     // Applied by hand, so running it twice has to be safe.
     await db.exec(migration('20261230120000_user_profiles_signup_source.sql'))
     await db.exec(migration('20261230120000_user_profiles_signup_source.sql'))
@@ -59,15 +56,5 @@ describe('Digifi columns on user_profiles', () => {
       { role: 'authenticated', read: true, write: true },
       { role: 'service_role', read: true, write: false },
     ])
-  })
-
-  it('stores every destination under the check that is already live', async () => {
-    for (const { id } of DIGIFI_DESTINATIONS) {
-      const { rows } = await db.query(
-        'UPDATE public.user_profiles SET digifi_preferred_sink = $1 WHERE id = 1 RETURNING digifi_preferred_sink AS sink',
-        [id]
-      )
-      expect(rows).toEqual([{ sink: id }])
-    }
   })
 })

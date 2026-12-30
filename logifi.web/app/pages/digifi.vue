@@ -86,22 +86,32 @@
           </h1>
           
           <p class="max-w-2xl mx-auto text-xl text-gray-300 mb-6 leading-relaxed">
-            Photograph your logbook pages. Digifi transcribes them for you to review and send to the logbook you already use.
+            Photograph your logbook pages. Digifi transcribes them for you to review and send to Logifi or LogTen.
           </p>
 
-          <ul
-            class="mb-12 flex flex-wrap items-center justify-center gap-2"
-            aria-label="Logbooks Digifi works with"
-          >
-            <li
-              v-for="logbook in logbooks"
-              :key="logbook"
-              class="rounded-lg border border-gray-700 bg-[#141a28] px-4 py-2 text-base font-semibold text-gray-100"
-            >
-              {{ logbook }}
-            </li>
-          </ul>
-
+          <div class="flex items-center justify-center gap-8 mb-12" aria-hidden="true">
+            <div class="flex flex-col items-center gap-2">
+              <img
+                src="/images/logifi-app-icon.webp"
+                alt=""
+                width="64"
+                height="64"
+                class="h-16 w-16 rounded-[22%] border border-gray-500 object-cover"
+              />
+              <span class="text-base font-semibold text-gray-100">Logifi</span>
+            </div>
+            <div class="flex flex-col items-center gap-2">
+              <img
+                src="/images/logten-app-icon.webp"
+                alt=""
+                width="64"
+                height="64"
+                class="h-16 w-16 rounded-[22%] border border-gray-700/70 object-cover"
+              />
+              <span class="text-base font-semibold text-gray-100">LogTen</span>
+            </div>
+          </div>
+          
           <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
             <button 
               @click="handleStartScanning"
@@ -160,9 +170,9 @@
               <div class="w-10 h-10 bg-[#431407] rounded-lg flex items-center justify-center text-orange-400 mb-4 font-bold text-xl">
                 3
               </div>
-              <h3 class="text-xl font-bold text-gray-100 mb-3">Review & Send</h3>
+              <h3 class="text-xl font-bold text-gray-100 mb-3">Review & Import</h3>
               <p class="text-[#9ca3af] leading-relaxed">
-                Check every cell, then send the flights to your logbook.
+                Check every cell before importing to your digital logbook or exporting.
               </p>
             </div>
           </div>
@@ -229,7 +239,6 @@ import { serializeJsonLd } from '../../shared/marketingPages'
 import { MARKETING_SHELL_SEO, shellPageStructuredData } from '../../shared/publicSeo'
 
 const digifiFaq = DIGIFI_PAGE_FAQ
-const logbooks = ['LogTen', 'ForeFlight', 'MyFlightbook', 'Logifi']
 
 const { theme, isDark, applyDocumentTheme } = useTheme()
 

@@ -154,9 +154,7 @@ Both. The web app is at www.logifi.io. The iOS app has been on the App Store sin
 
 First 10 pages free
 
-Photograph your logbook pages. Digifi transcribes them for you to review and send to the logbook you already use.
-
-LogTen, ForeFlight, MyFlightbook, Logifi
+Photograph your logbook pages. Digifi transcribes them for you to review and send to Logifi or LogTen.
 
 Start Scanning
 
@@ -188,9 +186,9 @@ Take photos of your paper logbook pages. Flat, bright, and in frame work best.
 
 Digifi extracts flight entries from the photos.
 
-## Review & Send
+## Review & Import
 
-Check every cell, then send the flights to your logbook.
+Check every cell before importing to your digital logbook or exporting.
 
 Credits are 10 pages free, then $0.50 per page. [See Pricing](https://www.logifi.io/pricing).
 `,
