@@ -35,23 +35,17 @@
         <div class="flex items-start justify-between gap-3">
           <div class="flex-1">
             <p class="text-sm font-semibold mb-1" :class="isDarkMode ? 'text-white' : 'text-gray-900'">
-              Send flights to {{ preferredSink === 'logten' ? 'LogTen Pro' : preferredSink === 'logifi' ? 'Logifi logbook' : 'Not set' }}
+              Send flights to {{ destination?.label ?? 'Not set' }}
             </p>
             <p class="text-xs" :class="isDarkMode ? 'text-gray-400' : 'text-gray-600'">
               Change in Account Settings
             </p>
           </div>
           <Icon
-            v-if="preferredSink === 'logten'"
-            name="ri:macbook-line"
+            v-if="destination"
+            :name="destination.icon"
             size="20"
             :class="isDarkMode ? 'text-orange-400' : 'text-orange-600'"
-          />
-          <Icon
-            v-if="preferredSink === 'logifi'"
-            name="ri:book-open-line"
-            size="20"
-            :class="isDarkMode ? 'text-blue-400' : 'text-blue-600'"
           />
         </div>
       </div>
@@ -122,13 +116,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import SettingsListGroup from '../SettingsListGroup.vue'
 import SettingsListRow from '../SettingsListRow.vue'
 import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { isDigifiMobileReviewEnabled } from '~/utils/digifiMobileReview'
 import { useDigifiLearning } from '~/composables/useDigifiLearning'
 import { useDigifiDestination } from '~/composables/useDigifiDestination'
+import { digifiDestinationOption } from '~/utils/digifiDestinations'
 import { useToast } from '~/composables/useToast'
 import DigifiCreditsIndicator from '~/components/digifi/DigifiCreditsIndicator.vue'
 import DigifiCreditHistory from '~/components/digifi/DigifiCreditHistory.vue'
@@ -148,6 +143,7 @@ const mobileReviewEnabled = isDigifiMobileReviewEnabled()
 const { showToast } = useToast()
 const { isOptedIn: isLearningOptedIn, isLoading: learningLoading, loadOptInStatus, setOptIn, eraseDigifiLearningData } = useDigifiLearning()
 const { preferredSink, loadPreferredSink } = useDigifiDestination()
+const destination = computed(() => digifiDestinationOption(preferredSink.value))
 
 onMounted(() => {
   loadOptInStatus()

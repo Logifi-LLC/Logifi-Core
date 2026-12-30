@@ -1,21 +1,17 @@
 <script setup lang="ts">
-import { inject, ref, unref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { prefillBuilderTemplateName, saveLogbookBuilderTemplate } from '~/composables/useLogbookBuilderLastTemplate'
 import { useLogbookBuilderTemplateMatch } from '~/composables/useLogbookBuilderTemplateMatch'
 import { formatBuilderValidationErrors } from '~/utils/builderValidationMessages'
 import type { Ref } from 'vue'
 import type { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
 import type { ColumnTotalRow, ValidateOnlyResult } from '~/composables/useLogbookBuilderImport'
-import { formatColumnTotal, gridToEntries } from '~/composables/useLogbookBuilderImport'
+import { formatColumnTotal } from '~/composables/useLogbookBuilderImport'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
 import { useToast } from '~/composables/useToast'
-import { supabase } from '~/lib/supabase'
-import {
-  triggerLogTenHandoff,
-  openLogTenHandoffUrl,
-  type LogTenHandoffBatch,
-} from '~/utils/logtenHandoff'
+import { useDigifiSend } from '~/composables/useDigifiSend'
+import { DIGIFI_DESTINATIONS, digifiDestinationOption, type DigifiDestination } from '~/utils/digifiDestinations'
 import { digifiImportSucceeded } from '~/utils/digifiNextPage'
 
 const grid = inject<ReturnType<typeof useLogbookBuilderGrid>>('logbookBuilderGrid')
@@ -23,7 +19,7 @@ if (!grid) throw new Error('DigifiMobileValidateBar requires logbookBuilderGrid'
 
 const { isDark: isDarkMode } = useTheme()
 
-const preferredSink = inject<Ref<'logten' | 'logifi' | null>>('digifiPreferredSink', ref(null))
+const preferredSink = inject<Ref<DigifiDestination | null>>('digifiPreferredSink', ref(null))
 const startDigifiNextPage = inject<(() => void | Promise<void>) | null>('startDigifiNextPage', null)
 const { showToast } = useToast()
 const { isAuthenticated, user } = useAuth()
@@ -35,9 +31,21 @@ const savingTemplate = ref(false)
 
 const validating = ref(false)
 const importing = ref(false)
-const sendingToLogTen = ref(false)
-const logTenBatches = ref<LogTenHandoffBatch[] | null>(null)
-const logTenBatchIndex = ref(0)
+const {
+  sending,
+  sent,
+  logTenBatches,
+  logTenBatchIndex,
+  resetSend,
+  sendTo,
+  sendLogTenBatch,
+  dismissLogTenBatches,
+} = useDigifiSend(grid)
+const busy = computed(() => importing.value || sending.value)
+const primaryDestination = computed(() => digifiDestinationOption(preferredSink.value ?? 'logifi')!)
+const otherDestinations = computed(() =>
+  DIGIFI_DESTINATIONS.filter((option) => option.id !== primaryDestination.value.id)
+)
 const errorLines = ref<string[]>([])
 const showSummary = ref(false)
 const summaryResult = ref<{ validRowCount: number; columnTotals: ColumnTotalRow[] } | null>(null)
@@ -45,6 +53,7 @@ const summaryResult = ref<{ validRowCount: number; columnTotals: ColumnTotalRow[
 function clearSummary() {
   showSummary.value = false
   summaryResult.value = null
+  resetSend()
 }
 
 async function beginNamingTemplate() {
@@ -151,73 +160,26 @@ async function handleImportAndScanNext() {
   }
 }
 
-function sendLogTenBatch() {
-  const batches = logTenBatches.value
-  if (!batches?.length) return
-  const index = logTenBatchIndex.value
-  if (index >= batches.length) return
-  openLogTenHandoffUrl(batches[index].url)
-  showToast('Opened LogTen Pro', { type: 'success' })
-  if (index + 1 >= batches.length) {
-    logTenBatches.value = null
-    logTenBatchIndex.value = 0
-  } else {
-    logTenBatchIndex.value = index + 1
+async function handleSend(destination: Exclude<DigifiDestination, 'logifi'>) {
+  if (!summaryResult.value) return
+  errorLines.value = []
+  try {
+    await sendTo(destination)
+  } catch (error: unknown) {
+    errorLines.value = [error instanceof Error ? error.message : 'Could not send these flights.']
   }
 }
 
-function dismissLogTenBatches() {
-  logTenBatches.value = null
-  logTenBatchIndex.value = 0
+function handleDestination(destination: DigifiDestination) {
+  return destination === 'logifi' ? handleImport() : handleSend(destination)
 }
 
-async function handleSendToLogTen() {
-  if (!summaryResult.value) return
-  sendingToLogTen.value = true
-  errorLines.value = []
+async function handleScanNext() {
+  clearSummary()
   try {
-    const entries = gridToEntries({
-      columns: grid!.columns.value,
-      rows: grid!.rows.value,
-      defaultRole: grid!.defaultImportRole?.value ?? 'PIC',
-      defaultYear: unref(grid.defaultYear) ?? null,
-      tailIndex: undefined,
-      exactImportDurations: true,
-    })
-    if (entries.length === 0) throw new Error('No entries to send')
-
-    if (isAuthenticated.value && user.value) {
-      const { data: profile } = await (supabase as any)
-        .from('user_profiles')
-        .select('digifi_learning_opt_in')
-        .eq('id', user.value.id)
-        .single()
-      if (profile?.digifi_learning_opt_in ?? true) {
-        const { persistDigifiCorrectionFeedback } = await import('~/composables/useLogbookBuilderImport')
-        const { persistDigifiVocabulary } = await import('~/composables/useDigifiVocabulary')
-        try {
-          await persistDigifiCorrectionFeedback(grid!, user.value.id)
-          await persistDigifiVocabulary(grid!, user.value.id)
-        } catch (error) {
-          console.warn('[digifi] failed to persist learning data before LogTen handoff', error)
-        }
-      }
-    }
-
-    const result = triggerLogTenHandoff(entries)
-    if (!result.success) {
-      if (result.batches && result.batches.length > 1) {
-        logTenBatches.value = result.batches
-        logTenBatchIndex.value = 0
-        return
-      }
-      throw new Error(result.error || 'Failed to send to LogTen')
-    }
-    showToast('Opened LogTen Pro', { type: 'success' })
+    await startDigifiNextPage?.()
   } catch (error: unknown) {
-    errorLines.value = [error instanceof Error ? error.message : 'Failed to send to LogTen']
-  } finally {
-    sendingToLogTen.value = false
+    errorLines.value = [error instanceof Error ? error.message : 'Could not open the next scan.']
   }
 }
 </script>
@@ -232,7 +194,7 @@ async function handleSendToLogTen() {
       aria-label="Validation summary"
     >
       <p :class="['text-sm font-semibold', isDarkMode ? 'text-gray-100' : 'text-gray-900']">
-        {{ summaryResult.validRowCount }} row(s) will be imported.
+        {{ summaryResult.validRowCount }} row(s) ready.
       </p>
       <div v-if="summaryResult.columnTotals.length">
         <p :class="['text-[11px] font-semibold uppercase tracking-wide', isDarkMode ? 'text-gray-500' : 'text-gray-400']">
@@ -324,14 +286,15 @@ async function handleSendToLogTen() {
       <button
         type="button"
         class="flex-1 min-h-[52px] rounded-2xl bg-green-600 px-3 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-40"
-        :disabled="importing"
-        @click="handleImport"
+        :disabled="busy"
+        data-testid="digifi-send-primary"
+        @click="handleDestination(primaryDestination.id)"
       >
-        {{ importing ? 'Importing…' : 'Import' }}
+        {{ importing ? 'Importing…' : sending ? 'Sending…' : primaryDestination.action }}
       </button>
     </div>
     <button
-      v-if="showSummary"
+      v-if="showSummary && primaryDestination.id === 'logifi'"
       type="button"
       data-testid="import-and-scan-next"
       class="w-full min-h-[52px] rounded-2xl border-2 px-3 py-3 text-sm font-semibold disabled:opacity-40"
@@ -340,10 +303,24 @@ async function handleSendToLogTen() {
           ? 'border-green-400/50 bg-green-500/10 text-green-100'
           : 'border-green-700 bg-white text-green-900'
       "
-      :disabled="importing"
+      :disabled="busy"
       @click="handleImportAndScanNext"
     >
       {{ importing ? 'Importing…' : 'Import and Scan Next Page' }}
+    </button>
+    <button
+      v-if="showSummary && sent"
+      type="button"
+      data-testid="scan-next-page"
+      class="w-full min-h-[52px] rounded-2xl border-2 px-3 py-3 text-sm font-semibold"
+      :class="
+        isDarkMode
+          ? 'border-green-400/50 bg-green-500/10 text-green-100'
+          : 'border-green-700 bg-white text-green-900'
+      "
+      @click="handleScanNext"
+    >
+      Scan Next Page
     </button>
     <div
       v-if="logTenBatches && logTenBatches.length > 1 && showSummary"
@@ -369,19 +346,23 @@ async function handleSendToLogTen() {
         Dismiss
       </button>
     </div>
-    <button
-      v-if="preferredSink === 'logten' && showSummary && !(logTenBatches && logTenBatches.length > 1)"
-      type="button"
-      class="w-full rounded-xl border px-3 py-2 text-xs font-semibold disabled:opacity-50"
-      :class="
-        isDarkMode
-          ? 'border-orange-400/40 text-orange-200'
-          : 'border-orange-400/60 text-orange-700 hover:bg-orange-50'
-      "
-      :disabled="sendingToLogTen"
-      @click="handleSendToLogTen"
-    >
-      {{ sendingToLogTen ? 'Sending…' : 'Send to LogTen Pro' }}
-    </button>
+    <template v-if="showSummary && !(logTenBatches && logTenBatches.length > 1)">
+      <button
+        v-for="option in otherDestinations"
+        :key="option.id"
+        type="button"
+        :data-testid="`digifi-send-${option.id}`"
+        class="w-full min-h-[44px] rounded-xl border px-3 py-2 text-xs font-semibold disabled:opacity-50"
+        :class="
+          isDarkMode
+            ? 'border-orange-400/40 text-orange-200'
+            : 'border-orange-400/60 text-orange-700 hover:bg-orange-50'
+        "
+        :disabled="busy"
+        @click="handleDestination(option.id)"
+      >
+        {{ option.action }}
+      </button>
+    </template>
   </div>
 </template>

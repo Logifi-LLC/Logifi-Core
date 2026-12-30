@@ -22,9 +22,10 @@ function triggerAnchorDownload(blob: Blob, filename: string): void {
 /**
  * Save a generated file. Web uses the same Blob + `<a download>` path as CSV/JSON.
  * iOS Capacitor tries the Web Share sheet with a File, then falls back to that download.
+ * Returns false when the pilot closes the share sheet without saving.
  */
-export async function saveClientFile(file: ClientFileSave): Promise<void> {
-  if (typeof document === 'undefined') return
+export async function saveClientFile(file: ClientFileSave): Promise<boolean> {
+  if (typeof document === 'undefined') return false
 
   const blob = new Blob([file.data], { type: file.mimeType })
 
@@ -36,10 +37,10 @@ export async function saveClientFile(file: ClientFileSave): Promise<void> {
         typeof navigator.canShare !== 'function' || navigator.canShare(payload)
       if (canShare) {
         await navigator.share(payload)
-        return
+        return true
       }
     } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return
+      if (error instanceof Error && error.name === 'AbortError') return false
     }
   }
 
@@ -52,6 +53,8 @@ export async function saveClientFile(file: ClientFileSave): Promise<void> {
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
     }
   }
+
+  return true
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {

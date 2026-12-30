@@ -32,6 +32,7 @@ import DigifiLearningOptInModal from '~/components/digifi/DigifiLearningOptInMod
 import DigifiDestinationModal from '~/components/digifi/DigifiDestinationModal.vue'
 import DigifiSettingsModal from '~/components/settings/DigifiSettingsModal.vue'
 import { getDisplayedPilotInitials } from '~/utils/dashboardHydration'
+import { digifiDestinationOption, type DigifiDestination } from '~/utils/digifiDestinations'
 import { applyCatalogPilotsFromRemarks } from '~/utils/digifiRemarksPilotMatch'
 import type { Database } from '~/types/database'
 
@@ -255,27 +256,35 @@ watchEffect(() => {
   }
 })
 
+const destinationLabel = computed(() => digifiDestinationOption(preferredSink.value)?.label ?? null)
+
+let destinationChoiceDeferred = false
+
 // Show destination chooser on first Digifi entry if no preference set
 watchEffect(() => {
   if (isDigifiMode.value && isAuthenticated.value && preferredSink.value === null && !showDigifiDestinationModal.value) {
     // Small delay to let other modals settle
     setTimeout(() => {
-      if (preferredSink.value === null) {
+      if (preferredSink.value === null && !destinationChoiceDeferred) {
         showDigifiDestinationModal.value = true
       }
     }, 500)
   }
 })
 
-async function handleDestinationSelect(sink: 'logten' | 'logifi') {
+function deferDestinationChoice() {
+  destinationChoiceDeferred = true
+  showDigifiDestinationModal.value = false
+}
+
+async function handleDestinationSelect(sink: DigifiDestination) {
   try {
     await setPreferredSink(sink)
     if (sink === 'logten') {
       await setOptIn(true)
     }
     showDigifiDestinationModal.value = false
-    const label = sink === 'logten' ? 'LogTen Pro' : 'Logifi logbook'
-    showToast(`Destination set to ${label}`, { type: 'success' })
+    showToast(`Destination set to ${digifiDestinationOption(sink)?.label}`, { type: 'success' })
   } catch (error) {
     showToast('Failed to save destination preference', { type: 'error' })
   }
@@ -533,19 +542,18 @@ watchEffect(async (onCleanup) => {
               >
                 <li>Use the toolbar to set rows, layout, and columns before scanning.</li>
                 <li>Upload a paper logbook page photo using the Digifi scanner below.</li>
-                <li>Review AI-filled cells carefully; correct any mistakes before importing.</li>
-                <li>Use Validate to review totals and issues, then Import to add entries to your logbook.</li>
-                <li>You can also Send to LogTen Pro to open the entries directly in LogTen.</li>
+                <li>Review AI-filled cells carefully; correct any mistakes before you send them.</li>
+                <li>Use Validate to review totals and issues, then send the flights to LogTen Pro, ForeFlight, MyFlightbook, or Logifi.</li>
               </ul>
               <div
                 class="rounded-lg p-3 text-xs space-y-2"
                 :class="isDark ? 'bg-white/5 text-gray-400' : 'bg-gray-100 text-gray-600'"
               >
                 <p>
-                  <strong>Digifi learns from your corrections.</strong> Each spread you import improves future scans by learning your tail numbers and airports. Re-scans of the same spread do not use another credit.
+                  <strong>Digifi learns from your corrections.</strong> Each spread you send improves future scans by learning your tail numbers and airports. Re-scans of the same spread do not use another credit.
                 </p>
                 <p>
-                  <strong>AI may misread handwriting.</strong> You are responsible for verifying all entries before importing. See Common Errors for typical mistakes to double-check.
+                  <strong>AI may misread handwriting.</strong> You are responsible for verifying all entries before you send them. See Common Errors for typical mistakes to double-check.
                 </p>
               </div>
             </div>
@@ -655,9 +663,7 @@ watchEffect(async (onCleanup) => {
               >
                 <li>Use the toolbar to set rows, layout, and columns before editing or scanning.</li>
                 <li>Type directly in the grid to transcribe pages manually when not using Digifi.</li>
-                <li v-if="isDigifiMode && preferredSink === 'logten'">Use Validate to review totals and issues, then Send to LogTen Pro to open the flights on your Mac.</li>
-                <li v-else-if="isDigifiMode && preferredSink === 'logifi'">Use Validate to review totals and issues, then Import to add entries to your Logifi logbook.</li>
-                <li v-else>Use Validate to review totals and issues, then Import to add entries to your logbook.</li>
+                <li>Use Validate to review totals and issues, then Import to add entries to your logbook.</li>
               </ul>
             </div>
           </div>
@@ -677,7 +683,7 @@ watchEffect(async (onCleanup) => {
               :class="isDark ? 'border-blue-500/30 bg-blue-500/10' : 'border-blue-200 bg-blue-50'"
             >
               <h2 class="text-sm font-semibold mb-2" :class="isDark ? 'text-blue-100' : 'text-blue-900'">
-                {{ preferredSink === 'logten' ? 'Pre-Scan Checklist (for LogTen Pro)' : preferredSink === 'logifi' ? 'Pre-Scan Checklist (for Logifi)' : 'Pre-Scan Digifi Checklist' }}
+                {{ destinationLabel ? `Pre-Scan Checklist (for ${destinationLabel})` : 'Pre-Scan Digifi Checklist' }}
               </h2>
               <ul
                 class="space-y-1.5 text-sm list-disc list-inside"
@@ -687,8 +693,7 @@ watchEffect(async (onCleanup) => {
                 <li>Verify columns/template match the paper page format.</li>
                 <li>Ensure the page photo is flat, bright, and fully in frame.</li>
                 <li>In two-page mode, scan the left page first before scanning the right page.</li>
-                <li v-if="preferredSink === 'logten'">After scan, review all AI-filled cells before sending to LogTen Pro.</li>
-                <li v-else>After scan, review all AI-filled cells before importing.</li>
+                <li>After scan, review all AI-filled cells before you {{ preferredSink && preferredSink !== 'logifi' ? `send them to ${destinationLabel}` : 'import' }}.</li>
               </ul>
             </div>
           </div>
@@ -772,7 +777,7 @@ watchEffect(async (onCleanup) => {
             class="text-xl font-bold font-quicksand"
             :class="isDark ? 'text-white' : 'text-gray-900'"
           >
-            {{ preferredSink === 'logten' ? 'Ready to scan for LogTen Pro' : preferredSink === 'logifi' ? 'Ready to scan for Logifi' : 'Ready to scan your logbook' }}
+            {{ destinationLabel ? `Ready to scan for ${destinationLabel}` : 'Ready to scan your logbook' }}
           </h2>
           <p
             class="text-sm"
@@ -783,6 +788,9 @@ watchEffect(async (onCleanup) => {
             </template>
             <template v-else-if="preferredSink === 'logifi'">
               Scan a logbook spread below. After you review, import the flights into your Logifi digital logbook.
+            </template>
+            <template v-else-if="destinationLabel">
+              Scan a logbook spread below. After you review, download the file for {{ destinationLabel }}.
             </template>
             <template v-else>
               Open the Digifi scanner below to photograph a logbook spread. AI will transcribe the entries for you to review.
@@ -866,7 +874,7 @@ watchEffect(async (onCleanup) => {
     <DigifiDestinationModal
       :open="showDigifiDestinationModal"
       :is-dark="isDark"
-      @close="showDigifiDestinationModal = false"
+      @close="deferDestinationChoice"
       @select="handleDestinationSelect"
     />
 

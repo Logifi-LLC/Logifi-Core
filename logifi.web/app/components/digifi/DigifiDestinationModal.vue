@@ -10,11 +10,11 @@
     >
       <div
         v-if="open"
-        class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        class="fixed inset-0 z-[60] flex items-start justify-center p-4 overflow-y-auto bg-black/60 backdrop-blur-sm"
         @click.self="$emit('close')"
       >
         <div
-          class="w-full max-w-md rounded-2xl border p-6 shadow-2xl"
+          class="my-auto w-full max-w-md rounded-2xl border p-6 shadow-2xl"
           :class="isDark ? 'bg-gray-900 border-white/10' : 'bg-white border-gray-200'"
         >
           <h2
@@ -27,24 +27,26 @@
             class="text-sm mb-6"
             :class="isDark ? 'text-gray-300' : 'text-gray-700'"
           >
-            Choose your destination. You can change this later in settings.
+            You can change this later in settings.
           </p>
 
           <div class="space-y-3">
-            <!-- LogTen Pro option -->
             <button
+              v-for="option in DIGIFI_DESTINATIONS"
+              :key="option.id"
               type="button"
-              class="w-full text-left rounded-xl border p-4 transition-all"
-              :class="[
+              :data-testid="`digifi-destination-${option.id}`"
+              class="w-full text-left rounded-xl border p-4 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500"
+              :class="
                 isDark
-                  ? 'border-orange-500/40 bg-orange-600/10 hover:bg-orange-600/20 text-white'
-                  : 'border-orange-300 bg-orange-50 hover:bg-orange-100 text-gray-900'
-              ]"
-              @click="handleSelect('logten')"
+                  ? 'border-white/10 bg-white/5 hover:border-orange-500/40 hover:bg-orange-600/10'
+                  : 'border-gray-200 bg-gray-50 hover:border-orange-300 hover:bg-orange-50'
+              "
+              @click="emit('select', option.id)"
             >
               <div class="flex items-start gap-3">
                 <Icon
-                  name="ri:macbook-line"
+                  :name="option.icon"
                   size="24"
                   :class="isDark ? 'text-orange-400' : 'text-orange-600'"
                 />
@@ -53,47 +55,13 @@
                     class="font-semibold font-quicksand mb-1"
                     :class="isDark ? 'text-white' : 'text-gray-900'"
                   >
-                    LogTen Pro (Mac)
+                    {{ option.label }}
                   </div>
                   <p
                     class="text-xs"
                     :class="isDark ? 'text-gray-300' : 'text-gray-700'"
                   >
-                    Open flights directly in LogTen Pro after review
-                  </p>
-                </div>
-              </div>
-            </button>
-
-            <!-- Logifi option -->
-            <button
-              type="button"
-              class="w-full text-left rounded-xl border p-4 transition-all"
-              :class="[
-                isDark
-                  ? 'border-blue-500/40 bg-blue-600/10 hover:bg-blue-600/20 text-white'
-                  : 'border-blue-300 bg-blue-50 hover:bg-blue-100 text-gray-900'
-              ]"
-              @click="handleSelect('logifi')"
-            >
-              <div class="flex items-start gap-3">
-                <Icon
-                  name="ri:book-open-line"
-                  size="24"
-                  :class="isDark ? 'text-blue-400' : 'text-blue-600'"
-                />
-                <div class="flex-1">
-                  <div
-                    class="font-semibold font-quicksand mb-1"
-                    :class="isDark ? 'text-white' : 'text-gray-900'"
-                  >
-                    Logifi logbook
-                  </div>
-                  <p
-                    class="text-xs"
-                    :class="isDark ? 'text-gray-300' : 'text-gray-700'"
-                  >
-                    Import to your Logifi digital logbook
+                    {{ option.hint }}
                   </p>
                 </div>
               </div>
@@ -115,6 +83,8 @@
 </template>
 
 <script setup lang="ts">
+import { DIGIFI_DESTINATIONS, type DigifiDestination } from '~/utils/digifiDestinations'
+
 defineProps<{
   open: boolean
   isDark: boolean
@@ -122,10 +92,6 @@ defineProps<{
 
 const emit = defineEmits<{
   close: []
-  select: [sink: 'logten' | 'logifi']
+  select: [sink: DigifiDestination]
 }>()
-
-function handleSelect(sink: 'logten' | 'logifi') {
-  emit('select', sink)
-}
 </script>
