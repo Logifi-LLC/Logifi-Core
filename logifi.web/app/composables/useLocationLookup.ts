@@ -1,3 +1,5 @@
+import { apiFetch } from '~/utils/apiFetch'
+
 const LOCATION_CACHE_KEY = 'logifi://location-coords-cache'
 const CACHE_EXPIRY_DAYS = 30
 
@@ -8,6 +10,11 @@ export interface LocationCoords {
   longitude: number
   kind: LocationKind
   name?: string
+}
+
+export type LookupLocationCoordsOptions = {
+  /** When false, only persistent cache is used (import / bulk paths). */
+  allowNetwork?: boolean
 }
 
 function getCachedLocation(code: string): LocationCoords | null {
@@ -47,7 +54,10 @@ function setCachedLocation(code: string, data: LocationCoords): void {
 
 /** Resolve navaid or airport coordinates (navaid index checked first on server). */
 export const useLocationLookup = () => {
-  const lookupLocationCoords = async (code: string): Promise<LocationCoords | null> => {
+  const lookupLocationCoords = async (
+    code: string,
+    options?: LookupLocationCoordsOptions
+  ): Promise<LocationCoords | null> => {
     if (!code?.trim()) return null
     const normalized = code.trim().toUpperCase().replace(/\s+/g, '')
     if (normalized.length < 3) return null
@@ -55,8 +65,12 @@ export const useLocationLookup = () => {
     const cached = getCachedLocation(normalized)
     if (cached) return cached
 
+    if (options?.allowNetwork === false) {
+      return null
+    }
+
     try {
-      const response = await $fetch<{
+      const response = await apiFetch<{
         success: boolean
         data?: { kind: LocationKind; latitude?: number; longitude?: number; name?: string }
       }>(`/api/lookup-location?code=${encodeURIComponent(normalized)}`)
