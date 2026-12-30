@@ -10,7 +10,7 @@ import {
   splitMakeModel,
 } from './formatters'
 import { formatExactLogifiHours } from '../../app/utils/logifiHourPrecision'
-import type { LogEntry } from '../../app/utils/logbookTypes'
+import type { ApproachRecord, LogEntry } from '../../app/utils/logbookTypes'
 import { absorbQualificationTags } from '../../app/utils/qualificationTags'
 import {
   getApproachesFromPerformance,
@@ -62,10 +62,6 @@ export const FOREFLIGHT_FLIGHT_HEADERS = [
   'Approach4',
   'Approach5',
   'Approach6',
-  'Approach7',
-  'Approach8',
-  'Approach9',
-  'Approach10',
 ] as const
 
 export const MYFLIGHTBOOK_HEADERS = [
@@ -85,6 +81,7 @@ export const MYFLIGHTBOOK_HEADERS = [
   'Dual Received',
   'CFI',
   'Approaches',
+  'Approach Name(s)',
   'Hold',
   'Role',
   'Flight Number',
@@ -278,17 +275,60 @@ function formatLogifiApproaches(entry: LogEntry): string {
     .join('; ')
 }
 
-const APPROACH_EXPORT_SLOTS = 10
+const LOGTEN_APPROACH_SLOTS = 10
+const FOREFLIGHT_APPROACH_SLOTS = 6
 
-function formatApproachExportSlots(entry: LogEntry): string[] {
-  const approaches = getApproachesFromPerformance(entry.performance).filter(
-    (approach) => approach.count > 0 && approach.type
-  )
-  return Array.from({ length: APPROACH_EXPORT_SLOTS }, (_, index) => {
+/** Every flown approach. A count with no type is still an approach. */
+function getFlownApproaches(entry: LogEntry): ApproachRecord[] {
+  return getApproachesFromPerformance(entry.performance)
+    .filter((approach) => approach.count > 0)
+    .map((approach) => ({ type: approach.type?.trim() || 'Unknown', count: approach.count }))
+}
+
+/** Fit into the target's columns without losing a count: same types merge, then the last column holds the rest. */
+function fitApproachesToSlots(approaches: ApproachRecord[], slots: number): ApproachRecord[] {
+  if (approaches.length <= slots) return approaches
+
+  const byType = new Map<string, number>()
+  for (const { type, count } of approaches) {
+    byType.set(type, (byType.get(type) ?? 0) + count)
+  }
+  const merged = [...byType].map(([type, count]) => ({ type, count }))
+  if (merged.length <= slots) return merged
+
+  const rest = merged.slice(slots - 1)
+  return [
+    ...merged.slice(0, slots - 1),
+    {
+      type: rest.map((approach) => approach.type).join('/'),
+      count: rest.reduce((sum, approach) => sum + approach.count, 0),
+    },
+  ]
+}
+
+function formatApproachExportSlots(entry: LogEntry, slots: number): string[] {
+  const approaches = fitApproachesToSlots(getFlownApproaches(entry), slots)
+  return Array.from({ length: slots }, (_, index) => {
     const approach = approaches[index]
     if (!approach) return ''
     return `${approach.count};${approach.type}`
   })
+}
+
+/** MyFlightbook keeps the count and the names in separate columns. Its suggested form is `2-ILS`. */
+function formatMyFlightbookApproachNames(entry: LogEntry): string {
+  return getFlownApproaches(entry)
+    .filter((approach) => approach.type !== 'Unknown')
+    .map((approach) => `${approach.count}-${approach.type}`)
+    .join(', ')
+}
+
+/**
+ * Hours with minutes intact (1:20 is 1.3333). ForeFlight and MyFlightbook both read
+ * decimal hours, and a decimal survives being opened in a spreadsheet. H:MM does not.
+ */
+function formatMinuteHours(value: number | null | undefined): string {
+  return value ? formatExactLogifiHours(value) : ''
 }
 
 function formatLogifiTimestamp(value: string | null | undefined): string {
@@ -317,14 +357,15 @@ function getInstrumentSplit(entry: LogEntry): [string, string] {
 }
 
 /** FFS + FTD + ATD. Legacy sim rows may only have the duration copied onto total. */
-function simulatorHours(entry: LogEntry): number {
+function exactSimulatorHours(entry: LogEntry): number {
   const ft = entry.flightTime
   const buckets = (ft.ffs ?? 0) + (ft.ftd ?? 0) + (ft.atd ?? 0)
-  if (buckets > 0) return Math.round(buckets * 10) / 10
-  if (entry.logbookType === 'simulator') {
-    return Math.round((ft.total ?? 0) * 10) / 10
-  }
-  return 0
+  if (buckets > 0) return buckets
+  return entry.logbookType === 'simulator' ? ft.total ?? 0 : 0
+}
+
+function simulatorHours(entry: LogEntry): number {
+  return Math.round(exactSimulatorHours(entry) * 10) / 10
 }
 
 /**
@@ -342,7 +383,7 @@ function isSimOnlyForSeparatedExport(entry: LogEntry): boolean {
 
 function formatSeparatedTotal(entry: LogEntry): string {
   if (isSimOnlyForSeparatedExport(entry)) return ''
-  return formatDecimalHours(entry.flightTime.total)
+  return formatExactLogifiHours(entry.flightTime.total ?? 0)
 }
 
 function formatSimulatorHours(entry: LogEntry, options?: { zeroAsEmpty?: boolean }): string {
@@ -398,23 +439,23 @@ export function mapEntryToForeFlightFlightRow(entry: LogEntry): string[] {
     to,
     route,
     formatSeparatedTotal(entry),
-    formatDecimalHours(entry.flightTime.pic, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.sic, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.night, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.solo, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.crossCountry, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.actualInstrument, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.simulatedInstrument, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.dual, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.dualGiven, { emptyWhenZero: true }),
+    formatMinuteHours(entry.flightTime.pic),
+    formatMinuteHours(entry.flightTime.sic),
+    formatMinuteHours(entry.flightTime.night),
+    formatMinuteHours(entry.flightTime.solo),
+    formatMinuteHours(entry.flightTime.crossCountry),
+    formatMinuteHours(entry.flightTime.actualInstrument),
+    formatMinuteHours(entry.flightTime.simulatedInstrument),
+    formatMinuteHours(entry.flightTime.dual),
+    formatMinuteHours(entry.flightTime.dualGiven),
     formatLogifiCount(entry.performance.dayTakeoffs),
     formatWholeNumber(entry.performance.dayLandings),
     formatLogifiCount(entry.performance.nightTakeoffs),
     formatWholeNumber(entry.performance.nightLandings),
     formatWholeNumber(entry.performance.holdingProcedures),
     entry.remarks || '',
-    formatSimulatorHours(entry, { zeroAsEmpty: true }),
-    ...formatApproachExportSlots(entry),
+    formatMinuteHours(exactSimulatorHours(entry)),
+    ...formatApproachExportSlots(entry, FOREFLIGHT_APPROACH_SLOTS),
   ]
 }
 
@@ -432,21 +473,22 @@ export function mapEntryToMyFlightbookRow(entry: LogEntry): string[] {
     entry.aircraftMakeModel || '',
     formatSeparatedTotal(entry),
     route,
-    formatDecimalHours(entry.flightTime.pic, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.sic, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.night, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.crossCountry, { emptyWhenZero: true }),
+    formatMinuteHours(entry.flightTime.pic),
+    formatMinuteHours(entry.flightTime.sic),
+    formatMinuteHours(entry.flightTime.night),
+    formatMinuteHours(entry.flightTime.crossCountry),
     formatWholeNumber(landings),
-    formatDecimalHours(entry.flightTime.actualInstrument, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.simulatedInstrument, { emptyWhenZero: true }),
-    formatSimulatorHours(entry, { zeroAsEmpty: true }),
-    formatDecimalHours(entry.flightTime.dual, { emptyWhenZero: true }),
-    formatDecimalHours(entry.flightTime.dualGiven, { emptyWhenZero: true }),
+    formatMinuteHours(entry.flightTime.actualInstrument),
+    formatMinuteHours(entry.flightTime.simulatedInstrument),
+    formatMinuteHours(exactSimulatorHours(entry)),
+    formatMinuteHours(entry.flightTime.dual),
+    formatMinuteHours(entry.flightTime.dualGiven),
     formatWholeNumber(getTotalApproachCount(entry.performance)),
+    formatMyFlightbookApproachNames(entry),
     hold,
     entry.role || '',
     entry.flightNumber?.trim() || '',
-    formatDecimalHours(entry.flightTime.solo, { emptyWhenZero: true }),
+    formatMinuteHours(entry.flightTime.solo),
     ...buildMyFlightbookCrewNameCells(entry),
     entry.remarks || '',
   ]
@@ -485,7 +527,7 @@ export function mapEntryToLogTenRow(entry: LogEntry): string[] {
     entry.remarks || '',
     formatLogifiCount(entry.performance.holdingProcedures),
     formatDecimalHours(entry.flightTime.nvg, { emptyWhenZero: true }),
-    ...formatApproachExportSlots(entry),
+    ...formatApproachExportSlots(entry, LOGTEN_APPROACH_SLOTS),
   ]
 }
 

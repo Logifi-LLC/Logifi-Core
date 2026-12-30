@@ -46,6 +46,12 @@ export function buildExportFilename(
   return `${prefixByDestination[destination]}-${baseDate}${segment}.csv`
 }
 
+/** Row 1 of ForeFlight's own template, word for word. */
+const FOREFLIGHT_IMPORT_MARKER = [
+  'ForeFlight Logbook Import',
+  'This row is required for importing into ForeFlight. Do not delete or modify.',
+] as const
+
 function buildTableCsv(headers: readonly string[], rows: string[][]): string {
   return buildCsvContent([...headers], rows)
 }
@@ -58,8 +64,12 @@ export function exportToForeFlight(
   const flightRows = rows.map(mapEntryToForeFlightFlightRow)
 
   const sections = [
+    buildTableCsv(FOREFLIGHT_IMPORT_MARKER, []),
+    '',
+    'Aircraft Table',
     buildTableCsv(FOREFLIGHT_AIRCRAFT_HEADERS, aircraftRows),
     '',
+    'Flights Table',
     buildTableCsv(FOREFLIGHT_FLIGHT_HEADERS, flightRows),
   ]
 
