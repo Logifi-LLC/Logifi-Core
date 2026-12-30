@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { navigateTo, useRoute } from '#app'
+import ProductSwitcher from '~/components/ProductSwitcher.vue'
 import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import DigifiCreditsIndicator from '~/components/digifi/DigifiCreditsIndicator.vue'
 import DigifiMobileColumnCarousel from '~/components/digifi/DigifiMobileColumnCarousel.vue'
@@ -540,6 +541,9 @@ onUnmounted(() => {
     </template>
 
     <div class="space-y-4">
+      <div class="mt-4 flex justify-center">
+        <ProductSwitcher active-product="digifi" :is-dark="isDarkMode" />
+      </div>
       <DigifiCreditsIndicator compact />
 
       <input
