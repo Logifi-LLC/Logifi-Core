@@ -1,5 +1,5 @@
 import type { Map } from 'maplibre-gl'
-import { flightMapFitCamera } from '~/utils/flightMapRoutes'
+import { flightMapFitCamera, type FlightMapViewport } from '~/utils/flightMapRoutes'
 import maplibreWorkerUrl from '~/utils/maplibreWorkerUrl'
 
 let workerReady: Promise<void> | null = null
@@ -25,9 +25,9 @@ export interface FitAirportsOptions {
 
 export function cameraForFitPoints(
   points: { longitude: number; latitude: number }[],
-  maxZoom = 3.4
+  viewport: FlightMapViewport
 ): { center: [number, number]; zoom: number } {
-  return flightMapFitCamera(points, maxZoom)
+  return flightMapFitCamera(points, viewport)
 }
 
 export function fitMapToAirports(
@@ -76,20 +76,23 @@ export function applyGlobeProjection(map: Map): void {
   map.setProjection({ type: 'globe' })
 }
 
-/** Fit airports on a globe projection. jumpTo only — fitBounds of dateline-spanning
+/** Fit airports on a globe projection. Not fitBounds: a box around dateline-spanning
  *  airports includes the South Atlantic and hides the network. */
 export function frameGlobeToAirports(
   map: Map,
   airports: { longitude: number; latitude: number }[],
-  _padding = 56,
-  maxZoom = 3.4
+  insets: FlightMapViewport['insets'],
+  options: { animate?: boolean } = {}
 ): void {
   applyGlobeProjection(map)
-  if (airports.length === 0) {
-    showDefaultGlobe(map)
-    return
-  }
-  const camera = cameraForFitPoints(airports, maxZoom)
-  map.jumpTo({ center: camera.center, zoom: camera.zoom, bearing: 0, pitch: 0 })
-  applyGlobeProjection(map)
+  const { clientWidth, clientHeight } = map.getContainer()
+  const camera = cameraForFitPoints(airports, {
+    width: clientWidth,
+    height: clientHeight,
+    insets,
+  })
+  const target = { ...camera, padding: insets, bearing: 0, pitch: 0 }
+  // MapLibre turns easeTo into a jump for people who ask for reduced motion.
+  if (options.animate) map.easeTo({ ...target, duration: 700 })
+  else map.jumpTo(target)
 }

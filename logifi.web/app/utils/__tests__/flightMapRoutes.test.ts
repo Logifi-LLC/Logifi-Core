@@ -12,6 +12,7 @@ import {
 } from '../flightMapAirportLookup'
 import { __setFlightMapExtraAirportsForTests } from '../flightMapExtraAirports'
 import {
+  airportDotRadius,
   buildFlightMapData,
   buildGreatCircleArc,
   defaultFlightMapFilters,
@@ -19,7 +20,6 @@ import {
   flightMapFitCoordinates,
   flightMapSourceCounts,
   listFlightMapYears,
-  routeStrokeWidth,
   splitLineAtDateline,
   type FlightMapAirportResolver,
 } from '../flightMapRoutes'
@@ -346,12 +346,11 @@ describe('route field segments', () => {
   })
 })
 
-describe('routeStrokeWidth', () => {
-  it('scales with legs and clamps so a heavy pair does not swamp the rest', () => {
-    expect(routeStrokeWidth(1)).toBe(1.5)
-    expect(routeStrokeWidth(16)).toBeGreaterThan(routeStrokeWidth(1))
-    expect(routeStrokeWidth(16)).toBeLessThan(routeStrokeWidth(64))
-    expect(routeStrokeWidth(400)).toBe(6)
+describe('airportDotRadius', () => {
+  it('grows with visits and stops before it covers its neighbors', () => {
+    expect(airportDotRadius({ totalLegs: 1 })).toBe(3.5)
+    expect(airportDotRadius({ totalLegs: 25 })).toBeGreaterThan(airportDotRadius({ totalLegs: 4 }))
+    expect(airportDotRadius({ totalLegs: 5000 })).toBe(9)
   })
 })
 
@@ -362,22 +361,78 @@ describe('flightMapFitCoordinates', () => {
 })
 
 describe('flightMapFitCamera', () => {
+  const desktop = {
+    width: 1440,
+    height: 900,
+    insets: { top: 136, right: 0, bottom: 72, left: 0 },
+  }
+  const phone = { width: 393, height: 852, insets: { top: 200, right: 0, bottom: 110, left: 0 } }
+  const coastToCoast = [
+    { longitude: -122.3, latitude: 47.4 },
+    { longitude: -118.4, latitude: 33.9 },
+    { longitude: -71, latitude: 42.4 },
+    { longitude: -80.3, latitude: 25.8 },
+  ]
+
   it('centers a US-heavy network with Pacific airports on the Americas, not Africa', () => {
-    const cam = flightMapFitCamera([
-      { longitude: -74, latitude: 41 },
-      { longitude: -88, latitude: 42 },
-      { longitude: -118, latitude: 34 },
-      { longitude: -87, latitude: 42 },
-      { longitude: -80, latitude: 26 },
-      { longitude: -157, latitude: 21 },
-      { longitude: 140, latitude: 36 },
-      { longitude: 0, latitude: 51 },
-    ])
+    const cam = flightMapFitCamera(
+      [
+        { longitude: -74, latitude: 41 },
+        { longitude: -88, latitude: 42 },
+        { longitude: -118, latitude: 34 },
+        { longitude: -87, latitude: 42 },
+        { longitude: -80, latitude: 26 },
+        { longitude: -157, latitude: 21 },
+        { longitude: 140, latitude: 36 },
+        { longitude: 0, latitude: 51 },
+      ],
+      desktop
+    )
     expect(cam.center[0]).toBeLessThan(-50)
     expect(cam.center[0]).toBeGreaterThan(-140)
     expect(cam.center[1]).toBeGreaterThan(20)
-    expect(cam.center[1]).toBeLessThan(55)
-    expect(cam.zoom).toBeGreaterThanOrEqual(1.8)
+    expect(cam.center[1]).toBeLessThan(65)
+  })
+
+  it('zooms out on a narrow screen so both coasts fit', () => {
+    const wide = flightMapFitCamera(coastToCoast, desktop)
+    const narrow = flightMapFitCamera(coastToCoast, phone)
+    expect(wide.zoom).toBe(3.4)
+    expect(narrow.zoom).toBeLessThan(2.5)
+    expect(narrow.zoom).toBeGreaterThan(1.5)
+  })
+
+  it('is not pulled off center by a cluster of nearby airports', () => {
+    const cluster = Array.from({ length: 30 }, (_, i) => ({
+      longitude: -87 + i / 30,
+      latitude: 41,
+    }))
+    const cam = flightMapFitCamera([...coastToCoast, ...cluster], desktop)
+    const without = flightMapFitCamera(coastToCoast, desktop)
+    expect(Math.abs(cam.center[0] - without.center[0])).toBeLessThan(2)
+  })
+
+  it('gets closer for a pilot who stays local', () => {
+    const cam = flightMapFitCamera(
+      [
+        { longitude: -86.9, latitude: 40.4 },
+        { longitude: -86.3, latitude: 41.7 },
+      ],
+      desktop
+    )
+    expect(cam.zoom).toBe(5)
+  })
+
+  it('has a default view for no airports and handles opposite sides of the world', () => {
+    expect(flightMapFitCamera([], desktop)).toEqual({ center: [-98, 38], zoom: 1.75 })
+    const cam = flightMapFitCamera(
+      [
+        { longitude: 0, latitude: 0 },
+        { longitude: 180, latitude: 0 },
+      ],
+      phone
+    )
+    expect(Number.isFinite(cam.center[0]) && Number.isFinite(cam.zoom)).toBe(true)
   })
 })
 

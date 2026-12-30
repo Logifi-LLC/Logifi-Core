@@ -4,7 +4,7 @@ import {
   applyFlightMapBasemapDeclutterToMap,
   FLIGHT_MAP_AERODROME_LABEL_MINZOOM,
   FLIGHT_MAP_AEROWAY_MINZOOM,
-  FLIGHT_MAP_LAND_FILL,
+  flightMapBasemapPalette,
   hiddenFlightMapBasemapLayerIds,
   type FlightMapFilterLayer,
 } from '../flightMapBasemapFilter'
@@ -41,6 +41,9 @@ const LIBERTY_SAMPLE: FlightMapFilterLayer[] = [
   { id: 'logifi-routes-line', type: 'line' },
 ]
 
+const LIGHT = flightMapBasemapPalette(false)
+const DARK = flightMapBasemapPalette(true)
+
 describe('hiddenFlightMapBasemapLayerIds', () => {
   it('hides roads, shields, landuse, landcover, POIs, and minor places; keeps water/borders/cities', () => {
     const hidden = new Set(hiddenFlightMapBasemapLayerIds(LIBERTY_SAMPLE))
@@ -64,7 +67,7 @@ describe('hiddenFlightMapBasemapLayerIds', () => {
     expect(hidden.has('aeroway_taxiway')).toBe(false)
     expect(hidden.has('airport')).toBe(false)
     expect(hidden.has('background')).toBe(false)
-    expect(hidden.has('natural_earth')).toBe(false)
+    expect(hidden.has('natural_earth')).toBe(true)
     expect(hidden.has('water')).toBe(false)
     expect(hidden.has('waterway_river')).toBe(false)
     expect(hidden.has('boundary_2')).toBe(false)
@@ -80,7 +83,7 @@ describe('hiddenFlightMapBasemapLayerIds', () => {
 describe('applyFlightMapBasemapDeclutter', () => {
   it('sets visibility none on hidden layers and mutes city/town labels', () => {
     const layers = structuredClone(LIBERTY_SAMPLE)
-    applyFlightMapBasemapDeclutter({ layers })
+    applyFlightMapBasemapDeclutter({ layers }, false)
     expect(layers.find((layer) => layer.id === 'road_motorway')?.layout).toMatchObject({
       visibility: 'none',
     })
@@ -88,25 +91,25 @@ describe('applyFlightMapBasemapDeclutter', () => {
       visibility: 'none',
     })
     expect(layers.find((layer) => layer.id === 'background')?.paint).toMatchObject({
-      'background-color': FLIGHT_MAP_LAND_FILL,
+      'background-color': LIGHT.land,
     })
     const city = layers.find((layer) => layer.id === 'label_city')
     expect(city?.minzoom).toBe(5)
     expect(city?.maxzoom).toBe(8)
     expect(city?.layout).toMatchObject({ 'text-size': 11 })
-    expect(city?.paint).toMatchObject({ 'text-opacity': 0.55 })
+    expect(city?.paint).toMatchObject({ 'text-color': LIGHT.label })
     const town = layers.find((layer) => layer.id === 'label_town')
     expect(town?.minzoom).toBe(8)
     expect(town?.layout).toMatchObject({ 'text-size': 10 })
-    expect(town?.paint).toMatchObject({ 'text-opacity': 0.5 })
+    expect(town?.paint).toMatchObject({ 'text-color': LIGHT.label })
     expect(layers.find((layer) => layer.id === 'waterway_river')?.paint).toMatchObject({
-      'line-opacity': 0.45,
+      'line-color': LIGHT.water,
     })
     expect(layers.find((layer) => layer.id === 'water')?.layout?.visibility).not.toBe('none')
     const runway = layers.find((layer) => layer.id === 'aeroway_runway')
     expect(runway?.layout?.visibility).not.toBe('none')
     expect(runway?.minzoom).toBe(FLIGHT_MAP_AEROWAY_MINZOOM)
-    expect(runway?.paint).toMatchObject({ 'line-opacity': 0.55 })
+    expect(runway?.paint).toMatchObject({ 'line-color': LIGHT.stateBorder })
     const apron = layers.find((layer) => layer.id === 'aeroway_fill')
     expect(apron?.layout?.visibility).not.toBe('none')
     expect(apron?.minzoom).toBe(FLIGHT_MAP_AEROWAY_MINZOOM)
@@ -114,7 +117,23 @@ describe('applyFlightMapBasemapDeclutter', () => {
     const airport = layers.find((layer) => layer.id === 'airport')
     expect(airport?.layout?.visibility).not.toBe('none')
     expect(airport?.minzoom).toBe(FLIGHT_MAP_AERODROME_LABEL_MINZOOM)
-    expect(airport?.paint).toMatchObject({ 'text-opacity': 0.7, 'icon-opacity': 0.7 })
+    expect(airport?.paint).toMatchObject({ 'text-color': LIGHT.label, 'icon-opacity': 0 })
+  })
+
+  it('uses the dark palette in dark mode and leaves no dashed state borders', () => {
+    const layers: FlightMapFilterLayer[] = structuredClone(LIBERTY_SAMPLE).map((layer) =>
+      layer.id === 'boundary_3' ? { ...layer, paint: { 'line-dasharray': [1, 1] } } : layer
+    )
+    applyFlightMapBasemapDeclutter({ layers }, true)
+    expect(layers.find((layer) => layer.id === 'background')?.paint).toMatchObject({
+      'background-color': DARK.land,
+    })
+    expect(layers.find((layer) => layer.id === 'water')?.paint).toMatchObject({
+      'fill-color': DARK.water,
+    })
+    expect(layers.find((layer) => layer.id === 'boundary_3')?.paint).not.toHaveProperty(
+      'line-dasharray'
+    )
   })
 
   it('hides via setLayoutProperty on a live map stub', () => {
@@ -122,7 +141,8 @@ describe('applyFlightMapBasemapDeclutter', () => {
     const layoutCalls: { id: string; name: string; value: unknown }[] = []
     const paintCalls: { id: string; name: string; value: unknown }[] = []
     const zoomCalls: { id: string; minzoom: number; maxzoom: number }[] = []
-    applyFlightMapBasemapDeclutterToMap({
+    applyFlightMapBasemapDeclutterToMap(
+      {
       getStyle: () => ({ layers }),
       setLayoutProperty: (id, name, value) => {
         layoutCalls.push({ id, name, value })
@@ -133,7 +153,9 @@ describe('applyFlightMapBasemapDeclutter', () => {
       setLayerZoomRange: (id, minzoom, maxzoom) => {
         zoomCalls.push({ id, minzoom, maxzoom })
       },
-    })
+    },
+      false
+    )
     expect(
       layoutCalls.some(
         (call) => call.id === 'road_motorway' && call.name === 'visibility' && call.value === 'none'
@@ -159,7 +181,7 @@ describe('applyFlightMapBasemapDeclutter', () => {
         (call) =>
           call.id === 'background' &&
           call.name === 'background-color' &&
-          call.value === FLIGHT_MAP_LAND_FILL
+          call.value === LIGHT.land
       )
     ).toBe(true)
     expect(
@@ -190,12 +212,12 @@ describe('applyFlightMapBasemapDeclutter', () => {
     ).toBe(true)
     expect(
       paintCalls.some(
-        (call) => call.id === 'aeroway_runway' && call.name === 'line-opacity' && call.value === 0.55
+        (call) => call.id === 'aeroway_runway' && call.name === 'line-color' && call.value === LIGHT.stateBorder
       )
     ).toBe(true)
     expect(
       paintCalls.some(
-        (call) => call.id === 'airport' && call.name === 'text-opacity' && call.value === 0.7
+        (call) => call.id === 'airport' && call.name === 'text-color' && call.value === LIGHT.label
       )
     ).toBe(true)
   })

@@ -9,12 +9,40 @@ export type FlightMapFilterLayer = {
   paint?: Record<string, unknown>
 }
 
-/**
- * Uniform land fill matching sampled Liberty terrain at fit zoom (light midwest).
- * Dark mode dims this the same way as the rest of the basemap. Globe void stays on
- * the canvas/container, not this layer.
- */
-export const FLIGHT_MAP_LAND_FILL = '#5d6358'
+/** Flat, quiet map colors built from the app's gray scale so the routes carry the color. */
+export interface FlightMapBasemapPalette {
+  land: string
+  water: string
+  countryBorder: string
+  stateBorder: string
+  label: string
+  labelStrong: string
+  waterLabel: string
+}
+
+const PALETTE_LIGHT: FlightMapBasemapPalette = {
+  land: '#f7f8fa',
+  water: '#d3dfea',
+  countryBorder: '#b4bdc9',
+  stateBorder: '#dde2e8',
+  label: '#7b8594',
+  labelStrong: '#5f6978',
+  waterLabel: '#8fa5ba',
+}
+
+const PALETTE_DARK: FlightMapBasemapPalette = {
+  land: '#1b2432',
+  water: '#0b1220',
+  countryBorder: '#465468',
+  stateBorder: '#2b3646',
+  label: '#7d8a9d',
+  labelStrong: '#98a4b5',
+  waterLabel: '#43536b',
+}
+
+export function flightMapBasemapPalette(isDarkMode: boolean): FlightMapBasemapPalette {
+  return isDarkMode ? PALETTE_DARK : PALETTE_LIGHT
+}
 
 const HIDDEN_SOURCE_LAYERS = new Set([
   'park',
@@ -27,6 +55,7 @@ const HIDDEN_SOURCE_LAYERS = new Set([
 ])
 
 const HIDDEN_LAYER_IDS = new Set([
+  'natural_earth',
   'label_village',
   'label_other',
   'waterway_tunnel',
@@ -64,27 +93,6 @@ export function flightMapBasemapLayerIsAirportOverlay(layer: FlightMapFilterLaye
   )
 }
 
-function airportOverlayMinzoom(layer: FlightMapFilterLayer): number {
-  const sourceLayer = layer['source-layer']
-  const isLabel =
-    sourceLayer === 'aerodrome_label' || layer.id === 'airport' || layer.type === 'symbol'
-  return isLabel ? FLIGHT_MAP_AERODROME_LABEL_MINZOOM : FLIGHT_MAP_AEROWAY_MINZOOM
-}
-
-function muteAirportOverlay(layer: FlightMapFilterLayer): void {
-  layer.minzoom = Math.max(layer.minzoom ?? 0, airportOverlayMinzoom(layer))
-  const paint = ensureRecord(layer.paint)
-  if (layer.type === 'fill') {
-    paint['fill-opacity'] = 0.4
-  } else if (layer.type === 'line') {
-    paint['line-opacity'] = 0.55
-  } else if (layer.type === 'symbol') {
-    paint['text-opacity'] = 0.7
-    paint['icon-opacity'] = 0.7
-  }
-  layer.paint = paint
-}
-
 export function flightMapBasemapLayerShouldHide(layer: FlightMapFilterLayer): boolean {
   const id = layer.id
   if (id.startsWith('logifi-')) return false
@@ -99,68 +107,132 @@ export function hiddenFlightMapBasemapLayerIds(layers: FlightMapFilterLayer[]): 
   return layers.filter(flightMapBasemapLayerShouldHide).map((layer) => layer.id)
 }
 
-function ensureRecord(value: Record<string, unknown> | undefined): Record<string, unknown> {
-  return value ?? {}
+interface FlightMapLayerPatch {
+  minzoom?: number
+  maxzoom?: number
+  layout?: Record<string, unknown>
+  paint?: Record<string, unknown>
 }
 
-function muteKeptLabelOrRiver(layer: FlightMapFilterLayer): void {
+/** Liberty stacks the local name under the Latin one. One name is enough here. */
+const LABEL_NAME = [
+  'coalesce',
+  ['get', 'name:en'],
+  ['get', 'name_en'],
+  ['get', 'name:latin'],
+  ['get', 'name'],
+]
+
+function labelPaint(color: string, halo: string): Record<string, unknown> {
+  return {
+    'text-color': color,
+    'text-halo-color': halo,
+    'text-halo-width': 1,
+    'text-halo-blur': 0,
+    'icon-opacity': 0,
+  }
+}
+
+/** What to change on one basemap layer. Null leaves it as OpenFreeMap ships it. */
+export function flightMapBasemapLayerPatch(
+  layer: FlightMapFilterLayer,
+  isDarkMode: boolean
+): FlightMapLayerPatch | null {
+  if (layer.id.startsWith('logifi-')) return null
+  if (flightMapBasemapLayerShouldHide(layer)) return { layout: { visibility: 'none' } }
+
+  const colors = flightMapBasemapPalette(isDarkMode)
+  if (layer.type === 'background') return { paint: { 'background-color': colors.land } }
+
+  if (flightMapBasemapLayerIsAirportOverlay(layer)) {
+    if (layer.type === 'symbol') {
+      return {
+        minzoom: FLIGHT_MAP_AERODROME_LABEL_MINZOOM,
+        paint: labelPaint(colors.label, colors.land),
+      }
+    }
+    return {
+      minzoom: FLIGHT_MAP_AEROWAY_MINZOOM,
+      paint:
+        layer.type === 'fill'
+          ? { 'fill-color': colors.stateBorder, 'fill-opacity': 0.4 }
+          : { 'line-color': colors.stateBorder },
+    }
+  }
+
+  if (layer.id === 'water') return { paint: { 'fill-color': colors.water } }
+  if (layer.id === 'waterway_river') return { paint: { 'line-color': colors.water } }
+  if (layer.id === 'boundary_2') {
+    return {
+      paint: { 'line-color': colors.countryBorder, 'line-opacity': 1, 'line-width': 0.8 },
+    }
+  }
+  if (layer.id === 'boundary_3') {
+    return {
+      minzoom: 3,
+      // Solid on purpose: MapLibre holds a tile back while it fetches dash patterns.
+      paint: { 'line-color': colors.stateBorder, 'line-dasharray': undefined, 'line-width': 0.8 },
+    }
+  }
+  if (layer.id === 'boundary_disputed') return { paint: { 'line-color': colors.countryBorder } }
+
   if (CITY_LABEL_IDS.has(layer.id)) {
-    layer.minzoom = 5
-    layer.maxzoom = 8
-    const layout = ensureRecord(layer.layout)
-    layout['text-size'] = 11
-    layer.layout = layout
-    const paint = ensureRecord(layer.paint)
-    paint['text-opacity'] = 0.55
-    layer.paint = paint
-    return
+    return {
+      minzoom: 5,
+      maxzoom: 8,
+      layout: { 'text-field': LABEL_NAME, 'text-size': 11 },
+      paint: labelPaint(colors.label, colors.land),
+    }
   }
   if (TOWN_LABEL_IDS.has(layer.id)) {
-    layer.minzoom = 8
-    const layout = ensureRecord(layer.layout)
-    layout['text-size'] = 10
-    layer.layout = layout
-    const paint = ensureRecord(layer.paint)
-    paint['text-opacity'] = 0.5
-    layer.paint = paint
-    return
+    return {
+      minzoom: 8,
+      layout: { 'text-field': LABEL_NAME, 'text-size': 10 },
+      paint: labelPaint(colors.label, colors.land),
+    }
   }
-  if (layer.id === 'waterway_river') {
-    const paint = ensureRecord(layer.paint)
-    paint['line-opacity'] = 0.45
-    layer.paint = paint
+  if (layer.id === 'label_state') {
+    return { layout: { 'text-field': LABEL_NAME, 'text-size': 10 }, paint: labelPaint(colors.label, colors.land) }
   }
+  if (layer.id.startsWith('label_country')) {
+    return {
+      layout: {
+        'text-field': LABEL_NAME,
+        'text-font': ['Noto Sans Regular'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 2, 10, 5, 13],
+      },
+      paint: labelPaint(colors.labelStrong, colors.land),
+    }
+  }
+  if (layer.type === 'symbol' && layer['source-layer']?.startsWith('water')) {
+    return {
+      layout: { 'text-field': LABEL_NAME, 'text-size': 10 },
+      paint: { 'text-color': colors.waterLabel, 'text-halo-width': 0 },
+    }
+  }
+  return null
 }
 
-function applyUniformLandFill(style: { layers?: FlightMapFilterLayer[] }): void {
+/** Hide clutter and apply the palette on a style before MapLibre loads it. */
+export function applyFlightMapBasemapDeclutter(
+  style: { layers?: FlightMapFilterLayer[] },
+  isDarkMode: boolean
+): void {
   for (const layer of style.layers ?? []) {
-    if (layer.type === 'background' || layer.id === 'background') {
-      const paint = ensureRecord(layer.paint)
-      paint['background-color'] = FLIGHT_MAP_LAND_FILL
+    const patch = flightMapBasemapLayerPatch(layer, isDarkMode)
+    if (!patch) continue
+    if (patch.minzoom != null) layer.minzoom = patch.minzoom
+    if (patch.maxzoom != null) layer.maxzoom = patch.maxzoom
+    if (patch.layout) layer.layout = { ...layer.layout, ...patch.layout }
+    if (patch.paint) {
+      const paint = { ...layer.paint, ...patch.paint }
+      for (const key of Object.keys(paint)) if (paint[key] === undefined) delete paint[key]
       layer.paint = paint
     }
   }
 }
 
-/** Hide road/landcover clutter; paint one land color on the background layer. */
-export function applyFlightMapBasemapDeclutter(style: { layers?: FlightMapFilterLayer[] }): void {
-  applyUniformLandFill(style)
-  for (const layer of style.layers ?? []) {
-    if (flightMapBasemapLayerShouldHide(layer)) {
-      const layout = ensureRecord(layer.layout)
-      layout.visibility = 'none'
-      layer.layout = layout
-      continue
-    }
-    if (flightMapBasemapLayerIsAirportOverlay(layer)) {
-      muteAirportOverlay(layer)
-      continue
-    }
-    muteKeptLabelOrRiver(layer)
-  }
-}
-
-/** MapLibre subset used after style.load — setLayoutProperty, not JSON mutation. */
+/** MapLibre subset used after style.load. */
 export type FlightMapDeclutterMap = {
   getStyle: () => { layers?: FlightMapFilterLayer[] } | undefined
   setLayoutProperty: (id: string, name: string, value: unknown) => void
@@ -168,8 +240,11 @@ export type FlightMapDeclutterMap = {
   setLayerZoomRange: (id: string, minzoom: number, maxzoom: number) => void
 }
 
-/** Apply the same hide/mute rules on a live map (style.load / setStyle). */
-export function applyFlightMapBasemapDeclutterToMap(map: FlightMapDeclutterMap): void {
+/** Apply the same rules on a live map (style.load / setStyle). */
+export function applyFlightMapBasemapDeclutterToMap(
+  map: FlightMapDeclutterMap,
+  isDarkMode: boolean
+): void {
   let layers: FlightMapFilterLayer[] = []
   try {
     layers = map.getStyle()?.layers ?? []
@@ -177,42 +252,17 @@ export function applyFlightMapBasemapDeclutterToMap(map: FlightMapDeclutterMap):
     return
   }
   for (const layer of layers) {
-    if (layer.type === 'background' || layer.id === 'background') {
-      try {
-        map.setPaintProperty(layer.id, 'background-color', FLIGHT_MAP_LAND_FILL)
-      } catch {
-        /* ignore */
-      }
-    }
-    if (flightMapBasemapLayerShouldHide(layer)) {
-      try {
-        map.setLayoutProperty(layer.id, 'visibility', 'none')
-      } catch {
-        /* ignore */
-      }
-      continue
-    }
+    const patch = flightMapBasemapLayerPatch(layer, isDarkMode)
+    if (!patch) continue
     try {
-      if (CITY_LABEL_IDS.has(layer.id)) {
-        map.setLayerZoomRange(layer.id, 5, 8)
-        map.setPaintProperty(layer.id, 'text-opacity', 0.55)
-        map.setLayoutProperty(layer.id, 'text-size', 11)
-      } else if (TOWN_LABEL_IDS.has(layer.id)) {
-        map.setLayerZoomRange(layer.id, 8, 24)
-        map.setPaintProperty(layer.id, 'text-opacity', 0.5)
-        map.setLayoutProperty(layer.id, 'text-size', 10)
-      } else if (layer.id === 'waterway_river') {
-        map.setPaintProperty(layer.id, 'line-opacity', 0.45)
-      } else if (flightMapBasemapLayerIsAirportOverlay(layer)) {
-        map.setLayerZoomRange(layer.id, airportOverlayMinzoom(layer), 24)
-        if (layer.type === 'fill') {
-          map.setPaintProperty(layer.id, 'fill-opacity', 0.4)
-        } else if (layer.type === 'line') {
-          map.setPaintProperty(layer.id, 'line-opacity', 0.55)
-        } else if (layer.type === 'symbol') {
-          map.setPaintProperty(layer.id, 'text-opacity', 0.7)
-          map.setPaintProperty(layer.id, 'icon-opacity', 0.7)
-        }
+      if (patch.minzoom != null || patch.maxzoom != null) {
+        map.setLayerZoomRange(layer.id, patch.minzoom ?? layer.minzoom ?? 0, patch.maxzoom ?? 24)
+      }
+      for (const [name, value] of Object.entries(patch.layout ?? {})) {
+        map.setLayoutProperty(layer.id, name, value)
+      }
+      for (const [name, value] of Object.entries(patch.paint ?? {})) {
+        map.setPaintProperty(layer.id, name, value)
       }
     } catch {
       /* ignore */

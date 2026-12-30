@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildFlightMapAirportsGeoJson, buildFlightMapRoutesGeoJson } from '../flightMapGeoJson'
-import { routeStrokeWidth, type FlightMapRoute } from '../flightMapRoutes'
+import type { FlightMapRoute } from '../flightMapRoutes'
 
 describe('buildFlightMapRoutesGeoJson', () => {
   it('includes great-circle coordinates and category color', () => {
@@ -18,7 +18,7 @@ describe('buildFlightMapRoutesGeoJson', () => {
         ],
       },
     ]
-    const fc = buildFlightMapRoutesGeoJson(routes, false, null, false)
+    const fc = buildFlightMapRoutesGeoJson(routes, false, {})
     expect(fc.features).toHaveLength(1)
     const parts = fc.features[0]?.geometry.coordinates ?? []
     expect(fc.features[0]?.geometry.type).toBe('MultiLineString')
@@ -30,11 +30,10 @@ describe('buildFlightMapRoutesGeoJson', () => {
     expect(first[1]).toBeCloseTo(40.77, 1)
     expect(last[0]).toBeCloseTo(-71.0, 0)
     expect(last[1]).toBeCloseTo(42.36, 0)
-    expect(fc.features[0]?.properties?.width).toBe(routeStrokeWidth(4))
-    expect(fc.features[0]?.properties?.opacity).toBe(0.85)
+    expect(fc.features[0]?.properties).toMatchObject({ opacity: 0.75, active: 0 })
   })
 
-  it('dims non-selected routes when highlighted', () => {
+  it('dims everything but the selected route, or the routes of a selected airport', () => {
     const routes: FlightMapRoute[] = [
       {
         fromCode: 'A',
@@ -61,12 +60,16 @@ describe('buildFlightMapRoutesGeoJson', () => {
         ],
       },
     ]
-    const fc = buildFlightMapRoutesGeoJson(routes, true, 'A|B', true)
-    const dimmed = fc.features.find((f) => f.properties?.pairKey === 'C|D')
-    expect(dimmed?.properties?.opacity).toBe(0.35)
+    const fc = buildFlightMapRoutesGeoJson(routes, true, { pairKey: 'A|B' })
+    expect(fc.features.map((f) => f.properties.active)).toEqual([1, 0])
+    expect(fc.features.map((f) => f.properties.opacity)).toEqual([1, 0.18])
+
+    const atAirport = buildFlightMapRoutesGeoJson(routes, true, { airportCode: 'D' })
+    expect(atAirport.features.map((f) => f.properties.active)).toEqual([0, 1])
+
     expect(fc.features.map((f) => f.properties.dashed)).toEqual([0, 0])
 
-    const suspect = buildFlightMapRoutesGeoJson(routes, true, null, true, new Set(['C|D']))
+    const suspect = buildFlightMapRoutesGeoJson(routes, true, {}, new Set(['C|D']))
     expect(suspect.features.map((f) => f.properties.dashed)).toEqual([0, 1])
   })
 })
@@ -93,7 +96,6 @@ describe('buildFlightMapAirportsGeoJson', () => {
     )
     expect(fc.features[0]?.geometry.coordinates).toEqual([-71.01, 42.36])
     expect(fc.features[0]?.properties?.selected).toBe(0)
-    expect(fc.features[0]?.properties?.labeled).toBe(0)
   })
 
   it('marks the selected airport with a numeric flag MapLibre can read', () => {
@@ -116,6 +118,5 @@ describe('buildFlightMapAirportsGeoJson', () => {
       'KBOS'
     )
     expect(fc.features[0]?.properties?.selected).toBe(1)
-    expect(fc.features[0]?.properties?.labeled).toBe(1)
   })
 })

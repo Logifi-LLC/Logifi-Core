@@ -268,7 +268,7 @@ export function buildGreatCircleArc(
   lat1: number,
   lon2: number,
   lat2: number,
-  segments = 32
+  segments = 64
 ): [number, number][] {
   const λ1 = (lon1 * Math.PI) / 180
   const φ1 = (lat1 * Math.PI) / 180
@@ -690,14 +690,33 @@ export function buildFlightMapData(
   }
 }
 
-/** Screen-pixel stroke for a route. Sqrt scale so a heavy city-pair does not swamp the rest. */
-export const ROUTE_STROKE_WIDTH_MIN = 1.5
-export const ROUTE_STROKE_WIDTH_MAX = 6
+/** One width for every route. A busy pair shows in its airport dots, not a thick line. */
+export const ROUTE_STROKE_WIDTH = 1.75
+export const ROUTE_STROKE_WIDTH_ACTIVE = 3
+export const ROUTE_OPACITY = 0.75
+export const ROUTE_OPACITY_DIMMED = 0.18
 
-export function routeStrokeWidth(legCount: number): number {
-  const t = Math.sqrt(Math.max(1, legCount))
-  const w = ROUTE_STROKE_WIDTH_MIN + 0.55 * (t - 1)
-  return Math.min(ROUTE_STROKE_WIDTH_MAX, Math.max(ROUTE_STROKE_WIDTH_MIN, w))
+/** What the pilot tapped. Everything not connected to it is dimmed. */
+export interface FlightMapSelection {
+  pairKey?: string | null
+  airportCode?: string | null
+}
+
+export function isRouteSelected(
+  route: Pick<FlightMapRoute, 'pairKey' | 'fromCode' | 'toCode'>,
+  selection: FlightMapSelection
+): boolean {
+  if (selection.pairKey) return route.pairKey === selection.pairKey
+  if (!selection.airportCode) return false
+  return route.fromCode === selection.airportCode || route.toCode === selection.airportCode
+}
+
+export function routeOpacity(
+  route: Pick<FlightMapRoute, 'pairKey' | 'fromCode' | 'toCode'>,
+  selection: FlightMapSelection
+): number {
+  if (!selection.pairKey && !selection.airportCode) return ROUTE_OPACITY
+  return isRouteSelected(route, selection) ? 1 : ROUTE_OPACITY_DIMMED
 }
 
 /** Airport endpoints used to frame globe and d3 to the pilot's routes (not arc samples, which can warp dateline pairs). */
@@ -707,65 +726,112 @@ export function flightMapFitCoordinates(
   return airports.map((a) => [a.longitude, a.latitude])
 }
 
-/** Spherical centroid + angular span so Hawaii/Japan do not fitBounds through Africa. */
+export interface FlightMapViewport {
+  width: number
+  height: number
+  /** Space covered by the header, toolbar and legend. */
+  insets: { top: number; right: number; bottom: number; left: number }
+}
+
+const DEG = Math.PI / 180
+const FIT_MIN_ZOOM = 1.2
+/** Keeps the curve of the globe in view for a wide network. */
+const FIT_MAX_ZOOM = 3.4
+/** A pilot who stays local gets a closer look instead of a cluster of dots. */
+const FIT_MAX_ZOOM_LOCAL = 5
+const LOCAL_NETWORK_RADIUS_DEG = 8
+const FIT_MARGIN_PX = 28
+/** MapLibre's default field of view puts the camera 1.5 screen heights away. */
+const CAMERA_HEIGHTS = 1.5
+
+/** Direction to a point seen from above `center`: x right, y up, z toward the viewer (unit sphere). */
+function pointFromAbove(
+  point: { longitude: number; latitude: number },
+  center: [number, number]
+): { x: number; y: number; z: number } {
+  const lat = point.latitude * DEG
+  const lon = (point.longitude - center[0]) * DEG
+  const lat0 = center[1] * DEG
+  return {
+    x: Math.cos(lat) * Math.sin(lon),
+    y: Math.cos(lat0) * Math.sin(lat) - Math.sin(lat0) * Math.cos(lat) * Math.cos(lon),
+    z: Math.sin(lat0) * Math.sin(lat) + Math.cos(lat0) * Math.cos(lat) * Math.cos(lon),
+  }
+}
+
+/**
+ * Center and zoom that put every airport inside the uncovered part of the screen.
+ * Works on the sphere so Hawaii/Japan do not pull the frame through Africa.
+ */
 export function flightMapFitCamera(
   points: { longitude: number; latitude: number }[],
-  maxZoom = 3.4
+  viewport: FlightMapViewport
 ): { center: [number, number]; zoom: number } {
   if (points.length === 0) return { center: [-98, 38], zoom: 1.75 }
-  if (points.length === 1) {
-    const only = points[0]!
-    return { center: [only.longitude, only.latitude], zoom: Math.min(maxZoom, 4) }
-  }
 
   let x = 0
   let y = 0
   let z = 0
   for (const point of points) {
-    const lat = (point.latitude * Math.PI) / 180
-    const lon = (point.longitude * Math.PI) / 180
-    const clat = Math.cos(lat)
-    x += clat * Math.cos(lon)
-    y += clat * Math.sin(lon)
+    const lat = point.latitude * DEG
+    const lon = point.longitude * DEG
+    x += Math.cos(lat) * Math.cos(lon)
+    y += Math.cos(lat) * Math.sin(lon)
     z += Math.sin(lat)
   }
-  const n = points.length
-  x /= n
-  y /= n
-  z /= n
-  const centerLon = (Math.atan2(y, x) * 180) / Math.PI
-  const centerLat = (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI
+  const centroid: [number, number] = [Math.atan2(y, x) / DEG, Math.atan2(z, Math.hypot(x, y)) / DEG]
 
-  const cLat = (centerLat * Math.PI) / 180
-  const cLon = (centerLon * Math.PI) / 180
-  let maxAng = 0
+  // A cluster of nearby airports drags the centroid off to one side. Recenter on the extent.
+  const seen = points.map((point) => pointFromAbove(point, centroid)).filter((p) => p.z > 0)
+  if (seen.length === 0) return { center: centroid, zoom: FIT_MIN_ZOOM }
+  const midX = (Math.min(...seen.map((p) => p.x)) + Math.max(...seen.map((p) => p.x))) / 2
+  const midY = (Math.min(...seen.map((p) => p.y)) + Math.max(...seen.map((p) => p.y))) / 2
+  const midZ = Math.sqrt(Math.max(0, 1 - midX ** 2 - midY ** 2))
+  const lat0 = centroid[1] * DEG
+  const center: [number, number] = [
+    centroid[0] + Math.atan2(midX, midZ * Math.cos(lat0) - midY * Math.sin(lat0)) / DEG,
+    Math.asin(Math.max(-1, Math.min(1, midZ * Math.sin(lat0) + midY * Math.cos(lat0)))) / DEG,
+  ]
+
+  const { width, height, insets } = viewport
+  const halfW = Math.max(40, (width - insets.left - insets.right) / 2 - FIT_MARGIN_PX)
+  const halfH = Math.max(40, (height - insets.top - insets.bottom) / 2 - FIT_MARGIN_PX)
+  const cameraDistance = Math.max(1, height * CAMERA_HEIGHTS)
+
+  let radius = Infinity
+  let nearestToRim = 1
   for (const point of points) {
-    const lat = (point.latitude * Math.PI) / 180
-    const lon = (point.longitude * Math.PI) / 180
-    const d =
-      2 *
-      Math.asin(
-        Math.min(
-          1,
-          Math.sqrt(
-            Math.sin((lat - cLat) / 2) ** 2 +
-              Math.cos(cLat) * Math.cos(lat) * Math.sin((lon - cLon) / 2) ** 2
-          )
-        )
-      )
-    maxAng = Math.max(maxAng, (d * 180) / Math.PI)
+    const p = pointFromAbove(point, center)
+    nearestToRim = Math.min(nearestToRim, p.z)
+    // Near or past the horizon the point sits on the rim, so fit the rim.
+    const rim = p.z < 0.1
+    const flat = Math.hypot(p.x, p.y) || 1
+    const ox = Math.abs(rim ? p.x / flat : p.x)
+    const oy = Math.abs(rim ? p.y / flat : p.y)
+    const drop = rim ? 1 : 1 - p.z
+    for (const [offset, half] of [
+      [ox, halfW],
+      [oy, halfH],
+    ] as const) {
+      const room = offset * cameraDistance - half * drop
+      if (room > 0) radius = Math.min(radius, (half * cameraDistance) / room)
+    }
   }
-  const span = Math.max(maxAng * 1.7, 8)
-  // Floor keeps the sphere filling the canvas; MapLibre globe at ~0.7 is a small ball in gray.
-  const zoom = Math.min(maxZoom, Math.max(1.8, Math.log2(360 / span) + 0.85))
-  return { center: [centerLon, centerLat], zoom }
+  const fitted = Math.log2((radius * 2 * Math.PI * Math.cos(center[1] * DEG)) / 512)
+  const maxZoom =
+    nearestToRim > Math.cos(LOCAL_NETWORK_RADIUS_DEG * DEG) ? FIT_MAX_ZOOM_LOCAL : FIT_MAX_ZOOM
+  return { center, zoom: Math.min(maxZoom, Math.max(FIT_MIN_ZOOM, fitted)) }
 }
 
-export function airportDotRadius(node: FlightMapAirportNode): number {
-  const base = 3
-  const localBump = node.localLegs > 0 ? 1.5 : 0
-  const traffic = Math.min(2, Math.sqrt(node.totalLegs) * 0.35)
-  return base + localBump + traffic
+const AIRPORT_DOT_MIN_RADIUS = 3.5
+const AIRPORT_DOT_MAX_RADIUS = 9
+
+/** Dot area tracks visits, so a home base stands out without burying its neighbors. */
+export function airportDotRadius(node: Pick<FlightMapAirportNode, 'totalLegs'>): number {
+  return Math.min(
+    AIRPORT_DOT_MAX_RADIUS,
+    AIRPORT_DOT_MIN_RADIUS + 0.65 * (Math.sqrt(Math.max(1, node.totalLegs)) - 1)
+  )
 }
 
 /** @deprecated use routeLegsMapped + localLegs */
