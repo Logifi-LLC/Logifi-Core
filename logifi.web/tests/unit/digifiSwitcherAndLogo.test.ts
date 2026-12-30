@@ -5,7 +5,6 @@ import DigifiAppHeader from '~/components/digifi/DigifiAppHeader.vue'
 import DigifiHeader from '~/components/digifi/DigifiHeader.vue'
 import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
-import ProductSwitcher from '~/components/ProductSwitcher.vue'
 import digifiSvg from '../../public/images/digifi-logo.svg?raw'
 
 vi.mock('~/composables/useCapacitorPlatform', () => ({
@@ -45,13 +44,14 @@ describe('Digifi header logo', () => {
 })
 
 describe('Digifi app header', () => {
-  it.each([true, false])('shows the switcher with Digifi selected (dark: %s)', (isDark) => {
+  it('renders header slot content without a product switcher', async () => {
+    const { default: ProductSwitcher } = await import('~/components/ProductSwitcher.vue')
     const wrapper = mount(DigifiAppHeader, {
-      props: { isDark },
+      props: { isDark: false },
       slots: { default: '<nav>Directions</nav>' },
       global,
     })
-    expect(wrapper.getComponent(ProductSwitcher).props()).toMatchObject({ activeProduct: 'digifi', isDark })
     expect(wrapper.text()).toContain('Directions')
+    expect(wrapper.findComponent(ProductSwitcher).exists()).toBe(false)
   })
 })

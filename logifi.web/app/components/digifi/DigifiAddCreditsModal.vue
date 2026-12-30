@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ProductSwitcher from '~/components/ProductSwitcher.vue'
 import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import { ref, computed, watch, onUnmounted, onMounted } from 'vue'
 import type { PaymentMethod } from '~/utils/creditsPricing'
@@ -264,11 +263,6 @@ async function proceedToIapPurchase(productId: string) {
           >
             <Icon name="ri:close-line" size="20" />
           </button>
-        </div>
-
-        <!-- Hidden once a payment starts, so nobody leaves halfway through it. -->
-        <div v-if="step === 'form'" class="flex justify-center px-6 pt-5">
-          <ProductSwitcher active-product="digifi" :is-dark="isDarkMode" @click="emit('close')" />
         </div>
 
         <div v-if="step === 'success'" class="p-10 text-center space-y-3">
