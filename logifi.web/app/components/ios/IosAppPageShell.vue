@@ -18,6 +18,8 @@ const props = withDefaults(
     scrollContained?: boolean
   }>(),
   {
+    // Vue turns an omitted boolean prop into false. Undefined lets the theme decide.
+    isDark: undefined,
     showBack: true,
     backFallback: '/dashboard',
     scrollContained: false,
