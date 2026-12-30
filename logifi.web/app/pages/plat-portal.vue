@@ -101,6 +101,7 @@ const DOC_ACCEPT =
 
 const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
 const { isDark: isDarkMode } = useTheme()
+const { isNative } = useCapacitorPlatform()
 const showAuth = ref(false)
 const ready = ref(false)
 const gated = ref(false)
