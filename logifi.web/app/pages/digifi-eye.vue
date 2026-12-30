@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { navigateTo } from '#app'
 import DigifiCaptureZones from '~/components/digifi/DigifiCaptureZones.vue'
-import ProductSwitcher from '~/components/ProductSwitcher.vue'
 import DigifiAppHeader from '~/components/digifi/DigifiAppHeader.vue'
 import DigifiFooter from '~/components/digifi/DigifiFooter.vue'
 import IosAppPageShell from '~/components/ios/IosAppPageShell.vue'
@@ -208,9 +207,6 @@ onUnmounted(() => {
     </template>
 
     <div class="space-y-5">
-      <div class="mt-4 flex justify-center">
-        <ProductSwitcher active-product="digifi" :is-dark="isDarkMode" />
-      </div>
       <p :class="eyeBodyTextClass">
         Use your computer for setup and review. Eye is only for capturing pages.
       </p>
