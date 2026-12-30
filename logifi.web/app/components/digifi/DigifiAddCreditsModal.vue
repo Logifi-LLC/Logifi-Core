@@ -6,6 +6,7 @@ import type { PaymentMethod } from '~/utils/creditsPricing'
 import { useDigifiCredits } from '~/composables/useDigifiCredits'
 import { useIapPurchase } from '~/composables/useIapPurchase'
 import { useTheme } from '~/composables/useTheme'
+import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { canUseWebPayments } from '~/utils/platform'
 import {
   IAP_ALREADY_GRANTED_MESSAGE,
@@ -22,6 +23,7 @@ const emit = defineEmits<{
 }>()
 
 const { isDark: isDarkMode } = useTheme()
+const { isNative } = useCapacitorPlatform()
 const {
   purchaseCredits,
   pollLightningInvoiceStatus,
@@ -267,7 +269,7 @@ async function proceedToIapPurchase(productId: string) {
         </div>
 
         <!-- Hidden once a payment starts, so nobody leaves halfway through it. -->
-        <div v-if="step === 'form'" class="flex justify-center px-6 pt-5">
+        <div v-if="step === 'form' && !isNative" class="flex justify-center px-6 pt-5">
           <ProductSwitcher active-product="digifi" :is-dark="isDarkMode" @click="emit('close')" />
         </div>
 
