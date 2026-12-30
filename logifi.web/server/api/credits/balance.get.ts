@@ -38,7 +38,11 @@ export default defineEventHandler(async (event) => {
     if (!email) {
       console.error('[credits/balance] welcome email skipped: no auth email for', userId)
     } else {
-      const welcomeEmailTask = sendWelcomeEmail(service, userId, email).catch((err) => {
+      const welcomeEmail =
+        user.user_metadata?.signup_source === 'digifi'
+          ? sendWelcomeEmail(service, userId, email, 'digifi')
+          : sendWelcomeEmail(service, userId, email)
+      const welcomeEmailTask = welcomeEmail.catch((err) => {
         console.error('[credits/balance] welcome email task failed:', err)
       })
       eventWaitUntil(event, welcomeEmailTask)

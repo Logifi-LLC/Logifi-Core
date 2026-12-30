@@ -9,6 +9,7 @@ const IMPORT_URL = 'https://www.logifi.io/import-foreflight-logten-logbook'
 const DIGIFI_URL = 'https://www.logifi.io/digifi'
 
 export const WELCOME_EMAIL_SUBJECT = 'Welcome to Logifi. Skip the typing.'
+export const DIGIFI_WELCOME_EMAIL_SUBJECT = 'Welcome to Digifi. Skip the typing.'
 
 /** Accounts created on or after this instant are eligible for the one-time welcome email. */
 export const WELCOME_EMAIL_ELIGIBLE_SINCE = '2026-12-14T13:00:00.000Z'
@@ -28,11 +29,54 @@ export function welcomeEmailEnabled(): boolean {
   return true
 }
 
-export function buildWelcomeEmailContent(freePages: number = WELCOME_CREDITS): {
+interface WelcomeEmailContent {
   subject: string
   text: string
   html: string
-} {
+}
+
+export function buildDigifiWelcomeEmailContent(
+  freePages: number = WELCOME_CREDITS,
+): WelcomeEmailContent {
+  const steps = [
+    '1. Photograph a page. Flat, bright, and in frame works best.',
+    '2. Check the entries against the paper.',
+    '3. Send them to LogTen, ForeFlight, MyFlightbook, or Logifi.',
+  ]
+  const credits = `Your first ${freePages} pages are free. After that, each page uses one credit.`
+
+  return {
+    subject: DIGIFI_WELCOME_EMAIL_SUBJECT,
+    text: [
+      'Hey, welcome aboard.',
+      '',
+      "Don't type your paper logbook in by hand. Digifi reads photos of the pages:",
+      '',
+      ...steps,
+      '',
+      'Start here:',
+      DIGIFI_URL,
+      '',
+      credits,
+      '',
+      'Questions or a page that reads badly? Just reply to this email.',
+      '',
+      'Derek',
+      'Digifi by Logifi',
+    ].join('\n'),
+    html: [
+      '<p>Hey, welcome aboard.</p>',
+      "<p>Don't type your paper logbook in by hand. Digifi reads photos of the pages:</p>",
+      `<p>${steps.join('<br>')}</p>`,
+      `<p>Start here:<br><a href="${DIGIFI_URL}">${DIGIFI_URL}</a></p>`,
+      `<p>${credits}</p>`,
+      '<p>Questions or a page that reads badly? Just reply to this email.</p>',
+      '<p>Derek<br>Digifi by Logifi</p>',
+    ].join(''),
+  }
+}
+
+export function buildWelcomeEmailContent(freePages: number = WELCOME_CREDITS): WelcomeEmailContent {
   const subject = WELCOME_EMAIL_SUBJECT
   const text = [
     'Hey, welcome aboard.',
@@ -65,6 +109,27 @@ export function buildWelcomeEmailContent(freePages: number = WELCOME_CREDITS): {
   return { subject, text, html }
 }
 
+/** A failed lookup falls back to auth metadata. It must never stop the email. */
+async function isDigifiSignup(
+  service: ServiceClient,
+  userId: string,
+  metadataSource: 'digifi' | undefined,
+): Promise<boolean> {
+  if (metadataSource === 'digifi') return true
+  try {
+    const { data, error } = await service
+      .from('user_profiles')
+      .select('signup_source')
+      .eq('id', userId)
+      .maybeSingle()
+    if (error) throw error
+    return data?.signup_source === 'digifi'
+  } catch (error) {
+    console.warn('[welcome-email] could not read signup source:', error)
+    return false
+  }
+}
+
 async function claimWelcomeEmailSend(service: ServiceClient, userId: string): Promise<boolean> {
   const { error } = await service.from('welcome_emails').insert({ user_id: userId })
   if (error) {
@@ -90,6 +155,7 @@ export async function sendWelcomeEmail(
   service: ServiceClient,
   userId: string,
   to: string,
+  metadataSource?: 'digifi',
 ): Promise<void> {
   if (!welcomeEmailEnabled()) {
     return
@@ -106,7 +172,9 @@ export async function sendWelcomeEmail(
     const claimed = await claimWelcomeEmailSend(service, userId)
     if (!claimed) return
 
-    const mail = buildWelcomeEmailContent()
+    const mail = (await isDigifiSignup(service, userId, metadataSource))
+      ? buildDigifiWelcomeEmailContent()
+      : buildWelcomeEmailContent()
     const sent = await sendResendEmail({
       apiKey,
       to: email,
