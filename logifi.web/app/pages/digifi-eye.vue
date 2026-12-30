@@ -2,6 +2,8 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { navigateTo } from '#app'
 import DigifiCaptureZones from '~/components/digifi/DigifiCaptureZones.vue'
+import DigifiFooter from '~/components/digifi/DigifiFooter.vue'
+import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import IosAppPageShell from '~/components/ios/IosAppPageShell.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
@@ -13,6 +15,10 @@ import {
 } from '~/utils/digifiTypes'
 import { apiFetch } from '~/utils/apiFetch'
 import { useTheme } from '~/composables/useTheme'
+import { DIGIFI_HOME_PATH, digifiLoginPath } from '~/utils/digifiEntry'
+import { DIGIFI_EYE_PATH } from '~/utils/digifiMobileReview'
+
+definePageMeta({ middleware: 'digifi-auth' })
 
 interface CaptureSessionsResponse {
   ok: true
@@ -178,7 +184,7 @@ async function leaveCapture() {
 onMounted(async () => {
   await initAuth()
   if (!isAuthenticated.value) {
-    await navigateTo('/dashboard')
+    await navigateTo(digifiLoginPath(DIGIFI_EYE_PATH))
     return
   }
   await loadSessions()
@@ -329,6 +335,9 @@ onUnmounted(() => {
 
   <main v-else :class="eyePageClass">
     <div class="mx-auto max-w-md space-y-5">
+      <NuxtLink :to="DIGIFI_HOME_PATH" class="inline-block">
+        <DigifiLogo :on-dark="isDarkMode" />
+      </NuxtLink>
       <header class="space-y-2">
         <div class="flex items-center gap-2">
           <h1 class="text-xl font-semibold">Digifi Eye</h1>
@@ -429,5 +438,6 @@ onUnmounted(() => {
         </div>
       </section>
     </div>
+    <DigifiFooter class="mt-10" :is-dark="isDarkMode" />
   </main>
 </template>

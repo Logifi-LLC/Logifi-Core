@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { navigateTo, useRoute } from '#app'
+import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import DigifiCreditsIndicator from '~/components/digifi/DigifiCreditsIndicator.vue'
 import DigifiMobileColumnCarousel from '~/components/digifi/DigifiMobileColumnCarousel.vue'
 import DigifiMobileLayoutWizard from '~/components/digifi/DigifiMobileLayoutWizard.vue'
@@ -48,6 +49,7 @@ import {
   shouldAutoOpenTwoPageReviewFromSetup,
   type MobileCaptureSession,
 } from '~/utils/digifiMobileCapture'
+import { DIGIFI_HOME_PATH, digifiLoginPath } from '~/utils/digifiEntry'
 import { DIGIFI_EYE_PATH } from '~/utils/digifiMobileReview'
 import { planDigifiNextCapture } from '~/utils/digifiNextPage'
 import {
@@ -57,8 +59,13 @@ import {
 } from '~/utils/digifiMobileScanQueue'
 import type { DigifiPageSide } from '~/utils/digifiTypes'
 import { useTheme } from '~/composables/useTheme'
+import { isIosApp } from '~/utils/platform'
+
+definePageMeta({ middleware: 'digifi-auth' })
 
 const route = useRoute()
+// The landing page shows web prices, so the iOS app goes back to the dashboard.
+const backFallback = isIosApp() ? '/dashboard' : DIGIFI_HOME_PATH
 const { initAuth, isAuthenticated, user, getAccessToken } = useAuth()
 const { isDark: isDarkMode } = useTheme()
 const { ensureDigifiAiConsent } = useDigifiAiConsent()
@@ -482,7 +489,7 @@ async function finishPageInit() {
 onMounted(async () => {
   await initAuth()
   if (!isAuthenticated.value) {
-    await navigateTo('/dashboard')
+    await navigateTo(digifiLoginPath(route.fullPath))
     return
   }
   void fetchBalance()
@@ -505,7 +512,14 @@ onUnmounted(() => {
 
 <template>
   <DigifiAiConsentSheet />
-  <IosAppPageShell :title="title" :scroll-contained="phase === 'setup'">
+  <IosAppPageShell
+    :title="title"
+    :back-fallback="backFallback"
+    :scroll-contained="phase === 'setup'"
+  >
+    <template v-if="phase === 'setup'" #title>
+      <DigifiLogo size="xs" class="mx-auto" :on-dark="isDarkMode" />
+    </template>
     <template #trailing>
       <div class="flex flex-col items-end gap-0.5 leading-tight">
         <button

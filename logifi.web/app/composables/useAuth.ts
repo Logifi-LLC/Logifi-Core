@@ -293,7 +293,11 @@ export const useAuth = () => {
   }
 
   // Sign up new user
-  const signUp = async (email: string, password: string) => {
+  const signUp = async (
+    email: string,
+    password: string,
+    source?: { signupSource: 'digifi' }
+  ) => {
     try {
       isLoading.value = true
       error.value = null
@@ -305,7 +309,14 @@ export const useAuth = () => {
       const { data, error: signUpError } = await supabase.auth.signUp({
         email,
         password,
-        ...(emailRedirectTo ? { options: { emailRedirectTo } } : {}),
+        ...(emailRedirectTo || source
+          ? {
+              options: {
+                ...(emailRedirectTo ? { emailRedirectTo } : {}),
+                ...(source ? { data: { signup_source: source.signupSource } } : {}),
+              },
+            }
+          : {}),
       })
 
       if (signUpError) {

@@ -4,6 +4,8 @@ import LogbookBuilderGrid from '~/components/logbook-builder/LogbookBuilderGrid.
 import LogbookBuilderToolbar from '~/components/logbook-builder/LogbookBuilderToolbar.vue'
 import LogbookBuilderValidateBar from '~/components/logbook-builder/LogbookBuilderValidateBar.vue'
 import LogbookBuilderDigifiPanel from '~/components/logbook-builder/LogbookBuilderDigifiPanel.vue'
+import DigifiFooter from '~/components/digifi/DigifiFooter.vue'
+import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import DigifiCommonMistakesPanel from '~/components/digifi/DigifiCommonMistakesPanel.vue'
 import { useLogbookBuilderGrid } from '~/composables/useLogbookBuilderGrid'
 import {
@@ -32,12 +34,15 @@ import DigifiLearningOptInModal from '~/components/digifi/DigifiLearningOptInMod
 import DigifiDestinationModal from '~/components/digifi/DigifiDestinationModal.vue'
 import DigifiSettingsModal from '~/components/settings/DigifiSettingsModal.vue'
 import { getDisplayedPilotInitials } from '~/utils/dashboardHydration'
+import { DIGIFI_HOME_PATH } from '~/utils/digifiEntry'
+import { signedUpFromDigifi } from '~/utils/digifiSignIn'
+import { DIGIFI_WEB_BUILDER_PATH } from '~/utils/digifiMobileReview'
 import { applyCatalogPilotsFromRemarks } from '~/utils/digifiRemarksPilotMatch'
 import type { Database } from '~/types/database'
 
 type UserProfile = Database['public']['Tables']['user_profiles']['Row']
 
-definePageMeta({ layout: 'default' })
+definePageMeta({ layout: 'default', middleware: 'digifi-auth' })
 
 const route = useRoute()
 const router = useRouter()
@@ -247,25 +252,35 @@ const showDigifiSettings = ref(false)
 const digifiSettingsStack = ref<Array<'root' | 'account' | 'digifi' | 'invite' | 'account-email' | 'account-password'>>(['root'])
 
 const isDigifiMode = computed(() => route.query.digifi === 'open')
+const preferredSinkLoaded = ref(false)
 
 watchEffect(() => {
   if (isDigifiMode.value && isAuthenticated.value) {
     fetchBalance()
-    loadPreferredSink()
+    void loadPreferredSink().then(() => {
+      preferredSinkLoaded.value = true
+    })
   }
 })
 
+let destinationChoiceDeferred = false
+
 // Show destination chooser on first Digifi entry if no preference set
 watchEffect(() => {
-  if (isDigifiMode.value && isAuthenticated.value && preferredSink.value === null && !showDigifiDestinationModal.value) {
+  if (isDigifiMode.value && isAuthenticated.value && preferredSinkLoaded.value && preferredSink.value === null && !showDigifiDestinationModal.value) {
     // Small delay to let other modals settle
     setTimeout(() => {
-      if (preferredSink.value === null) {
+      if (preferredSink.value === null && !destinationChoiceDeferred) {
         showDigifiDestinationModal.value = true
       }
     }, 500)
   }
 })
+
+function deferDestinationChoice() {
+  destinationChoiceDeferred = true
+  showDigifiDestinationModal.value = false
+}
 
 async function handleDestinationSelect(sink: 'logten' | 'logifi') {
   try {
@@ -283,6 +298,9 @@ async function handleDestinationSelect(sink: 'logten' | 'logifi') {
 
 // Profile for initials
 const pilotProfile = ref<UserProfile | null>(null)
+const isDigifiUser = computed(
+  () => signedUpFromDigifi(user.value) || pilotProfile.value?.signup_source === 'digifi'
+)
 const pilotProfileLoaded = ref(false)
 
 const pilotInitials = computed(() =>
@@ -331,7 +349,7 @@ function closeDigifiSettings() {
 function handleAccountDeleted() {
   closeDigifiSettings()
   showToast('Account deleted', { type: 'success' })
-  void router.push('/')
+  void router.push(isDigifiMode.value ? DIGIFI_HOME_PATH : '/')
 }
 
 function handleShowDirections() {
@@ -391,11 +409,13 @@ watchEffect(async (onCleanup) => {
         class="flex items-center justify-between pb-4 border-b"
         :class="isDark ? 'border-white/10' : 'border-gray-400/50'"
       >
-        <h1
-          class="text-2xl font-bold font-quicksand"
-          :class="isDark ? 'text-white' : 'text-gray-900'"
-        >
-          Digifi
+        <h1>
+          <NuxtLink
+            :to="DIGIFI_HOME_PATH"
+            class="inline-block rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange-500"
+          >
+            <DigifiLogo :on-dark="isDark" />
+          </NuxtLink>
         </h1>
         <nav class="flex items-center gap-2 sm:gap-3">
           <button
@@ -486,7 +506,7 @@ watchEffect(async (onCleanup) => {
           Start Scanning
         </h1>
         <NuxtLink
-          to="/dashboard"
+          :to="isDigifiUser ? DIGIFI_WEB_BUILDER_PATH : '/dashboard'"
           :class="[
             'inline-flex min-h-[44px] items-center gap-2 px-4 py-2 rounded-xl text-sm font-quicksand font-bold transition-colors border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
             isDark
@@ -494,7 +514,7 @@ watchEffect(async (onCleanup) => {
               : 'bg-gray-200 hover:bg-gray-300 text-gray-900 border-gray-300'
           ]"
         >
-          Back to Logbook
+          {{ isDigifiUser ? 'Back to Digifi' : 'Back to Logbook' }}
         </NuxtLink>
       </div>
 
@@ -830,6 +850,7 @@ watchEffect(async (onCleanup) => {
           <li>Click <strong>Validate</strong> to check your data and see a summary with column totals. Then click <strong>Import</strong> on the confirmation step to add the entries to your logbook.</li>
         </ul>
       </section>
+      <DigifiFooter v-if="isDigifiMode" :is-dark="isDark" />
     </div>
     
     <!-- Digifi Settings Modal -->
@@ -866,7 +887,7 @@ watchEffect(async (onCleanup) => {
     <DigifiDestinationModal
       :open="showDigifiDestinationModal"
       :is-dark="isDark"
-      @close="showDigifiDestinationModal = false"
+      @close="deferDestinationChoice"
       @select="handleDestinationSelect"
     />
 
