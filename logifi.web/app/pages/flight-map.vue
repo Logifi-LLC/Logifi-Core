@@ -35,7 +35,10 @@ import {
 import {
   createFlightMapAirportLookup,
   ensureFlightMapAirportSourcesLoaded,
+  isFlightMapAirportCatalogComplete,
 } from '~/utils/flightMapAirportLookup'
+import { loadFlightMapNavaids, type FlightMapNavaidCoords } from '~/utils/flightMapNavaids'
+import { findFlightMapRouteFlags, suspectFlightMapPairKeys } from '~/utils/flightMapRouteCheck'
 import {
   loadFlightMapRangeChoice,
   rangeChoiceToFilters,
@@ -64,8 +67,10 @@ const sharing = ref(false)
 const mapChartRef = ref<{
   getShareCanvas?: () => HTMLCanvasElement | null
   getSvgElement?: () => SVGSVGElement | null
+  clearSelection?: () => void
 } | null>(null)
-const skipSheetOpen = ref(false)
+const checkRoutesOpen = ref(false)
+const navaids = ref<FlightMapNavaidCoords | null>(null)
 const pilotInitials = ref('')
 type ClockFormat = '12' | '24'
 type ClockZone = 'UTC' | 'Local'
@@ -164,22 +169,29 @@ const summaryLine = computed(() => {
   return `${legsMappedTotal(mapData.value)} legs · ${routes.length} routes · ${airports.length} airports`
 })
 
-const skipNote = computed(() => {
-  const bits: string[] = []
-  if (mapData.value.skipped.unresolvedLegs > 0) {
-    bits.push(`${mapData.value.skipped.unresolvedLegs} unresolved`)
-  }
-  if (mapData.value.skipped.implausibleStops > 0) {
-    bits.push(
-      `${mapData.value.skipped.implausibleStops} implausible ${
-        mapData.value.skipped.implausibleStops === 1 ? 'stop' : 'stops'
-      }`
-    )
-  }
-  return bits.join(' · ')
+const routeFlags = computed(() => {
+  if (!airportsReady.value) return []
+  return findFlightMapRouteFlags(
+    entries.value,
+    filters.value,
+    { catalogComplete: isFlightMapAirportCatalogComplete(), navaids: navaids.value },
+    resolveAirport,
+    todayYmd
+  )
 })
 
+const reasonsByFlight = computed(
+  () => new Map(routeFlags.value.map((flag) => [flag.flight.id, flag.reasons]))
+)
+
+const suspectPairKeys = computed(() =>
+  suspectFlightMapPairKeys(mapData.value.routes, routeFlags.value)
+)
+
+const showCheckRoutes = computed(() => checkRoutesOpen.value && routeFlags.value.length > 0)
+
 const panelFlights = computed((): FlightMapRouteFlight[] => {
+  if (showCheckRoutes.value) return routeFlags.value.map((flag) => flag.flight)
   if (selectedRoute.value) return selectedRoute.value.flights
   if (selectedAirport.value) return selectedAirport.value.flights
   return []
@@ -207,7 +219,7 @@ function selectAirport(airport: FlightMapAirportNode | null) {
   selectedAirport.value = airport
   if (airport) {
     selectedRoute.value = null
-    skipSheetOpen.value = false
+    checkRoutesOpen.value = false
     flightSearch.value = ''
   }
 }
@@ -216,7 +228,7 @@ function selectRoute(route: FlightMapRoute | null) {
   selectedRoute.value = route
   if (route) {
     selectedAirport.value = null
-    skipSheetOpen.value = false
+    checkRoutesOpen.value = false
     flightSearch.value = ''
   }
 }
@@ -224,8 +236,9 @@ function selectRoute(route: FlightMapRoute | null) {
 function closePanel() {
   selectedAirport.value = null
   selectedRoute.value = null
-  skipSheetOpen.value = false
+  checkRoutesOpen.value = false
   flightSearch.value = ''
+  mapChartRef.value?.clearSelection?.()
 }
 
 function openEntry(entryId: string) {
@@ -237,7 +250,7 @@ function openEntry(entryId: string) {
 
 const voidColor = computed(() => flightMapGlobeVoidColor(isDark.value))
 const muted = computed(() => (isDark.value ? 'text-gray-400' : 'text-gray-600'))
-/** Header stats/skip over the translucent bar — not gray-on-gray in light. */
+/** Header stats over the translucent bar — not gray-on-gray in light. */
 const headerMeta = computed(() => (isDark.value ? 'text-gray-300' : 'text-gray-800'))
 const panelBorder = computed(() => (isDark.value ? 'border-gray-800' : 'border-gray-200'))
 const panelSurface = computed(() => (isDark.value ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-900'))
@@ -301,10 +314,9 @@ function onRangeSelect(raw: string) {
   if (raw.startsWith('year:')) setYear(raw.slice(5))
 }
 
-function openSkipSheet() {
-  selectedAirport.value = null
-  selectedRoute.value = null
-  skipSheetOpen.value = true
+function openCheckRoutes() {
+  closePanel()
+  checkRoutesOpen.value = true
 }
 
 function toggleCategory(id: EntrySourceCategory) {
@@ -324,7 +336,11 @@ async function loadEntries() {
       return
     }
     await ensureAirportClientDbLoaded()
-    await ensureFlightMapAirportSourcesLoaded()
+    const [loadedNavaids] = await Promise.all([
+      loadFlightMapNavaids(),
+      ensureFlightMapAirportSourcesLoaded(),
+    ])
+    navaids.value = loadedNavaids
     airportsReady.value = true
     entries.value = await getAllEntriesFromIndexedDB(userId)
     entriesLoaded = true
@@ -397,6 +413,7 @@ watch([datePreset, selectedYear, visibleCategoryKey], () => {
   selectedAirport.value = null
   selectedRoute.value = null
   flightSearch.value = ''
+  mapChartRef.value?.clearSelection?.()
 })
 
 watch(
@@ -444,16 +461,17 @@ watch(
       <div class="flex h-8 items-center gap-2 px-6 sm:px-8">
         <p v-if="!loading" class="min-w-0 flex-1 truncate text-xs" :class="headerMeta">
           {{ summaryLine }}
-          <button
-            v-if="skipNote"
-            type="button"
-            class="text-xs hover:underline"
-            :class="headerMeta"
-            @click="openSkipSheet"
-          >
-            · {{ skipNote }}
-          </button>
         </p>
+        <button
+          v-if="!loading && routeFlags.length > 0"
+          type="button"
+          class="relative h-8 shrink-0 text-xs font-semibold before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-[''] hover:underline"
+          :class="isDark ? 'text-amber-300' : 'text-amber-800'"
+          :aria-expanded="showCheckRoutes"
+          @click="openCheckRoutes"
+        >
+          Check routes ({{ routeFlags.length }})
+        </button>
         <div class="relative shrink-0">
           <select
             class="flight-map-range-select h-8 max-w-[7.5rem] cursor-pointer appearance-none border-0 bg-transparent py-0 pl-1 pr-5 text-xs outline-none ring-0 focus:border-0 focus:outline-none focus:ring-0"
@@ -538,7 +556,7 @@ watch(
         No flights with known airports yet.
       </p>
       <div
-        v-if="!loading && legsMappedTotal(mapData) > 0"
+        v-if="!loading && (legsMappedTotal(mapData) > 0 || routeFlags.length > 0)"
         class="absolute inset-0 flex min-h-0 w-full flex-col pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]"
       >
         <div class="flight-map-canvas-host relative min-h-0 w-full flex-1 shrink-0">
@@ -550,6 +568,7 @@ watch(
                 :routes="mapData.routes"
                 :airports="mapData.airports"
                 :is-dark-mode="isDark"
+                :suspect-pair-keys="suspectPairKeys"
                 :share-disabled="loading || sharing || legsMappedTotal(mapData) === 0"
                 @select-airport="selectAirport"
                 @select-route="selectRoute"
@@ -561,7 +580,7 @@ watch(
             </template>
           </ClientOnly>
           <div
-            v-if="selectedAirport || selectedRoute || skipSheetOpen"
+            v-if="selectedAirport || selectedRoute || showCheckRoutes"
             class="pointer-events-none absolute inset-x-0 bottom-0 z-20"
           >
             <div
@@ -573,15 +592,15 @@ watch(
                 role="dialog"
                 aria-modal="true"
                 :aria-label="
-                  skipSheetOpen ? 'Skipped stops' : selectedRoute ? 'Route flights' : 'Airport flights'
+                  showCheckRoutes ? 'Check routes' : selectedRoute ? 'Route flights' : 'Airport flights'
                 "
               >
                 <div class="mb-2 flex items-start justify-between gap-2">
                   <div class="min-w-0">
-                    <template v-if="skipSheetOpen">
-                      <p class="text-sm font-semibold">Skipped</p>
+                    <template v-if="showCheckRoutes">
+                      <p class="text-sm font-semibold">Check routes</p>
                       <p class="mt-1 text-xs" :class="isDark ? 'text-gray-400' : 'text-gray-500'">
-                        {{ skipNote }}
+                        Tap a flight to edit it.
                       </p>
                     </template>
                     <template v-else-if="selectedRoute">
@@ -614,30 +633,15 @@ watch(
                     <Icon name="ri:close-line" size="20" />
                   </button>
                 </div>
-                <ul
-                  v-if="skipSheetOpen"
-                  class="mt-1 space-y-1 text-xs"
-                  :class="isDark ? 'text-gray-300' : 'text-gray-700'"
-                >
-                  <li
-                    v-for="(row, idx) in mapData.implausibleStops.slice(0, 40)"
-                    :key="`${row.token}-${row.date}-${idx}`"
-                  >
-                    {{ row.token }} · {{ row.date }}
-                  </li>
-                  <li v-for="row in mapData.unresolvedCodes.slice(0, 40)" :key="row.code">
-                    {{ row.code }} · {{ row.legHits }}
-                  </li>
-                </ul>
                 <input
-                  v-if="!skipSheetOpen && panelFlights.length > 8"
+                  v-if="panelFlights.length > 8"
                   v-model="flightSearch"
                   type="search"
                   placeholder="Search flights"
                   class="mt-1 min-h-11 w-full rounded-lg border px-3 text-sm"
                   :class="isDark ? 'border-gray-700 bg-gray-800 text-gray-100' : 'border-gray-300 bg-white text-gray-900'"
                 />
-                <ul v-if="!skipSheetOpen && shownFlights.length > 0" class="mt-1 divide-y" :class="isDark ? 'divide-gray-800' : 'divide-gray-200'">
+                <ul v-if="shownFlights.length > 0" class="mt-1 divide-y" :class="isDark ? 'divide-gray-800' : 'divide-gray-200'">
                   <li v-for="row in shownFlights" :key="row.id">
                     <button
                       type="button"
@@ -658,8 +662,16 @@ watch(
                         {{ row.departure }} to {{ row.destination }}
                         <template v-if="row.route"> · {{ row.route }}</template>
                         <template v-if="row.totalTime != null">
-                          · {{ formatLogbookNumber(row.totalTime) }}
+                          · {{ formatLogbookNumber(row.totalTime, undefined, 'clock') }}
                         </template>
+                      </span>
+                      <span
+                        v-for="reason in reasonsByFlight.get(row.id)"
+                        :key="reason"
+                        class="max-w-full break-words text-xs"
+                        :class="isDark ? 'text-amber-300' : 'text-amber-800'"
+                      >
+                        {{ reason }}
                       </span>
                     </button>
                   </li>

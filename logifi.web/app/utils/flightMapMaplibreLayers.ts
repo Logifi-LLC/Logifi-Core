@@ -3,6 +3,7 @@ import type { Map } from 'maplibre-gl'
 export const FLIGHT_MAP_ROUTES_SOURCE = 'logifi-routes'
 export const FLIGHT_MAP_AIRPORTS_SOURCE = 'logifi-airports'
 export const FLIGHT_MAP_ROUTES_LAYER = 'logifi-routes-line'
+export const FLIGHT_MAP_ROUTES_DASHED_LAYER = 'logifi-routes-line-dashed'
 export const FLIGHT_MAP_ROUTES_HIT_LAYER = 'logifi-routes-hit'
 export const FLIGHT_MAP_AIRPORTS_LAYER = 'logifi-airports-circle'
 export const FLIGHT_MAP_AIRPORTS_LABEL_LAYER = 'logifi-airports-label'
@@ -10,9 +11,13 @@ export const FLIGHT_MAP_AIRPORTS_LABEL_LAYER = 'logifi-airports-label'
 /** Screen-pixel line width for the invisible route hit target (~44px tap). */
 export const FLIGHT_MAP_ROUTE_HIT_WIDTH_PX = 44
 
+/** Tap radius around an airport dot. Smaller than the route target so short lines stay tappable. */
+export const FLIGHT_MAP_AIRPORT_HIT_RADIUS_PX = 16
+
 const LOGIFI_LAYER_IDS = [
   FLIGHT_MAP_AIRPORTS_LABEL_LAYER,
   FLIGHT_MAP_AIRPORTS_LAYER,
+  FLIGHT_MAP_ROUTES_DASHED_LAYER,
   FLIGHT_MAP_ROUTES_LAYER,
   FLIGHT_MAP_ROUTES_HIT_LAYER,
 ] as const

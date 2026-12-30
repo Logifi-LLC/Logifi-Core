@@ -1,5 +1,6 @@
 /**
- * Build navaid index JSON from OurAirports navaids.csv for route-token classification.
+ * Build navaid index JSON from OurAirports navaids.csv for route-token classification,
+ * and the small client copy the flight map uses.
  *
  * Usage: node scripts/build-navaid-index.mjs
  */
@@ -12,6 +13,7 @@ import { parse } from 'csv-parse/sync'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(__dirname, '..')
 const outputPath = path.join(rootDir, 'server/data/navaid-index.json')
+const flightMapPath = path.join(rootDir, 'public/data/flight-map-navaids.json')
 const csvUrl = 'https://davidmegginson.github.io/ourairports-data/navaids.csv'
 const csvPath = path.join(rootDir, 'scripts/.cache/ourairports-navaids.csv')
 
@@ -54,6 +56,16 @@ function buildIndex(rows) {
   return index
 }
 
+/** The flight map only needs to tell a VOR from a mistyped airport, so keep three-letter idents and rough positions. */
+function buildFlightMapNavaids(index) {
+  const round = (value) => Math.round(value * 100) / 100
+  return Object.fromEntries(
+    Object.values(index)
+      .filter((row) => /^[A-Z]{3}$/.test(row.ident))
+      .map((row) => [row.ident, [round(row.latitude), round(row.longitude)]])
+  )
+}
+
 async function main() {
   await ensureCsv()
   const csvText = fs.readFileSync(csvPath, 'utf8')
@@ -62,6 +74,8 @@ async function main() {
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true })
   fs.writeFileSync(outputPath, `${JSON.stringify(index, null, 2)}\n`)
+
+  fs.writeFileSync(flightMapPath, `${JSON.stringify(buildFlightMapNavaids(index))}\n`)
 
   console.log(`Wrote ${Object.keys(index).length} navaids to ${outputPath}`)
   console.log('Sample FWA:', index.FWA)

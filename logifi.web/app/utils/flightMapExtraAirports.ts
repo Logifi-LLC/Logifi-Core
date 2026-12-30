@@ -23,6 +23,10 @@ export function isFlightMapExtraAirportsLoaded(): boolean {
   return database !== null
 }
 
+export function hasFlightMapExtraAirportRows(): boolean {
+  return database !== null && Object.keys(database.rows).length > 0
+}
+
 export async function ensureFlightMapExtraAirportsLoaded(): Promise<void> {
   if (database) return
   if (!loadPromise) {

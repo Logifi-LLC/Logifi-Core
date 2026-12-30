@@ -64,6 +64,10 @@ describe('buildFlightMapRoutesGeoJson', () => {
     const fc = buildFlightMapRoutesGeoJson(routes, true, 'A|B', true)
     const dimmed = fc.features.find((f) => f.properties?.pairKey === 'C|D')
     expect(dimmed?.properties?.opacity).toBe(0.35)
+    expect(fc.features.map((f) => f.properties.dashed)).toEqual([0, 0])
+
+    const suspect = buildFlightMapRoutesGeoJson(routes, true, null, true, new Set(['C|D']))
+    expect(suspect.features.map((f) => f.properties.dashed)).toEqual([0, 1])
   })
 })
 

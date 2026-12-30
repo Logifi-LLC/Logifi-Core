@@ -8,7 +8,11 @@ import {
   type EntrySourceCategory,
 } from '~/utils/entrySourceCategory'
 import { FLIGHT_MAP_BASEMAP_DIM_OPACITY } from '~/utils/flightMapBasemap'
-import { FLIGHT_MAP_ROUTE_HIT_WIDTH_PX } from '~/utils/flightMapMaplibreLayers'
+import {
+  FLIGHT_MAP_AIRPORT_HIT_RADIUS_PX,
+  FLIGHT_MAP_ROUTE_HIT_WIDTH_PX,
+} from '~/utils/flightMapMaplibreLayers'
+import { nearestScreenCandidate } from '~/utils/flightMapPick'
 import {
   airportDotRadius,
   flightMapFitCoordinates,
@@ -29,6 +33,7 @@ const props = withDefaults(
     isDarkMode: boolean
     interactive?: boolean
     compact?: boolean
+    suspectPairKeys?: ReadonlySet<string>
   }>(),
   { interactive: true, compact: false }
 )
@@ -157,9 +162,32 @@ function selectRoute(route: FlightMapRoute) {
   emit('selectRoute', route)
 }
 
-function clearSelection() {
+/** The flat map cannot zoom, so hit areas overlap a lot. Take the line closest to the tap. */
+function selectRouteAt(event: MouseEvent, fallback: FlightMapRoute) {
+  const box = svgRef.value?.getBoundingClientRect()
+  if (!box) return selectRoute(fallback)
+  const key = nearestScreenCandidate(
+    [event.clientX - box.left, event.clientY - box.top],
+    props.routes.map((route) => ({
+      key: route.pairKey,
+      parts: splitLineAtDateline(route.arcCoords).map((part) =>
+        part.flatMap(([lon, lat]) => {
+          const p = projectPoint(lon, lat)
+          return p ? [p] : []
+        })
+      ),
+    }))
+  )
+  selectRoute(props.routes.find((route) => route.pairKey === key) ?? fallback)
+}
+
+function resetHighlight() {
   selectedCode.value = null
   highlightedRouteKey.value = null
+}
+
+function clearSelection() {
+  resetHighlight()
   emit('selectAirport', null)
   emit('selectRoute', null)
 }
@@ -220,7 +248,7 @@ watch(
   { deep: true }
 )
 
-defineExpose({ getSvgElement })
+defineExpose({ getSvgElement, clearSelection: resetHighlight })
 </script>
 
 <template>
@@ -287,7 +315,7 @@ defineExpose({ getSvgElement })
         stroke-linecap="round"
         vector-effect="non-scaling-stroke"
         :class="interactive ? 'cursor-pointer' : 'pointer-events-none'"
-        @click.stop="interactive && selectRoute(route)"
+        @click.stop="interactive && selectRouteAt($event, route)"
       />
       <path
         v-for="route in routes"
@@ -296,11 +324,24 @@ defineExpose({ getSvgElement })
         fill="none"
         :stroke="strokeFor(route.category)"
         :stroke-width="routeStrokeWidth(route.legCount)"
-        stroke-linecap="round"
+        :stroke-linecap="suspectPairKeys?.has(route.pairKey) ? 'butt' : 'round'"
+        :stroke-dasharray="suspectPairKeys?.has(route.pairKey) ? '6 4' : undefined"
         vector-effect="non-scaling-stroke"
         :opacity="highlightedRouteKey && highlightedRouteKey !== route.pairKey ? 0.25 : 0.6"
         class="pointer-events-none"
       />
+      <template v-if="interactive">
+        <circle
+          v-for="airport in airports"
+          :key="`hit-${airport.code}`"
+          :cx="projectPoint(airport.longitude, airport.latitude)?.[0] ?? 0"
+          :cy="projectPoint(airport.longitude, airport.latitude)?.[1] ?? 0"
+          :r="FLIGHT_MAP_AIRPORT_HIT_RADIUS_PX"
+          fill="transparent"
+          class="cursor-pointer"
+          @click.stop="selectAirport(airport)"
+        />
+      </template>
       <circle
         v-for="airport in airports"
         :key="airport.code"

@@ -14,6 +14,7 @@ export interface FlightMapRouteFeatureProps {
   color: string
   width: number
   opacity: number
+  dashed: 0 | 1
 }
 
 export interface FlightMapAirportFeatureProps {
@@ -26,7 +27,8 @@ export function buildFlightMapRoutesGeoJson(
   routes: FlightMapRoute[],
   isDarkMode: boolean,
   highlightedPairKey: string | null,
-  dimNonHighlighted: boolean
+  dimNonHighlighted: boolean,
+  dashedPairKeys?: ReadonlySet<string>
 ): FeatureCollection<MultiLineString, FlightMapRouteFeatureProps> {
   const features: Feature<MultiLineString, FlightMapRouteFeatureProps>[] = routes.map((route) => {
     const dimmed =
@@ -40,6 +42,7 @@ export function buildFlightMapRoutesGeoJson(
         color: getRouteStrokeColorForCategory(route.category, isDarkMode),
         width: routeStrokeWidth(route.legCount),
         opacity: dimmed ? 0.35 : 0.85,
+        dashed: dashedPairKeys?.has(route.pairKey) ? 1 : 0,
       },
       geometry: {
         type: 'MultiLineString',

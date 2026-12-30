@@ -9,6 +9,7 @@ import {
   resolveFlightMapAirport,
 } from './flightMapAirportLookup'
 import { inferLogbookType } from './importSimulator'
+import { effectiveHours } from './timeDisplay'
 import { buildSupersededIdSet } from './logEntryAmendments'
 import { normalizeCalendarYmd } from '../../shared/localCalendarDate'
 import type { LogEntry } from './logbookTypes'
@@ -194,7 +195,7 @@ const JET_CEILING_KT = 600
 const DIRECT_SLACK_NM = 150
 const NO_BLOCK_REMOTE_NM = 1500
 
-function distanceNm(
+export function distanceNm(
   a: { latitude: number; longitude: number },
   b: { latitude: number; longitude: number }
 ): number {
@@ -383,6 +384,47 @@ export function listFlightMapYears(entries: LogEntry[]): number[] {
   return Array.from(years).sort((a, b) => b - a)
 }
 
+export function snapshotFlightMapFlight(entry: LogEntry, ymd: string): FlightMapRouteFlight {
+  return {
+    id: entry.id,
+    date: ymd,
+    aircraftMakeModel: (entry.aircraftMakeModel ?? '').trim(),
+    registration: (entry.registration ?? '').trim(),
+    departure: (entry.departure ?? '').trim(),
+    destination: (entry.destination ?? '').trim(),
+    route: (entry.route ?? '').trim(),
+    totalTime: effectiveHours(entry, 'total'),
+  }
+}
+
+/** Newest first. */
+export function sortFlightMapFlights(
+  flights: Iterable<FlightMapRouteFlight>
+): FlightMapRouteFlight[] {
+  return Array.from(flights).sort(
+    (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)
+  )
+}
+
+/** Entries the map can draw under the current filters. */
+export function listFlightMapEntries(
+  entries: LogEntry[],
+  filters: FlightMapFilters,
+  todayYmd: string = normalizeCalendarYmd(new Date().toISOString().slice(0, 10)) ?? '2099-12-31'
+): { entry: LogEntry; ymd: string }[] {
+  const superseded = buildSupersededIdSet(entries)
+  return entries
+    .filter(
+      (entry) =>
+        isEligibleFlightMapEntry(entry, superseded) &&
+        entryInDateWindow(entry, filters, todayYmd) &&
+        filters.visibleCategories.has(getEntrySourceCategory(entry)) &&
+        (!filters.aircraftMakeModel ||
+          (entry.aircraftMakeModel ?? '').trim() === filters.aircraftMakeModel)
+    )
+    .map((entry) => ({ entry, ymd: normalizeCalendarYmd(entry.date) ?? '' }))
+}
+
 export function buildFlightMapData(
   entries: LogEntry[],
   filters: FlightMapFilters,
@@ -446,17 +488,6 @@ export function buildFlightMapData(
     return airportLegs.get(code)!
   }
 
-  const snapshotFlight = (entry: LogEntry, ymd: string): FlightMapRouteFlight => ({
-    id: entry.id,
-    date: ymd,
-    aircraftMakeModel: (entry.aircraftMakeModel ?? '').trim(),
-    registration: (entry.registration ?? '').trim(),
-    departure: (entry.departure ?? '').trim(),
-    destination: (entry.destination ?? '').trim(),
-    route: (entry.route ?? '').trim(),
-    totalTime: entry.flightTime?.total ?? null,
-  })
-
   const rememberAirportFlight = (
     code: string,
     info: Pick<AirportInfo, 'code' | 'name' | 'latitude' | 'longitude'>,
@@ -465,9 +496,6 @@ export function buildFlightMapData(
     const row = ensureAirport(code, info)
     if (!row.flights.has(flight.id)) row.flights.set(flight.id, flight)
   }
-
-  const sortFlights = (flights: Iterable<FlightMapRouteFlight>): FlightMapRouteFlight[] =>
-    Array.from(flights).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
 
   for (const entry of entries) {
     if (!isEligibleFlightMapEntry(entry, superseded)) continue
@@ -518,7 +546,7 @@ export function buildFlightMapData(
 
     const routeTokens = tokenizeFlightMapRoute(entry.route)
     const blockHours = entry.flightTime?.total
-    const flight = snapshotFlight(entry, ymd)
+    const flight = snapshotFlightMapFlight(entry, ymd)
 
     type IntermediateHit = { token: string; stop: ResolvedStop }
     const intermediates: IntermediateHit[] = []
@@ -626,7 +654,7 @@ export function buildFlightMapData(
       legCount: acc.legCount,
       category: pickRouteCategory(acc),
       arcCoords: buildGreatCircleArc(acc.lon1, acc.lat1, acc.lon2, acc.lat2),
-      flights: sortFlights(acc.flights.values()),
+      flights: sortFlightMapFlights(acc.flights.values()),
     })
   }
 
@@ -642,7 +670,7 @@ export function buildFlightMapData(
       totalLegs: row.legsIn + row.legsOut + row.localLegs,
       firstFlown: row.firstFlown,
       lastFlown: row.lastFlown,
-      flights: sortFlights(row.flights.values()),
+      flights: sortFlightMapFlights(row.flights.values()),
     })
   )
 

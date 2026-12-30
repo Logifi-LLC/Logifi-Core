@@ -14,17 +14,21 @@ import {
   buildFlightMapRoutesGeoJson,
 } from '~/utils/flightMapGeoJson'
 import {
+  FLIGHT_MAP_AIRPORT_HIT_RADIUS_PX,
   FLIGHT_MAP_AIRPORTS_LABEL_LAYER,
   FLIGHT_MAP_AIRPORTS_LAYER,
   FLIGHT_MAP_AIRPORTS_SOURCE,
   FLIGHT_MAP_ROUTE_HIT_WIDTH_PX,
+  FLIGHT_MAP_ROUTES_DASHED_LAYER,
   FLIGHT_MAP_ROUTES_HIT_LAYER,
   FLIGHT_MAP_ROUTES_LAYER,
   FLIGHT_MAP_ROUTES_SOURCE,
   removeLogifiOverlay,
 } from '~/utils/flightMapMaplibreLayers'
+import { nearestScreenCandidate, type ScreenPoint } from '~/utils/flightMapPick'
 import {
   flightMapFitCoordinates,
+  splitLineAtDateline,
   type FlightMapAirportNode,
   type FlightMapRoute,
 } from '~/utils/flightMapRoutes'
@@ -40,6 +44,8 @@ const props = defineProps<{
   routes: FlightMapRoute[]
   airports: FlightMapAirportNode[]
   isDarkMode: boolean
+  /** Lines that exist only because of a flagged airport code. Drawn dashed. */
+  suspectPairKeys?: ReadonlySet<string>
   /** Skip MapLibre and show d3 fallback (offline / harness). */
   forceOfflineBasemap?: boolean
   /** Treat OpenFreeMap as blocked and show the d3 flat map. */
@@ -57,7 +63,10 @@ const offlineAtMount =
   typeof navigator !== 'undefined' && navigator.onLine === false
 
 const mapContainer = ref<HTMLElement | null>(null)
-const chartRef = ref<{ getSvgElement?: () => SVGSVGElement | null } | null>(null)
+const chartRef = ref<{
+  getSvgElement?: () => SVGSVGElement | null
+  clearSelection?: () => void
+} | null>(null)
 const mapInstance = shallowRef<Map | null>(null)
 const mapReady = ref(false)
 const tilesUnavailable = ref(false)
@@ -133,7 +142,8 @@ function routesGeoJson() {
     props.routes,
     props.isDarkMode,
     highlightedRouteKey.value,
-    true
+    true,
+    props.suspectPairKeys
   )
 }
 
@@ -202,11 +212,24 @@ function installOverlays(map: Map): boolean {
     id: FLIGHT_MAP_ROUTES_LAYER,
     type: 'line',
     source: FLIGHT_MAP_ROUTES_SOURCE,
+    filter: ['==', ['get', 'dashed'], 0],
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: {
       'line-color': ['get', 'color'],
       'line-width': ['get', 'width'],
       'line-opacity': ['get', 'opacity'],
+    },
+  })
+  map.addLayer({
+    id: FLIGHT_MAP_ROUTES_DASHED_LAYER,
+    type: 'line',
+    source: FLIGHT_MAP_ROUTES_SOURCE,
+    filter: ['==', ['get', 'dashed'], 1],
+    paint: {
+      'line-color': ['get', 'color'],
+      'line-width': ['get', 'width'],
+      'line-opacity': ['get', 'opacity'],
+      'line-dasharray': [3, 2],
     },
   })
 
@@ -300,15 +323,22 @@ function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
   scheduleMapResize(map)
 }
 
+/** Drop the highlight when the page closes its panel. */
+function clearSelection() {
+  chartRef.value?.clearSelection?.()
+  highlightedRouteKey.value = null
+  selectedCode.value = null
+  const map = mapInstance.value
+  if (map && mapReady.value) pushOverlayData(map)
+}
+
 function resetView() {
   const map = mapInstance.value
   if (!map) return
-  highlightedRouteKey.value = null
-  selectedCode.value = null
+  clearSelection()
   emit('selectAirport', null)
   emit('selectRoute', null)
   frameMap(map)
-  pushOverlayData(map)
 }
 
 function onMapClick(e: MapLayerMouseEvent) {
@@ -317,11 +347,33 @@ function onMapClick(e: MapLayerMouseEvent) {
   const airportIds = [FLIGHT_MAP_AIRPORTS_LAYER, FLIGHT_MAP_AIRPORTS_LABEL_LAYER].filter((id) =>
     map.getLayer(id)
   )
+  const tap: ScreenPoint = [e.point.x, e.point.y]
+  const project = (lngLat: [number, number]): ScreenPoint => {
+    const p = map.project(lngLat)
+    return [p.x, p.y]
+  }
+  const airportPad = FLIGHT_MAP_AIRPORT_HIT_RADIUS_PX
   const airportLayer =
-    airportIds.length > 0 ? map.queryRenderedFeatures(e.point, { layers: airportIds }) : []
+    airportIds.length > 0
+      ? map.queryRenderedFeatures(
+          [
+            [e.point.x - airportPad, e.point.y - airportPad],
+            [e.point.x + airportPad, e.point.y + airportPad],
+          ],
+          { layers: airportIds }
+        )
+      : []
   if (airportLayer.length > 0) {
-    const code = airportLayer[0]?.properties?.code
-    if (typeof code === 'string') {
+    const code = nearestScreenCandidate(
+      tap,
+      airportLayer.flatMap((feature) => {
+        const airport = airportByCode.value.get(String(feature.properties?.code))
+        return airport
+          ? [{ key: airport.code, parts: [[project([airport.longitude, airport.latitude])]] }]
+          : []
+      })
+    )
+    if (code) {
       selectedCode.value = code
       highlightedRouteKey.value = null
       const airport = airportByCode.value.get(code)
@@ -342,9 +394,23 @@ function onMapClick(e: MapLayerMouseEvent) {
   const routeLayer =
     routeLayerIds.length > 0 ? map.queryRenderedFeatures(routeBox, { layers: routeLayerIds }) : []
   if (routeLayer.length > 0) {
-    const key = routeLayer[0]?.properties?.pairKey
-    if (typeof key === 'string') {
-      highlightedRouteKey.value = highlightedRouteKey.value === key ? null : key
+    const tapped = new Set(routeLayer.map((feature) => String(feature.properties?.pairKey)))
+    const key = nearestScreenCandidate(
+      tap,
+      [...tapped].flatMap((pairKey) => {
+        const route = routeByKey.value.get(pairKey)
+        return route
+          ? [
+              {
+                key: pairKey,
+                parts: splitLineAtDateline(route.arcCoords).map((part) => part.map(project)),
+              },
+            ]
+          : []
+      })
+    )
+    if (key) {
+      highlightedRouteKey.value = key
       selectedCode.value = null
       emit('selectRoute', routeByKey.value.get(key) ?? null)
       emit('selectAirport', null)
@@ -582,7 +648,15 @@ watch(
   }
 )
 
-defineExpose({ getShareCanvas, getSvgElement, resetView })
+watch(
+  () => props.suspectPairKeys,
+  () => {
+    const map = mapInstance.value
+    if (map && mapReady.value) pushOverlayData(map)
+  }
+)
+
+defineExpose({ getShareCanvas, getSvgElement, resetView, clearSelection })
 </script>
 
 <template>
@@ -607,6 +681,7 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
         :routes="routes"
         :airports="airports"
         :is-dark-mode="isDarkMode"
+        :suspect-pair-keys="suspectPairKeys"
         :interactive="true"
         @select-airport="emit('selectAirport', $event)"
         @select-route="emit('selectRoute', $event)"
