@@ -121,6 +121,7 @@ import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 
 const { isPasswordRecoverySession, completePasswordReset } = useAuth()
 const { showToast } = useToast()
+const { isDark } = useTheme()
 const startedOnDigifi = readDigifiEntry() !== null
 
 const pageReady = ref(false)
