@@ -7,15 +7,23 @@ import {
   getRouteStrokeColorForCategory,
   type EntrySourceCategory,
 } from '~/utils/entrySourceCategory'
-import { FLIGHT_MAP_BASEMAP_DIM_OPACITY } from '~/utils/flightMapBasemap'
-import { FLIGHT_MAP_ROUTE_HIT_WIDTH_PX } from '~/utils/flightMapMaplibreLayers'
+import { flightMapBasemapPalette } from '~/utils/flightMapBasemapFilter'
+import {
+  FLIGHT_MAP_AIRPORT_HIT_RADIUS_PX,
+  FLIGHT_MAP_ROUTE_HIT_WIDTH_PX,
+} from '~/utils/flightMapMaplibreLayers'
+import { nearestScreenCandidate } from '~/utils/flightMapPick'
 import {
   airportDotRadius,
   flightMapFitCoordinates,
-  routeStrokeWidth,
+  isRouteSelected,
+  ROUTE_STROKE_WIDTH,
+  ROUTE_STROKE_WIDTH_ACTIVE,
+  routeOpacity,
   splitLineAtDateline,
   type FlightMapAirportNode,
   type FlightMapRoute,
+  type FlightMapViewport,
 } from '~/utils/flightMapRoutes'
 
 const WORLD_COUNTRIES_URL = '/data/world-countries-50m.json'
@@ -29,6 +37,8 @@ const props = withDefaults(
     isDarkMode: boolean
     interactive?: boolean
     compact?: boolean
+    suspectPairKeys?: ReadonlySet<string>
+    insets?: FlightMapViewport['insets']
   }>(),
   { interactive: true, compact: false }
 )
@@ -55,6 +65,15 @@ let resizeObserver: ResizeObserver | null = null
 let landFeatures: FeatureCollection<Geometry> | null = null
 let countryMesh: Geometry | null = null
 let stateMesh: Geometry | null = null
+
+const colors = computed(() => flightMapBasemapPalette(props.isDarkMode))
+const ink = computed(() => (props.isDarkMode ? '#f3f4f6' : '#111827'))
+const paper = computed(() => (props.isDarkMode ? '#030712' : '#ffffff'))
+const accent = computed(() => (props.isDarkMode ? '#60a5fa' : '#2563eb'))
+const selection = computed(() => ({
+  pairKey: highlightedRouteKey.value,
+  airportCode: selectedCode.value,
+}))
 
 const labeledAirports = computed(() => {
   if (!selectedCode.value) return []
@@ -120,26 +139,16 @@ function fitProjection() {
   if (!baseProjection || !basePath) return
   const points = flightMapFitCoordinates(props.airports)
   const pad = props.compact ? 12 : 24
-  if (points.length === 0) {
-    baseProjection.fitExtent(
-      [
-        [pad, pad],
-        [width.value - pad, height.value - pad],
-      ],
-      { type: 'Sphere' } as never
-    )
-  } else {
-    baseProjection.fitExtent(
-      [
-        [pad, pad],
-        [width.value - pad, height.value - pad],
-      ],
-      {
-        type: 'MultiPoint',
-        coordinates: points,
-      }
-    )
-  }
+  const { top = 0, right = 0, bottom = 0, left = 0 } = props.insets ?? {}
+  baseProjection.fitExtent(
+    [
+      [left + pad, top + pad],
+      [width.value - right - pad, height.value - bottom - pad],
+    ],
+    points.length === 0
+      ? ({ type: 'Sphere' } as never)
+      : { type: 'MultiPoint', coordinates: points }
+  )
   redrawBasemapLayers()
 }
 
@@ -157,9 +166,32 @@ function selectRoute(route: FlightMapRoute) {
   emit('selectRoute', route)
 }
 
-function clearSelection() {
+/** The flat map cannot zoom, so hit areas overlap a lot. Take the line closest to the tap. */
+function selectRouteAt(event: MouseEvent, fallback: FlightMapRoute) {
+  const box = svgRef.value?.getBoundingClientRect()
+  if (!box) return selectRoute(fallback)
+  const key = nearestScreenCandidate(
+    [event.clientX - box.left, event.clientY - box.top],
+    props.routes.map((route) => ({
+      key: route.pairKey,
+      parts: splitLineAtDateline(route.arcCoords).map((part) =>
+        part.flatMap(([lon, lat]) => {
+          const p = projectPoint(lon, lat)
+          return p ? [p] : []
+        })
+      ),
+    }))
+  )
+  selectRoute(props.routes.find((route) => route.pairKey === key) ?? fallback)
+}
+
+function resetHighlight() {
   selectedCode.value = null
   highlightedRouteKey.value = null
+}
+
+function clearSelection() {
+  resetHighlight()
   emit('selectAirport', null)
   emit('selectRoute', null)
 }
@@ -207,7 +239,7 @@ onUnmounted(() => {
 })
 
 watch(
-  [() => props.airports, () => props.routes, width, height],
+  [() => props.airports, () => props.routes, () => props.insets, width, height],
   () => {
     if (selectedCode.value && !props.airports.some((a) => a.code === selectedCode.value)) {
       selectedCode.value = null
@@ -220,7 +252,7 @@ watch(
   { deep: true }
 )
 
-defineExpose({ getSvgElement })
+defineExpose({ getSvgElement, clearSelection: resetHighlight })
 </script>
 
 <template>
@@ -243,20 +275,20 @@ defineExpose({ getSvgElement })
       <rect
         :width="width"
         :height="height"
-        fill="#f3f4f6"
+        :fill="colors.water"
         @click.stop="interactive && clearSelection()"
       />
       <path
         v-if="landPath"
         :d="landPath"
-        fill="#e5e7eb"
+        :fill="colors.land"
         stroke="none"
       />
       <path
         v-if="countryBorderPath"
         :d="countryBorderPath"
         fill="none"
-        stroke="#9ca3af"
+        :stroke="colors.countryBorder"
         stroke-width="0.6"
         vector-effect="non-scaling-stroke"
       />
@@ -264,18 +296,9 @@ defineExpose({ getSvgElement })
         v-if="stateBorderPath"
         :d="stateBorderPath"
         fill="none"
-        stroke="#9ca3af"
-        stroke-width="0.45"
+        :stroke="colors.stateBorder"
+        stroke-width="0.6"
         vector-effect="non-scaling-stroke"
-        opacity="0.85"
-      />
-      <rect
-        v-if="isDarkMode"
-        :width="width"
-        :height="height"
-        fill="#000000"
-        :opacity="FLIGHT_MAP_BASEMAP_DIM_OPACITY"
-        class="pointer-events-none"
       />
       <path
         v-for="route in routes"
@@ -287,7 +310,7 @@ defineExpose({ getSvgElement })
         stroke-linecap="round"
         vector-effect="non-scaling-stroke"
         :class="interactive ? 'cursor-pointer' : 'pointer-events-none'"
-        @click.stop="interactive && selectRoute(route)"
+        @click.stop="interactive && selectRouteAt($event, route)"
       />
       <path
         v-for="route in routes"
@@ -295,32 +318,48 @@ defineExpose({ getSvgElement })
         :d="routeSvgPath(route)"
         fill="none"
         :stroke="strokeFor(route.category)"
-        :stroke-width="routeStrokeWidth(route.legCount)"
-        stroke-linecap="round"
+        :stroke-width="isRouteSelected(route, selection) ? ROUTE_STROKE_WIDTH_ACTIVE : ROUTE_STROKE_WIDTH"
+        :stroke-linecap="suspectPairKeys?.has(route.pairKey) ? 'butt' : 'round'"
+        :stroke-dasharray="suspectPairKeys?.has(route.pairKey) ? '6 4' : undefined"
         vector-effect="non-scaling-stroke"
-        :opacity="highlightedRouteKey && highlightedRouteKey !== route.pairKey ? 0.25 : 0.6"
+        :opacity="routeOpacity(route, selection)"
         class="pointer-events-none"
       />
+      <template v-if="interactive">
+        <circle
+          v-for="airport in airports"
+          :key="`hit-${airport.code}`"
+          :cx="projectPoint(airport.longitude, airport.latitude)?.[0] ?? 0"
+          :cy="projectPoint(airport.longitude, airport.latitude)?.[1] ?? 0"
+          :r="FLIGHT_MAP_AIRPORT_HIT_RADIUS_PX"
+          fill="transparent"
+          class="cursor-pointer"
+          @click.stop="selectAirport(airport)"
+        />
+      </template>
       <circle
         v-for="airport in airports"
         :key="airport.code"
         :cx="projectPoint(airport.longitude, airport.latitude)?.[0] ?? 0"
         :cy="projectPoint(airport.longitude, airport.latitude)?.[1] ?? 0"
-        :r="airportDotRadius(airport)"
+        :r="compact ? 2.5 : airportDotRadius(airport)"
         vector-effect="non-scaling-stroke"
         :class="interactive ? 'cursor-pointer' : ''"
-        fill="#111827"
-        :stroke="selectedCode === airport.code ? (isDarkMode ? '#60a5fa' : '#2563eb') : 'transparent'"
-        stroke-width="1.5"
+        :fill="selectedCode === airport.code ? accent : ink"
+        :stroke="paper"
+        :stroke-width="compact ? 1 : 1.5"
         @click.stop="interactive && selectAirport(airport)"
       />
       <text
         v-for="airport in labeledAirports"
         :key="`lbl-${airport.code}`"
-        :x="(projectPoint(airport.longitude, airport.latitude)?.[0] ?? 0) + 6"
-        :y="(projectPoint(airport.longitude, airport.latitude)?.[1] ?? 0) + 3"
-        class="pointer-events-none font-quicksand text-[10px] font-medium"
-        fill="#374151"
+        :x="(projectPoint(airport.longitude, airport.latitude)?.[0] ?? 0) + airportDotRadius(airport) + 5"
+        :y="(projectPoint(airport.longitude, airport.latitude)?.[1] ?? 0) + 4"
+        class="pointer-events-none font-quicksand text-xs font-bold"
+        :fill="ink"
+        :stroke="paper"
+        stroke-width="3"
+        paint-order="stroke"
       >
         {{ airport.code }}
       </text>

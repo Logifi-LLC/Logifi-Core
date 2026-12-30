@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   emptyGlobeStyle,
-  FLIGHT_MAP_BASEMAP_DIM_LAYER,
-  FLIGHT_MAP_BASEMAP_DIM_OPACITY,
   FLIGHT_MAP_GLOBE_SKY_DARK,
   FLIGHT_MAP_GLOBE_SKY_LIGHT,
   FLIGHT_MAP_GLOBE_VOID_DARK,
@@ -12,9 +10,11 @@ import {
   OPENFREEMAP_LIBERTY_STYLE,
   openFreeMapStyleForTheme,
 } from '../flightMapBasemap'
-import { FLIGHT_MAP_LAND_FILL } from '../flightMapBasemapFilter'
+import { flightMapBasemapPalette } from '../flightMapBasemapFilter'
 import type { StyleSpecification } from 'maplibre-gl'
-import { MARKETING_DARK_BG } from '../../../shared/publicSeo'
+
+const LIGHT_LAND = flightMapBasemapPalette(false).land
+const DARK_LAND = flightMapBasemapPalette(true).land
 
 describe('globeTransformStyle', () => {
   it('keeps globe projection and remaps string font stacks only', () => {
@@ -48,8 +48,8 @@ describe('globeTransformStyle', () => {
     expect(expr['text-font']?.[0]).toBe('match')
   })
 
-  it('paints the globe void with Logifi navy and a thin atmosphere', () => {
-    expect(FLIGHT_MAP_GLOBE_VOID_LIGHT).toBe(MARKETING_DARK_BG)
+  it('matches the space around the globe to the app background', () => {
+    expect(FLIGHT_MAP_GLOBE_VOID_LIGHT).toBe('#f9fafb')
     expect(FLIGHT_MAP_GLOBE_VOID_DARK).toBe('#030712')
     const light = globeTransformStyleForTheme(false)(undefined, {
       version: 8,
@@ -65,7 +65,7 @@ describe('globeTransformStyle', () => {
     expect(light.sky).toEqual(FLIGHT_MAP_GLOBE_SKY_LIGHT)
     expect(light.layers?.[0]).toMatchObject({
       type: 'background',
-      paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
+      paint: { 'background-color': LIGHT_LAND },
     })
 
     const dark = globeTransformStyleForTheme(true)(undefined, {
@@ -77,56 +77,24 @@ describe('globeTransformStyle', () => {
     expect(dark.layers?.[0]).toMatchObject({
       id: 'background',
       type: 'background',
-      paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
+      paint: { 'background-color': DARK_LAND },
     })
   })
 
   it('emptyGlobeStyle uses the land fill on the globe and the same sky tokens', () => {
     expect(emptyGlobeStyle(false).layers?.[0]).toMatchObject({
-      paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
+      paint: { 'background-color': LIGHT_LAND },
     })
     expect(emptyGlobeStyle(true).layers?.[0]).toMatchObject({
-      paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
+      paint: { 'background-color': DARK_LAND },
     })
     expect(emptyGlobeStyle(false).sky).toEqual(FLIGHT_MAP_GLOBE_SKY_LIGHT)
     expect(emptyGlobeStyle(true).sky).toEqual(FLIGHT_MAP_GLOBE_SKY_DARK)
-    expect(emptyGlobeStyle(true).layers?.some((layer) => layer.id === FLIGHT_MAP_BASEMAP_DIM_LAYER)).toBe(
-      false
-    )
   })
 
-  it('always loads Liberty, and dims terrain in dark mode without touching the void', () => {
+  it('always loads Liberty', () => {
     expect(openFreeMapStyleForTheme(true)).toBe(OPENFREEMAP_LIBERTY_STYLE)
     expect(openFreeMapStyleForTheme(false)).toBe(OPENFREEMAP_LIBERTY_STYLE)
-    const libertyLike = {
-      version: 8,
-      sources: {},
-      layers: [
-        {
-          id: 'background',
-          type: 'background',
-          paint: { 'background-color': '#ffffff' },
-        },
-        {
-          id: 'land',
-          type: 'fill',
-          source: 'x',
-          paint: { 'fill-color': '#e8e0d8' },
-        },
-      ],
-    } as StyleSpecification
-    const dark = globeTransformStyleForTheme(true)(undefined, structuredClone(libertyLike))
-    const dim = dark.layers?.find((layer) => layer.id === FLIGHT_MAP_BASEMAP_DIM_LAYER)
-    expect(dim).toMatchObject({
-      type: 'fill',
-      paint: { 'fill-color': '#000000', 'fill-opacity': FLIGHT_MAP_BASEMAP_DIM_OPACITY },
-    })
-    expect(dark.layers?.[0]).toMatchObject({
-      type: 'background',
-      paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
-    })
-    const light = globeTransformStyleForTheme(false)(undefined, structuredClone(libertyLike))
-    expect(light.layers?.some((layer) => layer.id === FLIGHT_MAP_BASEMAP_DIM_LAYER)).toBe(false)
   })
 
   it('does not hide road clutter inside transformStyle (that path must not fail the load)', () => {

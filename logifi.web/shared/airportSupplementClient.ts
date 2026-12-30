@@ -14,6 +14,11 @@ export function isAirportSupplementLoaded(): boolean {
   return indexes !== null
 }
 
+/** False when the file failed to load and the lookup fell back to empty. */
+export function hasAirportSupplementRows(): boolean {
+  return indexes !== null && indexes.byFaa.size > 0
+}
+
 export async function ensureAirportSupplementLoaded(): Promise<void> {
   if (indexes) return
   if (!loadPromise) {
