@@ -17,7 +17,6 @@ const {
   displayCredits,
   loading,
   error,
-  showWelcomeCreditsHint,
   fetchBalance,
   fetchTransactions,
 } = useDigifiCredits()
@@ -42,11 +41,10 @@ const labelClass = computed(() =>
 </script>
 
 <template>
-  <div class="space-y-1">
-    <div
-      :class="containerClass"
-      data-testid="digifi-credits-indicator"
-    >
+  <div
+    :class="containerClass"
+    data-testid="digifi-credits-indicator"
+  >
       <span
         :class="[
           labelClass,
@@ -85,13 +83,5 @@ const labelClass = computed(() =>
       >
         + Add Credits
       </button>
-    </div>
-    <p
-      v-if="showWelcomeCreditsHint"
-      class="text-xs font-quicksand"
-      :class="isDarkMode ? 'text-orange-200/80' : 'text-orange-700/80'"
-    >
-      Use your welcome spreads to build your catalog. Re-scans of the same spread are free.
-    </p>
   </div>
 </template>
