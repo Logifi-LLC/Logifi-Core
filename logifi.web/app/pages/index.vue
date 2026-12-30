@@ -120,7 +120,7 @@
                 <NuxtLink to="/paper-logbook-conversion" class="mt-2 block text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors">
                   Paper logbook conversion
                 </NuxtLink>
-                <NuxtLink to="/plat" class="mt-2 block text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors">
+                <NuxtLink v-if="!isNative" to="/plat" class="mt-2 block text-sm font-bold text-blue-400 hover:text-blue-300 transition-colors">
                   Plat done-for-you digitization
                 </NuxtLink>
               </p>
@@ -193,12 +193,14 @@ import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import MarketingPaperPlanes from '~/components/MarketingPaperPlanes.vue'
 import ProductSwitcher from '~/components/ProductSwitcher.vue'
+import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { MARKETING_HERO_SCREENSHOT_SRC } from '~/utils/marketingHeroScreenshot'
 import { captureReferralFromSearch, storeReferralCode } from '~/utils/referralCapture'
 import { MARKETING_SHELL_SEO } from '../../shared/publicSeo'
 
 const heroScreenshotSrc = MARKETING_HERO_SCREENSHOT_SRC
 
+const { isNative } = useCapacitorPlatform()
 const { theme, isDark, applyDocumentTheme } = useTheme()
 
 useMarketingDarkDocument()

@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import type { Map, MapLayerMouseEvent } from 'maplibre-gl'
+import type {
+  ExpressionSpecification,
+  Map,
+  MapMouseEvent,
+  SymbolLayerSpecification,
+} from 'maplibre-gl'
 import {
   applyGlobeAtmosphere,
   flightMapGlobeVoidColor,
@@ -14,55 +19,83 @@ import {
   buildFlightMapRoutesGeoJson,
 } from '~/utils/flightMapGeoJson'
 import {
+  FLIGHT_MAP_AIRPORT_HIT_RADIUS_PX,
+  FLIGHT_MAP_AIRPORT_LABEL_MINZOOM,
   FLIGHT_MAP_AIRPORTS_LABEL_LAYER,
   FLIGHT_MAP_AIRPORTS_LAYER,
+  FLIGHT_MAP_AIRPORTS_SELECTED_LABEL_LAYER,
   FLIGHT_MAP_AIRPORTS_SOURCE,
   FLIGHT_MAP_ROUTE_HIT_WIDTH_PX,
+  FLIGHT_MAP_ROUTES_DASHED_LAYER,
+  FLIGHT_MAP_ROUTES_DASHED_SOURCE,
+  FLIGHT_MAP_ROUTES_GLOW_LAYER,
   FLIGHT_MAP_ROUTES_HIT_LAYER,
   FLIGHT_MAP_ROUTES_LAYER,
   FLIGHT_MAP_ROUTES_SOURCE,
   removeLogifiOverlay,
 } from '~/utils/flightMapMaplibreLayers'
+import { flightMapSurfaceClass } from '~/utils/flightMapChrome'
+import { nearestScreenCandidate, type ScreenPoint } from '~/utils/flightMapPick'
 import {
   flightMapFitCoordinates,
+  ROUTE_STROKE_WIDTH,
+  ROUTE_STROKE_WIDTH_ACTIVE,
+  splitLineAtDateline,
   type FlightMapAirportNode,
   type FlightMapRoute,
+  type FlightMapViewport,
 } from '~/utils/flightMapRoutes'
 import {
   cameraForFitPoints,
   ensureMapLibreWorker,
   frameGlobeToAirports,
-  showDefaultGlobe,
 } from '~/utils/maplibreBootstrap'
 import FlightMapChart from './FlightMapChart.vue'
+import FlightMapControls from './FlightMapControls.vue'
 
 const props = defineProps<{
   routes: FlightMapRoute[]
   airports: FlightMapAirportNode[]
   isDarkMode: boolean
+  /** Lines that exist only because of a flagged airport code. Drawn dashed. */
+  suspectPairKeys?: ReadonlySet<string>
   /** Skip MapLibre and show d3 fallback (offline / harness). */
   forceOfflineBasemap?: boolean
   /** Treat OpenFreeMap as blocked and show the d3 flat map. */
   forceLocalBasemap?: boolean
   shareDisabled?: boolean
+  hideControls?: boolean
+  panelOpen?: boolean
+  /** Space covered by the header, toolbar and legend. The network is framed in what is left. */
+  insets: FlightMapViewport['insets']
 }>()
 
 const emit = defineEmits<{
   selectAirport: [FlightMapAirportNode | null]
   selectRoute: [FlightMapRoute | null]
   share: []
+  /** Something is on screen: the globe, or the flat map when tiles are unavailable. */
+  ready: []
 }>()
 
 const offlineAtMount =
   typeof navigator !== 'undefined' && navigator.onLine === false
 
 const mapContainer = ref<HTMLElement | null>(null)
-const chartRef = ref<{ getSvgElement?: () => SVGSVGElement | null } | null>(null)
+const chartRef = ref<{
+  getSvgElement?: () => SVGSVGElement | null
+  clearSelection?: () => void
+} | null>(null)
 const mapInstance = shallowRef<Map | null>(null)
 const mapReady = ref(false)
 const tilesUnavailable = ref(false)
 const highlightedRouteKey = ref<string | null>(null)
 const selectedCode = ref<string | null>(null)
+
+interface FlightMapTarget {
+  kind: 'airport' | 'route'
+  key: string
+}
 
 const airportByCode = computed(() => {
   const m = new Map<string, FlightMapAirportNode>()
@@ -84,10 +117,10 @@ const preferOfflineBasemap = computed(
     offlineAtMount
 )
 
-let overlayListenersBound = false
 let resizeObserver: ResizeObserver | undefined
 let overlaysInstalled = false
-let shareCtrlBtn: HTMLButtonElement | null = null
+let hovered: FlightMapTarget | null = null
+let hoverFrame = 0
 let attribCollapseTimers: number[] = []
 let attribAutoCollapse = true
 
@@ -132,9 +165,13 @@ function routesGeoJson() {
   return buildFlightMapRoutesGeoJson(
     props.routes,
     props.isDarkMode,
-    highlightedRouteKey.value,
-    true
+    { pairKey: highlightedRouteKey.value, airportCode: selectedCode.value },
+    props.suspectPairKeys
   )
+}
+
+function dashedOnly(routes: ReturnType<typeof routesGeoJson>): ReturnType<typeof routesGeoJson> {
+  return { ...routes, features: routes.features.filter((f) => f.properties.dashed === 1) }
 }
 
 function airportsGeoJson() {
@@ -144,32 +181,11 @@ function airportsGeoJson() {
 function pushOverlayData(map: Map) {
   const rs = map.getSource(FLIGHT_MAP_ROUTES_SOURCE) as import('maplibre-gl').GeoJSONSource | undefined
   const as = map.getSource(FLIGHT_MAP_AIRPORTS_SOURCE) as import('maplibre-gl').GeoJSONSource | undefined
-  if (rs) rs.setData(routesGeoJson())
+  const ds = map.getSource(FLIGHT_MAP_ROUTES_DASHED_SOURCE) as import('maplibre-gl').GeoJSONSource | undefined
+  const routes = routesGeoJson()
+  if (rs) rs.setData(routes)
+  if (ds) ds.setData(dashedOnly(routes))
   if (as) as.setData(airportsGeoJson())
-}
-
-function bindOverlayInteraction(map: Map) {
-  if (overlayListenersBound) return
-  overlayListenersBound = true
-
-  map.on('mouseenter', FLIGHT_MAP_ROUTES_LAYER, () => {
-    map.getCanvas().style.cursor = 'pointer'
-  })
-  map.on('mouseleave', FLIGHT_MAP_ROUTES_LAYER, () => {
-    map.getCanvas().style.cursor = ''
-  })
-  map.on('mouseenter', FLIGHT_MAP_ROUTES_HIT_LAYER, () => {
-    map.getCanvas().style.cursor = 'pointer'
-  })
-  map.on('mouseleave', FLIGHT_MAP_ROUTES_HIT_LAYER, () => {
-    map.getCanvas().style.cursor = ''
-  })
-  map.on('mouseenter', FLIGHT_MAP_AIRPORTS_LAYER, () => {
-    map.getCanvas().style.cursor = 'pointer'
-  })
-  map.on('mouseleave', FLIGHT_MAP_AIRPORTS_LAYER, () => {
-    map.getCanvas().style.cursor = ''
-  })
 }
 
 function installOverlays(map: Map): boolean {
@@ -195,18 +211,55 @@ function installOverlays(map: Map): boolean {
     paint: {
       'line-color': '#000000',
       'line-width': FLIGHT_MAP_ROUTE_HIT_WIDTH_PX,
-      'line-opacity': 0.01,
+      'line-opacity': 0,
     },
+  })
+  const lineWidth: ExpressionSpecification = [
+    'case',
+    ['any', ['==', ['get', 'active'], 1], ['boolean', ['feature-state', 'hover'], false]],
+    ROUTE_STROKE_WIDTH_ACTIVE,
+    ROUTE_STROKE_WIDTH,
+  ]
+  const lineOpacity: ExpressionSpecification = [
+    'case',
+    ['boolean', ['feature-state', 'hover'], false],
+    1,
+    ['get', 'opacity'],
+  ]
+  map.addLayer({
+    id: FLIGHT_MAP_ROUTES_GLOW_LAYER,
+    type: 'line',
+    source: FLIGHT_MAP_ROUTES_SOURCE,
+    filter: ['==', ['get', 'active'], 1],
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': 10, 'line-opacity': 0.15 },
   })
   map.addLayer({
     id: FLIGHT_MAP_ROUTES_LAYER,
     type: 'line',
     source: FLIGHT_MAP_ROUTES_SOURCE,
-    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    filter: ['==', ['get', 'dashed'], 0],
+    layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': ['get', 'active'] },
     paint: {
       'line-color': ['get', 'color'],
-      'line-width': ['get', 'width'],
-      'line-opacity': ['get', 'opacity'],
+      'line-width': lineWidth,
+      'line-opacity': lineOpacity,
+    },
+  })
+  map.addSource(FLIGHT_MAP_ROUTES_DASHED_SOURCE, {
+    type: 'geojson',
+    data: dashedOnly(routes),
+    promoteId: 'pairKey',
+  })
+  map.addLayer({
+    id: FLIGHT_MAP_ROUTES_DASHED_LAYER,
+    type: 'line',
+    source: FLIGHT_MAP_ROUTES_DASHED_SOURCE,
+    paint: {
+      'line-color': ['get', 'color'],
+      'line-width': lineWidth,
+      'line-opacity': lineOpacity,
+      'line-dasharray': [3, 2],
     },
   })
 
@@ -215,39 +268,57 @@ function installOverlays(map: Map): boolean {
     data: airports,
     promoteId: 'code',
   })
+  const ink = props.isDarkMode ? '#f3f4f6' : '#111827'
+  const paper = props.isDarkMode ? '#030712' : '#ffffff'
+  const accent = props.isDarkMode ? '#60a5fa' : '#2563eb'
   map.addLayer({
     id: FLIGHT_MAP_AIRPORTS_LAYER,
     type: 'circle',
     source: FLIGHT_MAP_AIRPORTS_SOURCE,
+    layout: { 'circle-sort-key': ['-', 0, ['get', 'radius']] },
     paint: {
-      'circle-radius': ['max', ['get', 'radius'], 4],
-      'circle-color': '#111827',
-      'circle-stroke-width': ['case', ['==', ['to-number', ['get', 'selected']], 1], 2, 1],
-      'circle-stroke-color': '#6b7280',
+      'circle-radius': [
+        '+',
+        ['get', 'radius'],
+        ['case', ['boolean', ['feature-state', 'hover'], false], 1.5, 0],
+      ],
+      'circle-color': ['case', ['==', ['get', 'selected'], 1], accent, ink],
+      'circle-stroke-width': 1.5,
+      'circle-stroke-color': paper,
     },
   })
+  const labelLayout: SymbolLayerSpecification['layout'] = {
+    'text-field': ['get', 'code'],
+    'text-size': 12,
+    'text-variable-anchor': ['left', 'right', 'top', 'bottom'],
+    'text-radial-offset': ['+', 0.45, ['/', ['get', 'radius'], 12]],
+    'text-justify': 'auto',
+    'text-padding': 4,
+    'text-font': ['Noto Sans Bold'],
+    'symbol-sort-key': ['-', 0, ['get', 'totalLegs']],
+  }
+  const labelPaint = { 'text-color': ink, 'text-halo-color': paper, 'text-halo-width': 1.5 }
   map.addLayer({
     id: FLIGHT_MAP_AIRPORTS_LABEL_LAYER,
     type: 'symbol',
     source: FLIGHT_MAP_AIRPORTS_SOURCE,
-    filter: ['==', ['to-number', ['get', 'labeled']], 1],
-    layout: {
-      'text-field': ['get', 'code'],
-      'text-size': 12,
-      'text-variable-anchor': ['left', 'right', 'top', 'bottom'],
-      'text-radial-offset': 0.9,
-      'text-padding': 4,
-      'text-font': ['Noto Sans Regular'],
-      'text-optional': true,
-    },
+    filter: ['==', ['get', 'selected'], 0],
+    layout: labelLayout,
     paint: {
-      'text-color': '#111827',
-      'text-halo-color': '#ffffff',
-      'text-halo-width': 2,
+      ...labelPaint,
+      // Invisible rather than absent, so country names still make way for the dots.
+      'text-opacity': ['step', ['zoom'], 0, FLIGHT_MAP_AIRPORT_LABEL_MINZOOM, 1],
     },
   })
+  map.addLayer({
+    id: FLIGHT_MAP_AIRPORTS_SELECTED_LABEL_LAYER,
+    type: 'symbol',
+    source: FLIGHT_MAP_AIRPORTS_SOURCE,
+    filter: ['==', ['get', 'selected'], 1],
+    layout: { ...labelLayout, 'text-allow-overlap': true },
+    paint: labelPaint,
+  })
 
-  bindOverlayInteraction(map)
   return true
 }
 
@@ -258,13 +329,8 @@ function fitPoints() {
   }))
 }
 
-function frameMap(map: Map) {
-  const points = fitPoints()
-  if (points.length > 0) {
-    frameGlobeToAirports(map, points, 64, 3.4)
-  } else {
-    showDefaultGlobe(map)
-  }
+function frameMap(map: Map, options: { animate?: boolean } = {}) {
+  frameGlobeToAirports(map, fitPoints(), props.insets, options)
 }
 
 function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
@@ -273,7 +339,7 @@ function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
   } catch {
     /* style can still paint without a globe projection */
   }
-  applyFlightMapBasemapDeclutterToMap(map)
+  applyFlightMapBasemapDeclutterToMap(map, props.isDarkMode)
   applyGlobeAtmosphere(map, props.isDarkMode)
   const hasOverlays =
     !!map.getLayer(FLIGHT_MAP_ROUTES_LAYER) &&
@@ -297,65 +363,143 @@ function onStyleReady(map: Map, options: { frame?: boolean } = {}) {
   map.setProjection({ type: 'globe' })
   applyGlobeAtmosphere(map, props.isDarkMode)
   mapReady.value = true
+  emit('ready')
   scheduleMapResize(map)
+}
+
+/** Drop the highlight when the page closes its panel. */
+function clearSelection() {
+  chartRef.value?.clearSelection?.()
+  highlightedRouteKey.value = null
+  selectedCode.value = null
+  const map = mapInstance.value
+  if (map && mapReady.value) pushOverlayData(map)
+}
+
+/** Ease the tapped line or dot out from under the panel. Does nothing if it is already in view. */
+function revealSelection(insets: FlightMapViewport['insets']) {
+  const map = mapInstance.value
+  const route = routeByKey.value.get(highlightedRouteKey.value ?? '')
+  const airport = airportByCode.value.get(selectedCode.value ?? '')
+  if (!map || !mapReady.value || (!route && !airport)) return
+  const coords: [number, number][] = route
+    ? route.arcCoords
+    : [[airport!.longitude, airport!.latitude]]
+  const { clientWidth: width, clientHeight: height } = map.getContainer()
+  const margin = 16
+  const inView = coords.every((lngLat) => {
+    const p = map.project(lngLat)
+    return (
+      p.x > insets.left + margin &&
+      p.x < width - insets.right - margin &&
+      p.y > insets.top + margin &&
+      p.y < height - insets.bottom - margin
+    )
+  })
+  if (inView) return
+  const camera = cameraForFitPoints(
+    coords.map(([longitude, latitude]) => ({ longitude, latitude })),
+    { width, height, insets }
+  )
+  map.easeTo({
+    center: camera.center,
+    zoom: Math.min(map.getZoom(), camera.zoom),
+    padding: insets,
+    duration: 500,
+  })
 }
 
 function resetView() {
   const map = mapInstance.value
   if (!map) return
-  highlightedRouteKey.value = null
-  selectedCode.value = null
+  clearSelection()
   emit('selectAirport', null)
   emit('selectRoute', null)
-  frameMap(map)
-  pushOverlayData(map)
+  frameMap(map, { animate: true })
 }
 
-function onMapClick(e: MapLayerMouseEvent) {
+/** What is under the pointer. Hover and tap share it, so what lights up is what opens. */
+function targetAt(map: Map, point: { x: number; y: number }): FlightMapTarget | null {
+  const tap: ScreenPoint = [point.x, point.y]
+  const project = (lngLat: [number, number]): ScreenPoint => {
+    const p = map.project(lngLat)
+    return [p.x, p.y]
+  }
+  const query = (layerIds: string[], pad: number) => {
+    const layers = layerIds.filter((id) => map.getLayer(id))
+    if (layers.length === 0) return []
+    return map.queryRenderedFeatures(
+      [
+        [point.x - pad, point.y - pad],
+        [point.x + pad, point.y + pad],
+      ],
+      { layers }
+    )
+  }
+
+  const code = nearestScreenCandidate(
+    tap,
+    query([FLIGHT_MAP_AIRPORTS_LAYER], FLIGHT_MAP_AIRPORT_HIT_RADIUS_PX).flatMap((feature) => {
+      const airport = airportByCode.value.get(String(feature.properties?.code))
+      return airport
+        ? [{ key: airport.code, parts: [[project([airport.longitude, airport.latitude])]] }]
+        : []
+    })
+  )
+  if (code) return { kind: 'airport', key: code }
+
+  // The hit layer's own width is the tap area, so a point query is enough.
+  const pairKeys = new Set(
+    query([FLIGHT_MAP_ROUTES_HIT_LAYER], 0).map((feature) => String(feature.properties?.pairKey))
+  )
+  const pairKey = nearestScreenCandidate(
+    tap,
+    [...pairKeys].flatMap((key) => {
+      const route = routeByKey.value.get(key)
+      return route
+        ? [{ key, parts: splitLineAtDateline(route.arcCoords).map((part) => part.map(project)) }]
+        : []
+    })
+  )
+  return pairKey ? { kind: 'route', key: pairKey } : null
+}
+
+function setHover(map: Map, next: FlightMapTarget | null) {
+  if (hovered?.kind === next?.kind && hovered?.key === next?.key) return
+  const mark = (target: FlightMapTarget, hover: boolean) => {
+    const sources =
+      target.kind === 'airport'
+        ? [FLIGHT_MAP_AIRPORTS_SOURCE]
+        : [FLIGHT_MAP_ROUTES_SOURCE, FLIGHT_MAP_ROUTES_DASHED_SOURCE]
+    for (const source of sources) {
+      if (map.getSource(source)) map.setFeatureState({ source, id: target.key }, { hover })
+    }
+  }
+  if (hovered) mark(hovered, false)
+  if (next) mark(next, true)
+  hovered = next
+  map.getCanvas().style.cursor = next ? 'pointer' : ''
+}
+
+function onMapHover(e: MapMouseEvent) {
+  const map = mapInstance.value
+  // Touch taps send a mouse move too, and would leave the line stuck in its hover state.
+  if (!map || !window.matchMedia('(hover: hover)').matches) return
+  const { point } = e
+  cancelAnimationFrame(hoverFrame)
+  hoverFrame = requestAnimationFrame(() => {
+    if (mapInstance.value === map && !map.isMoving()) setHover(map, targetAt(map, point))
+  })
+}
+
+function onMapClick(e: MapMouseEvent) {
   const map = mapInstance.value
   if (!map) return
-  const airportIds = [FLIGHT_MAP_AIRPORTS_LAYER, FLIGHT_MAP_AIRPORTS_LABEL_LAYER].filter((id) =>
-    map.getLayer(id)
-  )
-  const airportLayer =
-    airportIds.length > 0 ? map.queryRenderedFeatures(e.point, { layers: airportIds }) : []
-  if (airportLayer.length > 0) {
-    const code = airportLayer[0]?.properties?.code
-    if (typeof code === 'string') {
-      selectedCode.value = code
-      highlightedRouteKey.value = null
-      const airport = airportByCode.value.get(code)
-      if (airport) emit('selectAirport', airport)
-      emit('selectRoute', null)
-      pushOverlayData(map)
-    }
-    return
-  }
-  const routeLayerIds = [FLIGHT_MAP_ROUTES_HIT_LAYER, FLIGHT_MAP_ROUTES_LAYER].filter((id) =>
-    map.getLayer(id)
-  )
-  const pad = FLIGHT_MAP_ROUTE_HIT_WIDTH_PX / 2
-  const routeBox: [[number, number], [number, number]] = [
-    [e.point.x - pad, e.point.y - pad],
-    [e.point.x + pad, e.point.y + pad],
-  ]
-  const routeLayer =
-    routeLayerIds.length > 0 ? map.queryRenderedFeatures(routeBox, { layers: routeLayerIds }) : []
-  if (routeLayer.length > 0) {
-    const key = routeLayer[0]?.properties?.pairKey
-    if (typeof key === 'string') {
-      highlightedRouteKey.value = highlightedRouteKey.value === key ? null : key
-      selectedCode.value = null
-      emit('selectRoute', routeByKey.value.get(key) ?? null)
-      emit('selectAirport', null)
-      pushOverlayData(map)
-    }
-    return
-  }
-  highlightedRouteKey.value = null
-  selectedCode.value = null
-  emit('selectRoute', null)
-  emit('selectAirport', null)
+  const target = targetAt(map, e.point)
+  selectedCode.value = target?.kind === 'airport' ? target.key : null
+  highlightedRouteKey.value = target?.kind === 'route' ? target.key : null
+  emit('selectRoute', routeByKey.value.get(highlightedRouteKey.value ?? '') ?? null)
+  emit('selectAirport', airportByCode.value.get(selectedCode.value ?? '') ?? null)
   pushOverlayData(map)
 }
 
@@ -402,15 +546,12 @@ async function initMap() {
     return
   }
 
-  const camera = cameraForFitPoints(fitPoints())
   let map: Map
   try {
     map = new maplibregl.Map({
       container: mapContainer.value,
       style: loaded.style,
       transformStyle: globeTransformStyleForTheme(props.isDarkMode),
-      center: camera.center,
-      zoom: camera.zoom,
       attributionControl: false,
       canvasContextAttributes: { preserveDrawingBuffer: true },
       fadeDuration: 0,
@@ -420,54 +561,8 @@ async function initMap() {
     return
   }
 
-  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left')
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right')
   scheduleAttributionCollapse(map)
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
-  let resetCtrlRoot: HTMLElement | null = null
-  map.addControl(
-    {
-      onAdd() {
-        const container = document.createElement('div')
-        container.className = 'maplibregl-ctrl maplibregl-ctrl-group'
-        const reset = document.createElement('button')
-        reset.type = 'button'
-        reset.className = 'flight-map-reset-ctrl'
-        reset.setAttribute('aria-label', 'Reset globe')
-        reset.title = 'Reset'
-        reset.textContent = 'Reset'
-        reset.addEventListener('click', (event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          resetView()
-        })
-        const share = document.createElement('button')
-        share.type = 'button'
-        share.className = 'flight-map-share-ctrl'
-        share.setAttribute('aria-label', 'Share')
-        share.title = 'Share'
-        share.disabled = props.shareDisabled === true
-        share.innerHTML =
-          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>'
-        share.addEventListener('click', (event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          if (share.disabled) return
-          emit('share')
-        })
-        container.appendChild(reset)
-        container.appendChild(share)
-        resetCtrlRoot = container
-        shareCtrlBtn = share
-        return container
-      },
-      onRemove() {
-        resetCtrlRoot?.remove()
-        resetCtrlRoot = null
-        shareCtrlBtn = null
-      },
-    },
-    'top-right'
-  )
   mapInstance.value = map
   ;(mapContainer.value as HTMLElement & { __logifiMap?: Map }).__logifiMap = map
 
@@ -487,6 +582,11 @@ async function initMap() {
   })
 
   map.on('click', onMapClick)
+  map.on('mousemove', onMapHover)
+  map.on('mouseout', () => {
+    cancelAnimationFrame(hoverFrame)
+    setHover(map, null)
+  })
 
   scheduleMapResize(map)
 
@@ -509,7 +609,8 @@ function destroyMap() {
   mapInstance.value?.remove()
   mapInstance.value = null
   mapReady.value = false
-  overlayListenersBound = false
+  hovered = null
+  cancelAnimationFrame(hoverFrame)
   overlaysInstalled = false
 }
 
@@ -526,6 +627,14 @@ function getShareCanvas(): HTMLCanvasElement | null {
 function getSvgElement(): SVGSVGElement | null {
   return chartRef.value?.getSvgElement?.() ?? null
 }
+
+watch(
+  preferOfflineBasemap,
+  (flat) => {
+    if (flat) emit('ready')
+  },
+  { immediate: true }
+)
 
 onMounted(() => {
   if (preferOfflineBasemap.value) return
@@ -552,16 +661,9 @@ watch(
     const map = mapInstance.value
     if (!map || !mapReady.value) return
     pushOverlayData(map)
-    frameMap(map)
+    frameMap(map, { animate: true })
   },
   { deep: true }
-)
-
-watch(
-  () => props.shareDisabled,
-  (disabled) => {
-    if (shareCtrlBtn) shareCtrlBtn.disabled = disabled === true
-  }
 )
 
 watch(
@@ -574,7 +676,7 @@ watch(
       ({ style, usedOpenFreeMap }) => {
         if (mapInstance.value !== map || !usedOpenFreeMap) return
         map.once('style.load', () => {
-          onStyleReady(map, { frame: true })
+          onStyleReady(map)
         })
         map.setStyle(style, { transformStyle: globeTransformStyleForTheme(isDark) })
       }
@@ -582,49 +684,44 @@ watch(
   }
 )
 
-defineExpose({ getShareCanvas, getSvgElement, resetView })
+watch(
+  () => [...(props.suspectPairKeys ?? [])].sort().join('|'),
+  () => {
+    const map = mapInstance.value
+    if (map && mapReady.value) pushOverlayData(map)
+  }
+)
+
+defineExpose({ getShareCanvas, getSvgElement, resetView, clearSelection, revealSelection })
 </script>
 
 <template>
   <div
     class="absolute inset-0 min-h-0 w-full"
-    :style="preferOfflineBasemap ? undefined : { backgroundColor: flightMapGlobeVoidColor(isDarkMode) }"
+    :style="{ backgroundColor: flightMapGlobeVoidColor(isDarkMode) }"
   >
-    <div
-      v-if="preferOfflineBasemap"
-      class="absolute inset-0 flex min-h-0 w-full flex-col"
-    >
-      <p
-        class="pointer-events-none absolute left-2 z-10 rounded-md px-2 py-1 text-xs font-medium"
-        :class="isDarkMode ? 'bg-gray-900/90 text-amber-200' : 'bg-white/95 text-amber-900'"
-        :style="{ top: 'calc(var(--flight-map-ctrl-top, 0px) + 0.5rem)' }"
-      >
-        Map tiles need a connection
-      </p>
+    <template v-if="preferOfflineBasemap">
       <FlightMapChart
         ref="chartRef"
-        class="h-full min-h-[360px] flex-1"
         :routes="routes"
         :airports="airports"
         :is-dark-mode="isDarkMode"
+        :suspect-pair-keys="suspectPairKeys"
         :interactive="true"
+        :insets="insets"
         @select-airport="emit('selectAirport', $event)"
         @select-route="emit('selectRoute', $event)"
       />
-      <button
-        type="button"
-        class="absolute right-2 z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border"
-        :style="{ top: 'calc(var(--flight-map-ctrl-top, 0px) + 0.5rem)' }"
-        :class="isDarkMode ? 'border-gray-500 bg-gray-900 text-gray-100' : 'border-gray-200 bg-white text-gray-800'"
-        :disabled="shareDisabled"
-        aria-label="Share"
-        @click="emit('share')"
+      <p
+        class="pointer-events-none absolute left-1/2 top-[calc(var(--flight-map-top,0px)+0.75rem)] z-10 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs"
+        :class="flightMapSurfaceClass(isDarkMode)"
       >
-        <Icon name="ri:share-forward-line" size="18" />
-      </button>
+        <Icon name="ri:wifi-off-line" size="14" />
+        Map tiles need a connection
+      </p>
       <details
-        class="absolute bottom-2 left-2 z-10 max-w-[min(280px,calc(100%-16px))] rounded font-quicksand shadow-none"
-        :class="isDarkMode ? 'bg-gray-900 text-gray-100' : 'bg-white text-gray-800'"
+        class="absolute bottom-[env(safe-area-inset-bottom)] right-2 z-10 flex max-w-[min(280px,calc(100%-16px))] items-center"
+        :class="isDarkMode ? 'text-gray-400' : 'text-gray-500'"
       >
         <summary
           class="flex h-11 w-11 cursor-pointer list-none items-center justify-center [&::-webkit-details-marker]:hidden"
@@ -632,28 +729,37 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
         >
           <Icon name="ri:information-line" size="18" />
         </summary>
-        <p class="px-2 pb-2 pr-3 text-[10px] leading-snug">
+        <p class="pb-2 pr-3 text-[10px] leading-snug">
           ©
           <a
             href="https://www.openstreetmap.org/copyright"
             target="_blank"
             rel="noopener noreferrer"
             class="underline"
-            :class="isDarkMode ? 'text-gray-100' : 'text-gray-800'"
           >OpenStreetMap</a>
         </p>
       </details>
-    </div>
-    <template v-else>
-      <div
-        ref="mapContainer"
-        class="absolute inset-0 h-full w-full touch-none"
-        :class="[mapReady ? '' : 'opacity-0', isDarkMode ? 'flight-map-globe-dark' : 'flight-map-globe-light']"
-        :style="{ backgroundColor: flightMapGlobeVoidColor(isDarkMode), touchAction: 'none' }"
-        role="img"
-        aria-label="Flight map"
-      />
     </template>
+    <div
+      v-else
+      ref="mapContainer"
+      class="absolute inset-0 h-full w-full touch-none transition-opacity duration-500 motion-reduce:transition-none"
+      :class="[mapReady ? '' : 'opacity-0', isDarkMode ? 'flight-map-globe-dark' : 'flight-map-globe-light']"
+      :style="{ backgroundColor: flightMapGlobeVoidColor(isDarkMode), touchAction: 'none' }"
+      role="img"
+      aria-label="Flight map"
+    />
+    <FlightMapControls
+      v-if="!hideControls"
+      :class="panelOpen && 'max-sm:hidden'"
+      :is-dark-mode="isDarkMode"
+      :can-zoom="!preferOfflineBasemap"
+      :share-disabled="shareDisabled"
+      @zoom-in="mapInstance?.zoomIn()"
+      @zoom-out="mapInstance?.zoomOut()"
+      @reset="resetView"
+      @share="emit('share')"
+    />
   </div>
 </template>
 
@@ -665,104 +771,45 @@ defineExpose({ getShareCanvas, getSvgElement, resetView })
 :deep(.maplibregl-canvas) {
   outline: none;
 }
-:deep(.maplibregl-ctrl-top-right) {
-  top: calc(var(--flight-map-ctrl-top, 0px) + 8px);
+:deep(.maplibregl-ctrl-bottom-right) {
+  bottom: env(safe-area-inset-bottom);
   right: 8px;
 }
-:deep(.maplibregl-ctrl-bottom-left) {
-  bottom: 8px;
-  left: 8px;
-}
-:deep(.maplibregl-ctrl-group button) {
-  width: 44px;
-  height: 44px;
-}
-:deep(.flight-map-reset-ctrl) {
-  width: auto;
-  min-width: 44px;
-  padding: 0 8px;
-  font-size: 12px;
-  font-family: inherit;
-  font-weight: 600;
-  line-height: 1;
-}
-:deep(.flight-map-share-ctrl) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-:deep(.flight-map-share-ctrl:disabled) {
-  opacity: 0.4;
-}
-:deep(.maplibregl-ctrl-attrib) {
-  font-size: 10px;
-  line-height: 1.3;
-  box-shadow: none;
-}
+/* 44px tap target around a quiet info icon; the credit line opens on tap. */
 :deep(.maplibregl-ctrl-attrib.maplibregl-compact) {
   min-width: 44px;
   min-height: 44px;
   margin: 0;
   padding: 0;
-  box-shadow: none;
-  border-radius: 4px;
-}
-:deep(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)) {
-  width: 44px;
-  height: 44px;
-  max-width: 44px;
-  overflow: hidden;
-}
-:deep(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-inner) {
-  display: none;
+  background-color: transparent;
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1.3;
 }
 :deep(.maplibregl-ctrl-attrib.maplibregl-compact-show) {
-  width: auto;
   max-width: min(280px, calc(100vw - 24px));
-  min-height: 44px;
-  padding: 8px 8px 8px 48px;
-}
-:deep(.maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner) {
-  display: block;
+  padding: 16px 44px 0 12px;
 }
 :deep(.maplibregl-ctrl-attrib-button) {
-  display: block;
+  top: 0;
+  right: 0;
   width: 44px;
   height: 44px;
-  top: 0;
-  left: 0;
-  right: auto;
-  border-radius: 4px;
-  box-shadow: none;
-  background-color: transparent;
+  background-color: transparent !important;
   background-size: 18px 18px;
   background-repeat: no-repeat;
   background-position: center;
+  opacity: 0.5;
 }
 .flight-map-globe-light :deep(.maplibregl-ctrl-attrib),
-.flight-map-globe-light :deep(.maplibregl-ctrl-group) {
-  background-color: #ffffff;
-  color: #111827;
-}
 .flight-map-globe-light :deep(.maplibregl-ctrl-attrib a) {
-  color: #111827;
+  color: #4b5563;
 }
 .flight-map-globe-dark :deep(.maplibregl-ctrl-attrib),
-.flight-map-globe-dark :deep(.maplibregl-ctrl-group) {
-  background-color: #111827;
-  color: #e5e7eb;
-  border-color: #4b5563;
-}
 .flight-map-globe-dark :deep(.maplibregl-ctrl-attrib a) {
-  color: #e5e7eb;
+  color: #9ca3af;
 }
 .flight-map-globe-dark :deep(.maplibregl-ctrl-attrib-button) {
-  filter: invert(1);
-}
-.flight-map-globe-dark :deep(.maplibregl-ctrl-group button + button) {
-  border-top-color: #4b5563;
-}
-.flight-map-globe-dark :deep(.maplibregl-ctrl-icon) {
   filter: invert(1);
 }
 </style>

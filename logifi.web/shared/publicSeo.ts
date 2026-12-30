@@ -123,7 +123,7 @@ export const MARKETING_SHELL_SEO: Record<
       'The logbook is free. Digifi is 10 pages free, then $0.50 per page. Re-scanning an already-charged page is free.',
   },
   '/digifi': {
-    title: 'Digifi | Logifi',
+    title: 'Digifi | Scan your paper logbook',
     description:
       'Photograph paper logbook pages and review Digifi transcription before import. Every account includes 10 free pages.',
   },

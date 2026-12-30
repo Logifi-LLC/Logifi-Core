@@ -1,7 +1,11 @@
 <template>
   <!-- Force light theme on landing but use dark cockpit palette -->
   <div class="min-h-screen bg-[#0a0e1a] font-quicksand text-gray-100 overflow-x-hidden dark:bg-[#0a0e1a] dark:text-gray-100">
-    <MarketingHeader active-page="digifi" logo-href="/" @open-auth="openAuth" />
+    <DigifiHeader
+      :signed-in="isAuthenticated"
+      @sign-in="openAuth('signin')"
+      @start="handleStartScanning"
+    />
 
     <!-- Main content wrapper with relative positioning for absolute planes -->
     <div class="relative">
@@ -126,10 +130,10 @@
         </div>
       </section>
 
-      <MarketingDigifiCostComparison />
+      <MarketingDigifiCostComparison id="pricing" class="scroll-mt-20" />
 
       <!-- How it Works -->
-      <section class="relative py-20 lg:py-28 overflow-hidden bg-[#0a0e1a]">
+      <section id="how-it-works" class="relative scroll-mt-20 py-20 lg:py-28 overflow-hidden bg-[#0a0e1a]">
         <!-- Subtle diagonal lines pattern (orange theme) -->
         <div class="absolute inset-0 z-0 opacity-[0.02]" style="background-image: repeating-linear-gradient(45deg, transparent, transparent 35px, rgba(251, 146, 60, 0.3) 35px, rgba(251, 146, 60, 0.3) 36px);"></div>
         
@@ -175,12 +179,12 @@
           </div>
           <p class="mt-10 text-center text-lg text-gray-400">
             Credits are 10 pages free, then $0.50 per page.
-            <NuxtLink to="/pricing" class="font-bold text-blue-400 hover:text-blue-300 transition-colors">See Pricing</NuxtLink>.
+            <NuxtLink to="/pricing" class="font-bold text-orange-300 hover:text-orange-200 transition-colors">See Pricing</NuxtLink>.
           </p>
         </div>
       </section>
 
-      <section class="relative bg-[#0a0e1a] py-16 lg:py-20">
+      <section id="questions" class="relative scroll-mt-20 bg-[#0a0e1a] py-16 lg:py-20">
         <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 class="text-2xl font-bold text-gray-100">Common questions</h2>
           <div class="mt-6 border-y border-gray-800">
@@ -206,7 +210,7 @@
         </div>
       </section>
 
-      <MarketingFooter />
+      <DigifiFooter />
     </main>
     </div>
 
@@ -214,6 +218,7 @@
       <AuthModal 
         v-if="showAuth" 
         :initial-tab="authTab"
+        brand="digifi"
         @close="showAuth = false" 
         @success="handleAuthSuccess"
       />
@@ -225,9 +230,9 @@
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
 import MarketingDigifiCostComparison from '~/components/MarketingDigifiCostComparison.vue'
-import MarketingFooter from '~/components/MarketingFooter.vue'
-import MarketingHeader from '~/components/MarketingHeader.vue'
 import ProductSwitcher from '~/components/ProductSwitcher.vue'
+import DigifiFooter from '~/components/digifi/DigifiFooter.vue'
+import DigifiHeader from '~/components/digifi/DigifiHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { isIosApp } from '~/utils/platform'
 import { resolveDigifiAppRoute } from '~/utils/digifiMobileReview'

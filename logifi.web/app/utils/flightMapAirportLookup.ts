@@ -3,11 +3,13 @@ import { normalizeAirportCodeInput } from '../../shared/airportDbCore'
 import type { AirportInfo } from '../../shared/airportLookup'
 import {
   ensureAirportSupplementLoaded,
+  hasAirportSupplementRows,
   lookupSupplementAirportLocal,
 } from '../../shared/airportSupplementClient'
 import { lookupAirportLocal } from '../../shared/airportLookup'
 import {
   ensureFlightMapExtraAirportsLoaded,
+  hasFlightMapExtraAirportRows,
   lookupFlightMapExtraAirport,
 } from './flightMapExtraAirports'
 
@@ -110,6 +112,11 @@ export function resolveFlightMapAirport(
 
 export async function ensureFlightMapAirportSourcesLoaded(): Promise<void> {
   await Promise.all([ensureAirportSupplementLoaded(), ensureFlightMapExtraAirportsLoaded()])
+}
+
+/** False when a file failed to load and fell back to empty, so a missing code proves nothing. */
+export function isFlightMapAirportCatalogComplete(): boolean {
+  return hasAirportSupplementRows() && hasFlightMapExtraAirportRows()
 }
 
 export function createFlightMapAirportLookup(): (raw: string) => ReturnType<typeof resolveFlightMapAirport> {

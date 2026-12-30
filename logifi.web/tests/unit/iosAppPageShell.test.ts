@@ -10,8 +10,10 @@ const { back, navigateTo } = vi.hoisted(() => ({
   navigateTo: vi.fn(),
 }))
 
+const theme = vi.hoisted(() => ({ dark: false }))
+
 vi.mock('~/composables/useTheme', () => ({
-  useTheme: () => ({ isDark: ref(false) }),
+  useTheme: () => ({ isDark: ref(theme.dark) }),
 }))
 
 vi.mock('vue-router', () => ({
@@ -32,6 +34,7 @@ describe('IosAppPageShell', () => {
   beforeEach(() => {
     back.mockClear()
     navigateTo.mockClear()
+    theme.dark = false
     history.replaceState({}, '')
   })
 
@@ -51,6 +54,12 @@ describe('IosAppPageShell', () => {
     await wrapper.get('button').trigger('click')
     expect(back).not.toHaveBeenCalled()
     expect(navigateTo).toHaveBeenCalledWith('/dashboard')
+  })
+
+  it('follows the app theme unless a page passes isDark', () => {
+    theme.dark = true
+    expect(mountShell().classes()).toContain('bg-slate-950')
+    expect(mountShell({ isDark: false }).classes()).toContain('bg-gray-50')
   })
 
   it('keeps document scroll for other screens', () => {

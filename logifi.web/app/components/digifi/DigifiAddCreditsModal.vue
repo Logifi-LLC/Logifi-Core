@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ProductSwitcher from '~/components/ProductSwitcher.vue'
+import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import { ref, computed, watch, onUnmounted, onMounted } from 'vue'
 import type { PaymentMethod } from '~/utils/creditsPricing'
 import { useDigifiCredits } from '~/composables/useDigifiCredits'
@@ -226,12 +228,12 @@ async function proceedToIapPurchase(productId: string) {
   <Teleport to="body">
     <div
       v-if="isOpen"
-      class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-sm"
+      class="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto p-4 bg-gray-900/40 backdrop-blur-sm"
       @click.self="emit('close')"
     >
       <div
         :class="[
-          'relative w-full max-w-lg rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] overflow-hidden',
+          'relative my-auto w-full max-w-lg rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] overflow-hidden',
           isDarkMode
             ? 'bg-gray-900 border border-gray-800'
             : 'bg-white border border-gray-100',
@@ -247,9 +249,10 @@ async function proceedToIapPurchase(productId: string) {
         >
           <h2
             id="digifi-credits-modal-title"
-            :class="['text-lg font-bold font-quicksand', isDarkMode ? 'text-white' : 'text-gray-900']"
+            :class="['flex items-center gap-3 text-lg font-bold font-quicksand', isDarkMode ? 'text-white' : 'text-gray-900']"
           >
-            Add Digifi Credits
+            <DigifiLogo size="xs" :on-dark="isDarkMode" />
+            Add Credits
           </h2>
           <button
             type="button"
@@ -261,6 +264,11 @@ async function proceedToIapPurchase(productId: string) {
           >
             <Icon name="ri:close-line" size="20" />
           </button>
+        </div>
+
+        <!-- Hidden once a payment starts, so nobody leaves halfway through it. -->
+        <div v-if="step === 'form'" class="flex justify-center px-6 pt-5">
+          <ProductSwitcher active-product="digifi" :is-dark="isDarkMode" @click="emit('close')" />
         </div>
 
         <div v-if="step === 'success'" class="p-10 text-center space-y-3">
@@ -276,7 +284,7 @@ async function proceedToIapPurchase(productId: string) {
         </div>
 
         <div v-else-if="step === 'loading'" class="p-12 flex flex-col items-center gap-4">
-          <Icon name="ri:loader-4-line" class="animate-spin text-blue-500" size="40" />
+          <Icon name="ri:loader-4-line" class="animate-spin text-orange-500" size="40" />
           <p :class="['text-sm font-quicksand', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
             Processing payment…
           </p>
@@ -322,8 +330,8 @@ async function proceedToIapPurchase(productId: string) {
                 :class="[
                   selectedIapProductId === product.productId
                     ? isDarkMode
-                      ? 'border-blue-500 bg-blue-600/10'
-                      : 'border-blue-600 bg-blue-50'
+                      ? 'border-orange-500 bg-orange-600/10'
+                      : 'border-orange-600 bg-orange-50'
                     : isDarkMode
                       ? 'border-gray-700 hover:border-gray-600'
                       : 'border-gray-200 hover:border-gray-300',
@@ -347,7 +355,7 @@ async function proceedToIapPurchase(productId: string) {
                   <Icon
                     v-if="selectedIapProductId === product.productId"
                     name="ri:checkbox-circle-fill"
-                    class="text-blue-500"
+                    class="text-orange-500"
                     size="24"
                   />
                 </div>
@@ -411,8 +419,8 @@ async function proceedToIapPurchase(productId: string) {
                 :class="[
                   paymentMethod === 'stripe'
                     ? isDarkMode
-                      ? 'border-blue-500 bg-blue-600/10'
-                      : 'border-blue-600 bg-blue-50'
+                      ? 'border-orange-500 bg-orange-600/10'
+                      : 'border-orange-600 bg-orange-50'
                     : isDarkMode
                       ? 'border-gray-700 hover:border-gray-600'
                       : 'border-gray-200 hover:border-gray-300',
@@ -478,8 +486,8 @@ async function proceedToIapPurchase(productId: string) {
               class="w-full py-3 rounded-xl font-bold font-quicksand text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               :class="[
                 isDarkMode
-                  ? 'bg-blue-600 text-white hover:bg-blue-500'
-                  : 'bg-blue-600 text-white hover:bg-blue-700',
+                  ? 'bg-orange-600 text-white hover:bg-orange-700'
+                  : 'bg-orange-600 text-white hover:bg-orange-700',
               ]"
               :disabled="!selectedIapProductId || iapLoading"
               @click="selectedIapProductId && proceedToIapPurchase(selectedIapProductId)"
@@ -493,8 +501,8 @@ async function proceedToIapPurchase(productId: string) {
               class="w-full py-3 rounded-xl font-bold font-quicksand text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               :class="[
                 isDarkMode
-                  ? 'bg-blue-600 text-white hover:bg-blue-500'
-                  : 'bg-blue-600 text-white hover:bg-blue-700',
+                  ? 'bg-orange-600 text-white hover:bg-orange-700'
+                  : 'bg-orange-600 text-white hover:bg-orange-700',
               ]"
               :disabled="!canCheckout"
               @click="proceedToPayment"
@@ -510,13 +518,13 @@ async function proceedToIapPurchase(productId: string) {
               <NuxtLink
                 to="/terms"
                 class="underline"
-                :class="isDarkMode ? 'text-blue-400 hover:text-blue-300' : 'text-blue-600 hover:text-blue-700'"
+                :class="isDarkMode ? 'text-orange-400 hover:text-orange-300' : 'text-orange-600 hover:text-orange-700'"
               >Terms</NuxtLink>
               and
               <NuxtLink
                 to="/privacy"
                 class="underline"
-                :class="isDarkMode ? 'text-blue-400 hover:text-blue-300' : 'text-blue-600 hover:text-blue-700'"
+                :class="isDarkMode ? 'text-orange-400 hover:text-orange-300' : 'text-orange-600 hover:text-orange-700'"
               >Privacy Policy</NuxtLink>.
             </p>
           </div>

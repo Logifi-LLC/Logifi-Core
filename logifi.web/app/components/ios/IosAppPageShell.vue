@@ -18,6 +18,8 @@ const props = withDefaults(
     scrollContained?: boolean
   }>(),
   {
+    // Vue turns an omitted boolean prop into false. Undefined lets the theme decide.
+    isDark: undefined,
     showBack: true,
     backFallback: '/dashboard',
     scrollContained: false,
@@ -66,7 +68,7 @@ function onBack() {
         </div>
 
         <h1 class="min-w-0 flex-1 truncate px-2 text-center text-base font-semibold">
-          {{ title }}
+          <slot name="title">{{ title }}</slot>
         </h1>
 
         <div class="flex w-20 shrink-0 justify-end">

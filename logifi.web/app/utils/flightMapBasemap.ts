@@ -1,113 +1,21 @@
 import type { Map, SkySpecification, StyleSpecification } from 'maplibre-gl'
-import { MARKETING_DARK_BG } from '../../shared/publicSeo'
 import {
   applyFlightMapBasemapDeclutter,
-  FLIGHT_MAP_LAND_FILL,
+  flightMapBasemapPalette,
   type FlightMapFilterLayer,
 } from './flightMapBasemapFilter'
 
 /** OpenFreeMap vector styles (no API key). Attribution handled by MapLibre. */
 export const OPENFREEMAP_LIBERTY_STYLE = 'https://tiles.openfreemap.org/styles/liberty'
-/** Unused for the globe: dark mode keeps Liberty and dims it (~82%). */
+/** Unused for the globe: dark mode recolors Liberty instead. */
 export const OPENFREEMAP_DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark'
 
 export function openFreeMapStyleForTheme(_isDarkMode = false): string {
   return OPENFREEMAP_LIBERTY_STYLE
 }
 
-/** Black overlay on terrain only (not void/atmosphere, not route overlays). 0.18 → ~82% brightness. */
-export const FLIGHT_MAP_BASEMAP_DIM_OPACITY = 0.18
-export const FLIGHT_MAP_BASEMAP_DIM_SOURCE = 'logifi-basemap-dim'
-export const FLIGHT_MAP_BASEMAP_DIM_LAYER = 'logifi-basemap-dim'
-
-const WORLD_DIM_GEOJSON = {
-  type: 'FeatureCollection' as const,
-  features: [
-    {
-      type: 'Feature' as const,
-      properties: {},
-      geometry: {
-        type: 'Polygon' as const,
-        coordinates: [
-          [
-            [-180, -90],
-            [0, -90],
-            [0, 90],
-            [-180, 90],
-            [-180, -90],
-          ],
-        ],
-      },
-    },
-    {
-      type: 'Feature' as const,
-      properties: {},
-      geometry: {
-        type: 'Polygon' as const,
-        coordinates: [
-          [
-            [0, -90],
-            [180, -90],
-            [180, 90],
-            [0, 90],
-            [0, -90],
-          ],
-        ],
-      },
-    },
-  ],
-}
-
-function styleHasTerrainLayers(style: StyleSpecification): boolean {
-  return (style.layers ?? []).some(
-    (layer) =>
-      layer.id !== FLIGHT_MAP_BASEMAP_DIM_LAYER &&
-      (layer.type === 'fill' ||
-        layer.type === 'line' ||
-        layer.type === 'raster' ||
-        layer.type === 'fill-extrusion' ||
-        layer.type === 'hillshade')
-  )
-}
-
-function stripBasemapDim(style: StyleSpecification): void {
-  if (style.layers) {
-    style.layers = style.layers.filter((layer) => layer.id !== FLIGHT_MAP_BASEMAP_DIM_LAYER)
-  }
-  if (style.sources && FLIGHT_MAP_BASEMAP_DIM_SOURCE in style.sources) {
-    const next = { ...style.sources }
-    delete next[FLIGHT_MAP_BASEMAP_DIM_SOURCE]
-    style.sources = next
-  }
-}
-
-/** Dim Liberty in dark mode without a CSS filter (arcs/labels stay full contrast). */
-export function applyBasemapDim(style: StyleSpecification, isDarkMode: boolean): void {
-  stripBasemapDim(style)
-  if (!isDarkMode || !styleHasTerrainLayers(style)) return
-  style.sources = {
-    ...style.sources,
-    [FLIGHT_MAP_BASEMAP_DIM_SOURCE]: {
-      type: 'geojson',
-      data: WORLD_DIM_GEOJSON,
-    },
-  }
-  style.layers = [
-    ...(style.layers ?? []),
-    {
-      id: FLIGHT_MAP_BASEMAP_DIM_LAYER,
-      type: 'fill',
-      source: FLIGHT_MAP_BASEMAP_DIM_SOURCE,
-      paint: {
-        'fill-color': '#000000',
-        'fill-opacity': FLIGHT_MAP_BASEMAP_DIM_OPACITY,
-      },
-    },
-  ]
-}
-
-/** Marketing navy (`MARKETING_DARK_BG`) — light-mode globe void. */
-export const FLIGHT_MAP_GLOBE_VOID_LIGHT = MARKETING_DARK_BG
+/** App light surface (`gray-50`), so the header and the map read as one page. */
+export const FLIGHT_MAP_GLOBE_VOID_LIGHT = '#f9fafb'
 /** App dark surface (`gray-950` / Capacitor splash). */
 export const FLIGHT_MAP_GLOBE_VOID_DARK = '#030712'
 
@@ -152,21 +60,21 @@ function remapMissingFonts(style: StyleSpecification): void {
 export function applyGlobeVoidAndSky(style: StyleSpecification, isDarkMode: boolean): void {
   style.projection = { type: 'globe' }
   style.sky = { ...flightMapGlobeSky(isDarkMode) }
+  const land = flightMapBasemapPalette(isDarkMode).land
   const layers = style.layers ?? []
   const background = layers.find((layer) => layer.type === 'background')
   if (background && background.type === 'background') {
-    background.paint = { ...background.paint, 'background-color': FLIGHT_MAP_LAND_FILL }
+    background.paint = { ...background.paint, 'background-color': land }
   } else {
     style.layers = [
       {
         id: 'background',
         type: 'background',
-        paint: { 'background-color': FLIGHT_MAP_LAND_FILL },
+        paint: { 'background-color': land },
       },
       ...layers,
     ]
   }
-  applyBasemapDim(style, isDarkMode)
 }
 
 /** Re-apply sky + void after setStyle / style.load so OpenFreeMap cannot restore a gray field. */
@@ -180,7 +88,11 @@ export function applyGlobeAtmosphere(map: Map, isDarkMode: boolean): void {
   try {
     const background = map.getStyle()?.layers?.find((layer) => layer.type === 'background')
     if (background) {
-      map.setPaintProperty(background.id, 'background-color', FLIGHT_MAP_LAND_FILL)
+      map.setPaintProperty(
+        background.id,
+        'background-color',
+        flightMapBasemapPalette(isDarkMode).land
+      )
     }
   } catch {
     /* ignore */
@@ -245,9 +157,10 @@ export async function loadFlightMapBasemapStyle(
     if (!res.ok) return { style: emptyGlobeStyle(isDarkMode), usedOpenFreeMap: false }
     const json = (await res.json()) as StyleSpecification
     applyGlobeVoidAndSky(json, isDarkMode)
-    applyFlightMapBasemapDeclutter({
-      layers: json.layers as FlightMapFilterLayer[] | undefined,
-    })
+    applyFlightMapBasemapDeclutter(
+      { layers: json.layers as FlightMapFilterLayer[] | undefined },
+      isDarkMode
+    )
     return { style: json, usedOpenFreeMap: true }
   } catch {
     return { style: emptyGlobeStyle(isDarkMode), usedOpenFreeMap: false }

@@ -179,6 +179,11 @@ export function blockPlainLines(blocks: Block[]): string[] {
   return lines
 }
 
+/** The native app leaves out Plat, which shows a price without in-app purchase. */
+export function blocksWithoutPlat(blocks: Block[]): Block[] {
+  return blocks.filter((block) => !blockPlainLines([block]).some((line) => /\bPlat\b/.test(line)))
+}
+
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')

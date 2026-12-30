@@ -207,6 +207,8 @@
 </template>
 
 <script setup lang="ts">
+import { resolveDigifiAppRoute } from '~/utils/digifiMobileReview'
+import { isIosApp } from '~/utils/platform'
 import { ref, computed, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from '#imports'
 import AuthModal from '~/components/AuthModal.vue'
@@ -220,6 +222,7 @@ const router = useRouter()
 const { theme, isDark, applyDocumentTheme } = useTheme()
 
 const isFromLanding = computed(() => route.query.from === 'landing')
+const isFromDigifi = computed(() => route.query.from === 'digifi')
 
 useMarketingDarkDocument(() => isFromLanding.value)
 
@@ -252,11 +255,18 @@ const handleAuthSuccess = () => {
 }
 
 const goBack = () => {
+  if (isFromDigifi.value) {
+    goBackInApp(router, resolveDigifiAppRoute({ isIos: isIosApp(), webPath: 'marketing' }))
+    return
+  }
   const fallback = route.query.from === 'landing' ? '/' : '/dashboard'
   goBackInApp(router, fallback)
 }
 
-const backButtonText = computed(() => (route.query.from === 'landing' ? 'Back to Home' : 'Back to Logbook'))
+const backButtonText = computed(() => {
+  if (isFromDigifi.value) return 'Back to Digifi'
+  return route.query.from === 'landing' ? 'Back to Home' : 'Back to Logbook'
+})
 
 const termsSeo = MARKETING_SHELL_SEO['/terms']
 useHead({

@@ -67,7 +67,7 @@ onMounted(() => {
   <main v-else :class="pageClass">
     <div class="mx-auto max-w-md space-y-5">
       <header class="space-y-1">
-        <h1 class="text-xl font-semibold">Logifi phone capture</h1>
+        <h1 class="text-xl font-semibold">Digifi phone capture</h1>
         <p :class="['text-sm', isDarkMode ? 'text-gray-300' : 'text-gray-600']">
           Choose which logbook page you are photographing, then take the picture.
         </p>

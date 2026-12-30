@@ -4,7 +4,7 @@
 
     <main class="px-4 pb-16 pt-32 sm:px-6">
       <article class="mx-auto max-w-prose break-words">
-        <template v-for="(block, index) in page.blocks" :key="index">
+        <template v-for="(block, index) in blocks" :key="index">
           <h1
             v-if="block.type === 'h1'"
             class="mb-6 text-3xl font-bold leading-tight text-gray-100 sm:text-4xl"
@@ -58,7 +58,8 @@ import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import MarketingDigifiPlatComparison from '~/components/MarketingDigifiPlatComparison.vue'
 import MarketingInlines from '~/components/MarketingInlines.vue'
-import { getMarketingPage, serializeJsonLd } from '../../shared/marketingPages'
+import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
+import { blocksWithoutPlat, getMarketingPage, serializeJsonLd } from '../../shared/marketingPages'
 
 const route = useRoute()
 const page = computed(() => {
@@ -66,6 +67,9 @@ const page = computed(() => {
   if (!found) throw createError({ statusCode: 404, statusMessage: 'Page Not Found' })
   return found
 })
+
+const { isNative } = useCapacitorPlatform()
+const blocks = computed(() => (isNative.value ? blocksWithoutPlat(page.value.blocks) : page.value.blocks))
 
 useMarketingDarkDocument()
 
@@ -121,7 +125,7 @@ if (import.meta.client) {
 }
 
 function listClass(index: number, ordered: boolean) {
-  const previous = page.value.blocks[index - 1]
+  const previous = blocks.value[index - 1]
   const sources = previous?.type === 'h2' && previous.text === 'Sources'
   return [
     'mb-4 space-y-2 pl-6 leading-relaxed text-gray-300',

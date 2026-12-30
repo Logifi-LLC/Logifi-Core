@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
 import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
+import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import { platPageListLabel, platPageNumberForSpreadSide } from '~/utils/platSpreadCapture'
@@ -100,6 +101,7 @@ const DOC_ACCEPT =
 
 const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
 const { isDark: isDarkMode } = useTheme()
+const { isNative } = useCapacitorPlatform()
 const showAuth = ref(false)
 const ready = ref(false)
 const gated = ref(false)
@@ -538,7 +540,7 @@ onMounted(() => {
           Plat Portal opens once your Plat request is approved.
         </p>
         <div class="flex flex-wrap gap-2">
-          <NuxtLink to="/plat" :class="btnClass">About Plat</NuxtLink>
+          <NuxtLink v-if="!isNative" to="/plat" :class="btnClass">About Plat</NuxtLink>
           <NuxtLink to="/dashboard" :class="btnClass">Back to dashboard</NuxtLink>
         </div>
       </div>

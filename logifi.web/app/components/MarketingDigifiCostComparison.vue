@@ -16,18 +16,26 @@
       <p class="mt-4 text-base leading-relaxed text-gray-300">
         <NuxtLink
           to="/paper-logbook-conversion"
-          class="inline-flex min-h-11 items-center text-sm font-bold text-blue-400 transition-colors hover:text-blue-300"
+          class="inline-flex min-h-11 items-center text-sm font-bold text-orange-300 transition-colors hover:text-orange-200"
         >
           Paper logbook conversion
         </NuxtLink>
-        <span class="text-gray-500"> · </span>
-        <NuxtLink
-          to="/plat"
-          class="inline-flex min-h-11 items-center text-sm font-bold text-blue-400 transition-colors hover:text-blue-300"
-        >
-          Plat done-for-you digitization
-        </NuxtLink>
+        <template v-if="!isNative">
+          <span class="text-gray-500"> · </span>
+          <NuxtLink
+            to="/plat"
+            class="inline-flex min-h-11 items-center text-sm font-bold text-orange-300 transition-colors hover:text-orange-200"
+          >
+            Plat done-for-you digitization
+          </NuxtLink>
+        </template>
       </p>
     </div>
   </section>
 </template>
+
+<script setup lang="ts">
+import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
+
+const { isNative } = useCapacitorPlatform()
+</script>

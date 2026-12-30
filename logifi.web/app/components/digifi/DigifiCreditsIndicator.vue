@@ -57,7 +57,7 @@ const labelClass = computed(() =>
         <Icon
           name="ri:coins-line"
           size="16"
-          :class="['mr-1.5 align-[-2px]', isDarkMode ? 'text-blue-300' : 'text-blue-600']"
+          :class="['mr-1.5 align-[-2px]', isDarkMode ? 'text-orange-300' : 'text-orange-600']"
           aria-hidden="true"
         />
         Available Credits:
@@ -67,7 +67,7 @@ const labelClass = computed(() =>
           v-if="error && !loading"
           type="button"
           class="ml-2 text-xs font-semibold underline underline-offset-2"
-          :class="isDarkMode ? 'text-blue-300 hover:text-blue-200' : 'text-blue-600 hover:text-blue-700'"
+          :class="isDarkMode ? 'text-orange-300 hover:text-orange-200' : 'text-orange-600 hover:text-orange-700'"
           @click="fetchBalance()"
         >
           Retry
@@ -78,8 +78,8 @@ const labelClass = computed(() =>
         class="text-xs sm:text-sm font-semibold font-quicksand px-4 py-2 rounded-xl border transition-all duration-150 whitespace-nowrap shadow-sm"
         :class="[
           isDarkMode
-            ? 'border-blue-400/60 bg-blue-500/10 text-blue-200 hover:bg-blue-500/20 hover:border-blue-300/80'
-            : 'border-blue-300 text-blue-700 hover:bg-blue-50',
+            ? 'border-orange-400/60 bg-orange-500/10 text-orange-200 hover:bg-orange-500/20 hover:border-orange-300/80'
+            : 'border-orange-300 text-orange-700 hover:bg-orange-50',
         ]"
         @click="$emit('openCheckout')"
       >
@@ -89,7 +89,7 @@ const labelClass = computed(() =>
     <p
       v-if="showWelcomeCreditsHint"
       class="text-xs font-quicksand"
-      :class="isDarkMode ? 'text-blue-200/80' : 'text-blue-700/80'"
+      :class="isDarkMode ? 'text-orange-200/80' : 'text-orange-700/80'"
     >
       Use your welcome spreads to build your catalog. Re-scans of the same spread are free.
     </p>
