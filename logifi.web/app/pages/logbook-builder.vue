@@ -263,17 +263,24 @@ watchEffect(() => {
   }
 })
 
+let destinationChoiceDeferred = false
+
 // Show destination chooser on first Digifi entry if no preference set
 watchEffect(() => {
   if (isDigifiMode.value && isAuthenticated.value && preferredSinkLoaded.value && preferredSink.value === null && !showDigifiDestinationModal.value) {
     // Small delay to let other modals settle
     setTimeout(() => {
-      if (preferredSink.value === null) {
+      if (preferredSink.value === null && !destinationChoiceDeferred) {
         showDigifiDestinationModal.value = true
       }
     }, 500)
   }
 })
+
+function deferDestinationChoice() {
+  destinationChoiceDeferred = true
+  showDigifiDestinationModal.value = false
+}
 
 async function handleDestinationSelect(sink: 'logten' | 'logifi') {
   try {
@@ -880,7 +887,7 @@ watchEffect(async (onCleanup) => {
     <DigifiDestinationModal
       :open="showDigifiDestinationModal"
       :is-dark="isDark"
-      @close="showDigifiDestinationModal = false"
+      @close="deferDestinationChoice"
       @select="handleDestinationSelect"
     />
 
