@@ -1,6 +1,11 @@
 import type { Map } from 'maplibre-gl'
 
 export const FLIGHT_MAP_ROUTES_SOURCE = 'logifi-routes'
+/**
+ * Dashed lines need their own source. MapLibre holds back a whole tile while it
+ * fetches dash patterns, so one dashed line would delay every other route.
+ */
+export const FLIGHT_MAP_ROUTES_DASHED_SOURCE = 'logifi-routes-dashed'
 export const FLIGHT_MAP_AIRPORTS_SOURCE = 'logifi-airports'
 export const FLIGHT_MAP_ROUTES_LAYER = 'logifi-routes-line'
 export const FLIGHT_MAP_ROUTES_DASHED_LAYER = 'logifi-routes-line-dashed'
@@ -22,7 +27,11 @@ const LOGIFI_LAYER_IDS = [
   FLIGHT_MAP_ROUTES_HIT_LAYER,
 ] as const
 
-const LOGIFI_SOURCE_IDS = [FLIGHT_MAP_ROUTES_SOURCE, FLIGHT_MAP_AIRPORTS_SOURCE] as const
+const LOGIFI_SOURCE_IDS = [
+  FLIGHT_MAP_ROUTES_SOURCE,
+  FLIGHT_MAP_ROUTES_DASHED_SOURCE,
+  FLIGHT_MAP_AIRPORTS_SOURCE,
+] as const
 
 /** Insert custom layers above land but under map label clutter when possible. */
 export function firstSymbolLayerId(map: Map): string | undefined {

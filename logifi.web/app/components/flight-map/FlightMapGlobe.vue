@@ -20,6 +20,7 @@ import {
   FLIGHT_MAP_AIRPORTS_SOURCE,
   FLIGHT_MAP_ROUTE_HIT_WIDTH_PX,
   FLIGHT_MAP_ROUTES_DASHED_LAYER,
+  FLIGHT_MAP_ROUTES_DASHED_SOURCE,
   FLIGHT_MAP_ROUTES_HIT_LAYER,
   FLIGHT_MAP_ROUTES_LAYER,
   FLIGHT_MAP_ROUTES_SOURCE,
@@ -147,6 +148,10 @@ function routesGeoJson() {
   )
 }
 
+function dashedOnly(routes: ReturnType<typeof routesGeoJson>): ReturnType<typeof routesGeoJson> {
+  return { ...routes, features: routes.features.filter((f) => f.properties.dashed === 1) }
+}
+
 function airportsGeoJson() {
   return buildFlightMapAirportsGeoJson(props.airports, selectedCode.value)
 }
@@ -154,7 +159,10 @@ function airportsGeoJson() {
 function pushOverlayData(map: Map) {
   const rs = map.getSource(FLIGHT_MAP_ROUTES_SOURCE) as import('maplibre-gl').GeoJSONSource | undefined
   const as = map.getSource(FLIGHT_MAP_AIRPORTS_SOURCE) as import('maplibre-gl').GeoJSONSource | undefined
-  if (rs) rs.setData(routesGeoJson())
+  const ds = map.getSource(FLIGHT_MAP_ROUTES_DASHED_SOURCE) as import('maplibre-gl').GeoJSONSource | undefined
+  const routes = routesGeoJson()
+  if (rs) rs.setData(routes)
+  if (ds) ds.setData(dashedOnly(routes))
   if (as) as.setData(airportsGeoJson())
 }
 
@@ -220,11 +228,11 @@ function installOverlays(map: Map): boolean {
       'line-opacity': ['get', 'opacity'],
     },
   })
+  map.addSource(FLIGHT_MAP_ROUTES_DASHED_SOURCE, { type: 'geojson', data: dashedOnly(routes) })
   map.addLayer({
     id: FLIGHT_MAP_ROUTES_DASHED_LAYER,
     type: 'line',
-    source: FLIGHT_MAP_ROUTES_SOURCE,
-    filter: ['==', ['get', 'dashed'], 1],
+    source: FLIGHT_MAP_ROUTES_DASHED_SOURCE,
     paint: {
       'line-color': ['get', 'color'],
       'line-width': ['get', 'width'],
