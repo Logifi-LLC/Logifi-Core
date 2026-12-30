@@ -47,12 +47,6 @@ function entryHasStructuredTag(entry: LogEntry, tag: string): boolean {
   return (entry.tags ?? []).some((t) => t.trim().toLowerCase() === want)
 }
 
-// 61.57(d): an IPC restores instrument currency, as do instrument rating, ATP and
-// type rating practical tests and Part 121 proficiency checks (Checkride tag).
-function isInstrumentRestorationEntry(entry: LogEntry): boolean {
-  return entryHasStructuredTag(entry, IPC_TAG) || entryHasStructuredTag(entry, CHECKRIDE_TAG)
-}
-
 function inInclusiveWindow(entryDate: DateTime, start: DateTime, end: DateTime): boolean {
   return entryDate >= start.startOf('day') && entryDate <= end.endOf('day')
 }
@@ -485,15 +479,26 @@ export function summarizePassengerCurrencyFromGroups(
   }
 }
 
-function isInstrumentRelated(entry: LogEntry): boolean {
-  const hasInstrumentConditions = entry.flightConditions?.some((c) =>
-    c.toLowerCase().includes('ifr') || c.toLowerCase().includes('instrument')
-  ) ?? false
+function hasLoggedInstrumentContent(entry: LogEntry): boolean {
   const hasInstrumentTime = ((entry.flightTime?.actualInstrument ?? 0) +
     (entry.flightTime?.simulatedInstrument ?? 0)) > 0
   const hasApproaches = getTotalApproachCount(entry.performance) > 0
   const hasHolding = (entry.performance?.holdingProcedures ?? 0) > 0
-  return hasInstrumentConditions || hasInstrumentTime || hasApproaches || hasHolding || isInstrumentRestorationEntry(entry)
+  return hasInstrumentTime || hasApproaches || hasHolding
+}
+
+// 61.57(d): an IPC always restores instrument currency. A checkride does so only
+// when the same entry logs instrument work (approaches, holding, or instrument time).
+function isInstrumentRestorationEntry(entry: LogEntry): boolean {
+  return entryHasStructuredTag(entry, IPC_TAG) ||
+    (entryHasStructuredTag(entry, CHECKRIDE_TAG) && hasLoggedInstrumentContent(entry))
+}
+
+function isInstrumentRelated(entry: LogEntry): boolean {
+  const hasInstrumentConditions = entry.flightConditions?.some((c) =>
+    c.toLowerCase().includes('ifr') || c.toLowerCase().includes('instrument')
+  ) ?? false
+  return hasInstrumentConditions || hasLoggedInstrumentContent(entry) || entryHasStructuredTag(entry, IPC_TAG)
 }
 
 function hasInterceptTrackInText(entry: LogEntry): boolean {
@@ -605,7 +610,7 @@ function instrumentGraceEnd(currentUntil: DateTime): DateTime {
 }
 
 /**
- * 61.57(d): once the grace period after the last currency has passed, only an IPC or checkride restores it,
+ * 61.57(d): once the grace period after the last currency has passed, only an IPC or an instrument checkride restores it,
  * so experience whose oldest task falls after that grace period does not count. With no earlier
  * instrument currency in the logbook (for example a new rating), experience counts.
  */
@@ -625,7 +630,7 @@ function experienceCurrentUntilInWindow(
 }
 
 /**
- * Most recent date through which 61.57(c), or an IPC or checkride (61.57(d)), kept the pilot current.
+ * Most recent date through which 61.57(c), or an IPC or instrument checkride (61.57(d)), kept the pilot current.
  * `enforceLapse` false skips the IPC-after-grace check (used for the prior-history lookup).
  */
 function lastInstrumentCurrentUntil(
@@ -670,8 +675,9 @@ function lastInstrumentCurrentUntil(
  *
  * (d) After failing to meet (c), a 6-calendar-month grace period remains in
  * which currency may be regained with a safety pilot or simulator under (c).
- * After that grace period, an IPC is required. Structured `IPC` and `Checkride`
- * tags restore currency; remarks are not parsed for either.
+ * After that grace period, an IPC is required. Structured `IPC` tags restore
+ * currency, as do `Checkride` tags on entries with logged instrument content;
+ * remarks are not parsed for either.
  */
 export function calculateInstrumentCurrency(
   entries: LogEntry[],

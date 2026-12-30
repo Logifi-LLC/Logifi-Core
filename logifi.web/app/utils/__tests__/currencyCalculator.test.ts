@@ -663,11 +663,33 @@ describe('currencyCalculator', () => {
         }
       })
 
-      it.each(['Checkride', 'checkride', ' CHECKRIDE '])('restores currency after a lapse with the %s tag', (tag) => {
+      function instrumentTime(field: 'actualInstrument' | 'simulatedInstrument', value: number): LogEntry['flightTime'] {
+        return { ...createTestEntry({}).flightTime, [field]: value }
+      }
+
+      function instrumentPerformance(approaches: number, holding: number): LogEntry['performance'] {
+        return {
+          dayTakeoffs: 0,
+          dayLandings: 0,
+          nightTakeoffs: null,
+          nightLandings: null,
+          approachCount: approaches,
+          holdingProcedures: holding,
+        }
+      }
+
+      const checkrideCases: [string, Partial<LogEntry>][] = [
+        ['Checkride', { performance: instrumentPerformance(1, 0) }],
+        ['checkride', { performance: instrumentPerformance(0, 1) }],
+        [' CHECKRIDE ', { flightTime: instrumentTime('actualInstrument', 0.5) }],
+        ['Checkride', { flightTime: instrumentTime('simulatedInstrument', 0.5) }],
+      ]
+
+      it.each(checkrideCases)('restores currency after a lapse with a %s tag and instrument content', (tag, content) => {
         const result = calculateInstrumentCurrency(
           [
             instrumentPack('2025-08-10'),
-            createTestEntry({ date: '2026-12-10', tags: [tag] }),
+            createTestEntry({ date: '2026-12-10', tags: [tag], ...content }),
           ],
           new Date(2026, 11, 15)
         )
@@ -678,11 +700,52 @@ describe('currencyCalculator', () => {
         expectYmd(result.expirationDate, '2027-06-30')
       })
 
-      it('lets later approaches extend currency restored by a Checkride', () => {
+      const nonInstrumentCheckrides: [string, Partial<LogEntry>][] = [
+        ['no instrument data', { flightConditions: ['VFR'] }],
+        ['zero instrument values', {
+          performance: instrumentPerformance(0, 0),
+          flightTime: instrumentTime('actualInstrument', 0),
+        }],
+        ['only an IFR flight condition', { flightConditions: ['IFR'] }],
+      ]
+
+      it.each(nonInstrumentCheckrides)('does not restore currency after a lapse with a Checkride and %s', (_name, content) => {
+        const result = calculateInstrumentCurrency(
+          [
+            instrumentPack('2025-08-10'),
+            createTestEntry({ date: '2026-12-09', performance: instrumentPerformance(1, 0) }),
+            createTestEntry({ date: '2026-12-10', tags: ['Checkride'], ...content }),
+          ],
+          new Date(2026, 11, 15)
+        )
+        expect(result.isCurrent).toBe(false)
+        expect(result.status).toBe('expired')
+        expect(result.needsIpc).toBe(true)
+        expect(result.restoredByIpc).toBe(false)
+      })
+
+      it('restores currency after a lapse with an IPC tag and no instrument content', () => {
+        const result = calculateInstrumentCurrency(
+          [
+            instrumentPack('2025-08-10'),
+            createTestEntry({ date: '2026-12-10', tags: ['IPC'] }),
+          ],
+          new Date(2026, 11, 15)
+        )
+        expect(result.isCurrent).toBe(true)
+        expect(result.needsIpc).toBe(false)
+        expect(result.restoredByIpc).toBe(true)
+      })
+
+      it('lets later approaches extend currency restored by an instrument Checkride', () => {
         const result = calculateInstrumentCurrency(
           [
             instrumentPack('2024-01-15'),
-            createTestEntry({ date: '2025-06-01', tags: ['Checkride'] }),
+            createTestEntry({
+              date: '2025-06-01',
+              tags: ['Checkride'],
+              flightTime: instrumentTime('simulatedInstrument', 1),
+            }),
             instrumentPack('2025-11-10'),
           ],
           new Date(2026, 2, 1)
