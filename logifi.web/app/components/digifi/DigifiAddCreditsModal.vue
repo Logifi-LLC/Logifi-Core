@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import ProductSwitcher from '~/components/ProductSwitcher.vue'
 import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import { ref, computed, watch, onUnmounted, onMounted } from 'vue'
 import type { PaymentMethod } from '~/utils/creditsPricing'
 import { useDigifiCredits } from '~/composables/useDigifiCredits'
 import { useIapPurchase } from '~/composables/useIapPurchase'
 import { useTheme } from '~/composables/useTheme'
-import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { canUseWebPayments } from '~/utils/platform'
 import {
   IAP_ALREADY_GRANTED_MESSAGE,
@@ -268,11 +266,14 @@ async function proceedToIapPurchase(productId: string) {
           </button>
         </div>
 
+<<<<<<< HEAD
         <!-- Hidden once a payment starts, so nobody leaves halfway through it. -->
         <div v-if="step === 'form' && !isNative" class="flex justify-center px-6 pt-5">
           <ProductSwitcher active-product="digifi" :is-dark="isDarkMode" @click="emit('close')" />
         </div>
 
+=======
+>>>>>>> 31b96768 (Limit ProductSwitcher to marketing landing pages only)
         <div v-if="step === 'success'" class="p-10 text-center space-y-3">
           <Icon name="ri:checkbox-circle-fill" class="mx-auto text-green-500" size="48" />
           <p :class="['text-lg font-semibold font-quicksand', isDarkMode ? 'text-white' : 'text-gray-900']">
