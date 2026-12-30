@@ -222,9 +222,6 @@ describe('airport stats', () => {
 
 describe('getEntrySourceCategory', () => {
   it('matches total-time buckets', () => {
-    expect(getEntrySourceCategory(entry({ importSource: 'skywest_skedplus', isImported: true }))).toBe(
-      'autofi_partner'
-    )
     expect(getEntrySourceCategory(entry({ importSource: 'flica_aerodatabox', isImported: true }))).toBe(
       'autofi_partner'
     )

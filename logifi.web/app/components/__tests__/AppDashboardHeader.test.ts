@@ -61,7 +61,7 @@ describe('AppDashboardHeader', () => {
     expect(wrapper.get('[aria-label="Flight map"]').attributes('aria-current')).toBe('page')
   })
 
-  it('uses identical 44px circles with a soft-tint profile button', () => {
+  it('uses identical 44px circles with a solid primary send button', () => {
     const wrapper = mountHeader({ isDarkMode: true, activeNav: 'flight-map' })
     const globe = wrapper.get('[aria-label="Flight map"]')
     const send = wrapper.get('[aria-label="Profile & Settings"]')
@@ -71,18 +71,10 @@ describe('AppDashboardHeader', () => {
     expect(globe.classes()).not.toContain('rounded-lg')
     expect(report.classes()).toEqual(expect.arrayContaining(['h-11', 'w-11', 'rounded-full', 'bg-gray-800']))
     expect(send.classes()).toEqual(
-      expect.arrayContaining([
-        'h-11',
-        'w-11',
-        'rounded-full',
-        'border',
-        'bg-blue-600/20',
-        'text-blue-400',
-        'border-blue-500/30',
-      ])
+      expect.arrayContaining(['h-11', 'w-11', 'rounded-full', 'bg-blue-600', 'text-white'])
     )
-    expect(send.classes()).not.toContain('bg-blue-600')
-    expect(send.classes()).not.toContain('text-white')
+    expect(send.classes()).not.toContain('shadow-sm')
+    expect(send.classes()).not.toContain('border')
     expect(feedback.classes()).toEqual(expect.arrayContaining(['h-11']))
     expect(feedback.classes()).not.toContain('mr-2')
     expect(wrapper.get('[data-testid="header-trailing-nav"]').classes()).toContain('gap-2')
@@ -95,15 +87,7 @@ describe('AppDashboardHeader', () => {
     const send = wrapper.get('[aria-label="Profile & Settings"]')
     expect(globe.classes()).toEqual(expect.arrayContaining(['h-11', 'w-11', 'rounded-full', 'bg-gray-100']))
     expect(report.classes()).toEqual(expect.arrayContaining(['h-11', 'w-11', 'rounded-full', 'bg-gray-100']))
-    expect(send.classes()).toEqual(
-      expect.arrayContaining([
-        'border',
-        'bg-blue-50',
-        'text-blue-700',
-        'border-blue-200',
-        'hover:bg-blue-100',
-      ])
-    )
+    expect(send.classes()).toContain('bg-blue-600')
   })
 
   it('brightens the selected globe one gray step in light mode', () => {
