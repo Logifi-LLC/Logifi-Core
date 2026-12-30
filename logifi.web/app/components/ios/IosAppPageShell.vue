@@ -66,7 +66,7 @@ function onBack() {
         </div>
 
         <h1 class="min-w-0 flex-1 truncate px-2 text-center text-base font-semibold">
-          {{ title }}
+          <slot name="title">{{ title }}</slot>
         </h1>
 
         <div class="flex w-20 shrink-0 justify-end">

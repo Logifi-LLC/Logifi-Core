@@ -1,7 +1,11 @@
 <template>
   <!-- Force light theme on landing but use dark cockpit palette -->
   <div class="min-h-screen bg-[#0a0e1a] font-quicksand text-gray-100 overflow-x-hidden dark:bg-[#0a0e1a] dark:text-gray-100">
-    <MarketingHeader active-page="digifi" logo-href="/" @open-auth="openAuth" />
+    <DigifiHeader
+      :signed-in="isAuthenticated"
+      @sign-in="openAuth('signin')"
+      @start="handleStartScanning"
+    />
 
     <!-- Main content wrapper with relative positioning for absolute planes -->
     <div class="relative">
@@ -72,7 +76,6 @@
         
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
           <div class="flex flex-col items-center gap-4 mb-8">
-            <ProductSwitcher active-product="digifi" />
             <div class="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#3a1d0c] border border-orange-800/40 text-[#fdba74] text-xs font-semibold">
               First 10 pages free
             </div>
@@ -83,32 +86,22 @@
           </h1>
           
           <p class="max-w-2xl mx-auto text-xl text-gray-300 mb-6 leading-relaxed">
-            Photograph your logbook pages. Digifi transcribes them for you to review and send to Logifi or LogTen.
+            Photograph your logbook pages. Digifi transcribes them for you to review and send to the logbook you already use.
           </p>
 
-          <div class="flex items-center justify-center gap-8 mb-12" aria-hidden="true">
-            <div class="flex flex-col items-center gap-2">
-              <img
-                src="/images/logifi-app-icon.webp"
-                alt=""
-                width="64"
-                height="64"
-                class="h-16 w-16 rounded-[22%] border border-gray-500 object-cover"
-              />
-              <span class="text-base font-semibold text-gray-100">Logifi</span>
-            </div>
-            <div class="flex flex-col items-center gap-2">
-              <img
-                src="/images/logten-app-icon.webp"
-                alt=""
-                width="64"
-                height="64"
-                class="h-16 w-16 rounded-[22%] border border-gray-700/70 object-cover"
-              />
-              <span class="text-base font-semibold text-gray-100">LogTen</span>
-            </div>
-          </div>
-          
+          <ul
+            class="mb-12 flex flex-wrap items-center justify-center gap-2"
+            aria-label="Logbooks Digifi works with"
+          >
+            <li
+              v-for="logbook in logbooks"
+              :key="logbook"
+              class="rounded-lg border border-gray-700 bg-[#141a28] px-4 py-2 text-base font-semibold text-gray-100"
+            >
+              {{ logbook }}
+            </li>
+          </ul>
+
           <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
             <button 
               @click="handleStartScanning"
@@ -126,10 +119,10 @@
         </div>
       </section>
 
-      <MarketingDigifiCostComparison />
+      <MarketingDigifiCostComparison id="pricing" class="scroll-mt-20" />
 
       <!-- How it Works -->
-      <section class="relative py-20 lg:py-28 overflow-hidden bg-[#0a0e1a]">
+      <section id="how-it-works" class="relative scroll-mt-20 py-20 lg:py-28 overflow-hidden bg-[#0a0e1a]">
         <!-- Subtle diagonal lines pattern (orange theme) -->
         <div class="absolute inset-0 z-0 opacity-[0.02]" style="background-image: repeating-linear-gradient(45deg, transparent, transparent 35px, rgba(251, 146, 60, 0.3) 35px, rgba(251, 146, 60, 0.3) 36px);"></div>
         
@@ -167,20 +160,20 @@
               <div class="w-10 h-10 bg-[#431407] rounded-lg flex items-center justify-center text-orange-400 mb-4 font-bold text-xl">
                 3
               </div>
-              <h3 class="text-xl font-bold text-gray-100 mb-3">Review & Import</h3>
+              <h3 class="text-xl font-bold text-gray-100 mb-3">Review & Send</h3>
               <p class="text-[#9ca3af] leading-relaxed">
-                Check every cell before importing to your digital logbook or exporting.
+                Check every cell, then send the flights to your logbook.
               </p>
             </div>
           </div>
           <p class="mt-10 text-center text-lg text-gray-400">
             Credits are 10 pages free, then $0.50 per page.
-            <NuxtLink to="/pricing" class="font-bold text-blue-400 hover:text-blue-300 transition-colors">See Pricing</NuxtLink>.
+            <NuxtLink to="/pricing" class="font-bold text-orange-300 hover:text-orange-200 transition-colors">See Pricing</NuxtLink>.
           </p>
         </div>
       </section>
 
-      <section class="relative bg-[#0a0e1a] py-16 lg:py-20">
+      <section id="questions" class="relative scroll-mt-20 bg-[#0a0e1a] py-16 lg:py-20">
         <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 class="text-2xl font-bold text-gray-100">Common questions</h2>
           <div class="mt-6 border-y border-gray-800">
@@ -206,7 +199,7 @@
         </div>
       </section>
 
-      <MarketingFooter />
+      <DigifiFooter />
     </main>
     </div>
 
@@ -214,6 +207,7 @@
       <AuthModal 
         v-if="showAuth" 
         :initial-tab="authTab"
+        brand="digifi"
         @close="showAuth = false" 
         @success="handleAuthSuccess"
       />
@@ -225,9 +219,8 @@
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
 import MarketingDigifiCostComparison from '~/components/MarketingDigifiCostComparison.vue'
-import MarketingFooter from '~/components/MarketingFooter.vue'
-import MarketingHeader from '~/components/MarketingHeader.vue'
-import ProductSwitcher from '~/components/ProductSwitcher.vue'
+import DigifiFooter from '~/components/digifi/DigifiFooter.vue'
+import DigifiHeader from '~/components/digifi/DigifiHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { isIosApp } from '~/utils/platform'
 import { resolveDigifiAppRoute } from '~/utils/digifiMobileReview'
@@ -236,6 +229,7 @@ import { serializeJsonLd } from '../../shared/marketingPages'
 import { MARKETING_SHELL_SEO, shellPageStructuredData } from '../../shared/publicSeo'
 
 const digifiFaq = DIGIFI_PAGE_FAQ
+const logbooks = ['LogTen', 'ForeFlight', 'MyFlightbook', 'Logifi']
 
 const { theme, isDark, applyDocumentTheme } = useTheme()
 

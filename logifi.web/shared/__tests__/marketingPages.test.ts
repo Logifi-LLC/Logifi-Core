@@ -319,7 +319,7 @@ describe('marketing copy pages', () => {
       [
         '/digifi',
         'app/pages/digifi.vue',
-        'Photograph your logbook pages. Digifi transcribes them for you to review and send to Logifi or LogTen.',
+        'Photograph your logbook pages. Digifi transcribes them for you to review and send to the logbook you already use.',
       ],
       ['/digifi', 'app/pages/digifi.vue', 'Digifi extracts flight entries from the photos.'],
       ['/digifi', 'app/components/MarketingDigifiCostComparison.vue', 'What it costs to digitize a paper logbook'],
