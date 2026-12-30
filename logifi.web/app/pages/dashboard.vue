@@ -7204,6 +7204,7 @@ import {
   writeMetaFromRow,
 } from '../utils/inlineEditVersionGuard'
 import { apiFetch } from '../utils/apiFetch'
+import { fetchRouteLocationClassifications } from '../utils/routeLocationClassificationFetch'
 import { useSyncQueue } from '../composables/useSyncQueue'
 import { useExport } from '../composables/useExport'
 import { useLogbookFullBackup } from '../composables/useLogbookFullBackup'
@@ -19959,8 +19960,6 @@ const catalogTags = computed(() => {
 
 // Classify route tokens (navaid vs airport) for catalog and filtering
 watchEffect(() => {
-  if (isCapacitorNative()) return
-
   const routeTokens = new Set<string>()
   logEntries.value
     .filter((entry) => inferLogbookType(entry) === activeLogbook.value)
@@ -19972,25 +19971,14 @@ watchEffect(() => {
   if (uncached.length === 0) return
 
   void (async () => {
-    for (let i = 0; i < uncached.length; i += 100) {
-      const chunk = uncached.slice(i, i + 100)
-      try {
-        const response = await $fetch<{
-          success: boolean
-          results?: Record<string, 'airport' | 'navaid' | 'unknown'>
-        }>('/api/classify-locations', {
-          method: 'POST',
-          body: { codes: chunk }
-        })
-        if (response.success && response.results) {
-          locationClassificationCache.value = {
-            ...locationClassificationCache.value,
-            ...response.results
-          }
-        }
-      } catch (error) {
-        console.warn('Failed to classify route locations:', error)
+    try {
+      const results = await fetchRouteLocationClassifications(uncached)
+      locationClassificationCache.value = {
+        ...locationClassificationCache.value,
+        ...results
       }
+    } catch (error) {
+      console.warn('Failed to classify route locations:', error)
     }
   })()
 })
