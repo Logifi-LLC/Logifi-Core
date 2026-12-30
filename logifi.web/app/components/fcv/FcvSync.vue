@@ -45,19 +45,10 @@ import {
 } from '../../../shared/flicaCrewName'
 import { applyCatalogFamilyToFcvPreview } from '../../../shared/aircraftTailIndex'
 import { OOOI_FIELD_ORDER } from '~/utils/logbookTypes'
-import { formatClockHours, hasBlockClock } from '~/utils/timeDisplay'
 import { localCalendarYmd, normalizeCalendarYmd } from '../../../shared/localCalendarDate'
 import { computeAirlineNight } from '../../../shared/airlineNight'
 import { lookupAirportLocal } from '../../../shared/airportLookup'
 import { getAirportIanaTimezone } from '../../../shared/airportTimezone'
-import type { AutofiScheduleSource } from '../../../shared/autofiAffiliation'
-import { isAutofiScheduleImportSource } from '../../../shared/autofiImportSource'
-import {
-  fetchSkyWestSkedPlusCsv,
-  openSkyWestLogin,
-  skyWestNativeAvailable,
-  clearSkyWestDeviceSession,
-} from '~/composables/useSkyWestSkedPlus'
 
 /** Must match dashboard theme; avoid `dark:` here so OS dark mode does not fight white settings cards. */
 const props = withDefaults(
@@ -91,10 +82,6 @@ const props = withDefaults(
     airlineCode?: string
     /** Hide the section title. Connect and disconnect controls stay. */
     bare?: boolean
-    /** FLICA (default) or SkyWest SkedPlus+ CSV Autofi. */
-    scheduleSource?: AutofiScheduleSource
-    /** Pilot profile display name for SkyWest PIC/SIC matching. */
-    pilotDisplayName?: string
     /** Check status and emit it, without rendering the connect form. */
     headless?: boolean
     /** Parent already knows this airline is connected. Skip the signed-out form while status loads. */
@@ -112,8 +99,6 @@ const props = withDefaults(
     bare: false,
     headless: false,
     knownConnected: false,
-    scheduleSource: 'flica',
-    pilotDisplayName: '',
   }
 )
 const emit = defineEmits<{
@@ -189,9 +174,6 @@ const pendingSyncCount = computed(() => Math.max(0, props.pendingSyncCount ?? 0)
 const connected = ref<boolean>(Boolean(props.knownConnected))
 const flicaUsername = ref<string | null>(null)
 const connectingFlica = ref(false)
-const connectingSkyWest = ref(false)
-const skywestManualCsv = ref('')
-const skywestCsvFileInput = ref<HTMLInputElement | null>(null)
 const flicaUserIdInput = ref('')
 const flicaPasswordInput = ref('')
 const flicaCarriers = listSelectableFlicaCarriers()
@@ -209,9 +191,6 @@ const loadingSinceLast = ref(false)
 const loadingImport = ref(false)
 const syncingLogbook = ref(false)
 const error = ref<string | null>(null)
-
-const isSkywestMode = computed(() => props.scheduleSource === 'skywest')
-const skywestNativeIos = computed(() => skyWestNativeAvailable())
 
 const showOfflineAutofiHint = computed(
   () => !isOnline.value && isAuthenticated.value && !connected.value
@@ -574,15 +553,6 @@ async function checkStatus() {
   loadingStatus.value = true
   error.value = null
   try {
-    if (isSkywestMode.value) {
-      const skywest = await apiFetch<{ connected: boolean }>('/api/skywest/status', {
-        headers: authHeaders(),
-      })
-      connected.value = !!skywest.connected
-      flicaUsername.value = null
-      publishStatus()
-      return
-    }
     await refreshSavedAffiliations()
     if (!airlinePinnedByUser.value) {
       await loadPreferredAirline()
@@ -614,66 +584,6 @@ watch(
     if (v !== connected.value) void checkStatus()
   }
 )
-
-async function connectSkyWest() {
-  if (!isAuthenticated.value || connectingSkyWest.value || !isOnline.value) return
-  connectingSkyWest.value = true
-  error.value = null
-  try {
-    if (skywestNativeIos.value) {
-      const loggedIn = await openSkyWestLogin()
-      if (!loggedIn) {
-        error.value = 'Sign in to Sked+, then tap Done.'
-        return
-      }
-    }
-    await apiFetch<{ success: boolean; connected: boolean }>('/api/skywest/connect', {
-      method: 'POST',
-      headers: authHeaders(),
-    })
-    connected.value = true
-    emit('connection-changed', { connected: true })
-  } catch (e) {
-    connected.value = false
-    error.value = messageFromFlicaApiError(e, 'Failed to connect Sked+')
-  } finally {
-    connectingSkyWest.value = false
-    publishStatus()
-  }
-}
-
-async function disconnectSkyWest() {
-  if (!isAuthenticated.value || disconnecting.value) return
-  disconnecting.value = true
-  error.value = null
-  try {
-    await apiFetch<{ success: boolean }>('/api/skywest/disconnect', {
-      method: 'POST',
-      headers: authHeaders(),
-    })
-    await clearSkyWestDeviceSession()
-    connected.value = false
-    resetPreviewImportState()
-    emit('connection-changed', { connected: false })
-    publishStatus()
-  } catch (e) {
-    error.value = messageFromFlicaApiError(e, 'Failed to disconnect Sked+')
-  } finally {
-    disconnecting.value = false
-  }
-}
-
-function onSkywestCsvFileChange(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  const reader = new FileReader()
-  reader.onload = () => {
-    skywestManualCsv.value = typeof reader.result === 'string' ? reader.result : ''
-  }
-  reader.readAsText(file)
-  input.value = ''
-}
 
 async function connectFlica() {
   if (!isAuthenticated.value || connectingFlica.value || !isOnline.value) return
@@ -1012,8 +922,8 @@ function heuristicMatchForIndex(index: number): HeuristicMatchInfo | null {
 
 function existingEntrySourceLabel(match: HeuristicMatchInfo): string {
   if (!match.isImported) return 'Manual entry'
+  if (match.importSource === 'fc_view') return 'Previously imported entry'
   if (match.importSource === 'flica_aerodatabox') return 'Previously imported schedule entry'
-  if (isAutofiScheduleImportSource(match.importSource)) return 'Previously imported Autofi entry'
   return 'Imported entry'
 }
 
@@ -1041,34 +951,9 @@ function canLinkHeuristicMatch(match: HeuristicMatchInfo | null): boolean {
   return !!match && !match.isImported
 }
 
-async function loadSkywestPreviewFromCsv(csv: string) {
-  const data = await apiFetch<{
-    success: boolean
-    flights: FcvMappedEntry[]
-    count: number
-    duplicateFcvFlightIds?: string[]
-    duplicateIndices?: number[]
-    alreadyImportedIndices?: number[]
-    heuristicDuplicateIndices?: number[]
-    alreadyImportedFcvFlightIds?: string[]
-    heuristicMatches?: HeuristicMatchInfo[]
-  }>('/api/airline-sync/parse-skedplus', {
-    method: 'POST',
-    headers: {
-      ...authHeaders(),
-      'Content-Type': 'application/json',
-    },
-    body: {
-      csv,
-      pilotFullName: props.pilotDisplayName?.trim() || undefined,
-    },
-  })
-  return data
-}
-
 async function fetchFlights() {
   if (!isAuthenticated.value) return
-  if (!connected.value && !isSkywestMode.value) {
+  if (!connected.value) {
     error.value = 'Connect FLICA first.'
     return
   }
@@ -1077,45 +962,6 @@ async function fetchFlights() {
   previewFlights.value = []
   sinceLastEntryOmittedAlreadyImported.value = 0
   try {
-    if (isSkywestMode.value) {
-      let csv = skywestManualCsv.value.trim()
-      if (!csv && skywestNativeIos.value) {
-        csv = (await fetchSkyWestSkedPlusCsv()) ?? ''
-      }
-      if (!csv) {
-        error.value =
-          'Choose a Sked+ CSV (HH:MM).'
-        return
-      }
-      const data = await loadSkywestPreviewFromCsv(csv)
-      if (data?.success && Array.isArray(data.flights)) {
-        fetchWarning.value = null
-        includeDuplicatesInImport.value = false
-        includeAlreadyImportedInImport.value = false
-        heuristicDuplicateIndices.value = new Set()
-        alreadyImportedIndices.value = new Set(data.alreadyImportedIndices ?? [])
-        heuristicMatches.value = data.heuristicMatches ?? []
-        flightRowActions.value = {}
-        selectedFcvFlightIds.value = new Set()
-        let flightsForPreview = applyCatalogFamilyToFcvPreview(
-          data.flights,
-          props.tailCatalogFamilyByTail
-        )
-        previewFlights.value = flightsForPreview
-        const dup: FcvDupCheckResponse = {
-          duplicateFcvFlightIds: data.duplicateFcvFlightIds ?? [],
-          duplicateIndices: data.duplicateIndices ?? [],
-          alreadyImportedIndices: data.alreadyImportedIndices ?? [],
-          heuristicDuplicateIndices: data.heuristicDuplicateIndices ?? [],
-          alreadyImportedFcvFlightIds: data.alreadyImportedFcvFlightIds ?? [],
-          heuristicMatches: data.heuristicMatches ?? [],
-        }
-        applyDupCheckToState(dup)
-        initSelectionFromPreview()
-        showPreviewModal.value = true
-      }
-      return
-    }
     const data = await apiFetch<{
       success: boolean
       flights: FcvMappedEntry[]
@@ -1502,12 +1348,10 @@ const isFetchOnly = computed(() => props.mode === 'fetch')
 const isCompactFetch = computed(() => props.compact && isFetchOnly.value)
 /** Show credentials form whenever FLICA is not connected (including fetch panel). */
 const showConnectCta = computed(() => !loadingStatus.value && !connected.value)
-const showFetchControls = computed(
-  () => !isConnectOnly.value && (connected.value || isSkywestMode.value)
-)
+const showFetchControls = computed(() => !isConnectOnly.value && connected.value)
 const showConnectManage = computed(() => isConnectOnly.value && connected.value)
 const showAirlinePicker = computed(
-  () => !isSkywestMode.value && !loadingStatus.value && flicaCarriers.length > 1
+  () => !loadingStatus.value && flicaCarriers.length > 1
 )
 const showFetchNeedsConnection = computed(() => false)
 
@@ -1520,34 +1364,9 @@ const totalTime = computed(() => {
   return t
 })
 
-const totalTimeUsesClockDisplay = computed(() => {
-  const flights = flightsToImport.value
-  if (flights.length === 0) return false
-  return flights.every((f) => previewRowUsesClockDuration(f))
-})
-
-const totalTimeLabel = computed(() => {
-  if (totalTime.value <= 0) return ''
-  if (totalTimeUsesClockDisplay.value) return formatClockHours(totalTime.value)
-  return `${totalTime.value.toFixed(1)}h`
-})
-
-function previewBlockMinutes(f: FcvMappedEntry): number | null {
-  const meta = f.import_metadata as { airline_leg_raw?: { block_minutes?: number } } | undefined
-  const raw = meta?.airline_leg_raw?.block_minutes
-  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw
-  return null
-}
-
-function previewRowUsesClockDuration(f: FcvMappedEntry): boolean {
-  if (previewBlockMinutes(f) != null) return true
-  return hasBlockClock(f)
-}
-
 function formatBlockHours(f: FcvMappedEntry): string {
   const ft = f.flight_time as { total?: number }
   if (typeof ft?.total !== 'number' || !Number.isFinite(ft.total)) return ''
-  if (previewRowUsesClockDuration(f)) return formatClockHours(ft.total)
   const n = Math.round(ft.total * 100) / 100
   return `${n}h`
 }
@@ -1577,12 +1396,6 @@ function formatOooiPreview(f: FcvMappedEntry): string {
     if (d.length !== 4) return ''
     return `${d.slice(0, 2)}:${d.slice(2, 4)}`
   }
-  const out = toDisp(o.out)
-  const off = toDisp(o.off)
-  const on = toDisp(o.on)
-  const inn = toDisp(o.in)
-  if (out && off && on && inn) return `OOOI ${[out, off, on, inn].join(' · ')}`
-  if (out && inn && !off && !on) return `OUT ${out} · IN ${inn}`
   const parts = OOOI_FIELD_ORDER.map((key) => toDisp(o[key])).filter(Boolean)
   return parts.length ? `OOOI ${parts.join(' · ')}` : ''
 }
@@ -1792,24 +1605,6 @@ const previewModalOverlayClass = computed(() =>
         Checking connection…
       </p>
     </template>
-    <template v-else-if="showConnectCta && isSkywestMode">
-      <p :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
-        {{
-          skywestNativeIos
-            ? 'Sign in to Sked+ on this device.'
-            : 'Upload a Sked+ CSV (HH:MM) when fetching flights.'
-        }}
-      </p>
-      <button
-        type="button"
-        :class="[btnConnectFcvClass, 'min-h-[44px]']"
-        :disabled="!isAuthenticated || connectingSkyWest || !isOnline"
-        @click="connectSkyWest"
-      >
-        <Icon name="ri:link" size="18" class="shrink-0" />
-        {{ connectingSkyWest ? 'Connecting…' : 'Connect Sked+' }}
-      </button>
-    </template>
     <template v-else-if="showConnectCta">
       <p :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
         {{ AUTOFI_BETA_LINE }} Connect FLICA to import flights.
@@ -1884,7 +1679,7 @@ const previewModalOverlayClass = computed(() =>
     </template>
     <template v-else-if="showFetchControls && !(compact && showPreviewModal)">
       <p
-        v-if="!isCompactFetch && !isSkywestMode"
+        v-if="!isCompactFetch"
         :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']"
       >
         Choose a date range and fetch flights from FLICA to preview before importing.
@@ -1892,53 +1687,17 @@ const previewModalOverlayClass = computed(() =>
           Connected as {{ flicaUsername }}.
         </span>
       </p>
-      <p
-        v-else-if="!isCompactFetch && isSkywestMode"
-        :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']"
-      >
-        Upload a Sked+ CSV (HH:MM) to preview before importing.
-      </p>
-      <div v-if="isSkywestMode" class="max-w-md space-y-2">
-        <label
-          :class="[
-            'block text-sm font-medium',
-            isDarkMode ? 'text-gray-300' : 'text-gray-700',
-          ]"
-        >
-          <span class="mb-1 block">Sked+ CSV (HH:MM)</span>
-          <input
-            ref="skywestCsvFileInput"
-            type="file"
-            accept=".csv,text/csv"
-            class="sr-only"
-            @change="onSkywestCsvFileChange"
-          />
-          <button
-            type="button"
-            :class="[btnOutlineClass, 'min-h-[44px] w-full']"
-            @click="skywestCsvFileInput?.click()"
-          >
-            {{ skywestManualCsv ? 'CSV selected' : 'Choose CSV file' }}
-          </button>
-        </label>
-        <textarea
-          v-model="skywestManualCsv"
-          rows="3"
-          placeholder="Paste Sked+ CSV"
-          :class="connectInputClass"
-        />
-      </div>
       <div class="space-y-4">
         <template v-if="isCompactFetch">
           <button
             type="button"
             :class="[btnConnectFcvClass, 'w-full']"
             :disabled="loadingFetch || loadingSinceLast || syncingLogbook"
-            @click="isSkywestMode ? fetchFlights() : fetchSinceLastEntry()"
+            @click="fetchSinceLastEntry"
           >
             <Icon name="ri:download-cloud-2-line" size="18" />
             {{
-              loadingSinceLast || (isSkywestMode && loadingFetch)
+              loadingSinceLast
                 ? syncingLogbook
                   ? 'Syncing logbook…'
                   : 'Loading flights…'
@@ -1946,7 +1705,6 @@ const previewModalOverlayClass = computed(() =>
             }}
           </button>
           <button
-            v-if="!isSkywestMode"
             type="button"
             :class="[
               'w-full text-sm font-medium font-quicksand text-left transition-colors',
@@ -1957,7 +1715,7 @@ const previewModalOverlayClass = computed(() =>
             {{ showAdvancedDateRange ? 'Hide date range options' : 'Choose date range…' }}
           </button>
         </template>
-        <div v-if="!isSkywestMode && (!isCompactFetch || showAdvancedDateRange)" class="space-y-4">
+        <div v-if="!isCompactFetch || showAdvancedDateRange" class="space-y-4">
           <div
             v-if="isCompactFetch"
             :class="['rounded-xl border p-4 space-y-4', isDarkMode ? 'border-gray-700 bg-gray-800/40' : 'border-gray-200 bg-gray-50']"
@@ -2103,7 +1861,6 @@ const previewModalOverlayClass = computed(() =>
             }}
           </button>
           <button
-            v-if="!isSkywestMode"
             type="button"
             :class="btnConnectFcvClass"
             :disabled="loadingFetch || loadingSinceLast || syncingLogbook"
@@ -2121,16 +1878,6 @@ const previewModalOverlayClass = computed(() =>
         </div>
         <div v-if="!isCompactFetch" class="flex flex-wrap items-center gap-3 pt-1">
           <button
-            v-if="isSkywestMode"
-            type="button"
-            :class="btnOutlineClass"
-            :disabled="disconnecting"
-            @click="disconnectSkyWest"
-          >
-            {{ disconnecting ? 'Disconnecting…' : 'Disconnect Sked+' }}
-          </button>
-          <button
-            v-else
             type="button"
             :class="btnOutlineClass"
             :disabled="disconnecting"
@@ -2140,19 +1887,6 @@ const previewModalOverlayClass = computed(() =>
           </button>
         </div>
       </div>
-    </template>
-    <template v-else-if="showConnectManage && isSkywestMode">
-      <p v-if="!bare" :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
-        Sked+ is connected.
-      </p>
-      <button
-        type="button"
-        :class="[btnOutlineClass, 'min-h-[44px]']"
-        :disabled="disconnecting"
-        @click="disconnectSkyWest"
-      >
-        {{ disconnecting ? 'Disconnecting…' : 'Disconnect Sked+' }}
-      </button>
     </template>
     <template v-else-if="showConnectManage">
       <p v-if="!bare" :class="['text-sm mb-4', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
@@ -2806,7 +2540,7 @@ const previewModalOverlayClass = computed(() =>
               <span class="font-medium" :class="isDarkMode ? 'text-gray-200' : 'text-gray-800'">
                 {{ importCount }} of {{ previewFlights.length }} flight(s)
               </span>
-              <span v-if="totalTimeLabel">, {{ totalTimeLabel }}</span>
+              <span v-if="totalTime > 0">, {{ totalTime.toFixed(1) }}h</span>
             </p>
             <p
               v-if="alreadyImportedCount > 0"
