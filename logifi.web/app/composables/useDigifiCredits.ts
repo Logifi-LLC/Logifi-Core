@@ -6,7 +6,6 @@ import {
   minPagesForMethod,
   rateDollarsForMethod,
 } from '~/utils/creditsPricing'
-import { WELCOME_CREDITS } from '../../shared/creditsWelcome'
 import { useAuth } from '~/composables/useAuth'
 import { apiFetch } from '~/utils/apiFetch'
 
@@ -268,23 +267,11 @@ export function useDigifiCredits() {
     return '—'
   })
 
-  const hasPurchasedCredits = computed(() =>
-    transactions.value.some((tx) => tx.type === 'purchase')
-  )
-
-  const showWelcomeCreditsHint = computed(() => {
-    if (typeof credits.value !== 'number' || loading.value) return false
-    if (hasPurchasedCredits.value) return false
-    return credits.value <= WELCOME_CREDITS
-  })
-
   return {
     credits,
     transactions,
     transactionsLoading,
     displayCredits,
-    hasPurchasedCredits,
-    showWelcomeCreditsHint,
     loading,
     error,
     stripePaymentsAvailable,
