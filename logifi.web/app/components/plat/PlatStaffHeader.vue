@@ -1,6 +1,6 @@
 <template>
   <header
-    class="border-b"
+    class="border-b pt-[env(safe-area-inset-top)]"
     :class="isDarkMode ? 'border-white/10 bg-gray-950' : 'border-gray-200 bg-gray-50'"
   >
     <div class="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6">
