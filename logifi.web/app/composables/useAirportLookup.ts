@@ -1,13 +1,21 @@
 import { lookupAirportLocalAsync, type AirportInfo } from '../../shared/airportLookup'
-import { isCapacitorNative } from '~/composables/useCapacitorPlatform'
+import { apiFetch } from '~/utils/apiFetch'
 
 export type { AirportInfo }
+
+export type LookupAirportOptions = {
+  /** When false, only bundled catalog + persistent cache are used (import / bulk paths). */
+  allowNetwork?: boolean
+}
 
 const AIRPORT_CACHE_KEY = 'logifi://airport-cache'
 const CACHE_EXPIRY_DAYS = 30
 
 /** In-memory cache so import does not JSON.parse localStorage per code. */
 const memoryCache = new Map<string, AirportInfo>()
+
+/** Codes the server did not resolve this session — avoid repeat API calls. */
+const sessionNotFoundCodes = new Set<string>()
 
 function normalizeAirportCode(code: string): string {
   return code.trim().toUpperCase().replace(/\s+/g, '')
@@ -62,7 +70,10 @@ export const useAirportLookup = () => {
     }
   }
 
-  const lookupAirport = async (code: string): Promise<AirportInfo | null> => {
+  const lookupAirport = async (
+    code: string,
+    options?: LookupAirportOptions
+  ): Promise<AirportInfo | null> => {
     if (!code || code.trim().length === 0) {
       return null
     }
@@ -78,6 +89,10 @@ export const useAirportLookup = () => {
       return cached
     }
 
+    if (sessionNotFoundCodes.has(normalizedCode)) {
+      return null
+    }
+
     let local: AirportInfo | null = null
     try {
       local = await lookupAirportLocalAsync(normalizedCode)
@@ -89,22 +104,24 @@ export const useAirportLookup = () => {
       return local
     }
 
-    if (isCapacitorNative()) {
+    const allowNetwork = options?.allowNetwork !== false
+    if (!allowNetwork) {
       return null
     }
 
     try {
-      const response = await $fetch<{ success: boolean; data?: AirportInfo; error?: string }>(
+      const response = await apiFetch<{ success: boolean; data?: AirportInfo; error?: string }>(
         `/api/lookup-airport?code=${encodeURIComponent(normalizedCode)}`
       )
 
       if (response.success && response.data) {
         setCachedAirport(normalizedCode, response.data)
         return response.data
-      } else if (response.error) {
-        if (!response.error.includes('Invalid airport code format')) {
-          console.error('Airport API error:', response.error)
-        }
+      }
+      if (response.error === 'Airport not found') {
+        sessionNotFoundCodes.add(normalizedCode)
+      } else if (response.error && !response.error.includes('Invalid airport code format')) {
+        console.error('Airport API error:', response.error)
       }
     } catch (error) {
       console.error('Airport lookup API call failed:', error)
@@ -121,4 +138,5 @@ export const useAirportLookup = () => {
 /** Test helper: clear in-memory airport cache between tests. */
 export function __resetAirportLookupMemoryCacheForTests(): void {
   memoryCache.clear()
+  sessionNotFoundCodes.clear()
 }
