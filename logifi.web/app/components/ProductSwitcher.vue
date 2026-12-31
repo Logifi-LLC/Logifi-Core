@@ -1,5 +1,6 @@
 <template>
   <div
+    v-if="!isNative"
     class="inline-flex w-full max-w-md sm:w-auto sm:max-w-none rounded-xl border shadow-sm overflow-hidden font-quicksand"
     :class="borderClass"
     role="group"
