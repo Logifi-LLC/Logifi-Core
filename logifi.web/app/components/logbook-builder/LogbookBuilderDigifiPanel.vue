@@ -23,6 +23,7 @@ import {
   primePageCornerCapture,
   processCaptureWithPageCorners,
 } from '~/composables/usePageCornerCapture'
+import { normalizePageDetectSide } from '~/utils/pageCornerSide'
 
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
@@ -411,7 +412,10 @@ async function ingestLocalImageFiles(pageSide: DigifiPageSide, files: File[]) {
   const assignments = assignDigifiPageFiles(images, layout.value, pageSide)
   for (const item of assignments) {
     primePageCornerCapture()
-    const { file: processed, pageCropped } = await processCaptureWithPageCorners(item.file)
+    const { file: processed, pageCropped } = await processCaptureWithPageCorners(
+      item.file,
+      normalizePageDetectSide(item.pageSide)
+    )
     await processFile(processed, item.pageSide, { pageCropped })
   }
 }

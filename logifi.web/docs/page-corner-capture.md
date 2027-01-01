@@ -27,3 +27,4 @@ In development: `/dev/page-corner-harness` (synthetic page only).
 - Web Worker + downscaled frame (~1280 px edge).
 - 4s timeout; silent fallback to the original file.
 - Review step: cropped preview, corner adjust, or original photo.
+- **Spread / side:** capture flows pass `left` or `right` so the inner edge follows the binding gutter (darkest band in the middle 30–70% of the frame). Wide spreads split at the gutter; low gutter confidence biases the inner edge outward ~2.5% of width so columns near the fold are kept. Desktop uploads without a side use plain detection.

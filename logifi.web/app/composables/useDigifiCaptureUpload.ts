@@ -5,6 +5,7 @@ import {
   primePageCornerCapture,
   processCaptureWithPageCorners,
 } from '~/composables/usePageCornerCapture'
+import { normalizePageDetectSide } from '~/utils/pageCornerSide'
 
 interface SessionStatusResponse {
   ok: true
@@ -112,7 +113,10 @@ export function useDigifiCaptureUpload(token: Ref<string>) {
     const sideLabel = pageSide === 'left' ? 'Left page' : 'Right page'
 
     try {
-      const { file: croppedFile, pageCropped } = await processCaptureWithPageCorners(file)
+      const { file: croppedFile, pageCropped } = await processCaptureWithPageCorners(
+        file,
+        normalizePageDetectSide(pageSide)
+      )
       const optimized = await optimizePhoto(croppedFile)
       const previous = lastPreviewBySide.value[pageSide]
       if (previous) URL.revokeObjectURL(previous)

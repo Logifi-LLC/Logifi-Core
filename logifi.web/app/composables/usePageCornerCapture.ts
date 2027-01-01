@@ -6,6 +6,7 @@ import {
 import { canvasToJpegFile, warpPageToCanvas } from '~/utils/pageCornerWarp'
 import { primeOpenCvLoad } from '~/composables/useOpenCvLoader'
 import type { OrderedPageCorners } from '~/utils/pageCorners'
+import type { PageDetectSide } from '~/utils/pageCornerSide'
 
 export const CAPTURE_JPEG_QUALITY = 0.95
 export const CAPTURE_MAX_EDGE_PX = 1536
@@ -49,10 +50,13 @@ export function primePageCornerCapture(): void {
 /**
  * Intercepts a raw camera/library file. Resolves after review or silent fallback.
  */
-export function processCaptureWithPageCorners(rawFile: File): Promise<PageCaptureResult> {
+export function processCaptureWithPageCorners(
+  rawFile: File,
+  pageSide: PageDetectSide = 'unknown'
+): Promise<PageCaptureResult> {
   return new Promise((resolve) => {
     void (async () => {
-      const detected = await detectPageCornersFromFile(rawFile)
+      const detected = await detectPageCornersFromFile(rawFile, pageSide)
       if (!detected) {
         resolve({ file: rawFile, pageCropped: false })
         return

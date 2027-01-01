@@ -7,6 +7,7 @@ import {
   primePageCornerCapture,
   processCaptureWithPageCorners,
 } from '~/composables/usePageCornerCapture'
+import { normalizePageDetectSide } from '~/utils/pageCornerSide'
 import { useAuth } from '~/composables/useAuth'
 import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { useTheme } from '~/composables/useTheme'
@@ -309,7 +310,10 @@ async function uploadFiles(
   uploading.value = true
   primePageCornerCapture()
   for (const file of files) {
-    const { file: prepared, pageCropped } = await processCaptureWithPageCorners(file)
+    const { file: prepared, pageCropped } = await processCaptureWithPageCorners(
+      file,
+      normalizePageDetectSide(target?.pageSide ?? null)
+    )
     const job: FileJob = { name: prepared.name, status: 'queued', progress: 0, error: null }
     jobs.value = [...jobs.value, job]
     const index = jobs.value.length - 1

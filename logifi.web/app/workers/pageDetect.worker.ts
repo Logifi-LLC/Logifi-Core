@@ -1,13 +1,13 @@
 /// <reference lib="webworker" />
 import { findPageCornersInImageData } from '~/utils/pageCornerDetectionCore'
-import {
-  detectionFromOrderedCorners,
-  type PageCornersDetection,
-} from '~/utils/pageCorners'
+import { detectionWithSideAwareness } from '~/utils/pageCornerSide'
+import type { PageDetectSide } from '~/utils/pageCornerSide'
+import type { PageCornersDetection } from '~/utils/pageCorners'
 
 export type PageDetectWorkerRequest = {
   id: number
   imageData: ImageData
+  pageSide?: PageDetectSide
 }
 
 export type PageDetectWorkerResponse =
@@ -49,7 +49,7 @@ function loadOpenCv(): Promise<unknown> {
 }
 
 self.onmessage = async (event: MessageEvent<PageDetectWorkerRequest>) => {
-  const { id, imageData } = event.data
+  const { id, imageData, pageSide = 'unknown' } = event.data
   try {
     const cv = await loadOpenCv()
     const ordered = findPageCornersInImageData(cv as never, imageData)
@@ -58,7 +58,7 @@ self.onmessage = async (event: MessageEvent<PageDetectWorkerRequest>) => {
       self.postMessage(response)
       return
     }
-    const detection = detectionFromOrderedCorners(ordered, imageData.width, imageData.height)
+    const detection = detectionWithSideAwareness(ordered, imageData, pageSide)
     if (!detection) {
       const response: PageDetectWorkerResponse = { id, ok: false }
       self.postMessage(response)

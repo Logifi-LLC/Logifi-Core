@@ -8,6 +8,7 @@ import {
   scaleOrderedCorners,
   type PageCornersDetection,
 } from '~/utils/pageCorners'
+import type { PageDetectSide } from '~/utils/pageCornerSide'
 import { downscaleCanvasForDetection, fileToCanvas } from '~/utils/pageCornerWarp'
 import { primeOpenCvLoad } from '~/composables/useOpenCvLoader'
 import PageDetectWorker from '~/workers/pageDetect.worker?worker'
@@ -20,7 +21,11 @@ function getWorker(): Worker {
   return worker
 }
 
-function detectInWorker(imageData: ImageData, timeoutMs: number): Promise<PageCornersDetection | null> {
+function detectInWorker(
+  imageData: ImageData,
+  pageSide: PageDetectSide,
+  timeoutMs: number
+): Promise<PageCornersDetection | null> {
   const id = nextId++
   const w = getWorker()
   return new Promise((resolve) => {
@@ -36,7 +41,7 @@ function detectInWorker(imageData: ImageData, timeoutMs: number): Promise<PageCo
       resolve(event.data.ok ? event.data.detection : null)
     }
     w.addEventListener('message', onMessage)
-    const payload: PageDetectWorkerRequest = { id, imageData }
+    const payload: PageDetectWorkerRequest = { id, imageData, pageSide }
     w.postMessage(payload, [imageData.data.buffer])
   })
 }
@@ -48,7 +53,10 @@ export type PageCornerDetectResult = {
 }
 
 /** Run page detection on a photo; returns null on failure (caller should use raw file). */
-export async function detectPageCornersFromFile(file: File): Promise<PageCornerDetectResult | null> {
+export async function detectPageCornersFromFile(
+  file: File,
+  pageSide: PageDetectSide = 'unknown'
+): Promise<PageCornerDetectResult | null> {
   if (!import.meta.client) return null
   primeOpenCvLoad()
   try {
@@ -60,7 +68,7 @@ export async function detectPageCornersFromFile(file: File): Promise<PageCornerD
     const ctx = detectCanvas.getContext('2d')
     if (!ctx) return null
     const imageData = ctx.getImageData(0, 0, detectCanvas.width, detectCanvas.height)
-    const detection = await detectInWorker(imageData, PAGE_DETECT_TIMEOUT_MS)
+    const detection = await detectInWorker(imageData, pageSide, PAGE_DETECT_TIMEOUT_MS)
     if (!detection) return null
     const { areaRatio, ...ordered } = detection
     const fullCorners = scaleOrderedCorners(

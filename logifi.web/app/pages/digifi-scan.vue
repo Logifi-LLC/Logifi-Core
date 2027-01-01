@@ -12,6 +12,7 @@ import {
   primePageCornerCapture,
   processCaptureWithPageCorners,
 } from '~/composables/usePageCornerCapture'
+import { normalizePageDetectSide } from '~/utils/pageCornerSide'
 import { useDigifiAiConsent } from '~/composables/useDigifiAiConsent'
 import DigifiMobileValidateBar from '~/components/digifi/DigifiMobileValidateBar.vue'
 import IosAppPageShell from '~/components/ios/IosAppPageShell.vue'
@@ -353,10 +354,13 @@ async function onCaptureFile(file: File) {
   const allowed = await ensureDigifiAiConsent()
   if (!allowed) return
 
-  const { file: processed, pageCropped } = await processCaptureWithPageCorners(file)
+  const pageSide = captureSide.value
+  const { file: processed, pageCropped } = await processCaptureWithPageCorners(
+    file,
+    normalizePageDetectSide(pageSide)
+  )
 
   autoReviewAfterCapture.value = true
-  const pageSide = captureSide.value
   captureSideOverride.value = null
   showCamera.value = false
 

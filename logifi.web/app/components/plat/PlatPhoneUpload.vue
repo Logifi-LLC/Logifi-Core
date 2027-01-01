@@ -11,6 +11,7 @@ import {
   primePageCornerCapture,
   processCaptureWithPageCorners,
 } from '~/composables/usePageCornerCapture'
+import { normalizePageDetectSide } from '~/utils/pageCornerSide'
 import {
   nextPlatCaptureTarget,
   platCaptureHeading,
@@ -277,7 +278,10 @@ async function uploadFiles(fileList: FileList | null) {
   }
   try {
     await runPlatPhoneUploadQueue(files, async (file, offset) => {
-      const { file: prepared, pageCropped } = await processCaptureWithPageCorners(file)
+      const { file: prepared, pageCropped } = await processCaptureWithPageCorners(
+        file,
+        normalizePageDetectSide(target.pageSide)
+      )
       await uploadOneAt(start + offset, prepared, target, pageCropped)
       target = nextPlatCaptureTarget(target)
       applyTarget(target)
