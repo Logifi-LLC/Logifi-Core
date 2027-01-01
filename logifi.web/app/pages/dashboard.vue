@@ -408,7 +408,7 @@
             v-if="!isIos || isCatalogDrawerOpen"
             ref="catalogDrawerRef"
             :class="[
-            'print:hidden flex-shrink-0 rounded-2xl border text-left font-quicksand transition-all duration-300 flex flex-col',
+            'print:hidden order-2 flex-shrink-0 rounded-2xl border text-left font-quicksand transition-all duration-300 flex flex-col lg:order-none',
             isDarkMode
               ? 'bg-gray-900 border-white/10 text-gray-200 shadow-md shadow-black/40'
               : 'bg-gray-100 border-gray-200 text-gray-800 shadow-sm',
@@ -424,7 +424,7 @@
               <h2 :class="['text-lg font-semibold font-quicksand', isDarkMode ? 'text-white' : 'text-gray-900']">
                 Logbook Catalog
               </h2>
-              <p :class="['text-xs font-quicksand', isDarkMode ? 'text-gray-400' : 'text-gray-500']">
+              <p :class="['text-xs font-quicksand', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
                 Grows from saved entries and Digifi imports. Corrections teach future scans.
               </p>
         </div>
@@ -440,7 +440,7 @@
                 type="button"
                 @click="closeCatalogDrawer"
                 :class="[
-                  'p-1.5 rounded-lg transition-colors',
+                  'coarse:min-h-11 coarse:min-w-11 coarse:inline-flex coarse:items-center coarse:justify-center p-1.5 rounded-lg transition-colors',
                   isDarkMode
                     ? 'hover:bg-gray-700 text-gray-400 hover:text-gray-300'
                     : 'hover:bg-gray-200 text-gray-600 hover:text-gray-700'
@@ -453,7 +453,7 @@
                 v-else
                 @click="toggleSidebar"
                 :class="[
-                  'p-1.5 rounded-lg transition-colors',
+                  'coarse:min-h-11 coarse:min-w-11 coarse:inline-flex coarse:items-center coarse:justify-center p-1.5 rounded-lg transition-colors',
                   isDarkMode 
                     ? 'hover:bg-gray-700 text-gray-400 hover:text-gray-300' 
                     : 'hover:bg-gray-200 text-gray-600 hover:text-gray-700'
@@ -676,18 +676,12 @@
             </template>
 
           <!-- Conditions filter section -->
-          <div v-show="!isSidebarCollapsed || isIos">
-            <div
-              :class="[
-                'rounded-xl border px-4 py-4 transition-colors duration-300',
-                isDarkMode ? 'bg-white/5 border-white/10 shadow-sm shadow-black/20' : 'bg-white border-gray-200 shadow-sm'
-              ]"
-            >
+          <div v-show="!isSidebarCollapsed || isIos" class="pt-4" :class="isDarkMode ? 'border-t border-white/10' : 'border-t border-gray-200'">
               <div class="flex items-center justify-between mb-2">
                 <h3 :class="['text-sm font-semibold font-quicksand', isDarkMode ? 'text-gray-200' : 'text-gray-900']">
                   Conditions
                 </h3>
-                <span :class="['text-xs font-quicksand', isDarkMode ? 'text-gray-400' : 'text-gray-500']">
+                <span :class="['text-xs font-quicksand', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
                   Optional filter
                 </span>
               </div>
@@ -715,22 +709,15 @@
                   <span>{{ opt.label }}</span>
                 </label>
             </div>
-                  </div>
-                </div>
+          </div>
 
           <!-- Flag/Tag Entries filter section -->
-          <div v-show="!isSidebarCollapsed || isIos">
-            <div
-              :class="[
-                'rounded-xl border px-4 py-4 transition-colors duration-300',
-                isDarkMode ? 'bg-white/5 border-white/10 shadow-sm shadow-black/20' : 'bg-white border-gray-200 shadow-sm'
-              ]"
-            >
+          <div v-show="!isSidebarCollapsed || isIos" class="pt-4" :class="isDarkMode ? 'border-t border-white/10' : 'border-t border-gray-200'">
               <div class="flex items-center justify-between mb-2">
                 <h3 :class="['text-sm font-semibold font-quicksand', isDarkMode ? 'text-gray-200' : 'text-gray-900']">
                   Flag/Tag Entries
                 </h3>
-                <span :class="['text-xs font-quicksand', isDarkMode ? 'text-gray-400' : 'text-gray-500']">
+                <span :class="['text-xs font-quicksand', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
                   Optional filter
                 </span>
               </div>
@@ -775,7 +762,6 @@
                   </label>
                 </div>
               </div>
-            </div>
           </div>
             </template>
 
@@ -801,7 +787,7 @@
                       type="button"
                 @click="clearAllFilters"
                       :class="[
-                  'text-xs px-3 py-1 rounded-lg transition-colors font-quicksand',
+                  'coarse:min-h-11 text-xs px-3 py-1 rounded-lg transition-colors font-quicksand',
                   isDarkMode ? 'bg-gray-700 hover:bg-gray-600 text-gray-300' : 'bg-gray-300 hover:bg-gray-400 text-gray-700'
                 ]"
               >
@@ -839,7 +825,7 @@
           </Transition>
         </Teleport>
 
-        <div :class="['flex-1 space-y-12 min-w-0']">
+        <div :class="['order-1 min-w-0 flex-1 space-y-12 lg:order-none']">
           <section class="text-center lg:text-left print:hidden">
 
             <div class="space-y-6">
@@ -866,10 +852,10 @@
                       <button
                         type="button"
                         :class="[
-                          'px-3 py-1.5 rounded-md text-xs font-quicksand transition-colors',
+                          'coarse:min-h-11 px-3 py-1.5 rounded-md text-xs font-quicksand transition-colors',
                           totalsViewMode === 'flight'
                             ? (isDarkMode ? 'bg-gray-600 text-white' : 'bg-white text-gray-900 shadow-sm')
-                            : (isDarkMode ? 'text-gray-400 hover:text-gray-300' : 'text-gray-600 hover:text-gray-900')
+                            : (isDarkMode ? 'text-gray-300 hover:text-gray-200' : 'text-gray-600 hover:text-gray-900')
                         ]"
                         @click="setActiveLogbook('flight')"
                       >
@@ -878,10 +864,10 @@
                       <button
                         type="button"
                         :class="[
-                          'px-3 py-1.5 rounded-md text-xs font-quicksand transition-colors',
+                          'coarse:min-h-11 px-3 py-1.5 rounded-md text-xs font-quicksand transition-colors',
                           totalsViewMode === 'sim'
                             ? (isDarkMode ? 'bg-gray-600 text-white' : 'bg-white text-gray-900 shadow-sm')
-                            : (isDarkMode ? 'text-gray-400 hover:text-gray-300' : 'text-gray-600 hover:text-gray-900')
+                            : (isDarkMode ? 'text-gray-300 hover:text-gray-200' : 'text-gray-600 hover:text-gray-900')
                         ]"
                         @click="setActiveLogbook('simulator')"
                       >
@@ -1129,7 +1115,7 @@
                 >
                   <button
                     type="button"
-                    class="absolute right-4 top-4 rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-white/10 dark:hover:text-gray-200 transition-colors"
+                    class="absolute right-4 top-4 coarse:min-h-11 coarse:min-w-11 coarse:inline-flex coarse:items-center coarse:justify-center rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-white/10 dark:hover:text-gray-200 transition-colors"
                     aria-label="Dismiss"
                     @click="dismissLatest"
                   >
@@ -1162,7 +1148,7 @@
                   <button
                     type="button"
                     :class="[
-                      'text-sm font-quicksand font-semibold transition-colors',
+                      'coarse:min-h-11 coarse:inline-flex coarse:items-center text-sm font-quicksand font-semibold transition-colors',
                       isDarkMode ? 'text-blue-400 hover:text-blue-300' : 'text-blue-600 hover:text-blue-700'
                     ]"
                     @click="openSettingsUpdates"
@@ -1178,7 +1164,7 @@
                 <button
                   type="button"
                   :class="[
-                    'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-quicksand transition-colors',
+                    'coarse:min-h-11 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-quicksand transition-colors',
                     isDarkMode
                       ? 'text-gray-400 hover:bg-white/5 hover:text-gray-200'
                       : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
@@ -1212,7 +1198,7 @@
                     :class="[
                       'w-full min-h-[44px] rounded-lg border px-5 py-2 focus:outline-none focus:ring-2 font-quicksand transition-colors duration-300',
                       isDarkMode 
-                        ? 'border-gray-600 bg-gray-700 text-white placeholder-gray-400 focus:ring-blue-500' 
+                        ? 'border-gray-600 bg-gray-700 text-white placeholder-gray-300 focus:ring-blue-500' 
                         : 'border-gray-300 bg-gray-100 text-gray-900 placeholder-gray-400 focus:ring-blue-500'
                     ]"
               />
@@ -2034,7 +2020,7 @@
                         <option value="Other">Other</option>
                       </select>
                       <input v-model.number="approach.count" :aria-label="'Approach count ' + (aIdx + 1)" type="number" min="1" class="w-14 rounded border px-2 py-1 text-sm text-center font-mono" :class="isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900'" />
-                      <button type="button" aria-label="Remove approach" @click="inlineEditEntry.performance.approaches!.splice(aIdx, 1)" :class="['p-1 rounded', isDarkMode ? 'text-gray-400 hover:bg-gray-600' : 'text-gray-500 hover:bg-gray-200']"><Icon name="ri:close-line" size="16" /></button>
+                      <button type="button" aria-label="Remove approach" @click="inlineEditEntry.performance.approaches!.splice(aIdx, 1)" :class="['coarse:min-h-11 coarse:min-w-11 coarse:inline-flex coarse:items-center coarse:justify-center p-1 rounded', isDarkMode ? 'text-gray-400 hover:bg-gray-600' : 'text-gray-500 hover:bg-gray-200']"><Icon name="ri:close-line" size="16" /></button>
                     </div>
                     <button type="button" @click="(inlineEditEntry.performance.approaches ||= []).push({ type: 'ILS', count: 1 })" :class="['text-xs font-quicksand', isDarkMode ? 'text-blue-400 hover:text-blue-300' : 'text-blue-600 hover:text-blue-700']">+ Add approach</button>
                   </div>
@@ -2463,7 +2449,7 @@
                         <option value="Other">Other</option>
                       </select>
                       <input v-model.number="approach.count" :aria-label="'Approach count ' + (aIdx + 1)" type="number" min="1" class="w-14 rounded border px-2 py-1 text-sm text-center font-mono" :class="isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900'" />
-                      <button type="button" aria-label="Remove approach" @click="inlineEditEntry.performance.approaches!.splice(aIdx, 1)" :class="['p-1 rounded', isDarkMode ? 'text-gray-400 hover:bg-gray-600' : 'text-gray-500 hover:bg-gray-200']">
+                      <button type="button" aria-label="Remove approach" @click="inlineEditEntry.performance.approaches!.splice(aIdx, 1)" :class="['coarse:min-h-11 coarse:min-w-11 coarse:inline-flex coarse:items-center coarse:justify-center p-1 rounded', isDarkMode ? 'text-gray-400 hover:bg-gray-600' : 'text-gray-500 hover:bg-gray-200']">
                         <Icon name="ri:close-line" size="16" />
                       </button>
                     </div>
@@ -2801,7 +2787,7 @@
                 v-if="!isExpandedEntrySigned"
                 type="button"
                 @click.stop="expandedEntryId && confirmAndDeleteEntry(expandedEntryId)"
-                :class="['text-xs text-red-500 hover:text-red-600 font-medium px-2 py-1']"
+                :class="['coarse:min-h-11 coarse:inline-flex coarse:items-center text-xs text-red-500 hover:text-red-600 font-medium px-2 py-1']"
               >
                 Delete Entry
               </button>
@@ -3491,7 +3477,7 @@
                             <option value="Other">Other</option>
                           </select>
                           <input v-model.number="approach.count" :aria-label="'Approach count ' + (aIdx + 1)" type="number" min="1" class="w-14 rounded border px-2 py-1 text-sm text-center font-mono" :class="isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900'" />
-                          <button type="button" aria-label="Remove approach" @click="newEntry.performance.approaches!.splice(aIdx, 1)" :class="['p-1 rounded', isDarkMode ? 'text-gray-400 hover:bg-gray-600' : 'text-gray-500 hover:bg-gray-200']">
+                          <button type="button" aria-label="Remove approach" @click="newEntry.performance.approaches!.splice(aIdx, 1)" :class="['coarse:min-h-11 coarse:min-w-11 coarse:inline-flex coarse:items-center coarse:justify-center p-1 rounded', isDarkMode ? 'text-gray-400 hover:bg-gray-600' : 'text-gray-500 hover:bg-gray-200']">
                             <Icon name="ri:close-line" size="16" />
                           </button>
                         </div>
@@ -3942,7 +3928,7 @@
                           <option value="Other">Other</option>
                         </select>
                         <input v-model.number="approach.count" :aria-label="'Approach count ' + (aIdx + 1)" type="number" min="1" class="w-14 rounded border px-2 py-1 text-sm text-center font-mono" :class="isDarkMode ? 'bg-black/20 border-white/10 text-white shadow-inner' : 'bg-white border-gray-300 text-gray-900'" />
-                        <button type="button" aria-label="Remove approach" @click="newEntry.performance.approaches!.splice(aIdx, 1)" :class="['p-1 rounded', isDarkMode ? 'text-gray-400 hover:bg-gray-600' : 'text-gray-500 hover:bg-gray-200']">
+                        <button type="button" aria-label="Remove approach" @click="newEntry.performance.approaches!.splice(aIdx, 1)" :class="['coarse:min-h-11 coarse:min-w-11 coarse:inline-flex coarse:items-center coarse:justify-center p-1 rounded', isDarkMode ? 'text-gray-400 hover:bg-gray-600' : 'text-gray-500 hover:bg-gray-200']">
                           <Icon name="ri:close-line" size="16" />
                         </button>
                       </div>
@@ -8056,6 +8042,12 @@ onMounted(async () => {
   isTightTableViewport.value = tightTableMql.matches
   tightTableMql.addEventListener('change', onTightTableViewportChange)
   openSignupForStoredReferral()
+
+  if (!isIos.value && window.matchMedia('(max-width: 1023px)').matches) {
+    for (const key of Object.keys(catalogOpenState) as CatalogKey[]) {
+      catalogOpenState[key] = false
+    }
+  }
 
   loadSimDeviceCatalogFromStorage()
   

@@ -80,7 +80,6 @@ describe('MarketingFeatureSections', () => {
       const feature = features[index]
       const columns = section.findAll(':scope > div > div')
       expect(columns).toHaveLength(2)
-      expect(columns[0].text()).toContain(feature.eyebrow)
       expect(columns[0].text()).toContain(feature.headline)
       expect(columns[0].text()).toContain(feature.body)
       expect(columns[0].html().indexOf('<picture')).toBe(-1)

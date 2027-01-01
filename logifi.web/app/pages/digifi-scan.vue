@@ -525,14 +525,14 @@ onUnmounted(() => {
         <button
           v-if="phase === 'review'"
           type="button"
-          :class="['text-[11px] font-medium', isDarkMode ? 'text-gray-400' : 'text-gray-500']"
+          :class="['inline-flex min-h-11 items-center px-1 text-xs font-medium', isDarkMode ? 'text-gray-400' : 'text-gray-600']"
           @click="backToSetup"
         >
           New spread
         </button>
         <NuxtLink
           :to="DIGIFI_EYE_PATH"
-          class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-orange-500/50 bg-orange-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-orange-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 active:scale-[0.98]"
+          class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-orange-600/50 bg-orange-700 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-orange-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 active:scale-[0.98]"
         >
           <Icon name="ri:eye-line" size="16" aria-hidden="true" />
           Eye

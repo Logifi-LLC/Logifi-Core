@@ -394,8 +394,8 @@ watch(
       <p v-if="templateError" :class="['text-xs', isDarkMode ? 'text-rose-300' : 'text-rose-600']">{{ templateError }}</p>
     </section>
 
-    <section class="space-y-2 opacity-90">
-      <p :class="['text-[11px] font-semibold uppercase tracking-wide', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Layout</p>
+    <section class="space-y-2">
+      <p :class="['text-xs font-semibold uppercase tracking-wide', isDarkMode ? 'text-gray-400' : 'text-gray-600']">Layout</p>
       <div class="grid grid-cols-2 gap-2">
         <button
           v-for="option in ([
@@ -415,7 +415,7 @@ watch(
           {{ option.label }}
         </button>
       </div>
-      <p :class="['text-xs leading-snug', isDarkMode ? 'text-gray-400' : 'text-gray-500']">
+      <p :class="['text-xs leading-snug', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
         <template v-if="grid.layout.value === 'two-page'">
           Photograph the left page, then the right page — one photo per page, not both at once.
         </template>
@@ -424,11 +424,11 @@ watch(
     </section>
 
     <section
-      class="grid grid-cols-2 gap-3 rounded-2xl border px-4 py-3 opacity-90"
+      class="grid grid-cols-2 gap-3 rounded-2xl border px-4 py-3"
       :class="isDarkMode ? 'border-white/10 bg-white/5' : 'border-gray-200 bg-white shadow-sm'"
     >
       <label class="min-w-0 space-y-1">
-        <span :class="['block text-[11px] font-semibold uppercase tracking-wide', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Year</span>
+        <span :class="['block text-xs font-semibold uppercase tracking-wide', isDarkMode ? 'text-gray-400' : 'text-gray-600']">Year</span>
         <input
           v-model="defaultYearDraft"
           type="text"
@@ -446,7 +446,7 @@ watch(
         >
       </label>
       <label class="min-w-0 space-y-1">
-        <span :class="['block text-[11px] font-semibold uppercase tracking-wide', isDarkMode ? 'text-gray-500' : 'text-gray-400']">Default role</span>
+        <span :class="['block text-xs font-semibold uppercase tracking-wide', isDarkMode ? 'text-gray-400' : 'text-gray-600']">Default role</span>
         <select
           :value="grid.defaultImportRole.value"
           class="w-full rounded-xl border px-3 py-2.5 text-sm font-semibold"
@@ -463,7 +463,7 @@ watch(
     </section>
 
     <section
-      class="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 opacity-90"
+      class="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3"
       :class="isDarkMode ? 'border-white/10 bg-white/5' : 'border-gray-200 bg-white shadow-sm'"
     >
       <p :class="['text-sm font-medium', isDarkMode ? 'text-gray-200' : 'text-gray-700']">Flight lines</p>
@@ -642,7 +642,7 @@ watch(
               type="text"
               placeholder="Custom column"
               aria-label="Custom column title"
-              class="min-w-0 flex-1 rounded-2xl border px-4 py-3 text-sm"
+              class="min-w-0 flex-1 rounded-2xl border px-4 py-3 text-sm placeholder:text-gray-600 dark:placeholder:text-gray-400"
               :class="
                 isDarkMode
                   ? 'border-white/10 bg-white/5 text-gray-100'
@@ -671,7 +671,7 @@ watch(
       :class="isDarkMode ? 'border-white/10 bg-white/5' : 'border-gray-200 bg-white shadow-sm'"
       aria-label="Two-page capture progress"
     >
-      <p :class="['text-[11px] font-semibold uppercase tracking-wide', isDarkMode ? 'text-gray-500' : 'text-gray-400']">
+      <p :class="['text-xs font-semibold uppercase tracking-wide', isDarkMode ? 'text-gray-400' : 'text-gray-600']">
         Two-page photos
       </p>
       <ol class="flex gap-2">
@@ -746,7 +746,7 @@ watch(
 
     <button
       type="button"
-      class="w-full min-h-[52px] rounded-2xl bg-green-600 px-4 py-4 text-base font-semibold text-white shadow-sm disabled:opacity-50"
+      class="w-full min-h-[52px] rounded-2xl bg-green-700 px-4 py-4 text-base font-semibold text-white shadow-sm disabled:opacity-50"
       :disabled="captureButtonDisabled"
       @click="emit('capture', twoPageStep === 2 ? 'right' : twoPageStep === 1 ? 'left' : undefined)"
     >

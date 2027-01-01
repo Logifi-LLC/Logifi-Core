@@ -8,16 +8,13 @@
     >
       <div class="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-10 px-6 lg:grid-cols-2 lg:gap-16 lg:px-8">
         <div :class="feature.phoneOnLeft ? 'lg:order-2' : undefined" class="w-full max-w-[520px]">
-          <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#93c5fd] lg:text-[13px]">
-            {{ feature.eyebrow }}
-          </p>
           <h2
             :id="`feature-${feature.id}`"
-            class="mt-3 text-[28px] font-bold leading-[1.15] text-[#f3f4f6] lg:text-[44px]"
+            class="text-[28px] font-bold leading-[1.15] text-balance text-[#f3f4f6] lg:text-[44px]"
           >
             {{ feature.headline }}
           </h2>
-          <p class="mt-4 text-base font-medium leading-[1.55] text-[#9fb0cc] lg:text-[18px]">
+          <p class="mt-4 text-base font-medium leading-[1.55] text-pretty text-[#9fb0cc] lg:text-[18px]">
             {{ feature.body }}
           </p>
           <ul v-if="feature.key" class="mt-6 space-y-2">

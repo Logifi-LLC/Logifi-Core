@@ -318,7 +318,7 @@ function openEntry(entryId: string) {
 }
 
 const voidColor = computed(() => flightMapGlobeVoidColor(isDark.value))
-const quiet = computed(() => (isDark.value ? 'text-gray-400' : 'text-gray-500'))
+const quiet = computed(() => (isDark.value ? 'text-gray-400' : 'text-gray-600'))
 const headerEl = ref<HTMLElement | null>(null)
 const barEl = ref<HTMLElement | null>(null)
 const legendEl = ref<HTMLElement | null>(null)

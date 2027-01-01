@@ -327,7 +327,7 @@ function downloadLogTenPackage() {
       <div class="flex flex-wrap items-center gap-4">
         <button
           type="button"
-          class="min-h-[44px] rounded bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+          class="min-h-[44px] rounded bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50"
           :disabled="validating"
           @click="handleValidate"
         >
@@ -370,7 +370,7 @@ function downloadLogTenPackage() {
           <button
             type="button"
             data-testid="plat-confirm-spread"
-            class="rounded bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+            class="rounded bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50"
             :disabled="importing"
             @click="handlePlatConfirm"
           >
@@ -400,8 +400,8 @@ function downloadLogTenPackage() {
               :class="[
                 preferredSink === 'logten'
                   ? isDark
-                    ? 'bg-orange-600 text-white hover:bg-orange-700 border border-orange-600'
-                    : 'bg-orange-600 text-white hover:bg-orange-700 border border-orange-600'
+                    ? 'bg-orange-700 text-white hover:bg-orange-800 border border-orange-700'
+                    : 'bg-orange-700 text-white hover:bg-orange-800 border border-orange-700'
                   : isDark
                     ? 'border border-orange-500/40 bg-orange-600/20 text-orange-300 hover:bg-orange-600/30'
                     : 'border border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100'
@@ -488,7 +488,7 @@ function downloadLogTenPackage() {
           </button>
           <button
             type="button"
-            class="rounded bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+            class="rounded bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50"
             :disabled="importing"
             @click="handleImport"
           >
@@ -525,7 +525,7 @@ function downloadLogTenPackage() {
           <div class="flex flex-wrap gap-2">
             <button
               type="button"
-              class="rounded px-4 py-2 text-sm font-semibold text-white bg-orange-600 hover:bg-orange-700"
+              class="rounded px-4 py-2 text-sm font-semibold text-white bg-orange-700 hover:bg-orange-800"
               @click="sendLogTenBatch"
             >
               Send batch {{ logTenBatchIndex + 1 }} of {{ logTenBatches.length }}

@@ -27,7 +27,7 @@
         </button>
         <button
           type="button"
-          class="min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-orange-500/50 bg-orange-600 px-4 text-sm font-bold text-white transition-colors hover:bg-orange-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400 sm:px-5"
+          class="min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-orange-600/50 bg-orange-700 px-4 text-sm font-bold text-white transition-colors hover:bg-orange-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400 sm:px-5"
           @click="emit('start')"
         >
           {{ signedIn ? 'Continue Scanning' : 'Start Scanning' }}

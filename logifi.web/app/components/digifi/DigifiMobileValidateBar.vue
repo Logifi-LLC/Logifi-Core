@@ -323,7 +323,7 @@ async function handleSendToLogTen() {
       </button>
       <button
         type="button"
-        class="flex-1 min-h-[52px] rounded-2xl bg-green-600 px-3 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-40"
+        class="flex-1 min-h-[52px] rounded-2xl bg-green-700 px-3 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-40"
         :disabled="importing"
         @click="handleImport"
       >
@@ -355,7 +355,7 @@ async function handleSendToLogTen() {
       </p>
       <button
         type="button"
-        class="w-full min-h-[52px] rounded-2xl bg-orange-600 px-3 py-3 text-sm font-semibold text-white"
+        class="w-full min-h-[52px] rounded-2xl bg-orange-700 px-3 py-3 text-sm font-semibold text-white"
         @click="sendLogTenBatch"
       >
         Send batch {{ logTenBatchIndex + 1 }} of {{ logTenBatches.length }}

@@ -8,9 +8,7 @@
         isDarkMode ? 'text-white' : 'text-gray-900',
       ]"
     >
-      <span
-        class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-400"
-      >
+      <span :class="isDarkMode ? 'text-blue-400' : 'text-blue-600'">
         {{ title }}
       </span>
     </component>
