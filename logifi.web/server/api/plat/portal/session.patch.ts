@@ -4,6 +4,7 @@ import {
   nextUploadsSubmittedAt,
   sanitizePilotNote,
 } from '../../../utils/platPortal'
+import { handlePlatUploadsSubmitted } from '../../../utils/platOnSubmit'
 import { requireOwnedPlatPortalSession, requirePlatPortalUser } from '../../../utils/platPortalAuth'
 
 export default defineEventHandler(async (event) => {
@@ -37,6 +38,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'No valid fields to update' })
   }
 
+  const previousSubmittedAt = session.uploads_submitted_at
+
   const { data, error } = await service
     .from('plat_upload_sessions')
     .update(patch)
@@ -48,6 +51,19 @@ export default defineEventHandler(async (event) => {
   if (error || !data) {
     console.error('[plat-portal] session save failed:', error?.message)
     throw createError({ statusCode: 500, statusMessage: 'Could not save session' })
+  }
+
+  if (patch.uploads_submitted_at) {
+    try {
+      await handlePlatUploadsSubmitted(service, event, {
+        sessionId: session.id,
+        userId,
+        previousSubmittedAt,
+        nextSubmittedAt: data.uploads_submitted_at,
+      })
+    } catch (emailError) {
+      console.error('[plat-portal] submit notify failed:', emailError)
+    }
   }
 
   return {

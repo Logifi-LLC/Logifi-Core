@@ -1,10 +1,9 @@
 import { createError } from 'h3'
+import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../app/types/database'
-import { loadPlatMaxOpenJobs, loadPlatOpenJobs } from './platOpenJobs'
 import { createPlatUploadSessionForUser } from './platUploadSessionCreate'
 import { sendPlatRequestNotifyEmail } from './platRequestNotify'
-import { sendPlatApprovedPilotEmail } from './platApprovedEmail'
 import { loadPlatPeople } from './platPeople'
 
 export type PlatRequestStatus = 'pending' | 'approved' | 'declined' | 'closed'
@@ -18,6 +17,17 @@ export type PlatRequestRow = {
   upload_session_id: string | null
   created_at: string
   approved_at: string | null
+  signup_notified_at?: string | null
+  page_estimate_prompt_dismissed_at?: string | null
+  submitted_page_count?: number | null
+  stripe_invoice_id?: string | null
+  stripe_invoice_status?: string | null
+  stripe_hosted_invoice_url?: string | null
+  invoice_amount_cents?: number | null
+  invoice_memo?: string | null
+  invoice_sent_at?: string | null
+  paid_at?: string | null
+  work_started_at?: string | null
 }
 
 export function sortPendingPlatRequestsOldestFirst<T extends { created_at: string; id: string }>(
@@ -38,16 +48,25 @@ export function platQueuePosition(
   return index >= 0 ? index + 1 : null
 }
 
-export async function upsertPlatPendingRequest(
+type EnsureInput = {
+  userId: string
+  event: H3Event
+  estimatedPages?: number | null
+  notes?: string | null
+  notify?: { name: string; email: string }
+}
+
+/**
+ * Ensures the pilot has an approved Plat job with an upload session (self-serve).
+ * Sends the ops sign-up email at most once per request row (signup_notified_at).
+ */
+export async function ensurePlatPilotJob(
   service: SupabaseClient<Database>,
-  input: {
-    userId: string
-    estimatedPages?: number | null
-    notes?: string | null
-    notify: { name: string; email: string; context: 'signup' | 'request' }
-  }
-): Promise<PlatRequestRow> {
-  const { data: existing } = await service
+  input: EnsureInput
+): Promise<{ row: PlatRequestRow; created: boolean }> {
+  const now = new Date().toISOString()
+
+  const { data: openRow } = await service
     .from('plat_requests')
     .select('*')
     .eq('user_id', input.userId)
@@ -56,32 +75,54 @@ export async function upsertPlatPendingRequest(
     .limit(1)
     .maybeSingle()
 
-  if (existing?.status === 'approved') {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'Your Plat job is already open. Check Plat Portal.',
-    })
-  }
-
-  const patch: {
-    estimated_pages?: number | null
-    notes?: string | null
-    updated_at: string
-  } = { updated_at: new Date().toISOString() }
-
+  const patch: Record<string, unknown> = { updated_at: now }
   if (input.estimatedPages !== undefined) patch.estimated_pages = input.estimatedPages
   if (input.notes !== undefined) patch.notes = input.notes
 
+  if (openRow?.status === 'approved' && openRow.upload_session_id) {
+    if (Object.keys(patch).length > 1) {
+      const { data, error } = await service
+        .from('plat_requests')
+        .update(patch)
+        .eq('id', openRow.id)
+        .select('*')
+        .single()
+      if (error || !data) {
+        throw createError({ statusCode: 500, statusMessage: 'Could not update Plat job' })
+      }
+      return { row: data as PlatRequestRow, created: false }
+    }
+    return { row: openRow as PlatRequestRow, created: false }
+  }
+
+  let sessionId = openRow?.upload_session_id ?? null
+  if (!sessionId) {
+    const session = await createPlatUploadSessionForUser({
+      event: input.event,
+      service,
+      ownerId: input.userId,
+      createdBy: input.userId,
+    })
+    sessionId = session.sessionId
+  }
+
   let row: PlatRequestRow
-  if (existing?.status === 'pending') {
+  let created = false
+
+  if (openRow) {
     const { data, error } = await service
       .from('plat_requests')
-      .update(patch)
-      .eq('id', existing.id)
+      .update({
+        ...patch,
+        status: 'approved',
+        approved_at: openRow.approved_at ?? now,
+        upload_session_id: sessionId,
+      })
+      .eq('id', openRow.id)
       .select('*')
       .single()
     if (error || !data) {
-      throw createError({ statusCode: 500, statusMessage: 'Could not update Plat request' })
+      throw createError({ statusCode: 500, statusMessage: 'Could not open Plat job' })
     }
     row = data as PlatRequestRow
   } else {
@@ -89,94 +130,61 @@ export async function upsertPlatPendingRequest(
       .from('plat_requests')
       .insert({
         user_id: input.userId,
-        status: 'pending',
+        status: 'approved',
+        approved_at: now,
+        upload_session_id: sessionId,
         estimated_pages: input.estimatedPages ?? null,
         notes: input.notes ?? null,
       })
       .select('*')
       .single()
     if (error || !data) {
-      throw createError({ statusCode: 500, statusMessage: 'Could not create Plat request' })
+      throw createError({ statusCode: 500, statusMessage: 'Could not create Plat job' })
     }
     row = data as PlatRequestRow
+    created = true
   }
 
-  await sendPlatRequestNotifyEmail({
-    name: input.notify.name,
-    email: input.notify.email,
-    estimatedPages: row.estimated_pages,
-    context: input.notify.context,
-  })
+  if (!row.signup_notified_at && input.notify) {
+    const sent = await sendPlatRequestNotifyEmail({
+      name: input.notify.name,
+      email: input.notify.email,
+      estimatedPages: row.estimated_pages,
+      context: 'signup',
+    })
+    if (sent) {
+      const { data: updated } = await service
+        .from('plat_requests')
+        .update({ signup_notified_at: now, updated_at: now })
+        .eq('id', row.id)
+        .select('*')
+        .single()
+      if (updated) row = updated as PlatRequestRow
+    }
+  }
 
-  return row
+  return { row, created }
 }
 
-export async function approvePlatRequest(
+/** @deprecated Use ensurePlatPilotJob; kept for rate-limit tests and form intake without duplicate emails. */
+export async function upsertPlatPendingRequest(
   service: SupabaseClient<Database>,
-  requestId: string,
-  adminUserId: string,
-  event: Parameters<typeof createPlatUploadSessionForUser>[0]['event']
+  input: {
+    userId: string
+    event: H3Event
+    estimatedPages?: number | null
+    notes?: string | null
+    notify: { name: string; email: string; context: 'signup' | 'request' }
+  }
 ): Promise<PlatRequestRow> {
-  const open = await loadPlatOpenJobs(service)
-  const maxOpen = await loadPlatMaxOpenJobs(service)
-  if (open.length >= maxOpen) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: `All ${maxOpen} Plat job slots are in use. Close or publish a job first.`,
-    })
-  }
-
-  const { data: request, error } = await service
-    .from('plat_requests')
-    .select('*')
-    .eq('id', requestId)
-    .eq('status', 'pending')
-    .maybeSingle()
-
-  if (error || !request) {
-    throw createError({ statusCode: 404, statusMessage: 'Pending Plat request not found' })
-  }
-
-  const session = await createPlatUploadSessionForUser({
-    event,
-    service,
-    ownerId: request.user_id,
-    createdBy: adminUserId,
+  const { row } = await ensurePlatPilotJob(service, {
+    userId: input.userId,
+    event: input.event,
+    estimatedPages: input.estimatedPages,
+    notes: input.notes,
+    notify: input.notify,
   })
-
-  const now = new Date().toISOString()
-  const { data: updated, error: updateError } = await service
-    .from('plat_requests')
-    .update({
-      status: 'approved',
-      approved_at: now,
-      upload_session_id: session.sessionId,
-      updated_at: now,
-    })
-    .eq('id', requestId)
-    .eq('status', 'pending')
-    .select('*')
-    .single()
-
-  if (updateError || !updated) {
-    throw createError({ statusCode: 500, statusMessage: 'Could not approve Plat request' })
-  }
-
-  try {
-    const people = await loadPlatPeople(service, [request.user_id])
-    const person = people[request.user_id]
-    const to = person?.email?.trim() ?? ''
-    if (to) {
-      await sendPlatApprovedPilotEmail({
-        to,
-        name: person?.name ?? null,
-      })
-    }
-  } catch (emailError) {
-    console.error('[plat-requests] approve pilot email failed:', emailError)
-  }
-
-  return updated as PlatRequestRow
+  return row
 }
 
 export async function setPlatRequestStatus(
@@ -215,4 +223,18 @@ export async function setPlatRequestStatus(
       .eq('id', request.upload_session_id)
       .neq('status', 'closed')
   }
+}
+
+export async function findPlatRequestForSession(
+  service: SupabaseClient<Database>,
+  sessionId: string
+): Promise<PlatRequestRow | null> {
+  const { data } = await service
+    .from('plat_requests')
+    .select('*')
+    .eq('upload_session_id', sessionId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  return (data as PlatRequestRow) ?? null
 }

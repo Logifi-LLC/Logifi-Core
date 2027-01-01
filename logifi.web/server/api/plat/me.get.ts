@@ -1,4 +1,5 @@
 import { createError, defineEventHandler } from 'h3'
+import { derivePlatPilotStage } from '../../../shared/platPilotStage'
 import { getUserPlatformRole } from '../../utils/platAuth'
 import {
   derivePlatTracker,
@@ -8,7 +9,7 @@ import {
   platPublishCompletion,
 } from '../../utils/platPortal'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
-import { platQueuePosition, sortPendingPlatRequestsOldestFirst } from '../../utils/platRequests'
+import { loadPlatPaidWorkQueue, platWorkQueuePosition } from '../../utils/platWorkQueue'
 
 export default defineEventHandler(async (event) => {
   const auth = await getUserPlatformRole(event)
@@ -22,6 +23,9 @@ export default defineEventHandler(async (event) => {
     hasActivePlatSession: false,
     platTracker: null,
     platPublish: null,
+    platRequest: null,
+    platPilotStage: 'uploading' as const,
+    hasPendingPlatRequest: false,
   }
 
   const service = getSupabaseServiceClient()
@@ -76,44 +80,58 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const { data: requestRow } = await service
+    .from('plat_requests')
+    .select(
+      'id, status, estimated_pages, notes, created_at, page_estimate_prompt_dismissed_at, submitted_page_count, stripe_invoice_id, stripe_invoice_status, stripe_hosted_invoice_url, invoice_sent_at, paid_at, work_started_at'
+    )
+    .eq('user_id', auth.userId)
+    .eq('status', 'approved')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  let workQueuePosition: number | null = null
+  let platPilotStage = derivePlatPilotStage({
+    uploadsSubmittedAt: session?.uploads_submitted_at ?? null,
+    invoiceSentAt: requestRow?.invoice_sent_at ?? null,
+    stripeInvoiceStatus: requestRow?.stripe_invoice_status ?? null,
+    paidAt: requestRow?.paid_at ?? null,
+    workStartedAt: requestRow?.work_started_at ?? null,
+    pages: [],
+  })
+
   let platRequest: {
     id: string
     status: string
     estimated_pages: number | null
     notes: string | null
-    queuePosition: number | null
+    workQueuePosition: number | null
+    pageEstimatePromptDismissed: boolean
+    submittedPageCount: number | null
+    stripeHostedInvoiceUrl: string | null
+    stripeInvoiceStatus: string | null
+    paidAt: string | null
   } | null = null
 
-  const { data: requestRow } = await service
-    .from('plat_requests')
-    .select('id, status, estimated_pages, notes, created_at')
-    .eq('user_id', auth.userId)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
   if (requestRow) {
-    let queuePosition: number | null = null
-    if (requestRow.status === 'pending') {
-      const { data: pending } = await service
-        .from('plat_requests')
-        .select('id, created_at')
-        .eq('status', 'pending')
-      queuePosition = platQueuePosition(
-        sortPendingPlatRequestsOldestFirst(pending ?? []),
-        requestRow.id
-      )
+    if (requestRow.paid_at && !requestRow.work_started_at) {
+      const queue = await loadPlatPaidWorkQueue(service)
+      workQueuePosition = platWorkQueuePosition(queue, requestRow.id)
     }
     platRequest = {
       id: requestRow.id,
       status: requestRow.status,
       estimated_pages: requestRow.estimated_pages,
       notes: requestRow.notes,
-      queuePosition,
+      workQueuePosition,
+      pageEstimatePromptDismissed: requestRow.page_estimate_prompt_dismissed_at != null,
+      submittedPageCount: requestRow.submitted_page_count,
+      stripeHostedInvoiceUrl: requestRow.stripe_hosted_invoice_url,
+      stripeInvoiceStatus: requestRow.stripe_invoice_status,
+      paidAt: requestRow.paid_at,
     }
   }
-
-  const hasPendingPlatRequest = requestRow?.status === 'pending'
 
   if (!session) {
     return {
@@ -122,7 +140,8 @@ export default defineEventHandler(async (event) => {
       platTracker: null,
       platPublish,
       platRequest,
-      hasPendingPlatRequest,
+      platPilotStage,
+      hasPendingPlatRequest: false,
     }
   }
 
@@ -140,9 +159,19 @@ export default defineEventHandler(async (event) => {
       platTracker: null,
       platPublish,
       platRequest,
-      hasPendingPlatRequest,
+      platPilotStage,
+      hasPendingPlatRequest: false,
     }
   }
+
+  platPilotStage = derivePlatPilotStage({
+    uploadsSubmittedAt: session.uploads_submitted_at,
+    invoiceSentAt: requestRow?.invoice_sent_at ?? null,
+    stripeInvoiceStatus: requestRow?.stripe_invoice_status ?? null,
+    paidAt: requestRow?.paid_at ?? null,
+    workStartedAt: requestRow?.work_started_at ?? null,
+    pages: pages ?? [],
+  })
 
   return {
     role: auth.role,
@@ -150,6 +179,7 @@ export default defineEventHandler(async (event) => {
     platTracker: derivePlatTracker(session, pages ?? []),
     platPublish,
     platRequest,
-    hasPendingPlatRequest,
+    platPilotStage,
+    hasPendingPlatRequest: false,
   }
 })

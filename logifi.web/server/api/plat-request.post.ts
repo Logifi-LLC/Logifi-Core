@@ -3,7 +3,7 @@ import { parsePlatEstimatedPages, platFieldString } from '../../shared/platReque
 import { getUserIdFromEvent } from '../utils/supabase'
 import { getSupabaseServiceClient } from '../utils/supabaseService'
 import { platRequestRateLimitExceeded } from '../utils/platRequestRateLimit'
-import { upsertPlatPendingRequest } from '../utils/platRequests'
+import { ensurePlatPilotJob } from '../utils/platRequests'
 import { loadPlatPeople } from '../utils/platPeople'
 
 interface PlatRequestBody {
@@ -59,13 +59,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Email must match your account' })
   }
 
-  const context = body.context === 'signup' ? 'signup' : 'request'
-
-  await upsertPlatPendingRequest(service, {
+  await ensurePlatPilotJob(service, {
     userId,
+    event,
     estimatedPages: estimatedPages ?? null,
     notes,
-    notify: { name, email, context },
+    notify: { name, email },
   })
 
   return { success: true }

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
-import PlatPageCountPrompt from '~/components/plat/PlatPageCountPrompt.vue'
+import PlatPortalChecklist from '~/components/plat/PlatPortalChecklist.vue'
+import PlatPortalEstimateField from '~/components/plat/PlatPortalEstimateField.vue'
+import type { PlatPilotStage } from '../../shared/platPilotStage'
 import { parsePlatEstimatedPages, validatePlatEstimatedPagesOptionalMessage } from '../../shared/platRequestFields'
 import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
@@ -106,32 +108,19 @@ const { isDark: isDarkMode } = useTheme()
 const { isNative } = useCapacitorPlatform()
 const showAuth = ref(false)
 const ready = ref(false)
-type PlatGate = 'none' | 'pending' | 'declined' | 'need_request'
-const portalGate = ref<PlatGate>('none')
-const queuePosition = ref<number | null>(null)
+const platPilotStage = ref<PlatPilotStage>('uploading')
+const platRequestId = ref<string | null>(null)
+const workQueuePosition = ref<number | null>(null)
 const requestEstimatedPages = ref('')
 const requestNotes = ref('')
 const requestSaveMessage = ref<string | null>(null)
 const requestSaveBusy = ref(false)
 const storedEstimatedPages = ref<number | null>(null)
-const pageCountPromptDismissed = ref(false)
-
-function pageCountSkipStorageKey(userId: string): string {
-  return `logifi.plat.pageCountSkipped:${userId}`
-}
-
-function readPageCountPromptDismissed(): boolean {
-  const id = user.value?.id
-  if (!id || typeof localStorage === 'undefined') return false
-  return localStorage.getItem(pageCountSkipStorageKey(id)) === '1'
-}
-
-const showPageCountPrompt = computed(
-  () =>
-    portalGate.value === 'pending' &&
-    storedEstimatedPages.value == null &&
-    !pageCountPromptDismissed.value
-)
+const stripeHostedInvoiceUrl = ref<string | null>(null)
+const stripeInvoiceStatus = ref<string | null>(null)
+const messageDraft = ref('')
+const messages = ref<Array<{ id: string; author_user_id: string; body: string; created_at: string }>>([])
+const messagesBusy = ref(false)
 
 const uploadedPageSummary = computed(() => {
   const uploaded = portal.value?.counts.total ?? 0
@@ -265,48 +254,60 @@ function putWithProgress(url: string, file: File, mimeType: string, onProgress: 
   })
 }
 
+async function ensurePlatAccess() {
+  try {
+    await apiFetch('/api/plat/signup-request', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: {},
+    })
+  } catch {
+    // Best-effort; loadPortal will surface errors.
+  }
+}
+
 async function loadPortal() {
   loadError.value = null
-  portalGate.value = 'none'
   try {
     const me = await apiFetch<{
-      hasPlatPortal?: boolean
+      platPilotStage?: PlatPilotStage
       platRequest?: {
-        status: string
+        id: string
         estimated_pages: number | null
         notes: string | null
-        queuePosition: number | null
+        workQueuePosition: number | null
+        stripeHostedInvoiceUrl: string | null
+        stripeInvoiceStatus: string | null
       } | null
     }>('/api/plat/me', { headers: authHeaders() })
 
+    platPilotStage.value = me.platPilotStage ?? 'uploading'
+    platRequestId.value = me.platRequest?.id ?? null
+    workQueuePosition.value = me.platRequest?.workQueuePosition ?? null
     storedEstimatedPages.value = me.platRequest?.estimated_pages ?? null
-    pageCountPromptDismissed.value = readPageCountPromptDismissed()
+    stripeHostedInvoiceUrl.value = me.platRequest?.stripeHostedInvoiceUrl ?? null
+    stripeInvoiceStatus.value = me.platRequest?.stripeInvoiceStatus ?? null
+    requestEstimatedPages.value =
+      me.platRequest?.estimated_pages != null ? String(me.platRequest.estimated_pages) : ''
+    requestNotes.value = me.platRequest?.notes ?? ''
 
-    if (me.platRequest?.status === 'pending') {
-      portal.value = null
-      portalGate.value = 'pending'
-      queuePosition.value = me.platRequest.queuePosition
-      requestEstimatedPages.value =
-        me.platRequest.estimated_pages != null ? String(me.platRequest.estimated_pages) : ''
-      requestNotes.value = me.platRequest.notes ?? ''
-      return
+    let result: PortalResponse
+    try {
+      result = await apiFetch<PortalResponse>('/api/plat/portal', { headers: authHeaders() })
+    } catch (portalError: unknown) {
+      const status =
+        (portalError as { statusCode?: number })?.statusCode ??
+        (portalError as { data?: { statusCode?: number } })?.data?.statusCode
+      if (status === 404) {
+        await ensurePlatAccess()
+        result = await apiFetch<PortalResponse>('/api/plat/portal', { headers: authHeaders() })
+      } else {
+        throw portalError
+      }
     }
-    if (me.platRequest?.status === 'declined') {
-      portal.value = null
-      portalGate.value = 'declined'
-      return
-    }
-    if (me.hasPlatPortal !== true) {
-      portal.value = null
-      portalGate.value = 'need_request'
-      return
-    }
-    const result = await apiFetch<PortalResponse>('/api/plat/portal', { headers: authHeaders() })
     portal.value = result
-    if (storedEstimatedPages.value == null && me.platRequest?.estimated_pages != null) {
-      storedEstimatedPages.value = me.platRequest.estimated_pages
-    }
     notesDraft.value = result.session.pilot_notes ?? ''
+    if (platRequestId.value) await loadMessages()
     const drafts: Record<string, { pageNumber: string; note: string }> = {}
     for (const page of result.pages) {
       drafts[page.id] = {
@@ -316,13 +317,6 @@ async function loadPortal() {
     }
     pageDrafts.value = drafts
   } catch (error: unknown) {
-    const status = (error as { statusCode?: number; data?: { statusCode?: number } })?.statusCode
-      ?? (error as { data?: { statusCode?: number } })?.data?.statusCode
-    if (status === 404) {
-      portalGate.value = 'need_request'
-      portal.value = null
-      return
-    }
     loadError.value = errorMessage(error, 'Could not load Plat Portal.')
   }
 }
@@ -583,12 +577,8 @@ async function boot() {
   ready.value = true
 }
 
-function dismissPageCountPrompt() {
-  pageCountPromptDismissed.value = true
-  const id = user.value?.id
-  if (id && typeof localStorage !== 'undefined') {
-    localStorage.setItem(pageCountSkipStorageKey(id), '1')
-  }
+async function dismissPageEstimatePrompt() {
+  await patchPlatRequest({ dismissPageEstimatePrompt: true })
 }
 
 async function savePageCountFromPrompt(pages: number) {
@@ -597,20 +587,51 @@ async function savePageCountFromPrompt(pages: number) {
   storedEstimatedPages.value = pages
 }
 
-async function patchPlatRequest(body: { estimatedPages?: number; notes?: string }) {
+async function loadMessages() {
+  if (!platRequestId.value) return
+  const result = await apiFetch<{ messages: typeof messages.value }>('/api/plat/messages', {
+    headers: authHeaders(),
+    query: { requestId: platRequestId.value },
+  })
+  messages.value = result.messages ?? []
+}
+
+async function sendMessage() {
+  if (!platRequestId.value || !messageDraft.value.trim()) return
+  messagesBusy.value = true
+  try {
+    await apiFetch('/api/plat/messages', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: { requestId: platRequestId.value, body: messageDraft.value },
+    })
+    messageDraft.value = ''
+    await loadMessages()
+  } catch (error: unknown) {
+    loadError.value = errorMessage(error, 'Could not send message.')
+  } finally {
+    messagesBusy.value = false
+  }
+}
+
+async function patchPlatRequest(body: {
+  estimatedPages?: number
+  notes?: string
+  dismissPageEstimatePrompt?: boolean
+}) {
   requestSaveBusy.value = true
   requestSaveMessage.value = null
   loadError.value = null
   try {
     const result = await apiFetch<{
-      queuePosition: number | null
+      workQueuePosition: number | null
       request: { estimated_pages: number | null }
     }>('/api/plat/request', {
       method: 'PATCH',
       headers: authHeaders(),
       body,
     })
-    queuePosition.value = result.queuePosition
+    workQueuePosition.value = result.workQueuePosition
     storedEstimatedPages.value = result.request.estimated_pages
     requestSaveMessage.value = 'Saved'
   } catch (error: unknown) {
@@ -658,57 +679,33 @@ onMounted(() => {
       </div>
       <p v-else-if="loadError" class="text-sm text-rose-600">{{ loadError }}</p>
 
-      <div
-        v-if="showPageCountPrompt"
-        :class="[cardClass, 'p-4']"
-      >
-        <PlatPageCountPrompt
-          :is-dark-mode="isDarkMode"
-          :busy="requestSaveBusy"
-          @save="savePageCountFromPrompt"
-          @skip="dismissPageCountPrompt"
-        />
-      </div>
-
-      <div v-else-if="portalGate === 'pending'" :class="[cardClass, 'space-y-4 p-4']">
-        <p class="text-sm">
-          You are on the list. We will email you when your spot opens.
-        </p>
-        <p v-if="queuePosition" class="text-sm" :class="muted">
-          Place in line: {{ queuePosition }}
-        </p>
-        <div class="space-y-3">
-          <label class="block text-sm font-medium" for="plat-queue-pages">
-            Estimated pages
-            <span class="font-normal" :class="muted">(optional)</span>
-          </label>
-          <input id="plat-queue-pages" v-model="requestEstimatedPages" type="number" min="1" :class="inputClass" />
-          <label class="block text-sm font-medium" for="plat-queue-notes">Notes</label>
-          <textarea id="plat-queue-notes" v-model="requestNotes" rows="3" :class="inputClass" />
-          <button
-            type="button"
-            :class="primaryClass"
-            :disabled="requestSaveBusy"
-            @click="savePlatRequestDetails"
-          >
-            Save details
+      <template v-if="portal">
+        <div :class="[cardClass, 'space-y-4 p-4']">
+          <PlatPortalChecklist :stage="platPilotStage" :is-dark-mode="isDarkMode" />
+          <PlatPortalEstimateField
+            v-model="requestEstimatedPages"
+            :is-dark-mode="isDarkMode"
+            :busy="requestSaveBusy"
+            @save="savePageCountFromPrompt"
+            @dismiss-prompt="dismissPageEstimatePrompt"
+          />
+          <button type="button" :class="btnClass" :disabled="requestSaveBusy" @click="savePlatRequestDetails">
+            Save estimate
           </button>
-          <p v-if="requestSaveMessage" class="text-sm">{{ requestSaveMessage }}</p>
+          <p v-if="workQueuePosition" class="text-sm" :class="muted">
+            Place in line: {{ workQueuePosition }}
+          </p>
+          <div
+            v-if="stripeHostedInvoiceUrl && platPilotStage !== 'paid_queued' && stripeInvoiceStatus !== 'paid'"
+            class="space-y-2"
+          >
+            <p class="text-sm">Invoice sent. Pay when you are ready.</p>
+            <a :href="stripeHostedInvoiceUrl" :class="primaryClass" target="_blank" rel="noopener noreferrer">Pay</a>
+          </div>
+          <p v-else-if="stripeInvoiceStatus === 'paid' || platPilotStage === 'paid_queued'" class="text-sm" :class="muted">
+            Paid. We will start digitizing when a work slot opens.
+          </p>
         </div>
-      </div>
-
-      <div v-else-if="portalGate === 'declined'" :class="[cardClass, 'space-y-3 p-4']">
-        <p class="text-sm">
-          We cannot take your Plat job right now. Reply to your Plat email if you have questions.
-        </p>
-      </div>
-
-      <div v-else-if="portalGate === 'need_request'" :class="[cardClass, 'space-y-3 p-4']">
-        <p class="text-sm">Request Plat from the Plat page to join the queue.</p>
-        <NuxtLink v-if="!isNative" to="/plat#request" :class="primaryClass">Request Plat</NuxtLink>
-      </div>
-
-      <template v-else-if="portal">
         <p v-if="uploadedPageSummary" class="text-sm" :class="muted">{{ uploadedPageSummary }}</p>
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <div :class="[cardClass, 'p-3']">
@@ -784,7 +781,7 @@ onMounted(() => {
             :disabled="submitBusy"
             @click="setUploadsSubmitted(true)"
           >
-            All pages uploaded
+            I'm done uploading
           </button>
           <div v-else-if="portal.session.uploads_submitted_at" class="space-y-2">
             <span
@@ -807,7 +804,7 @@ onMounted(() => {
         <section :class="[cardClass, 'space-y-3 p-4']">
           <h2 class="text-sm font-semibold">Other documents</h2>
           <p class="text-sm" :class="muted">
-            Upload spreadsheets (Excel, CSV), PDFs, or other logbook exports you want reviewed and merged into your logbook.
+            Old exports, totals pages, or anything with flight time helps us cross-check your pages.
           </p>
           <label class="block space-y-1">
             <span class="text-sm">Note for this upload (optional)</span>
@@ -1007,6 +1004,27 @@ onMounted(() => {
               </div>
             </article>
           </div>
+        </section>
+
+        <section v-if="platPilotStage === 'delivered'" :class="[cardClass, 'space-y-3 p-4']">
+          <h2 class="text-sm font-semibold">Your logbook files</h2>
+          <p class="text-sm" :class="muted">
+            Export downloads will appear here in a future update. Use Add to my Logifi logbook below when you are ready.
+          </p>
+        </section>
+
+        <section v-if="platRequestId" :class="[cardClass, 'space-y-3 p-4']">
+          <h2 class="text-sm font-semibold">Messages</h2>
+          <ul v-if="messages.length" class="max-h-48 space-y-2 overflow-y-auto text-sm">
+            <li v-for="msg in messages" :key="msg.id" :class="muted">
+              {{ msg.body }}
+            </li>
+          </ul>
+          <p v-else class="text-sm" :class="muted">No messages yet.</p>
+          <textarea v-model="messageDraft" rows="3" :class="inputClass" maxlength="4000" />
+          <button type="button" :class="primaryClass" :disabled="messagesBusy" @click="sendMessage">
+            Send message
+          </button>
         </section>
       </template>
     </div>

@@ -2,9 +2,9 @@ import { createError, defineEventHandler, readBody } from 'h3'
 import { getUserIdFromEvent } from '../../utils/supabase'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
 import { loadPlatPeople } from '../../utils/platPeople'
-import { upsertPlatPendingRequest } from '../../utils/platRequests'
+import { ensurePlatPilotJob } from '../../utils/platRequests'
 
-/** Creates or refreshes a pending Plat request right after Plat sign-up (no page count required). */
+/** Idempotent: opens Plat portal access and emails ops once per pilot. */
 export default defineEventHandler(async (event) => {
   const userId = await getUserIdFromEvent(event)
   if (!userId) {
@@ -34,11 +34,12 @@ export default defineEventHandler(async (event) => {
     estimatedPages = Math.round(parsed)
   }
 
-  await upsertPlatPendingRequest(service, {
+  const { row, created } = await ensurePlatPilotJob(service, {
     userId,
+    event,
     estimatedPages,
-    notify: { name, email, context: 'signup' },
+    notify: { name, email },
   })
 
-  return { success: true }
+  return { success: true, created, requestId: row.id }
 })

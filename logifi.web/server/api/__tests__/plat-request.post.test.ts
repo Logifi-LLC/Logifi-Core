@@ -13,7 +13,7 @@ vi.mock('../../utils/supabase', () => ({
   getUserIdFromEvent: mockGetUserIdFromEvent,
 }))
 
-const mockUpsertPlatPendingRequest = vi.fn()
+const mockEnsurePlatPilotJob = vi.fn()
 
 vi.mock('../../utils/supabaseService', () => ({
   getSupabaseServiceClient: () => ({}),
@@ -26,7 +26,7 @@ vi.mock('../../utils/platPeople', () => ({
 }))
 
 vi.mock('../../utils/platRequests', () => ({
-  upsertPlatPendingRequest: (...args: unknown[]) => mockUpsertPlatPendingRequest(...args),
+  ensurePlatPilotJob: (...args: unknown[]) => mockEnsurePlatPilotJob(...args),
 }))
 
 vi.mock('h3', async () => {
@@ -55,7 +55,7 @@ describe('POST /api/plat-request', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    mockUpsertPlatPendingRequest.mockResolvedValue({ id: 'req-1' })
+    mockEnsurePlatPilotJob.mockResolvedValue({ id: 'req-1' })
     clearPlatRequestRateLimitForTests()
     process.env = { ...env }
     process.env.RESEND_API_KEY = 're_test_not_real'
@@ -96,7 +96,7 @@ describe('POST /api/plat-request', () => {
 
     const result = await handler({} as H3Event)
     expect(result).toEqual({ success: true })
-    expect(mockUpsertPlatPendingRequest).toHaveBeenCalled()
+    expect(mockEnsurePlatPilotJob).toHaveBeenCalled()
   })
 
   it('files the request for the signed-in pilot', async () => {
@@ -109,7 +109,7 @@ describe('POST /api/plat-request', () => {
 
     const result = await handler({} as H3Event)
     expect(result).toEqual({ success: true })
-    expect(mockUpsertPlatPendingRequest).toHaveBeenCalledWith(
+    expect(mockEnsurePlatPilotJob).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         userId: 'user-test-1',
@@ -152,7 +152,7 @@ describe('POST /api/plat-request', () => {
 
     const result = await handler({} as H3Event)
     expect(result).toEqual({ success: true })
-    expect(mockUpsertPlatPendingRequest).toHaveBeenCalledWith(
+    expect(mockEnsurePlatPilotJob).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ estimatedPages: null })
     )
@@ -183,7 +183,7 @@ describe('POST /api/plat-request', () => {
     })
 
     await handler({} as H3Event)
-    expect(mockUpsertPlatPendingRequest).toHaveBeenCalledWith(
+    expect(mockEnsurePlatPilotJob).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         notify: expect.objectContaining({ name: '<img onerror=alert(1)>' }),

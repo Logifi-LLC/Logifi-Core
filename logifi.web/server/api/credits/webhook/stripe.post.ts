@@ -5,6 +5,7 @@ import { getStripeEnv } from '../../../utils/stripeEnv'
 import { getSupabaseServiceClient } from '../../../utils/supabaseService'
 import { clawbackCreditsIdempotent, grantCreditsIdempotent } from '../../../utils/creditsPayment'
 import { rewardReferrerForPaidPurchase } from '../../../utils/referrals'
+import { markPlatInvoicePaid } from '../../../utils/platStripeInvoice'
 import { reportPilotImpactHttpFailure } from '../../../utils/sentryPilotImpact'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../../../app/types/database'
@@ -141,6 +142,15 @@ export default defineEventHandler(async (event) => {
   } catch (err: unknown) {
     console.error('[stripe] webhook signature verification failed:', err)
     throw createError({ statusCode: 400, statusMessage: 'Invalid Stripe signature' })
+  }
+
+  if (stripeEvent.type === 'invoice.paid') {
+    const invoice = stripeEvent.data.object as Stripe.Invoice
+  const purpose = invoice.metadata?.purpose
+    const platRequestId = invoice.metadata?.platRequestId
+    if (purpose === 'plat_job' && platRequestId && invoice.id) {
+      await markPlatInvoicePaid(service, platRequestId, invoice.id)
+    }
   }
 
   if (stripeEvent.type === 'checkout.session.completed') {

@@ -1,31 +1,29 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../app/types/database'
-import { loadPlatOpenJobs } from './platOpenJobs'
+import { loadPlatMaxOpenJobs } from './platOpenJobs'
+import { loadPlatJobsInProgress, loadPlatPaidWorkQueue } from './platWorkQueue'
 import { loadPlatPeople } from './platPeople'
-import { sortPendingPlatRequestsOldestFirst } from './platRequests'
 import { sendPlatSlotOpenedEmail } from './platSlotOpenedEmail'
 
-/** After a job finishes, email Derek about the next pending pilot. No auto-approve. */
+/** After a work slot opens, email Derek about the next paid job in queue. No auto-start. */
 export async function notifyPlatSlotOpenedIfQueued(
   service: SupabaseClient<Database>
 ): Promise<void> {
-  const open = await loadPlatOpenJobs(service)
-  if (open.length > 0) return
+  const [inProgress, maxOpen, paidQueue] = await Promise.all([
+    loadPlatJobsInProgress(service),
+    loadPlatMaxOpenJobs(service),
+    loadPlatPaidWorkQueue(service),
+  ])
+  if (inProgress.length >= maxOpen) return
 
-  const { data: pending } = await service
-    .from('plat_requests')
-    .select('id, user_id, estimated_pages, created_at')
-    .eq('status', 'pending')
-    .order('created_at', { ascending: true })
-
-  const next = sortPendingPlatRequestsOldestFirst(pending ?? [])[0]
+  const next = paidQueue[0]
   if (!next) return
 
-  const people = await loadPlatPeople(service, [next.user_id])
-  const person = people[next.user_id]
+  const people = await loadPlatPeople(service, [next.userId])
+  const person = people[next.userId]
   await sendPlatSlotOpenedEmail({
     nextPilotName: person?.name ?? null,
     nextPilotEmail: person?.email ?? null,
-    estimatedPages: next.estimated_pages,
+    estimatedPages: next.submittedPageCount ?? null,
   })
 }

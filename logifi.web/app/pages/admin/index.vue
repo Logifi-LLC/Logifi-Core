@@ -55,22 +55,23 @@ type JobGroup = {
   sessions: JobSession[]
 }
 
-type PendingQueueRow = {
-  id: string
+type WorkQueueRow = {
+  requestId: string
   userId: string
   pilotName: string
   pilotEmail: string | null
-  estimatedPages: number | null
-  notes: string | null
-  createdAt: string
+  submittedPageCount: number | null
+  uploadSessionId: string
 }
 
 type Overview = {
   staff: StaffMember[]
   jobs: JobGroup[]
   summary: { activeJobs: number; pagesWaiting: number; approvedReady: number }
-  platCapacity?: { openJobCount: number; maxOpenJobs: number; slotsAvailable: number }
-  pendingQueue?: PendingQueueRow[]
+  platCapacity?: { inProgressCount: number; maxOpenJobs: number; slotsAvailable: number }
+  paidWorkQueue?: WorkQueueRow[]
+  submittedAwaitingInvoice?: WorkQueueRow[]
+  uploadingJobs?: WorkQueueRow[]
 }
 
 type RoleUser = {
@@ -110,6 +111,7 @@ const message = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
 const publishingId = ref<string | null>(null)
 const queueBusyId = ref<string | null>(null)
+const invoiceDrafts = ref<Record<string, { amount: string; memo: string }>>({})
 const maxOpenJobsDraft = ref('3')
 const settingsBusy = ref(false)
 const publishNotes = ref<Record<string, string>>({})
@@ -159,6 +161,11 @@ async function loadOverview() {
   overview.value = await apiFetch<Overview>('/api/admin/plat/overview', { headers: authHeaders() })
   const cap = overview.value?.platCapacity
   if (cap) maxOpenJobsDraft.value = String(cap.maxOpenJobs)
+  for (const row of overview.value?.submittedAwaitingInvoice ?? []) {
+    if (!invoiceDrafts.value[row.requestId]) {
+      invoiceDrafts.value[row.requestId] = { amount: '', memo: '' }
+    }
+  }
 }
 
 async function saveMaxOpenJobs() {
@@ -180,19 +187,48 @@ async function saveMaxOpenJobs() {
   }
 }
 
-async function approveRequest(requestId: string) {
+async function startWork(requestId: string) {
   queueBusyId.value = requestId
   errorMessage.value = null
   try {
-    await apiFetch('/api/admin/plat/requests/approve', {
+    await apiFetch('/api/admin/plat/requests/start-work', {
       method: 'POST',
       headers: authHeaders(),
       body: { requestId },
     })
-    message.value = 'Plat request approved'
+    message.value = 'Work started'
     await loadOverview()
   } catch (error) {
-    fail(error, 'Could not approve request')
+    fail(error, 'Could not start work')
+  } finally {
+    queueBusyId.value = null
+  }
+}
+
+async function sendInvoice(requestId: string) {
+  queueBusyId.value = requestId
+  errorMessage.value = null
+  const draft = invoiceDrafts.value[requestId] ?? { amount: '', memo: '' }
+  const dollars = Number(draft.amount)
+  if (!Number.isFinite(dollars) || dollars <= 0) {
+    errorMessage.value = 'Enter a valid invoice amount'
+    queueBusyId.value = null
+    return
+  }
+  try {
+    await apiFetch('/api/admin/plat/requests/send-invoice', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: {
+        requestId,
+        amountCents: Math.round(dollars * 100),
+        memo: draft.memo || undefined,
+      },
+    })
+    message.value = 'Invoice sent'
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not send invoice')
   } finally {
     queueBusyId.value = null
   }
@@ -213,23 +249,6 @@ async function closeSession(sessionId: string) {
   }
 }
 
-async function declineRequest(requestId: string) {
-  queueBusyId.value = requestId
-  errorMessage.value = null
-  try {
-    await apiFetch('/api/admin/plat/requests/decline', {
-      method: 'POST',
-      headers: authHeaders(),
-      body: { requestId },
-    })
-    message.value = 'Plat request declined'
-    await loadOverview()
-  } catch (error) {
-    fail(error, 'Could not decline request')
-  } finally {
-    queueBusyId.value = null
-  }
-}
 
 async function loadStaff() {
   const result = await apiFetch<{ users: RoleUser[] }>('/api/admin/users/roles', { headers: authHeaders() })
@@ -438,9 +457,9 @@ onMounted(() => {
         <section v-if="tab === 'ops'" class="space-y-4">
           <div :class="[cardClass, 'flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between']">
             <div>
-              <p class="text-sm" :class="muted">Open Plat jobs</p>
+              <p class="text-sm" :class="muted">In progress</p>
               <p class="text-2xl font-semibold">
-                {{ overview?.platCapacity?.openJobCount ?? 0 }}
+                {{ overview?.platCapacity?.inProgressCount ?? 0 }}
                 of
                 {{ overview?.platCapacity?.maxOpenJobs ?? 3 }}
               </p>
@@ -454,46 +473,77 @@ onMounted(() => {
             </form>
           </div>
 
-          <section v-if="overview?.pendingQueue?.length" :class="[cardClass, 'space-y-3 p-4']">
-            <h2 class="text-sm font-semibold">Pending queue</h2>
+          <section v-if="overview?.paidWorkQueue?.length" :class="[cardClass, 'space-y-3 p-4']">
+            <h2 class="text-sm font-semibold">Paid work queue</h2>
             <ul class="divide-y" :class="isDarkMode ? 'divide-white/10' : 'divide-gray-200'">
               <li
-                v-for="row in overview.pendingQueue"
-                :key="row.id"
+                v-for="row in overview.paidWorkQueue"
+                :key="row.requestId"
                 class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div class="min-w-0 text-sm">
                   <p class="font-medium">{{ row.pilotName }}</p>
-                  <p :class="muted">{{ row.pilotEmail || 'No email' }}</p>
                   <p :class="muted">
-                    Pages: {{ row.estimatedPages ?? 'unknown' }} ·
-                    {{ new Date(row.createdAt).toLocaleDateString() }}
+                    Pages submitted: {{ row.submittedPageCount ?? 'unknown' }}
                   </p>
                 </div>
-                <div class="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  :class="primaryClass"
+                  :disabled="queueBusyId === row.requestId || (overview.platCapacity?.slotsAvailable ?? 0) < 1"
+                  :title="(overview.platCapacity?.slotsAvailable ?? 0) < 1 ? 'All work slots are in use' : undefined"
+                  @click="startWork(row.requestId)"
+                >
+                  Start work
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          <section v-if="overview?.submittedAwaitingInvoice?.length" :class="[cardClass, 'space-y-3 p-4']">
+            <h2 class="text-sm font-semibold">Submitted, awaiting invoice</h2>
+            <ul class="space-y-4">
+              <li v-for="row in overview.submittedAwaitingInvoice" :key="row.requestId" class="text-sm">
+                <p class="font-medium">{{ row.pilotName }}</p>
+                <p :class="muted">Pages submitted: {{ row.submittedPageCount ?? 'unknown' }}</p>
+                <p :class="muted">USD amount (required). Pages for reference only.</p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                  <input
+                    :value="invoiceDrafts[row.requestId]?.amount ?? ''"
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    placeholder="Amount"
+                    :class="[inputClass, 'max-w-[8rem]']"
+                    @input="(invoiceDrafts[row.requestId] ??= { amount: '', memo: '' }).amount = ($event.target as HTMLInputElement).value"
+                  >
+                  <input
+                    :value="invoiceDrafts[row.requestId]?.memo ?? ''"
+                    type="text"
+                    placeholder="Memo (optional)"
+                    :class="[inputClass, 'min-w-[12rem] flex-1']"
+                    @input="(invoiceDrafts[row.requestId] ??= { amount: '', memo: '' }).memo = ($event.target as HTMLInputElement).value"
+                  >
                   <button
                     type="button"
                     :class="primaryClass"
-                    :disabled="queueBusyId === row.id || (overview.platCapacity?.slotsAvailable ?? 0) < 1"
-                    :title="(overview.platCapacity?.slotsAvailable ?? 0) < 1 ? 'All job slots are in use' : undefined"
-                    @click="approveRequest(row.id)"
+                    :disabled="queueBusyId === row.requestId"
+                    @click="sendInvoice(row.requestId)"
                   >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    :class="btnClass"
-                    :disabled="queueBusyId === row.id"
-                    @click="declineRequest(row.id)"
-                  >
-                    Decline
+                    Send invoice
                   </button>
                 </div>
               </li>
             </ul>
-            <p v-if="(overview.platCapacity?.slotsAvailable ?? 0) < 1" class="text-sm" :class="muted">
-              All job slots are in use. Publish or close a job to approve someone new.
-            </p>
+          </section>
+
+          <section v-if="overview?.uploadingJobs?.length" :class="[cardClass, 'space-y-3 p-4']">
+            <h2 class="text-sm font-semibold">Still uploading</h2>
+            <ul class="text-sm">
+              <li v-for="row in overview.uploadingJobs" :key="row.requestId" :class="muted">
+                {{ row.pilotName }} · {{ row.pilotEmail || 'No email' }}
+              </li>
+            </ul>
           </section>
 
           <div class="grid gap-3 sm:grid-cols-3">

@@ -645,6 +645,29 @@ export type Database = {
           updated_at?: string
         }
       }
+      plat_messages: {
+        Row: {
+          id: string
+          plat_request_id: string
+          author_user_id: string
+          body: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          plat_request_id: string
+          author_user_id: string
+          body: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          plat_request_id?: string
+          author_user_id?: string
+          body?: string
+          created_at?: string
+        }
+      }
       plat_requests: {
         Row: {
           id: string
@@ -656,6 +679,17 @@ export type Database = {
           created_at: string
           approved_at: string | null
           updated_at: string
+          signup_notified_at: string | null
+          page_estimate_prompt_dismissed_at: string | null
+          submitted_page_count: number | null
+          stripe_invoice_id: string | null
+          stripe_invoice_status: string | null
+          stripe_hosted_invoice_url: string | null
+          invoice_amount_cents: number | null
+          invoice_memo: string | null
+          invoice_sent_at: string | null
+          paid_at: string | null
+          work_started_at: string | null
         }
         Insert: {
           id?: string
@@ -667,6 +701,17 @@ export type Database = {
           created_at?: string
           approved_at?: string | null
           updated_at?: string
+          signup_notified_at?: string | null
+          page_estimate_prompt_dismissed_at?: string | null
+          submitted_page_count?: number | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_status?: string | null
+          stripe_hosted_invoice_url?: string | null
+          invoice_amount_cents?: number | null
+          invoice_memo?: string | null
+          invoice_sent_at?: string | null
+          paid_at?: string | null
+          work_started_at?: string | null
         }
         Update: {
           id?: string
@@ -678,6 +723,17 @@ export type Database = {
           created_at?: string
           approved_at?: string | null
           updated_at?: string
+          signup_notified_at?: string | null
+          page_estimate_prompt_dismissed_at?: string | null
+          submitted_page_count?: number | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_status?: string | null
+          stripe_hosted_invoice_url?: string | null
+          invoice_amount_cents?: number | null
+          invoice_memo?: string | null
+          invoice_sent_at?: string | null
+          paid_at?: string | null
+          work_started_at?: string | null
         }
       }
       plat_upload_sessions: {

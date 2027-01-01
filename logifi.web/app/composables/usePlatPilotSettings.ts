@@ -29,18 +29,16 @@ export function usePlatPilotSettings() {
 
   const platRequestStatusLabel = computed(() => {
     const status = platRequestStatus.value
-    if (status === 'pending') return 'Pending'
-    if (status === 'approved') return 'Approved'
+    if (status === 'approved') return 'Active'
     if (status === 'declined') return 'Declined'
     if (status === 'closed') return 'Closed'
     return 'Plat'
   })
 
   const platRequestSubtitle = computed(() => {
-    if (platRequestStatus.value === 'pending' && platQueuePosition.value) {
+    if (platQueuePosition.value) {
       return `Place in line: ${platQueuePosition.value}`
     }
-    if (platRequestStatus.value === 'pending') return 'On the list'
     if (hasActivePlatSession.value) return 'Upload in Plat Portal'
     return 'View status in Plat Portal'
   })
