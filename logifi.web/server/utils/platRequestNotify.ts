@@ -19,6 +19,7 @@ export async function sendPlatRequestNotifyEmail(input: {
   email: string
   estimatedPages: number | null
   context: 'signup' | 'request'
+  adminJobUrl?: string | null
 }): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY?.trim()
   if (!apiKey) {
@@ -34,6 +35,8 @@ export async function sendPlatRequestNotifyEmail(input: {
     context === 'signup'
       ? `Plat sign-up: ${name}`
       : `Plat request: ${name} (${pagesLabel} pages)`
+  const adminLink = input.adminJobUrl?.trim()
+  const textAdmin = adminLink ? ['', `Open in Plat admin: ${adminLink}`] : []
   const text = [
     context === 'signup' ? 'New Plat account sign-up' : 'New Plat intake request',
     '',
@@ -42,6 +45,7 @@ export async function sendPlatRequestNotifyEmail(input: {
     `Estimated pages: ${pagesLabel}`,
     '',
     `Reply-To: ${email}`,
+    ...textAdmin,
   ].join('\n')
   const html = [
     `<p><strong>${context === 'signup' ? 'New Plat account sign-up' : 'New Plat intake request'}</strong></p>`,
@@ -50,6 +54,9 @@ export async function sendPlatRequestNotifyEmail(input: {
     `<li>Email: ${safeEmail}</li>`,
     `<li>Estimated pages: ${pagesLabel}</li>`,
     '</ul>',
+    ...(adminLink
+      ? [`<p><a href="${escapeHtml(adminLink)}">Open in Plat admin</a></p>`]
+      : []),
   ].join('')
 
   const sent = await sendResendEmail({

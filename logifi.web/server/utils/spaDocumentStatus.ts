@@ -48,6 +48,7 @@ const EXACT_APP_PATHS = new Set([
   '/admin',
   '/plat',
   '/plat-portal',
+  '/plat-portal-demo',
   '/plat-work',
   '/plat-spread-view',
 ])

@@ -1,5 +1,4 @@
-import type { H3Event } from 'h3'
-import { getRequestURL } from 'h3'
+import { platAdminJobUrl } from './platSiteOrigin'
 import { platNotifyTo } from './platRequestNotify'
 import { sendResendEmail } from './resendEmail'
 import { escapePlatHtml } from './platEmailHtml'
@@ -46,7 +45,4 @@ export async function sendPlatSubmittedNotifyEmail(input: {
   return sent.ok
 }
 
-export function platAdminJobUrl(event: H3Event, requestId: string): string {
-  const origin = getRequestURL(event).origin
-  return `${origin}/admin?platJob=${encodeURIComponent(requestId)}`
-}
+export { platAdminJobUrl } from './platSiteOrigin'

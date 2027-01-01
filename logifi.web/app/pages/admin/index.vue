@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AuthModal from '~/components/AuthModal.vue'
 import PlatAnalyticsPanel from '~/components/plat/PlatAnalyticsPanel.vue'
@@ -10,6 +10,7 @@ import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import { splitPlatJobs } from '~/utils/platOpsView'
 import { adminTabFromQuery, adminTabHeading } from '~/utils/platStaffMenu'
+import { platJobIdFromQuery } from '~/utils/platAdminDeepLink'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
 
 definePageMeta({ layout: false })
@@ -88,7 +89,10 @@ const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
 const { isDark: isDarkMode } = useTheme()
 const showAuth = ref(false)
 const accessError = ref<string | null>(null)
-const tab = computed(() => adminTabFromQuery(route.query.tab))
+const focusPlatJobId = computed(() => platJobIdFromQuery(route.query.platJob))
+const tab = computed(() =>
+  focusPlatJobId.value ? adminTabFromQuery('ops') : adminTabFromQuery(route.query.tab)
+)
 const heading = computed(() => adminTabHeading(tab.value))
 useHead(() => ({
   meta: [{ name: 'robots', content: 'noindex' }],
@@ -435,6 +439,20 @@ async function boot() {
   }
 }
 
+async function scrollToFocusedPlatJob() {
+  const id = focusPlatJobId.value
+  if (!id || !overview.value) return
+  await nextTick()
+  document.querySelector(`[data-plat-request-id="${id}"]`)?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'center',
+  })
+}
+
+watch([ready, focusPlatJobId, overview], () => {
+  if (ready.value && focusPlatJobId.value && overview.value) void scrollToFocusedPlatJob()
+})
+
 onMounted(() => {
   void boot()
 })
@@ -605,6 +623,7 @@ onMounted(() => {
                   :session="session"
                   :staff="overview.staff"
                   :is-dark-mode="isDarkMode"
+                  :focus-request="!!(focusPlatJobId && session.requestId === focusPlatJobId)"
                   :publishing="publishingId === session.id"
                   :publish-message="publishNotes[session.id] ?? null"
                   :auth-headers="authHeaders"
@@ -630,6 +649,7 @@ onMounted(() => {
                   :session="session"
                   :staff="overview.staff"
                   :is-dark-mode="isDarkMode"
+                  :focus-request="!!(focusPlatJobId && session.requestId === focusPlatJobId)"
                   :publishing="publishingId === session.id"
                   :publish-message="publishNotes[session.id] ?? null"
                   :auth-headers="authHeaders"

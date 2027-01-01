@@ -6,6 +6,7 @@ export async function sendPlatSlotOpenedEmail(input: {
   nextPilotName: string | null
   nextPilotEmail: string | null
   estimatedPages: number | null
+  adminJobUrl?: string | null
 }): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY?.trim()
   if (!apiKey) return false
@@ -24,6 +25,7 @@ export async function sendPlatSlotOpenedEmail(input: {
     pages,
     '',
     'Start work from the Admin Plat page when you are ready.',
+    ...(input.adminJobUrl ? ['', `Open job: ${input.adminJobUrl}`] : []),
   ].join('\n')
   const html = [
     '<p>A Plat job slot opened.</p>',
@@ -32,6 +34,9 @@ export async function sendPlatSlotOpenedEmail(input: {
     `<li>${escapePlatHtml(pages)}</li>`,
     '</ul>',
     '<p>Start work from the Admin Plat page when you are ready.</p>',
+    ...(input.adminJobUrl
+      ? [`<p><a href="${escapePlatHtml(input.adminJobUrl)}">Open in Plat admin</a></p>`]
+      : []),
   ].join('')
 
   const sent = await sendResendEmail({

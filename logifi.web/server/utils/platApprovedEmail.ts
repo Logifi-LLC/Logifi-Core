@@ -1,6 +1,5 @@
 import { sendResendEmail } from './resendEmail'
-
-const SITE_ORIGIN = process.env.NUXT_PUBLIC_SITE_URL?.trim() || 'https://logifi.io'
+import { platPortalPublicUrl } from './platSiteOrigin'
 
 export async function sendPlatApprovedPilotEmail(input: {
   to: string
@@ -10,7 +9,7 @@ export async function sendPlatApprovedPilotEmail(input: {
   if (!apiKey) return false
 
   const greeting = input.name?.trim() ? `Hi ${input.name.trim()},` : 'Hi,'
-  const portalUrl = `${SITE_ORIGIN.replace(/\/$/, '')}/plat-portal`
+  const portalUrl = platPortalPublicUrl()
   const subject = 'Your Plat Portal is open'
   const text = [
     greeting,

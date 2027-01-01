@@ -26,10 +26,19 @@ export function getAuthRedirectOrigin(): string | undefined {
   return window.location.origin
 }
 
-export function buildAuthCallbackUrl(): string | undefined {
+export function buildAuthCallbackUrl(query?: Record<string, string>): string | undefined {
   if (typeof window === 'undefined') return undefined
-  if (isCapacitorNative()) return nativeDeepLink('/auth/callback')
-  return `${window.location.origin}/auth/callback`
+  if (isCapacitorNative()) {
+    const qs = query ? `?${new URLSearchParams(query).toString()}` : ''
+    return nativeDeepLink(`/auth/callback${qs}`)
+  }
+  const url = new URL('/auth/callback', window.location.origin)
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      url.searchParams.set(key, value)
+    }
+  }
+  return url.toString()
 }
 
 export function buildResetPasswordUrl(): string | undefined {

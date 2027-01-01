@@ -4,6 +4,7 @@ import type { Database } from '../../app/types/database'
 import { platNotifyTo } from './platRequestNotify'
 import { loadPlatPeople } from './platPeople'
 import { sendResendEmail } from './resendEmail'
+import { platPortalPublicUrl } from './platSiteOrigin'
 import { escapePlatHtml, platHtmlWithBreaks } from './platEmailHtml'
 import { isUuid } from './platUpload'
 
@@ -120,12 +121,16 @@ export async function notifyPlatMessageEmail(
     const to = pilot?.email?.trim()
     if (!to) return
     const authorName = author?.name ?? 'Logifi'
+    const portalUrl = platPortalPublicUrl()
     await sendResendEmail({
       apiKey,
       to,
       subject: 'Message about your Plat job',
-      text: `${authorName} wrote:\n\n${input.body}`,
-      html: platMessageEmailHtml(authorName, input.body),
+      text: `${authorName} wrote:\n\n${input.body}\n\nOpen Plat Portal: ${portalUrl}`,
+      html: [
+        platMessageEmailHtml(authorName, input.body),
+        `<p><a href="${escapePlatHtml(portalUrl)}">Open Plat Portal</a></p>`,
+      ].join(''),
     })
     return
   }

@@ -1,8 +1,12 @@
 <template>
   <article
-    class="cursor-pointer space-y-3 rounded-xl border p-4"
-    :class="isDarkMode ? 'border-white/10 bg-gray-900' : 'border-gray-200 bg-white'"
-    @click="openQueue"
+    class="space-y-3 rounded-xl border p-4"
+    :class="[
+      isDarkMode ? 'border-white/10 bg-gray-900' : 'border-gray-200 bg-white',
+      focusRequest ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-gray-950' : 'cursor-pointer',
+    ]"
+    :data-plat-request-id="session.requestId ?? undefined"
+    @click="onCardClick"
   >
     <div class="flex flex-wrap items-start justify-between gap-3">
       <NuxtLink
@@ -282,6 +286,7 @@ const props = defineProps<{
   publishing: boolean
   publishMessage: string | null
   authHeaders: () => Record<string, string>
+  focusRequest?: boolean
 }>()
 
 defineEmits<{
@@ -366,6 +371,22 @@ function spreadSides(spread: PlatSpreadGroup<JobPage>) {
 function openQueue() {
   void navigateTo(reviewTo.value)
 }
+
+function onCardClick() {
+  if (props.focusRequest) return
+  openQueue()
+}
+
+watch(
+  () => props.focusRequest,
+  (focused) => {
+    if (!focused) return
+    showPages.value = true
+    showLink.value = true
+    if ((props.session.documents?.length ?? 0) > 0) showDocuments.value = true
+  },
+  { immediate: true }
+)
 const muted = computed(() => (props.isDarkMode ? 'text-gray-400' : 'text-gray-500'))
 const btnClass = computed(() =>
   [

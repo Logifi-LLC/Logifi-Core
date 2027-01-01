@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../app/types/database'
 import { createPlatUploadSessionForUser } from './platUploadSessionCreate'
 import { sendPlatRequestNotifyEmail } from './platRequestNotify'
+import { platAdminJobUrl } from './platSiteOrigin'
 import { loadPlatPeople } from './platPeople'
 
 export type PlatRequestStatus = 'pending' | 'approved' | 'declined' | 'closed'
@@ -218,6 +219,7 @@ export async function ensurePlatPilotJob(
         email: input.notify.email,
         estimatedPages: row.estimated_pages,
         context: 'signup',
+        adminJobUrl: platAdminJobUrl(input.event, row.id),
       })
       if (!sent) {
         await releasePlatSignupNotify(service, row.id, claimedAt)

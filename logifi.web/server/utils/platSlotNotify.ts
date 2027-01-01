@@ -4,6 +4,7 @@ import { loadPlatMaxOpenJobs } from './platOpenJobs'
 import { loadPlatJobsInProgress, loadPlatPaidWorkQueue } from './platWorkQueue'
 import { loadPlatPeople } from './platPeople'
 import { sendPlatSlotOpenedEmail } from './platSlotOpenedEmail'
+import { platAdminJobUrlForId } from './platSiteOrigin'
 
 /** After an in-progress job frees a slot, email Derek about the next paid job once. */
 export async function notifyPlatSlotOpenedIfQueued(
@@ -38,6 +39,7 @@ export async function notifyPlatSlotOpenedIfQueued(
     nextPilotName: person?.name ?? null,
     nextPilotEmail: person?.email ?? null,
     estimatedPages: next.submittedPageCount ?? null,
+    adminJobUrl: platAdminJobUrlForId(next.requestId),
   })
   if (!sent) {
     await service
