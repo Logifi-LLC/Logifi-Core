@@ -933,6 +933,47 @@ onMounted(() => {
                     </div>
                   </article>
                 </div>
+          <div
+            class="space-y-3 border-t pt-4"
+            :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+          >
+            <p v-if="!portal.session.uploads_submitted_at" class="text-sm" :class="muted">
+              When every spread is photographed, tap below so we can invoice your page count.
+            </p>
+            <button
+              v-if="!portal.session.uploads_submitted_at"
+              type="button"
+              :class="primaryClass"
+              :disabled="submitBusy || portal.counts.total < 1"
+              @click="setUploadsSubmitted(true)"
+            >
+              I'm done uploading
+            </button>
+            <p
+              v-if="!portal.session.uploads_submitted_at && portal.counts.total < 1"
+              class="text-sm"
+              :class="muted"
+            >
+              Upload at least one page to continue.
+            </p>
+            <div v-else class="space-y-2">
+              <span
+                class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
+                :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+              >
+                Submitted for digitization
+              </span>
+              <button
+                v-if="!stripeHostedInvoiceUrl && stripeInvoiceStatus !== 'paid' && platPilotStage === 'submitted'"
+                type="button"
+                class="block min-h-11 text-sm underline focus:outline-none focus:ring-2 focus:ring-blue-500"
+                :disabled="submitBusy"
+                @click="setUploadsSubmitted(false)"
+              >
+                Need to add more pages?
+              </button>
+            </div>
+          </div>
         </template>
 
         <template #documents>
@@ -1010,39 +1051,6 @@ onMounted(() => {
               </div>
             </li>
           </ul>
-        </template>
-
-        <template #submit>
-              <p class="text-sm" :class="muted">
-                When every spread is photographed, submit so we can invoice your page count.
-              </p>
-              <button
-                v-if="portal.counts.total > 0 && !portal.session.uploads_submitted_at"
-                type="button"
-                :class="primaryClass"
-                :disabled="submitBusy"
-                @click="setUploadsSubmitted(true)"
-              >
-                I'm done uploading
-              </button>
-              <div v-else-if="portal.session.uploads_submitted_at" class="space-y-2">
-                <span
-                  class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
-                  :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
-                >
-                  Submitted for digitization
-                </span>
-                <button
-                  v-if="!stripeHostedInvoiceUrl && stripeInvoiceStatus !== 'paid' && platPilotStage === 'submitted'"
-                  type="button"
-                  class="block min-h-11 text-sm underline focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  :disabled="submitBusy"
-                  @click="setUploadsSubmitted(false)"
-                >
-                  Need to add more pages?
-                </button>
-              </div>
-              <p v-else class="text-sm" :class="muted">Upload at least one page first.</p>
         </template>
 
         <template #pay>

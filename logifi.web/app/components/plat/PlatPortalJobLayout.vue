@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import PlatPortalMessagesAside from '~/components/plat/PlatPortalMessagesAside.vue'
 import PlatPortalStatusHeader from '~/components/plat/PlatPortalStatusHeader.vue'
 import PlatPortalStepSection from '~/components/plat/PlatPortalStepSection.vue'
-import type { PlatPortalStepId } from '~/utils/platPortalUi'
+import { PLAT_PORTAL_STEPS, type PlatPortalStepId } from '~/utils/platPortalUi'
 
 defineProps<{
   headline: string
@@ -78,81 +78,29 @@ defineExpose({ scrollToUpload, scrollToFiles })
 
     <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
       <div class="min-w-0 space-y-4">
-        <PlatPortalStepSection
-          :step-number="1"
-          title="Page estimate"
-          :summary="stepSummary('estimate')"
-          :state="stepState('estimate')"
-          :expanded="!!expandedSteps.estimate"
-          :is-dark-mode="isDarkMode"
-          @update:expanded="emit('expandedStep', { step: 'estimate', value: $event })"
-        >
-          <slot name="estimate" />
-        </PlatPortalStepSection>
-
-        <div ref="uploadSectionRef">
-          <PlatPortalStepSection
-            :step-number="2"
-            title="Upload photos"
-            :summary="stepSummary('upload')"
-            :state="stepState('upload')"
-            :expanded="!!expandedSteps.upload"
-            :is-dark-mode="isDarkMode"
-            @update:expanded="emit('expandedStep', { step: 'upload', value: $event })"
+        <template v-for="step in PLAT_PORTAL_STEPS" :key="step.id">
+          <div
+            :ref="
+              step.id === 'upload'
+                ? uploadSectionRef
+                : step.id === 'files'
+                  ? filesSectionRef
+                  : undefined
+            "
           >
-            <slot name="upload" />
-          </PlatPortalStepSection>
-        </div>
-
-        <PlatPortalStepSection
-          :step-number="3"
-          title="Other documents"
-          :summary="stepSummary('documents')"
-          :state="stepState('documents')"
-          :expanded="!!expandedSteps.documents"
-          :is-dark-mode="isDarkMode"
-          @update:expanded="emit('expandedStep', { step: 'documents', value: $event })"
-        >
-          <slot name="documents" />
-        </PlatPortalStepSection>
-
-        <PlatPortalStepSection
-          :step-number="4"
-          title="Submit"
-          :summary="stepSummary('submit')"
-          :state="stepState('submit')"
-          :expanded="!!expandedSteps.submit"
-          :is-dark-mode="isDarkMode"
-          @update:expanded="emit('expandedStep', { step: 'submit', value: $event })"
-        >
-          <slot name="submit" />
-        </PlatPortalStepSection>
-
-        <PlatPortalStepSection
-          :step-number="5"
-          title="Pay"
-          :summary="stepSummary('pay')"
-          :state="stepState('pay')"
-          :expanded="!!expandedSteps.pay"
-          :is-dark-mode="isDarkMode"
-          @update:expanded="emit('expandedStep', { step: 'pay', value: $event })"
-        >
-          <slot name="pay" />
-        </PlatPortalStepSection>
-
-        <div ref="filesSectionRef">
-          <PlatPortalStepSection
-            :step-number="6"
-            title="Your files"
-            :summary="stepSummary('files')"
-            :state="stepState('files')"
-            :expanded="!!expandedSteps.files"
-            :is-dark-mode="isDarkMode"
-            @update:expanded="emit('expandedStep', { step: 'files', value: $event })"
-          >
-            <slot name="files" />
-          </PlatPortalStepSection>
-        </div>
+            <PlatPortalStepSection
+              :step-number="step.number"
+              :title="step.title"
+              :summary="stepSummary(step.id)"
+              :state="stepState(step.id)"
+              :expanded="!!expandedSteps[step.id]"
+              :is-dark-mode="isDarkMode"
+              @update:expanded="emit('expandedStep', { step: step.id, value: $event })"
+            >
+              <slot :name="step.id" />
+            </PlatPortalStepSection>
+          </div>
+        </template>
       </div>
 
       <PlatPortalMessagesAside
