@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useTheme } from '~/composables/useTheme'
+import { primePageCornerCapture } from '~/composables/usePageCornerCapture'
 
 const props = defineProps<{
   disabled?: boolean
@@ -113,6 +114,7 @@ function onLibraryFile(event: Event) {
 }
 
 onMounted(() => {
+  primePageCornerCapture()
   void startCamera()
 })
 

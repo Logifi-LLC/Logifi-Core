@@ -32,17 +32,16 @@ import {
   pageColumnsIncludeRemarks,
   type RemarksCropContext,
 } from '~/utils/digifiRowBandGeometry'
+import { pageMarginRatios } from '~/utils/pageCorners'
 
 /** Match server Gemini prep (digifiImagePrep) to avoid uploading oversized photos. */
-const MAX_EDGE_PX = 1536
+export const MAX_EDGE_PX = 1536
 const JPEG_QUALITY = 0.92
-const MAX_PRIMARY_IMAGE_BYTES = 7_500_000
+export const MAX_PRIMARY_IMAGE_BYTES = 7_500_000
 const ROW_BAND_SIZE = 5
 const ROW_BAND_OVERLAP = 1
 /** Exclude bottom strip from row-band math (totals/carry-forward — not in rowCount). */
 const ROW_BAND_FOOTER_LINES_EXCLUDED = 1
-const PAGE_HORIZONTAL_MARGIN_RATIO = 0.03
-const PAGE_VERTICAL_MARGIN_RATIO = 0.06
 
 interface PreparedChunkImage {
   partName: string
@@ -86,7 +85,8 @@ function buildChunkRanges(rowCount: number): Array<{ rowStart: number; rowEnd: n
 async function prepareScanAssets(
   file: File,
   rowCount: number,
-  remarksContext: RemarksCropContext
+  remarksContext: RemarksCropContext,
+  pageCropped = false
 ): Promise<PreparedScanAssets> {
   const preferredMimeType =
     file.type === 'image/png'
@@ -128,8 +128,9 @@ async function prepareScanAssets(
   const imageExt = overviewMimeType === 'image/png' ? 'png' : overviewMimeType === 'image/webp' ? 'webp' : 'jpg'
   const imageFile = new File([previewBlob], `scan.${imageExt}`, { type: overviewMimeType })
 
-  const insetX = Math.max(0, Math.round(w * PAGE_HORIZONTAL_MARGIN_RATIO))
-  const insetY = Math.max(0, Math.round(h * PAGE_VERTICAL_MARGIN_RATIO))
+  const margins = pageMarginRatios(pageCropped)
+  const insetX = Math.max(0, Math.round(w * margins.horizontal))
+  const insetY = Math.max(0, Math.round(h * margins.vertical))
   const cropX = Math.min(insetX, Math.max(0, w - 1))
   const cropY = Math.min(insetY, Math.max(0, h - 1))
   const cropWidth = Math.max(1, w - cropX * 2)
@@ -250,7 +251,8 @@ export function useLogbookBuilderDigifi(
     pageSide: DigifiPageSide,
     chunkMeta: DigifiScanChunkMeta[],
     templateName?: string,
-    remarksFocusRows?: number[]
+    remarksFocusRows?: number[],
+    pageCropped?: boolean
   ): DigifiScanMeta {
     const columns: DigifiTemplateColumn[] = visibleColumns.value.map((c) => ({
       id: c.id,
@@ -279,6 +281,7 @@ export function useLogbookBuilderDigifi(
         : undefined,
       remarksFocusRows:
         remarksFocusRows && remarksFocusRows.length > 0 ? remarksFocusRows : undefined,
+      pageCropped: pageCropped ? true : undefined,
     }
   }
 
@@ -292,7 +295,7 @@ export function useLogbookBuilderDigifi(
     file: File,
     pageSide: DigifiPageSide,
     templateName?: string,
-    options?: { remarksFocusRows?: number[] }
+    options?: { remarksFocusRows?: number[]; pageCropped?: boolean }
   ) {
     if (scanning.value) {
       console.warn('[digifi] scan already in progress — ignoring duplicate request')
@@ -320,19 +323,24 @@ export function useLogbookBuilderDigifi(
     lastScanSummary.value = null
 
     try {
-      const prepared = await prepareScanAssets(file, rowCount.value, {
-        pageSide,
-        layout: layout.value,
-        twoPageSplitIndex: effectiveSplitIndex.value,
-        columns: visibleColumns.value.map((c) => ({
-          id: c.id,
-          label: c.label,
-          fieldKey: c.fieldKey,
-          order: c.order,
-          categoryClassValue: c.categoryClassValue,
-          columnKind: c.columnKind,
-        })),
-      })
+      const prepared = await prepareScanAssets(
+        file,
+        rowCount.value,
+        {
+          pageSide,
+          layout: layout.value,
+          twoPageSplitIndex: effectiveSplitIndex.value,
+          columns: visibleColumns.value.map((c) => ({
+            id: c.id,
+            label: c.label,
+            fieldKey: c.fieldKey,
+            order: c.order,
+            categoryClassValue: c.categoryClassValue,
+            columnKind: c.columnKind,
+          })),
+        },
+        options?.pageCropped === true
+      )
       scanPhase.value = 'Reading page'
 
       const form = new FormData()
@@ -343,7 +351,13 @@ export function useLogbookBuilderDigifi(
       form.append(
         'meta',
         JSON.stringify(
-          buildMeta(pageSide, prepared.chunkMeta, templateName, options?.remarksFocusRows)
+          buildMeta(
+            pageSide,
+            prepared.chunkMeta,
+            templateName,
+            options?.remarksFocusRows,
+            options?.pageCropped
+          )
         )
       )
 

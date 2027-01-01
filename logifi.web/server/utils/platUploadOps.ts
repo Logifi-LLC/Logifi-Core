@@ -111,8 +111,14 @@ export async function completePlatUploadForSession(
     pageNumber?: unknown
     spreadNumber?: unknown
     pageSide?: unknown
+    pageCropped?: unknown
   }
 ) {
+  const pageCropped =
+    input.pageCropped === true ||
+    input.pageCropped === 'true' ||
+    input.pageCropped === 1 ||
+    input.pageCropped === '1'
   const pageId = typeof input.pageId === 'string' ? input.pageId.trim() : ''
   const storagePath = typeof input.storagePath === 'string' ? input.storagePath.trim() : ''
   const pageNumber = parseOptionalPageNumber(input.pageNumber)
@@ -214,6 +220,7 @@ export async function completePlatUploadForSession(
       spread_number: spreadNumber,
       page_side: pageSide,
       status: 'uploaded',
+      ...(pageCropped ? { ai_extracted: { capture: { pageCropped: true } } } : {}),
     })
     .select('id, page_number, spread_number, page_side, status, created_at')
     .single()

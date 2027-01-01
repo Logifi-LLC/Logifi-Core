@@ -7,6 +7,11 @@ import DigifiMobileColumnCarousel from '~/components/digifi/DigifiMobileColumnCa
 import DigifiMobileLayoutWizard from '~/components/digifi/DigifiMobileLayoutWizard.vue'
 import DigifiAiConsentSheet from '~/components/digifi/DigifiAiConsentSheet.vue'
 import DigifiMobileCameraCapture from '~/components/digifi/DigifiMobileCameraCapture.vue'
+import PageCornerCaptureHost from '~/components/capture/PageCornerCaptureHost.vue'
+import {
+  primePageCornerCapture,
+  processCaptureWithPageCorners,
+} from '~/composables/usePageCornerCapture'
 import { useDigifiAiConsent } from '~/composables/useDigifiAiConsent'
 import DigifiMobileValidateBar from '~/components/digifi/DigifiMobileValidateBar.vue'
 import IosAppPageShell from '~/components/ios/IosAppPageShell.vue'
@@ -235,7 +240,7 @@ async function drainPendingScans() {
   if (!next) return
 
   pendingScans.value = pendingScans.value.filter((item) => item.pageSide !== next.pageSide)
-  await scanPage(next.file, next.pageSide)
+  await scanPage(next.file, next.pageSide, undefined, { pageCropped: next.pageCropped === true })
   scheduleScanDrain()
 }
 
@@ -311,6 +316,7 @@ async function openCapture(pageSide?: DigifiPageSide) {
   const allowed = await ensureDigifiAiConsent()
   if (!allowed) return
 
+  primePageCornerCapture()
   captureSideOverride.value = side
   showCamera.value = true
 }
@@ -347,6 +353,8 @@ async function onCaptureFile(file: File) {
   const allowed = await ensureDigifiAiConsent()
   if (!allowed) return
 
+  const { file: processed, pageCropped } = await processCaptureWithPageCorners(file)
+
   autoReviewAfterCapture.value = true
   const pageSide = captureSide.value
   captureSideOverride.value = null
@@ -359,7 +367,7 @@ async function onCaptureFile(file: File) {
     rightPagePhotoCaptured.value = true
   }
 
-  pendingScans.value = upsertPendingMobileScan(pendingScans.value, pageSide, file)
+  pendingScans.value = upsertPendingMobileScan(pendingScans.value, pageSide, processed, pageCropped)
   scheduleScanDrain()
 
   phase.value = 'setup'
@@ -592,5 +600,6 @@ onUnmounted(() => {
     <template v-if="phase === 'review'" #footer>
       <DigifiMobileValidateBar />
     </template>
+    <PageCornerCaptureHost />
   </IosAppPageShell>
 </template>

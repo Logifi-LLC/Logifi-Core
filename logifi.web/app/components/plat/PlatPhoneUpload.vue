@@ -6,6 +6,11 @@ import {
   platPhoneUploadJobsFromNames,
   runPlatPhoneUploadQueue,
 } from '~/utils/platPhoneUploadQueue'
+import PageCornerCaptureHost from '~/components/capture/PageCornerCaptureHost.vue'
+import {
+  primePageCornerCapture,
+  processCaptureWithPageCorners,
+} from '~/composables/usePageCornerCapture'
 import {
   nextPlatCaptureTarget,
   platCaptureHeading,
@@ -49,6 +54,7 @@ type FileJob = {
   status: 'queued' | 'uploading' | 'done' | 'error'
   progress: number
   error: string | null
+  pageCropped?: boolean
 }
 
 const EXT_TO_MIME: Record<string, string> = {
@@ -197,7 +203,8 @@ function putWithProgress(url: string, file: File, mimeType: string, onProgress: 
 async function uploadOneAt(
   index: number,
   file: File,
-  target: { spreadNumber: number; pageSide: PlatPageSide; pageNumber: number }
+  target: { spreadNumber: number; pageSide: PlatPageSide; pageNumber: number },
+  pageCropped = false
 ) {
   if (!session.value) return
   const current = jobs.value[index] ?? {
@@ -235,6 +242,7 @@ async function uploadOneAt(
         pageNumber: target.pageNumber,
         spreadNumber: target.spreadNumber,
         pageSide: target.pageSide,
+        pageCropped: pageCropped ? true : undefined,
       },
     })
     jobs.value[index] = { ...jobs.value[index], file, status: 'done', progress: 100, error: null }
@@ -269,7 +277,8 @@ async function uploadFiles(fileList: FileList | null) {
   }
   try {
     await runPlatPhoneUploadQueue(files, async (file, offset) => {
-      await uploadOneAt(start + offset, file, target)
+      const { file: prepared, pageCropped } = await processCaptureWithPageCorners(file)
+      await uploadOneAt(start + offset, prepared, target, pageCropped)
       target = nextPlatCaptureTarget(target)
       applyTarget(target)
     })
@@ -319,7 +328,13 @@ async function deleteUploadedPage(pageId: string) {
   }
 }
 
+function openCameraPicker() {
+  primePageCornerCapture()
+  cameraInput.value?.click()
+}
+
 onMounted(() => {
+  primePageCornerCapture()
   void loadSession()
 })
 </script>
@@ -428,7 +443,7 @@ onMounted(() => {
           type="button"
           class="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-blue-600 px-4 text-base font-semibold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
           :disabled="uploading || sessionFull"
-          @click="cameraInput?.click()"
+          @click="openCameraPicker()"
         >
           {{ uploading ? 'Uploading...' : takePhotoLabel }}
         </button>
@@ -503,5 +518,6 @@ onMounted(() => {
         </section>
       </template>
     </div>
+    <PageCornerCaptureHost />
   </main>
 </template>

@@ -35,6 +35,9 @@ FOUNDER.md
 # mkcert / local HTTPS for Nuxt dev (see logifi.web/env.example)
 logifi.web/certs/*.pem
 
+# OpenCV.js copied on install (~13 MB; see logifi.web/scripts/copy-opencv-public.mjs)
+logifi.web/public/opencv/opencv.js
+
 # FAA aircraft database download temporary files
 ReleasableAircraft.zip
 faa-data/

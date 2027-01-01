@@ -16,6 +16,7 @@ const EXACT_APP_PATHS = new Set([
   '/auth/confirm',
   '/dashboard',
   '/dev/loading-animation',
+  '/dev/page-corner-harness',
   '/data-sources',
   '/developers',
   '/endorsements',

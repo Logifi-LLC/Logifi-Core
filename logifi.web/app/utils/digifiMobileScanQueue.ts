@@ -4,6 +4,7 @@ import type { DigifiPageSide } from '~/utils/digifiTypes'
 export interface PendingMobileScan {
   pageSide: DigifiPageSide
   file: File
+  pageCropped?: boolean
 }
 
 /** Pick the next scan job — left always before right; right waits until left scan applied. */
@@ -23,8 +24,9 @@ export function pickNextPendingMobileScan(
 export function upsertPendingMobileScan(
   pending: PendingMobileScan[],
   pageSide: DigifiPageSide,
-  file: File
+  file: File,
+  pageCropped = false
 ): PendingMobileScan[] {
   const withoutSide = pending.filter((item) => item.pageSide !== pageSide)
-  return [...withoutSide, { pageSide, file }]
+  return [...withoutSide, { pageSide, file, pageCropped }]
 }

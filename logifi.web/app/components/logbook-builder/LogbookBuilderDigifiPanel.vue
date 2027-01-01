@@ -18,6 +18,11 @@ import {
   upsertPendingMobileScan,
   type PendingMobileScan,
 } from '~/utils/digifiMobileScanQueue'
+import PageCornerCaptureHost from '~/components/capture/PageCornerCaptureHost.vue'
+import {
+  primePageCornerCapture,
+  processCaptureWithPageCorners,
+} from '~/composables/usePageCornerCapture'
 
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
@@ -287,7 +292,10 @@ async function drainScanQueue() {
       pendingLocalScans.value = []
       return
     }
-    await processFile(next.file, next.pageSide, { fromQueue: true })
+    await processFile(next.file, next.pageSide, {
+      fromQueue: true,
+      pageCropped: next.pageCropped === true,
+    })
   } catch (err: unknown) {
     error.value = (err as Error).message || 'Could not scan uploaded photo.'
   } finally {
@@ -315,8 +323,13 @@ watch(scanning, (isScanning, wasScanning) => {
   }
 })
 
-function queueLocalScan(pageSide: DigifiPageSide, file: File) {
-  pendingLocalScans.value = upsertPendingMobileScan(pendingLocalScans.value, pageSide, file)
+function queueLocalScan(pageSide: DigifiPageSide, file: File, pageCropped = false) {
+  pendingLocalScans.value = upsertPendingMobileScan(
+    pendingLocalScans.value,
+    pageSide,
+    file,
+    pageCropped
+  )
   setZonePreview(pageSide, URL.createObjectURL(file), true)
   updateQueueStatus()
   scheduleDrainScanQueue()
@@ -338,7 +351,7 @@ function shouldRunLocalScanNow(pageSide: DigifiPageSide): boolean {
 async function processFile(
   file: File | undefined,
   pageSide: DigifiPageSide,
-  options?: { fromQueue?: boolean }
+  options?: { fromQueue?: boolean; pageCropped?: boolean }
 ) {
   if (!file) return
   if (!isAcceptedImage(file)) {
@@ -350,7 +363,7 @@ async function processFile(
   if (!options?.fromQueue) {
     if (!shouldRunLocalScanNow(pageSide)) {
       cancelQueuedScansForPage(pageSide)
-      queueLocalScan(pageSide, file)
+      queueLocalScan(pageSide, file, options?.pageCropped === true)
       return
     }
     cancelQueuedScansForPage(pageSide)
@@ -367,7 +380,7 @@ async function processFile(
   updateQueueStatus()
   
   try {
-    await scanPage(file, pageSide)
+    await scanPage(file, pageSide, undefined, { pageCropped: options?.pageCropped === true })
   } finally {
     scanningSide.value = null
     updateQueueStatus()
@@ -397,7 +410,9 @@ async function ingestLocalImageFiles(pageSide: DigifiPageSide, files: File[]) {
   if (!allowed) return
   const assignments = assignDigifiPageFiles(images, layout.value, pageSide)
   for (const item of assignments) {
-    await processFile(item.file, item.pageSide)
+    primePageCornerCapture()
+    const { file: processed, pageCropped } = await processCaptureWithPageCorners(item.file)
+    await processFile(processed, item.pageSide, { pageCropped })
   }
 }
 
@@ -412,6 +427,7 @@ async function openFilePicker(pageSide: DigifiPageSide) {
   if (!canUseDropZone(pageSide)) return
   const allowed = await ensureDigifiAiConsent()
   if (!allowed) return
+  primePageCornerCapture()
   inputRefFor(pageSide).value?.click()
 }
 
@@ -931,4 +947,5 @@ onUnmounted(() => {
       @close="showAddCreditsModal = false"
     />
   </section>
+  <PageCornerCaptureHost />
 </template>

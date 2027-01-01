@@ -86,8 +86,11 @@ export default defineNuxtConfig({
     ssr: {
       // Don't try to resolve iOS-only modules during SSR
       noExternal: [],
-      external: ['@capgo/native-purchases']
-    }
+      external: ['@capgo/native-purchases', 'jscanify', 'jscanify/client', '@techstark/opencv-js'],
+    },
+    worker: {
+      format: 'es',
+    },
   },
   css: ['~/assets/css/main.css'],
   runtimeConfig: {
