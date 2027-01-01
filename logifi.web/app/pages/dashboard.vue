@@ -4454,6 +4454,7 @@
       :queue-length="queueLength"
       :is-drag-over-import="isDragOverImport"
       :entry-count="logEntries.length"
+      :export-entries="logEntries"
       :json-backup-busy="jsonBackupBusy"
       :full-backup-busy="fullBackupBusy"
       :full-backup-progress="fullBackupProgress"

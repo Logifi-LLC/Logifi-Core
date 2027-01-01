@@ -35,6 +35,7 @@ const EXACT_APP_PATHS = new Set([
   '/reset-password',
   '/terms',
   '/totals-report',
+  '/logbook-export-totals',
   '/flight-map',
   '/faq',
   '/how-to-digitize-a-paper-pilot-logbook',

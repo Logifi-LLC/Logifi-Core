@@ -154,6 +154,7 @@
       :queue-length="queueLength"
       :is-drag-over="isDragOverImport"
       :entry-count="entryCount"
+      :export-entries="exportEntries"
       :json-backup-busy="jsonBackupBusy"
       :full-backup-busy="fullBackupBusy"
       :full-backup-progress="fullBackupProgress"
@@ -263,6 +264,7 @@ const props = defineProps<{
   queueLength: number
   isDragOverImport: boolean
   entryCount: number
+  exportEntries?: LogEntry[]
   updatesBadge?: string
   jsonBackupBusy?: boolean
   fullBackupBusy?: boolean
