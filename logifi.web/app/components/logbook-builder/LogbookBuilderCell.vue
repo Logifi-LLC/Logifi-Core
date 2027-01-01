@@ -201,7 +201,7 @@ export default defineComponent({
 
     const inputClass = computed(() => {
       const colors = isDark.value
-        ? 'text-gray-100 placeholder-gray-500'
+        ? 'text-gray-100 placeholder-gray-300'
         : 'text-gray-900 placeholder-gray-400'
       const align = isRemarks.value ? 'text-left whitespace-pre-wrap resize-none' : 'text-center'
       const minH = 'min-h-[44px]'

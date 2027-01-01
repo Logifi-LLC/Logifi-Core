@@ -71,7 +71,7 @@
         
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div class="text-center mb-10">
-            <h2 class="text-3xl sm:text-4xl font-bold text-gray-100 mb-3">How hours get in</h2>
+            <h2 class="text-3xl sm:text-4xl font-bold text-balance text-gray-100 mb-3">How hours get in</h2>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -105,9 +105,6 @@
 
             <!-- Digifi -->
             <div class="bg-[#141a28] p-8 rounded-xl border border-gray-800/50 hover:border-blue-800/50 transition-all">
-              <div class="w-10 h-10 bg-[#172554] rounded-lg flex items-center justify-center text-blue-400 mb-4">
-                <Icon name="ri:scan-line" size="20" />
-              </div>
               <h3 class="text-xl font-bold text-gray-100 mb-3">Digifi</h3>
               <p class="text-gray-300 leading-relaxed">
                 Photograph your own paper logbook pages, review the entries, and import them into Logifi. Credits for scans.
@@ -128,9 +125,6 @@
 
             <!-- Import -->
             <div class="bg-[#141a28] p-8 rounded-xl border border-gray-800/50 hover:border-blue-800/50 transition-all">
-              <div class="w-10 h-10 bg-[#172554] rounded-lg flex items-center justify-center text-blue-400 mb-4">
-                <Icon name="ri:file-download-line" size="20" />
-              </div>
               <h3 class="text-xl font-bold text-gray-100 mb-3">Import</h3>
               <p class="text-gray-300 leading-relaxed">
                 Bring an existing digital logbook with you.
@@ -151,8 +145,8 @@
         <div class="absolute inset-0 z-0 opacity-[0.03]" style="background-image: linear-gradient(rgba(59, 130, 246, 0.4) 1px, transparent 1px), linear-gradient(90deg, rgba(59, 130, 246, 0.4) 1px, transparent 1px); background-size: 40px 40px;"></div>
 
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
-          <h2 class="text-3xl sm:text-4xl font-bold text-gray-100 mb-6">What the book is</h2>
-          <p class="text-xl text-gray-300 leading-relaxed">
+          <h2 class="text-3xl sm:text-4xl font-bold text-balance text-gray-100 mb-6">What the book is</h2>
+          <p class="text-xl text-gray-300 leading-relaxed text-pretty">
             One professional logbook for airline flying. Totals, history, export when you need it.
             Questions about pricing, imports, or Digifi?
             <NuxtLink to="/faq" class="font-bold text-blue-400 hover:text-blue-300 transition-colors">See the FAQ</NuxtLink>.

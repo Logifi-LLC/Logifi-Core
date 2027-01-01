@@ -443,7 +443,7 @@ async function proceedToIapPurchase(productId: string) {
                 @click="paymentMethod = 'lightning'"
               >
                 <span
-                  class="absolute top-2 right-2 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-500 text-white"
+                  class="absolute top-2 right-2 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-700 text-white"
                 >
                   20% Savings!
                 </span>
@@ -480,8 +480,8 @@ async function proceedToIapPurchase(productId: string) {
               class="w-full py-3 rounded-xl font-bold font-quicksand text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               :class="[
                 isDarkMode
-                  ? 'bg-orange-600 text-white hover:bg-orange-700'
-                  : 'bg-orange-600 text-white hover:bg-orange-700',
+                  ? 'bg-orange-700 text-white hover:bg-orange-800'
+                  : 'bg-orange-700 text-white hover:bg-orange-800',
               ]"
               :disabled="!selectedIapProductId || iapLoading"
               @click="selectedIapProductId && proceedToIapPurchase(selectedIapProductId)"
@@ -495,8 +495,8 @@ async function proceedToIapPurchase(productId: string) {
               class="w-full py-3 rounded-xl font-bold font-quicksand text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               :class="[
                 isDarkMode
-                  ? 'bg-orange-600 text-white hover:bg-orange-700'
-                  : 'bg-orange-600 text-white hover:bg-orange-700',
+                  ? 'bg-orange-700 text-white hover:bg-orange-800'
+                  : 'bg-orange-700 text-white hover:bg-orange-800',
               ]"
               :disabled="!canCheckout"
               @click="proceedToPayment"

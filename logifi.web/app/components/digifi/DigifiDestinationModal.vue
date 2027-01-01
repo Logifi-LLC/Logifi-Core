@@ -102,7 +102,7 @@
 
           <button
             type="button"
-            class="mt-6 w-full text-center text-sm font-medium transition-colors"
+            class="mt-6 flex min-h-11 w-full items-center justify-center text-center text-sm font-medium transition-colors"
             :class="isDark ? 'text-gray-400 hover:text-gray-200' : 'text-gray-600 hover:text-gray-900'"
             @click="$emit('close')"
           >

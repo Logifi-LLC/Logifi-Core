@@ -5,6 +5,7 @@
 
 /* Logifi theme is `html.dark` / `html.light` from `useTheme()`, not OS media alone. */
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant coarse (@media (pointer: coarse));
 
 @font-face {
   font-family: 'Quicksand';

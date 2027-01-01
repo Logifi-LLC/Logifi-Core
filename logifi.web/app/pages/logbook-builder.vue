@@ -397,7 +397,7 @@ watchEffect(async (onCleanup) => {
 <template>
   <div
     class="min-h-screen min-w-0 overflow-x-hidden font-quicksand transition-colors duration-300 p-4 sm:p-6 lg:p-8"
-    :class="isDark ? 'bg-gray-950' : 'bg-gray-50'"
+    :class="isDark ? 'bg-gray-950 text-gray-100' : 'bg-gray-50 text-gray-900'"
   >
     <!-- Digifi mode header with Feedback + avatar -->
     <DigifiAppHeader
@@ -819,19 +819,17 @@ watchEffect(async (onCleanup) => {
       <LogbookBuilderValidateBar />
       <section
         v-if="!isDigifiMode"
-        class="rounded-3xl p-4 sm:p-6 font-quicksand border shadow-[0_20px_50px_rgba(0,0,0,0.15)]"
-        :class="isDark
-          ? 'border-white/10 bg-gray-900'
-          : 'border-gray-200 bg-white'"
+        class="max-w-prose border-t pt-6 font-quicksand"
+        :class="isDark ? 'border-white/10' : 'border-gray-200'"
       >
         <h2
-          class="text-base font-semibold mb-3"
+          class="text-base font-semibold mb-3 text-balance"
           :class="isDark ? 'text-white' : 'text-gray-900'"
         >
           How to use
         </h2>
         <ul
-          class="space-y-2 text-sm list-disc list-inside"
+          class="space-y-2 text-sm list-disc list-inside text-pretty"
           :class="isDark ? 'text-gray-300' : 'text-gray-700'"
         >
           <li>Use this grid to <strong>transcribe entries from a paper logbook</strong>. Fill in the cells, then validate and import into your digital logbook.</li>

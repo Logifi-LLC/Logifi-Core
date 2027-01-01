@@ -58,7 +58,7 @@ function onBack() {
           <button
             v-if="showBack"
             type="button"
-            class="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold transition-colors"
+            class="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold transition-colors"
             :class="isDark ? 'text-slate-200 hover:bg-white/10' : 'text-gray-800 hover:bg-gray-200'"
             @click="onBack"
           >

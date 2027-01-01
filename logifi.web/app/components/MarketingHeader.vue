@@ -50,7 +50,7 @@
 
       <button
         type="button"
-        class="md:hidden p-2 text-gray-300"
+        class="md:hidden inline-flex min-h-11 min-w-11 items-center justify-center p-2 text-gray-300"
         :aria-label="mobileOpen ? 'Close menu' : 'Open menu'"
         :aria-expanded="mobileOpen"
         @click="toggleMobile"

@@ -116,7 +116,7 @@
           <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
             <button 
               @click="handleStartScanning"
-              class="btn-cta-primary w-full sm:w-auto px-8 py-4 bg-orange-600 text-white text-lg font-bold rounded-lg hover:bg-orange-700 transition-all border border-orange-500/50 active:scale-[0.98]"
+              class="btn-cta-primary w-full sm:w-auto px-8 py-4 bg-orange-700 text-white text-lg font-bold rounded-lg hover:bg-orange-800 transition-all border border-orange-600/50 active:scale-[0.98]"
             >
               <span class="relative z-10">{{ isAuthenticated ? 'Continue Scanning' : 'Start Scanning' }}</span>
             </button>
@@ -177,7 +177,7 @@
               </p>
             </div>
           </div>
-          <p class="mt-10 text-center text-lg text-gray-400">
+          <p class="mt-10 text-center text-lg text-[#9ca3af]">
             Credits are 10 pages free, then $0.50 per page.
             <NuxtLink to="/pricing" class="font-bold text-orange-300 hover:text-orange-200 transition-colors">See Pricing</NuxtLink>.
           </p>
