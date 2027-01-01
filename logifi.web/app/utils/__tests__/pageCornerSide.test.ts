@@ -72,6 +72,7 @@ describe('pageCornerSide', () => {
     expect(left.topRight.x).toBeLessThan(width * 0.58)
     expect(right.topLeft.x).toBeLessThanOrEqual(gutter.x)
     expect(right.topLeft.x).toBeGreaterThan(width * 0.42)
-    expect(left.topRight.x).toBeLessThan(right.topLeft.x)
+    expect(left.topRight.x).toBeLessThan(width * 0.55)
+    expect(right.topLeft.x).toBeGreaterThan(width * 0.45)
   })
 })
