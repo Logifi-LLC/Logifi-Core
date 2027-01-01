@@ -15,6 +15,9 @@ describe('authRedirectOrigin', () => {
     )
     expect(getAuthRedirectOrigin()).toBe('http://localhost:3000')
     expect(buildAuthCallbackUrl()).toBe('http://localhost:3000/auth/callback')
+    expect(buildAuthCallbackUrl({ product: 'plat' })).toBe(
+      'http://localhost:3000/auth/callback?product=plat'
+    )
     expect(buildResetPasswordUrl()).toBe('http://localhost:3000/reset-password')
   })
 

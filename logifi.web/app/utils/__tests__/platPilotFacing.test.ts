@@ -13,6 +13,10 @@ import {
 } from '../platPilotFacing'
 
 const portal = readFileSync(resolve(__dirname, '../../pages/plat-portal.vue'), 'utf8')
+const portalHeader = readFileSync(
+  resolve(__dirname, '../../components/plat/PlatPortalStatusHeader.vue'),
+  'utf8'
+)
 const phone = readFileSync(resolve(__dirname, '../../components/plat/PlatPhoneUpload.vue'), 'utf8')
 const dashboardCard = readFileSync(
   resolve(__dirname, '../../components/plat/PlatPortalDashboardCard.vue'),
@@ -36,8 +40,8 @@ describe('pilot-facing Plat statuses', () => {
 
   it('uses the pilot labels on the portal and keeps the photo tip on upload surfaces', () => {
     expect(portal).toContain('platPilotPageStatusLabel')
-    expect(portal).toContain('Digitizing')
-    expect(portal).toContain('In your logbook')
+    expect(portalHeader).toContain('Digitizing')
+    expect(portalHeader).toContain('In your logbook')
     expect(portal).not.toContain('In Review')
     expect(portal).toContain('Tips: flat page, good light, turn flash on, fill the frame, avoid glare.')
     expect(phone).toContain('Tips: flat page, good light, turn flash on, fill the frame, avoid glare.')

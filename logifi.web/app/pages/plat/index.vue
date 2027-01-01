@@ -111,8 +111,18 @@
                 <p v-if="fieldError('email')" id="plat-email-error" class="mt-2 text-sm text-red-400">{{ errors.email }}</p>
               </div>
 
-              <div>
-                <label for="plat-pages" class="block text-sm font-medium text-gray-200 mb-2">Estimated pages</label>
+              <PlatPageCountPrompt
+                v-if="!form.pagesSkipped && !form.estimatedPages"
+                variant="marketing"
+                :busy="isSubmitting"
+                @save="applyPageEstimate"
+                @skip="form.pagesSkipped = true"
+              />
+              <div v-else class="space-y-2">
+                <label for="plat-pages" class="block text-sm font-medium text-gray-200 mb-2">
+                  Estimated pages
+                  <span class="font-normal text-gray-400">(optional)</span>
+                </label>
                 <input
                   id="plat-pages"
                   v-model="form.estimatedPages"
@@ -122,7 +132,6 @@
                   min="1"
                   max="10000"
                   step="1"
-                  required
                   placeholder="e.g. 120"
                   class="w-full min-h-11 px-4 py-3 rounded-xl border bg-gray-800/60 border-gray-700/50 text-gray-100 placeholder:text-gray-500 focus:ring-2 focus:ring-slate-500/30 focus:border-slate-500 outline-none transition-all"
                   :class="fieldError('estimatedPages') ? 'border-red-500/70' : ''"
@@ -195,7 +204,9 @@
     <ClientOnly>
       <AuthModal
         v-if="showAuth"
+        brand="plat"
         :initial-tab="authTab"
+        plat-return-path="/plat-portal"
         @close="showAuth = false"
         @success="handleAuthSuccess"
       />
@@ -204,16 +215,21 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onBeforeUnmount, watch } from 'vue'
+import { reactive, ref, onBeforeUnmount, onMounted, watch } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
+import { useAuth } from '~/composables/useAuth'
+import { apiFetch } from '~/utils/apiFetch'
+import { completePlatSignIn } from '~/utils/platSignIn'
+import { rememberPlatEntry } from '~/utils/platEntry'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import MarketingPaperPlanes from '~/components/MarketingPaperPlanes.vue'
 import ProductSwitcher from '~/components/ProductSwitcher.vue'
+import PlatPageCountPrompt from '~/components/plat/PlatPageCountPrompt.vue'
 import {
   parsePlatEstimatedPages,
   platFieldString,
-  validatePlatEstimatedPagesMessage,
+  validatePlatEstimatedPagesOptionalMessage,
 } from '../../../shared/platRequestFields'
 import { PLAT_PAGE_FAQ } from '../../../shared/platPageFaq'
 import { serializeJsonLd } from '../../../shared/marketingPages'
@@ -260,14 +276,56 @@ if (import.meta.client) {
 const showAuth = ref(false)
 const authTab = ref<'signin' | 'signup'>('signup')
 const router = useRouter()
+const { initAuth, isAuthenticated, user, getAccessToken } = useAuth()
+onMounted(async () => {
+  await initAuth()
+})
+
+watch(
+  () => user.value,
+  (account) => {
+    if (!account) return
+    const metaName =
+      typeof account.user_metadata?.full_name === 'string'
+        ? account.user_metadata.full_name
+        : ''
+    if (!platFieldString(form.name) && metaName) form.name = metaName
+    if (!platFieldString(form.email) && account.email) form.email = account.email
+  },
+  { immediate: true }
+)
 
 const openAuth = (tab: 'signin' | 'signup') => {
+  rememberPlatEntry('/plat-portal')
   authTab.value = tab
   showAuth.value = true
 }
 
-const handleAuthSuccess = () => {
-  router.push('/dashboard')
+async function handleAuthSuccess() {
+  if (user.value) {
+    const path = (await completePlatSignIn(user.value)) ?? '/plat-portal'
+    const token = getAccessToken()
+    if (token) {
+      try {
+        const pages = parsePlatEstimatedPages(form.estimatedPages)
+        await apiFetch('/api/plat/signup-request', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          body: { estimatedPages: pages ?? undefined },
+        })
+      } catch {
+        // Queue row is best-effort after sign-up; the form can file details when signed in.
+      }
+    }
+    const hasForm = platFieldString(form.name) && platFieldString(form.email)
+    if (isAuthenticated.value && hasForm && validateAll()) {
+      await submitForm()
+    } else {
+      await router.push(path)
+    }
+    return
+  }
+  await router.push('/plat-portal')
 }
 
 type Field = 'name' | 'email' | 'estimatedPages'
@@ -276,8 +334,16 @@ const form = reactive({
   name: '',
   email: '',
   estimatedPages: '',
+  pagesSkipped: false,
   website: '',
 })
+
+function applyPageEstimate(pages: number) {
+  form.estimatedPages = String(pages)
+  form.pagesSkipped = false
+  touched.estimatedPages = false
+  errors.estimatedPages = ''
+}
 
 const touched = reactive<Record<Field, boolean>>({
   name: false,
@@ -309,7 +375,7 @@ function validateField(field: Field): string {
     if (!EMAIL_RE.test(v)) return 'Enter a valid email address.'
     return ''
   }
-  return validatePlatEstimatedPagesMessage(form.estimatedPages)
+  return validatePlatEstimatedPagesOptionalMessage(form.estimatedPages)
 }
 
 function touch(field: Field) {
@@ -323,10 +389,15 @@ function fieldError(field: Field) {
 
 function validateAll(): boolean {
   let ok = true
-  for (const field of ['name', 'email', 'estimatedPages'] as const) {
+  for (const field of ['name', 'email'] as const) {
     touched[field] = true
     errors[field] = validateField(field)
     if (errors[field]) ok = false
+  }
+  if (platFieldString(form.estimatedPages)) {
+    touched.estimatedPages = true
+    errors.estimatedPages = validateField('estimatedPages')
+    if (errors.estimatedPages) ok = false
   }
   return ok
 }
@@ -335,10 +406,22 @@ async function submitForm() {
   submitError.value = ''
   if (!validateAll()) return
 
+  if (!isAuthenticated.value) {
+    openAuth('signup')
+    return
+  }
+
+  const token = getAccessToken()
+  if (!token) {
+    openAuth('signin')
+    return
+  }
+
   isSubmitting.value = true
   try {
-    await $fetch('/api/plat-request', {
+    await apiFetch('/api/plat-request', {
       method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
       body: {
         name: platFieldString(form.name),
         email: platFieldString(form.email),
@@ -347,6 +430,7 @@ async function submitForm() {
       },
     })
     submitSuccess.value = true
+    await router.push('/plat-portal')
     form.name = ''
     form.email = ''
     form.estimatedPages = ''

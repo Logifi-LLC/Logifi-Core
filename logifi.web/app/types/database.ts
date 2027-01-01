@@ -628,6 +628,126 @@ export type Database = {
           created_at?: string
         }
       }
+      plat_settings: {
+        Row: {
+          id: number
+          max_open_jobs: number
+          updated_at: string
+        }
+        Insert: {
+          id?: number
+          max_open_jobs?: number
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          max_open_jobs?: number
+          updated_at?: string
+        }
+      }
+      plat_messages: {
+        Row: {
+          id: string
+          plat_request_id: string
+          author_user_id: string
+          body: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          plat_request_id: string
+          author_user_id: string
+          body: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          plat_request_id?: string
+          author_user_id?: string
+          body?: string
+          created_at?: string
+        }
+      }
+      plat_requests: {
+        Row: {
+          id: string
+          user_id: string
+          status: 'pending' | 'approved' | 'declined' | 'closed'
+          estimated_pages: number | null
+          notes: string | null
+          upload_session_id: string | null
+          created_at: string
+          approved_at: string | null
+          updated_at: string
+          signup_notified_at: string | null
+          page_estimate_prompt_dismissed_at: string | null
+          submitted_page_count: number | null
+          stripe_invoice_id: string | null
+          stripe_invoice_status: string | null
+          stripe_hosted_invoice_url: string | null
+          invoice_amount_cents: number | null
+          invoice_memo: string | null
+          invoice_sent_at: string | null
+          paid_at: string | null
+          work_started_at: string | null
+          submit_notified_at: string | null
+          invoice_claimed_at: string | null
+          invoice_attempt: number
+          slot_notified_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          status?: 'pending' | 'approved' | 'declined' | 'closed'
+          estimated_pages?: number | null
+          notes?: string | null
+          upload_session_id?: string | null
+          created_at?: string
+          approved_at?: string | null
+          updated_at?: string
+          signup_notified_at?: string | null
+          page_estimate_prompt_dismissed_at?: string | null
+          submitted_page_count?: number | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_status?: string | null
+          stripe_hosted_invoice_url?: string | null
+          invoice_amount_cents?: number | null
+          invoice_memo?: string | null
+          invoice_sent_at?: string | null
+          paid_at?: string | null
+          work_started_at?: string | null
+          submit_notified_at?: string | null
+          invoice_claimed_at?: string | null
+          invoice_attempt?: number
+          slot_notified_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          status?: 'pending' | 'approved' | 'declined' | 'closed'
+          estimated_pages?: number | null
+          notes?: string | null
+          upload_session_id?: string | null
+          created_at?: string
+          approved_at?: string | null
+          updated_at?: string
+          signup_notified_at?: string | null
+          page_estimate_prompt_dismissed_at?: string | null
+          submitted_page_count?: number | null
+          stripe_invoice_id?: string | null
+          stripe_invoice_status?: string | null
+          stripe_hosted_invoice_url?: string | null
+          invoice_amount_cents?: number | null
+          invoice_memo?: string | null
+          invoice_sent_at?: string | null
+          paid_at?: string | null
+          work_started_at?: string | null
+          submit_notified_at?: string | null
+          invoice_claimed_at?: string | null
+          invoice_attempt?: number
+          slot_notified_at?: string | null
+        }
+      }
       plat_upload_sessions: {
         Row: {
           id: string
@@ -872,7 +992,7 @@ export type Database = {
           digifi_ai_consent_at: string | null
           medical_class: string | null
           medical_expires_on: string | null
-          signup_source: 'digifi' | 'logifi' | null
+          signup_source: 'digifi' | 'logifi' | 'plat' | null
           platform_role: 'pilot' | 'plat_worker' | 'admin'
           created_at: string
           updated_at: string
@@ -900,7 +1020,7 @@ export type Database = {
           digifi_ai_consent_at?: string | null
           medical_class?: string | null
           medical_expires_on?: string | null
-          signup_source?: 'digifi' | 'logifi' | null
+          signup_source?: 'digifi' | 'logifi' | 'plat' | null
           platform_role?: 'pilot' | 'plat_worker' | 'admin'
           created_at?: string
           updated_at?: string
@@ -927,7 +1047,7 @@ export type Database = {
           digifi_ai_consent_at?: string | null
           medical_class?: string | null
           medical_expires_on?: string | null
-          signup_source?: 'digifi' | 'logifi' | null
+          signup_source?: 'digifi' | 'logifi' | 'plat' | null
           platform_role?: 'pilot' | 'plat_worker' | 'admin'
           signing_pin_hash?: string | null
           created_at?: string
@@ -1881,6 +2001,17 @@ export type Database = {
           p_version: number
         }
         Returns: undefined
+      }
+      start_plat_work: {
+        Args: {
+          p_request_id: string
+        }
+        Returns: {
+          ok: boolean
+          code?: string
+          alreadyStarted?: boolean
+          maxOpenJobs?: number
+        }
       }
       publish_plat_page: {
         Args: {

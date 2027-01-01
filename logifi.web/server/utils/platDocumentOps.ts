@@ -17,7 +17,7 @@ import {
 } from './platDocuments'
 import { gatePlatUploadSession, isUuid } from './platUpload'
 import { resolvePlatOwnedStorageOrThrow } from './platStorageGuard'
-import type { PlatUploadSessionRow } from './platUploadOps'
+import { assertPlatSessionAcceptsUploads, type PlatUploadSessionRow } from './platUploadOps'
 
 type Service = SupabaseClient<Database>
 
@@ -49,6 +49,7 @@ export async function signPlatDocumentUploadForSession(
   if (!session) {
     throw createError({ statusCode: 404, statusMessage: 'Upload session not found' })
   }
+  assertPlatSessionAcceptsUploads(session)
 
   const documentId = newPlatDocumentId()
   const storagePath = buildPlatDocumentStoragePath(
@@ -119,6 +120,7 @@ export async function completePlatDocumentUploadForSession(
   if (!session) {
     throw createError({ statusCode: 404, statusMessage: 'Upload session not found' })
   }
+  assertPlatSessionAcceptsUploads(session)
 
   if (!isSafePlatDocumentStoragePath(storagePath, session.user_id, session.id, documentId, sanitizedName)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid storage path' })

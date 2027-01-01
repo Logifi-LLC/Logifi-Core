@@ -19,12 +19,21 @@ describe('signup_source on user_profiles', () => {
       CREATE ROLE anon;
       CREATE ROLE authenticated;
       CREATE ROLE service_role;
+      CREATE SCHEMA IF NOT EXISTS auth;
+      CREATE TABLE auth.users (id uuid PRIMARY KEY);
+      INSERT INTO auth.users VALUES ('00000000-0000-0000-0000-000000000001');
       CREATE TABLE public.user_profiles (id int PRIMARY KEY);
       INSERT INTO public.user_profiles VALUES (1);
+      CREATE OR REPLACE FUNCTION public.is_logifi_admin()
+      RETURNS BOOLEAN LANGUAGE sql AS $$ SELECT false $$;
+      CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$
+        SELECT NULL::uuid
+      $$;
+      CREATE TABLE public.plat_upload_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
     `)
     // Applied by hand, so running it twice has to be safe.
     await db.exec(migration('20261230120000_user_profiles_signup_source.sql'))
-    await db.exec(migration('20261230120000_user_profiles_signup_source.sql'))
+    await db.exec(migration('20270101120000_plat_requests_and_settings.sql'))
   }, 30000)
 
   afterAll(async () => {
@@ -36,12 +45,12 @@ describe('signup_source on user_profiles', () => {
     expect(rows).toEqual([{ signup_source: null }])
   })
 
-  it('takes digifi and logifi, and nothing else', async () => {
+  it('takes digifi, logifi, and plat', async () => {
     await db.query("UPDATE public.user_profiles SET signup_source = 'digifi' WHERE id = 1")
     await db.query("UPDATE public.user_profiles SET signup_source = 'logifi' WHERE id = 1")
-    await expect(
-      db.query("UPDATE public.user_profiles SET signup_source = 'plat' WHERE id = 1")
-    ).rejects.toThrow(/signup_source_check/)
+    await db.query("UPDATE public.user_profiles SET signup_source = 'plat' WHERE id = 1")
+    const { rows } = await db.query('SELECT signup_source FROM public.user_profiles WHERE id = 1')
+    expect(rows).toEqual([{ signup_source: 'plat' }])
   })
 
   it('lets a signed-in pilot read and set it, and keeps anon out', async () => {

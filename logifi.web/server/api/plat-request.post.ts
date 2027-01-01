@@ -1,36 +1,32 @@
 import { createError, defineEventHandler, getRequestIP, readBody } from 'h3'
-import { sendResendEmail } from '../utils/resendEmail'
-import { platRequestRateLimitExceeded } from '../utils/platRequestRateLimit'
 import { parsePlatEstimatedPages, platFieldString } from '../../shared/platRequestFields'
-import { SUPPORT_EMAIL } from '../../shared/publicSeo'
+import { getUserIdFromEvent } from '../utils/supabase'
+import { getSupabaseServiceClient } from '../utils/supabaseService'
+import { platRequestRateLimitExceeded } from '../utils/platRequestRateLimit'
+import { ensurePlatPilotJob } from '../utils/platRequests'
+import { loadPlatPeople } from '../utils/platPeople'
 
 interface PlatRequestBody {
   name?: string
   email?: string
   estimatedPages?: number | string
+  notes?: string
   website?: string
+  context?: string
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-function platNotifyTo(): string {
-  const configured = process.env.PLAT_REQUEST_TO_EMAIL?.trim()
-  return configured || SUPPORT_EMAIL
-}
 
 export default defineEventHandler(async (event) => {
   const body = (await readBody(event)) as PlatRequestBody
   const website = platFieldString(body.website)
   if (website) {
     return { success: true }
+  }
+
+  const userId = await getUserIdFromEvent(event)
+  if (!userId) {
+    throw createError({ statusCode: 401, statusMessage: 'Sign in to request Plat' })
   }
 
   const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown'
@@ -41,51 +37,35 @@ export default defineEventHandler(async (event) => {
   const name = platFieldString(body.name).slice(0, 120)
   const email = platFieldString(body.email).slice(0, 320)
   const estimatedPages = parsePlatEstimatedPages(body.estimatedPages)
+  const notes = platFieldString(body.notes).slice(0, 4000) || null
 
-  if (!name || !email || !EMAIL_RE.test(email) || estimatedPages == null) {
+  if (!name || !email || !EMAIL_RE.test(email)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid request' })
   }
-
-  const apiKey = process.env.RESEND_API_KEY?.trim()
-  if (!apiKey) {
-    console.log('[plat-request] RESEND_API_KEY unset; cannot notify')
-    throw createError({ statusCode: 503, statusMessage: 'Request could not be sent' })
+  if (body.estimatedPages !== undefined && body.estimatedPages !== null && body.estimatedPages !== '') {
+    if (estimatedPages == null) {
+      throw createError({ statusCode: 400, statusMessage: 'Invalid estimated pages' })
+    }
   }
 
-  const safeName = escapeHtml(name)
-  const safeEmail = escapeHtml(email)
-  const subject = `Plat request: ${name} (${estimatedPages} pages)`
-  const text = [
-    'New Plat intake request',
-    '',
-    `Name: ${name}`,
-    `Email: ${email}`,
-    `Estimated pages: ${estimatedPages}`,
-    '',
-    `Reply-To: ${email}`,
-  ].join('\n')
-  const html = [
-    '<p><strong>New Plat intake request</strong></p>',
-    '<ul>',
-    `<li>Name: ${safeName}</li>`,
-    `<li>Email: ${safeEmail}</li>`,
-    `<li>Estimated pages: ${estimatedPages}</li>`,
-    '</ul>',
-  ].join('')
+  const service = getSupabaseServiceClient()
+  if (!service) {
+    throw createError({ statusCode: 503, statusMessage: 'Plat service is not configured' })
+  }
 
-  const sent = await sendResendEmail({
-    apiKey,
-    to: platNotifyTo(),
-    subject,
-    text,
-    html,
-    replyTo: email,
+  const people = await loadPlatPeople(service, [userId])
+  const accountEmail = people[userId]?.email?.trim() ?? ''
+  if (accountEmail && email.toLowerCase() !== accountEmail.toLowerCase()) {
+    throw createError({ statusCode: 400, statusMessage: 'Email must match your account' })
+  }
+
+  await ensurePlatPilotJob(service, {
+    userId,
+    event,
+    estimatedPages: estimatedPages ?? undefined,
+    notes: notes ?? undefined,
+    notify: { name, email },
   })
-
-  if (!sent.ok) {
-    console.error('[plat-request] Resend returned', sent.status, sent.detail)
-    throw createError({ statusCode: 503, statusMessage: 'Request could not be sent' })
-  }
 
   return { success: true }
 })

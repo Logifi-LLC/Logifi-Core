@@ -2,6 +2,15 @@
 import { computed, onMounted, ref } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
 import PageCornerCaptureHost from '~/components/capture/PageCornerCaptureHost.vue'
+import PlatPortalEstimateField from '~/components/plat/PlatPortalEstimateField.vue'
+import PlatPortalJobLayout from '~/components/plat/PlatPortalJobLayout.vue'
+import {
+  usePlatPortalLayout,
+  usePlatPortalPrimaryAction,
+  type PlatPortalLayoutHandle,
+} from '~/composables/usePlatPortalLayout'
+import type { PlatPilotStage } from '../../shared/platPilotStage'
+import { parsePlatEstimatedPages, validatePlatEstimatedPagesOptionalMessage } from '../../shared/platRequestFields'
 import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import {
   primePageCornerCapture,
@@ -105,12 +114,36 @@ const DOC_MAX_BYTES = 25 * 1024 * 1024
 const DOC_ACCEPT =
   '.xlsx,.xls,.csv,.tsv,.pdf,.txt,.json,.zip,.numbers,.png,.jpg,.jpeg,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/tab-separated-values,application/pdf,text/plain,application/json,application/zip,image/png,image/jpeg'
 
-const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
+const { initAuth, isAuthenticated, getAccessToken, isLoading, user } = useAuth()
 const { isDark: isDarkMode } = useTheme()
 const { isNative } = useCapacitorPlatform()
 const showAuth = ref(false)
 const ready = ref(false)
-const gated = ref(false)
+const platPilotStage = ref<PlatPilotStage>('uploading')
+const platRequestId = ref<string | null>(null)
+const workQueuePosition = ref<number | null>(null)
+const requestEstimatedPages = ref('')
+const requestNotes = ref('')
+const requestSaveMessage = ref<string | null>(null)
+const requestSaveBusy = ref(false)
+const storedEstimatedPages = ref<number | null>(null)
+const pageEstimatePromptDismissed = ref(false)
+const stripeHostedInvoiceUrl = ref<string | null>(null)
+const stripeInvoiceStatus = ref<string | null>(null)
+const messageDraft = ref('')
+const messages = ref<Array<{ id: string; author_user_id: string; body: string; created_at: string; fromAdmin?: boolean }>>([])
+const messagesBusy = ref(false)
+
+const uploadedPageSummary = computed(() => {
+  const uploaded = portal.value?.counts.total ?? 0
+  const estimate = storedEstimatedPages.value
+  if (uploaded > 0 && estimate != null) {
+    return `Uploaded ${uploaded} pages (you estimated ${estimate}).`
+  }
+  if (uploaded > 0) return `Uploaded ${uploaded} pages.`
+  if (estimate != null) return `You estimated ${estimate} pages.`
+  return ''
+})
 const loadError = ref<string | null>(null)
 const portal = ref<PortalResponse | null>(null)
 const notesDraft = ref('')
@@ -133,6 +166,17 @@ const documentUploading = ref(false)
 const documentNoteDraft = ref('')
 const documentMessage = ref<string | null>(null)
 const documentDeleteConfirmId = ref<string | null>(null)
+const layoutRef = ref<PlatPortalLayoutHandle | null>(null)
+
+const estimateStepDone = computed(
+  () => storedEstimatedPages.value != null || pageEstimatePromptDismissed.value
+)
+const uploadsSubmitted = computed(() => Boolean(portal.value?.session.uploads_submitted_at))
+const invoicePaid = computed(
+  () =>
+    stripeInvoiceStatus.value === 'paid' ||
+    ['paid_queued', 'digitizing', 'checking', 'delivered'].includes(platPilotStage.value)
+)
 
 const pageClass = computed(() =>
   isDarkMode.value
@@ -172,6 +216,35 @@ const sessionFull = computed(
 )
 const portalSpreads = computed(() => groupPlatPagesIntoSpreads(portal.value?.pages ?? []))
 const pilotCounts = computed(() => platPilotFacingCounts(portal.value?.counts ?? {}))
+
+const portalLayout = usePlatPortalLayout({
+  stage: platPilotStage,
+  uploadedCount: computed(() => portal.value?.counts.total ?? 0),
+  documentCount: computed(() => portal.value?.documents.length ?? 0),
+  estimateDone: estimateStepDone,
+  uploadsSubmitted,
+  invoicePaid,
+  stripeHostedInvoiceUrl,
+  workQueuePosition,
+  pilotCounts,
+})
+
+const {
+  expandedSteps,
+  portalHeadline,
+  portalContext,
+  workQueuePosition: layoutQueuePosition,
+  pilotCounts: layoutPilotCounts,
+  portalPrimaryLabel,
+  portalPrimaryHref,
+  stepSummary,
+  portalStepState,
+  setStepExpanded,
+  openMobileMessages,
+} = portalLayout
+
+const { onPrimaryPortalAction } = usePlatPortalPrimaryAction(layoutRef, portalLayout)
+
 const canAddMissingSide = computed(
   () => Boolean(portal.value) && !sessionFull.value && !portal.value?.session.uploads_submitted_at
 )
@@ -233,19 +306,62 @@ function putWithProgress(url: string, file: File, mimeType: string, onProgress: 
   })
 }
 
+async function ensurePlatAccess() {
+  try {
+    await apiFetch('/api/plat/signup-request', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: {},
+    })
+  } catch {
+    // Best-effort; loadPortal will surface errors.
+  }
+}
+
 async function loadPortal() {
   loadError.value = null
-  gated.value = false
   try {
-    const me = await apiFetch<{ hasPlatPortal?: boolean }>('/api/plat/me', { headers: authHeaders() })
-    if (me.hasPlatPortal !== true) {
-      portal.value = null
-      gated.value = true
-      return
+    const me = await apiFetch<{
+      platPilotStage?: PlatPilotStage
+      platRequest?: {
+        id: string
+        estimated_pages: number | null
+        notes: string | null
+        workQueuePosition: number | null
+        pageEstimatePromptDismissed?: boolean
+        stripeHostedInvoiceUrl: string | null
+        stripeInvoiceStatus: string | null
+      } | null
+    }>('/api/plat/me', { headers: authHeaders() })
+
+    platPilotStage.value = me.platPilotStage ?? 'uploading'
+    platRequestId.value = me.platRequest?.id ?? null
+    workQueuePosition.value = me.platRequest?.workQueuePosition ?? null
+    storedEstimatedPages.value = me.platRequest?.estimated_pages ?? null
+    pageEstimatePromptDismissed.value = me.platRequest?.pageEstimatePromptDismissed === true
+    stripeHostedInvoiceUrl.value = me.platRequest?.stripeHostedInvoiceUrl ?? null
+    stripeInvoiceStatus.value = me.platRequest?.stripeInvoiceStatus ?? null
+    requestEstimatedPages.value =
+      me.platRequest?.estimated_pages != null ? String(me.platRequest.estimated_pages) : ''
+    requestNotes.value = me.platRequest?.notes ?? ''
+
+    let result: PortalResponse
+    try {
+      result = await apiFetch<PortalResponse>('/api/plat/portal', { headers: authHeaders() })
+    } catch (portalError: unknown) {
+      const status =
+        (portalError as { statusCode?: number })?.statusCode ??
+        (portalError as { data?: { statusCode?: number } })?.data?.statusCode
+      if (status === 404) {
+        await ensurePlatAccess()
+        result = await apiFetch<PortalResponse>('/api/plat/portal', { headers: authHeaders() })
+      } else {
+        throw portalError
+      }
     }
-    const result = await apiFetch<PortalResponse>('/api/plat/portal', { headers: authHeaders() })
     portal.value = result
     notesDraft.value = result.session.pilot_notes ?? ''
+    if (platRequestId.value) await loadMessages()
     const drafts: Record<string, { pageNumber: string; note: string }> = {}
     for (const page of result.pages) {
       drafts[page.id] = {
@@ -255,13 +371,6 @@ async function loadPortal() {
     }
     pageDrafts.value = drafts
   } catch (error: unknown) {
-    const status = (error as { statusCode?: number; data?: { statusCode?: number } })?.statusCode
-      ?? (error as { data?: { statusCode?: number } })?.data?.statusCode
-    if (status === 404) {
-      gated.value = true
-      portal.value = null
-      return
-    }
     loadError.value = errorMessage(error, 'Could not load Plat Portal.')
   }
 }
@@ -524,8 +633,87 @@ async function boot() {
     ready.value = true
     return
   }
+  await ensurePlatAccess()
   await loadPortal()
   ready.value = true
+}
+
+async function dismissPageEstimatePrompt() {
+  await patchPlatRequest({ dismissPageEstimatePrompt: true })
+  pageEstimatePromptDismissed.value = true
+}
+
+async function savePageCountFromPrompt(pages: number) {
+  requestEstimatedPages.value = String(pages)
+  await patchPlatRequest({ estimatedPages: pages })
+  storedEstimatedPages.value = pages
+}
+
+async function loadMessages() {
+  if (!platRequestId.value) return
+  const result = await apiFetch<{ messages: typeof messages.value }>('/api/plat/messages', {
+    headers: authHeaders(),
+    query: { requestId: platRequestId.value },
+  })
+  messages.value = result.messages ?? []
+}
+
+async function sendMessage() {
+  if (!platRequestId.value || !messageDraft.value.trim()) return
+  messagesBusy.value = true
+  try {
+    await apiFetch('/api/plat/messages', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: { requestId: platRequestId.value, body: messageDraft.value },
+    })
+    messageDraft.value = ''
+    await loadMessages()
+  } catch (error: unknown) {
+    loadError.value = errorMessage(error, 'Could not send message.')
+  } finally {
+    messagesBusy.value = false
+  }
+}
+
+async function patchPlatRequest(body: {
+  estimatedPages?: number
+  notes?: string
+  dismissPageEstimatePrompt?: boolean
+}) {
+  requestSaveBusy.value = true
+  requestSaveMessage.value = null
+  loadError.value = null
+  try {
+    const result = await apiFetch<{
+      workQueuePosition: number | null
+      request: { estimated_pages: number | null }
+    }>('/api/plat/request', {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body,
+    })
+    workQueuePosition.value = result.workQueuePosition
+    storedEstimatedPages.value = result.request.estimated_pages
+    requestSaveMessage.value = 'Saved'
+  } catch (error: unknown) {
+    loadError.value = errorMessage(error, 'Could not save your details.')
+    throw error
+  } finally {
+    requestSaveBusy.value = false
+  }
+}
+
+async function savePlatRequestDetails() {
+  const message = validatePlatEstimatedPagesOptionalMessage(requestEstimatedPages.value)
+  if (message) {
+    loadError.value = message
+    return
+  }
+  const pages = parsePlatEstimatedPages(requestEstimatedPages.value)
+  const body: { estimatedPages?: number; notes?: string } = { notes: requestNotes.value }
+  if (pages != null) body.estimatedPages = pages
+  await patchPlatRequest(body)
 }
 
 onMounted(() => {
@@ -535,7 +723,13 @@ onMounted(() => {
 
 <template>
   <main :class="pageClass">
-    <AuthModal v-if="showAuth" @close="showAuth = false" @success="boot" />
+    <AuthModal
+      v-if="showAuth"
+      brand="plat"
+      plat-return-path="/plat-portal"
+      @close="showAuth = false"
+      @success="boot"
+    />
     <PlatStaffHeader :is-dark-mode="isDarkMode" />
 
     <div class="mx-auto max-w-5xl space-y-4 overflow-x-hidden px-4 py-4">
@@ -547,42 +741,59 @@ onMounted(() => {
       </div>
       <p v-else-if="loadError" class="text-sm text-rose-600">{{ loadError }}</p>
 
-      <div v-else-if="gated" :class="[cardClass, 'space-y-3 p-4']">
-        <p class="text-sm">
-          Plat Portal opens once your Plat request is approved.
-        </p>
-        <div class="flex flex-wrap gap-2">
-          <NuxtLink v-if="!isNative" to="/plat" :class="btnClass">About Plat</NuxtLink>
-          <NuxtLink to="/dashboard" :class="btnClass">Back to dashboard</NuxtLink>
-        </div>
-      </div>
+      <PlatPortalJobLayout
+        v-if="portal"
+        ref="layoutRef"
+        :headline="portalHeadline"
+        :context="portalContext"
+        :queue-position="layoutQueuePosition"
+        :uploaded="layoutPilotCounts.uploaded"
+        :digitizing="layoutPilotCounts.digitizing"
+        :in-logbook="layoutPilotCounts.inLogbook"
+        :is-dark-mode="isDarkMode"
+        :primary-label="portalPrimaryLabel"
+        :primary-href="portalPrimaryHref"
+        :show-messages-link="!!platRequestId"
+        :uploaded-page-summary="uploadedPageSummary"
+        :step-summary="stepSummary"
+        :step-state="portalStepState"
+        :expanded-steps="expandedSteps"
+        :show-messages-aside="!!platRequestId"
+        :messages="messages"
+        :message-draft="messageDraft"
+        :notes-draft="notesDraft"
+        :notes-saved="notesSaved"
+        :notes-busy="notesBusy"
+        :messages-busy="messagesBusy"
+        :muted-class="muted"
+        :card-class="cardClass"
+        :input-class="inputClass"
+        :btn-class="btnClass"
+        :primary-class="primaryClass"
+        @primary="onPrimaryPortalAction"
+        @open-messages="openMobileMessages"
+        @expanded-step="setStepExpanded($event.step, $event.value)"
+        @update:message-draft="messageDraft = $event"
+        @update:notes-draft="notesDraft = $event"
+        @send-message="sendMessage"
+        @save-notes="saveNotes"
+      >
+        <template #estimate>
+              <PlatPortalEstimateField
+                v-model="requestEstimatedPages"
+                :is-dark-mode="isDarkMode"
+                :busy="requestSaveBusy"
+                :dismissed="pageEstimatePromptDismissed"
+                @save="savePageCountFromPrompt"
+                @dismiss-prompt="dismissPageEstimatePrompt"
+              />
+              <button type="button" :class="btnClass" :disabled="requestSaveBusy" @click="savePlatRequestDetails">
+                Save estimate
+              </button>
+              <p v-if="requestSaveMessage" class="text-sm" :class="muted">{{ requestSaveMessage }}</p>
+        </template>
 
-      <template v-else-if="portal">
-        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <div :class="[cardClass, 'p-3']">
-            <p class="text-xs" :class="muted">Uploaded</p>
-            <p class="text-lg font-semibold">{{ pilotCounts.uploaded }}</p>
-          </div>
-          <div :class="[cardClass, 'p-3']">
-            <p class="text-xs" :class="muted">Digitizing</p>
-            <p class="text-lg font-semibold">{{ pilotCounts.digitizing }}</p>
-          </div>
-          <div :class="[cardClass, 'p-3']">
-            <p class="text-xs" :class="muted">In your logbook</p>
-            <p class="text-lg font-semibold">{{ pilotCounts.inLogbook }}</p>
-          </div>
-        </div>
-
-        <a
-          v-if="platDeliveryPacketReady(portal.counts)"
-          href="/plat/plat-handoff-packet.pdf"
-          :class="primaryClass"
-        >
-          Plat Delivery Packet (PDF)
-        </a>
-
-        <section :class="[cardClass, 'space-y-3 p-4']">
-          <h2 class="text-sm font-semibold">Upload photos</h2>
+        <template #upload>
           <p class="text-sm" :class="muted">
             Tips: flat page, good light, turn flash on, fill the frame, avoid glare.
           </p>
@@ -625,37 +836,161 @@ onMounted(() => {
             <button type="button" :class="btnClass" @click="copyLink">Copy link</button>
             <img v-if="qrUrl" :src="qrUrl" alt="Phone upload QR" width="180" height="180">
           </div>
-          <button
-            v-if="portal.counts.total > 0 && !portal.session.uploads_submitted_at"
-            type="button"
-            :class="primaryClass"
-            :disabled="submitBusy"
-            @click="setUploadsSubmitted(true)"
+                <h3 class="text-base font-semibold">Your uploaded pages</h3>
+                <p v-if="pageMessage" class="text-sm">{{ pageMessage }}</p>
+                <input
+                  ref="missingSideInput"
+                  type="file"
+                  class="sr-only"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+                  @change="onMissingSideChange"
+                >
+                <p v-if="portal.pages.length === 0" class="text-sm" :class="muted">No pages yet.</p>
+                <div v-else class="grid gap-3">
+                  <article
+                    v-for="(spread, index) in portalSpreads"
+                    :key="spread.key"
+                    :class="[cardClass, 'space-y-3 p-3']"
+                  >
+                    <p class="text-sm font-semibold">{{ platSpreadCardHeading(spread, index) }}</p>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                      <div
+                        v-for="side in spreadSidePages(spread)"
+                        :key="side.key"
+                        class="space-y-3 rounded-lg border p-3"
+                        :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+                      >
+                        <p class="text-sm font-medium">{{ side.label }}</p>
+                        <template v-if="side.page">
+                          <button
+                            type="button"
+                            class="flex min-h-11 w-full items-center justify-center overflow-hidden rounded-lg border"
+                            :class="isDarkMode ? 'border-white/10 bg-gray-950' : 'border-gray-200 bg-gray-50'"
+                            @click="previewUrl = side.page.viewUrl; previewMime = side.page.mimeType"
+                          >
+                            <img
+                              v-if="side.page.viewUrl && side.page.mimeType !== 'application/pdf'"
+                              :src="side.page.viewUrl"
+                              alt="Uploaded page"
+                              class="max-h-40 w-full object-contain"
+                            >
+                            <span v-else class="text-sm font-medium">PDF</span>
+                          </button>
+                          <p class="text-sm font-medium">{{ platPageListLabel(side.page) }}</p>
+                          <span
+                            class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
+                            :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+                          >
+                            {{ statusLabel(side.page.status) }}
+                          </span>
+                          <label class="block space-y-1">
+                            <span class="text-sm">Page number</span>
+                            <input
+                              v-model="pageDrafts[side.page.id].pageNumber"
+                              :class="inputClass"
+                              inputmode="numeric"
+                              :disabled="side.page.status === 'imported'"
+                            >
+                          </label>
+                          <label class="block space-y-1">
+                            <span class="text-sm">Photo note</span>
+                            <textarea
+                              v-model="pageDrafts[side.page.id].note"
+                              :class="[inputClass, 'min-h-20 py-2']"
+                              maxlength="1000"
+                              :disabled="side.page.status === 'imported'"
+                            />
+                          </label>
+                          <div class="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              :class="btnClass"
+                              :disabled="side.page.status === 'imported'"
+                              @click="savePage(side.page)"
+                            >
+                              Save page
+                            </button>
+                            <button
+                              v-if="side.page.status === 'uploaded' && deleteConfirmId !== side.page.id"
+                              type="button"
+                              :class="btnClass"
+                              @click="deleteConfirmId = side.page.id"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                          <div v-if="deleteConfirmId === side.page.id" class="space-y-2">
+                            <p class="text-sm">Delete this uploaded page?</p>
+                            <div class="flex flex-wrap gap-2">
+                              <button type="button" :class="primaryClass" @click="deletePage(side.page.id)">
+                                Confirm delete
+                              </button>
+                              <button type="button" :class="btnClass" @click="deleteConfirmId = null">
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        </template>
+                        <button
+                          v-else-if="side.missing && canAddMissingSide"
+                          type="button"
+                          :class="btnClass"
+                          :disabled="uploading"
+                          @click="pickMissingSide(spread.spreadNumber, side.missing)"
+                        >
+                          {{ side.missing === 'right' ? `Add Right ${spread.spreadNumber}` : `Add Left ${spread.spreadNumber}` }}
+                        </button>
+                        <p v-else class="text-sm" :class="muted">Missing</p>
+                      </div>
+                    </div>
+                  </article>
+                </div>
+          <div
+            class="space-y-3 border-t pt-4"
+            :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
           >
-            All pages uploaded
-          </button>
-          <div v-else-if="portal.session.uploads_submitted_at" class="space-y-2">
-            <span
-              class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
-              :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
-            >
-              Submitted for digitization
-            </span>
+            <p v-if="!portal.session.uploads_submitted_at" class="text-sm" :class="muted">
+              When every spread is photographed, tap below so we can invoice your page count.
+            </p>
             <button
+              v-if="!portal.session.uploads_submitted_at"
               type="button"
-              class="block min-h-11 text-sm underline focus:outline-none focus:ring-2 focus:ring-blue-500"
-              :disabled="submitBusy"
-              @click="setUploadsSubmitted(false)"
+              :class="primaryClass"
+              :disabled="submitBusy || portal.counts.total < 1"
+              @click="setUploadsSubmitted(true)"
             >
-              Need to add more pages?
+              I'm done uploading
             </button>
+            <p
+              v-if="!portal.session.uploads_submitted_at && portal.counts.total < 1"
+              class="text-sm"
+              :class="muted"
+            >
+              Upload at least one page to continue.
+            </p>
+            <div v-else class="space-y-2">
+              <span
+                class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
+                :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+              >
+                Submitted for digitization
+              </span>
+              <button
+                v-if="!stripeHostedInvoiceUrl && stripeInvoiceStatus !== 'paid' && platPilotStage === 'submitted'"
+                type="button"
+                class="block min-h-11 text-sm underline focus:outline-none focus:ring-2 focus:ring-blue-500"
+                :disabled="submitBusy"
+                @click="setUploadsSubmitted(false)"
+              >
+                Need to add more pages?
+              </button>
+            </div>
           </div>
-        </section>
+        </template>
 
-        <section :class="[cardClass, 'space-y-3 p-4']">
-          <h2 class="text-sm font-semibold">Other documents</h2>
+        <template #documents>
           <p class="text-sm" :class="muted">
-            Upload spreadsheets (Excel, CSV), PDFs, or other logbook exports you want reviewed and merged into your logbook.
+            Old exports, totals pages, or anything with flight time helps us cross-check your pages.
           </p>
           <label class="block space-y-1">
             <span class="text-sm">Note for this upload (optional)</span>
@@ -728,135 +1063,41 @@ onMounted(() => {
               </div>
             </li>
           </ul>
-        </section>
+        </template>
 
-        <section :class="[cardClass, 'space-y-3 p-4']">
-          <h2 class="text-sm font-semibold">Notes for your Plat team</h2>
-          <textarea
-            v-model="notesDraft"
-            :class="[inputClass, 'min-h-24 py-2']"
-            maxlength="4000"
-          />
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" :class="primaryClass" :disabled="notesBusy" @click="saveNotes">
-              Save notes
-            </button>
-            <p v-if="notesSaved" class="text-sm" :class="muted">Notes saved</p>
-          </div>
-        </section>
-
-        <section class="space-y-3">
-          <h2 class="text-sm font-semibold">Your uploaded pages</h2>
-          <p v-if="pageMessage" class="text-sm">{{ pageMessage }}</p>
-          <input
-            ref="missingSideInput"
-            type="file"
-            class="sr-only"
-            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
-            @change="onMissingSideChange"
-          >
-          <p v-if="portal.pages.length === 0" class="text-sm" :class="muted">No pages yet.</p>
-          <div v-else class="grid gap-3">
-            <article
-              v-for="(spread, index) in portalSpreads"
-              :key="spread.key"
-              :class="[cardClass, 'space-y-3 p-3']"
-            >
-              <p class="text-sm font-semibold">{{ platSpreadCardHeading(spread, index) }}</p>
-              <div class="grid gap-3 sm:grid-cols-2">
+        <template #pay>
                 <div
-                  v-for="side in spreadSidePages(spread)"
-                  :key="side.key"
-                  class="space-y-3 rounded-lg border p-3"
-                  :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+                  v-if="stripeHostedInvoiceUrl && !invoicePaid"
+                  class="space-y-2"
                 >
-                  <p class="text-sm font-medium">{{ side.label }}</p>
-                  <template v-if="side.page">
-                    <button
-                      type="button"
-                      class="flex min-h-11 w-full items-center justify-center overflow-hidden rounded-lg border"
-                      :class="isDarkMode ? 'border-white/10 bg-gray-950' : 'border-gray-200 bg-gray-50'"
-                      @click="previewUrl = side.page.viewUrl; previewMime = side.page.mimeType"
-                    >
-                      <img
-                        v-if="side.page.viewUrl && side.page.mimeType !== 'application/pdf'"
-                        :src="side.page.viewUrl"
-                        alt="Uploaded page"
-                        class="max-h-40 w-full object-contain"
-                      >
-                      <span v-else class="text-sm font-medium">PDF</span>
-                    </button>
-                    <p class="text-sm font-medium">{{ platPageListLabel(side.page) }}</p>
-                    <span
-                      class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
-                      :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
-                    >
-                      {{ statusLabel(side.page.status) }}
-                    </span>
-                    <label class="block space-y-1">
-                      <span class="text-sm">Page number</span>
-                      <input
-                        v-model="pageDrafts[side.page.id].pageNumber"
-                        :class="inputClass"
-                        inputmode="numeric"
-                        :disabled="side.page.status === 'imported'"
-                      >
-                    </label>
-                    <label class="block space-y-1">
-                      <span class="text-sm">Photo note</span>
-                      <textarea
-                        v-model="pageDrafts[side.page.id].note"
-                        :class="[inputClass, 'min-h-20 py-2']"
-                        maxlength="1000"
-                        :disabled="side.page.status === 'imported'"
-                      />
-                    </label>
-                    <div class="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        :class="btnClass"
-                        :disabled="side.page.status === 'imported'"
-                        @click="savePage(side.page)"
-                      >
-                        Save page
-                      </button>
-                      <button
-                        v-if="side.page.status === 'uploaded' && deleteConfirmId !== side.page.id"
-                        type="button"
-                        :class="btnClass"
-                        @click="deleteConfirmId = side.page.id"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                    <div v-if="deleteConfirmId === side.page.id" class="space-y-2">
-                      <p class="text-sm">Delete this uploaded page?</p>
-                      <div class="flex flex-wrap gap-2">
-                        <button type="button" :class="primaryClass" @click="deletePage(side.page.id)">
-                          Confirm delete
-                        </button>
-                        <button type="button" :class="btnClass" @click="deleteConfirmId = null">
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  </template>
-                  <button
-                    v-else-if="side.missing && canAddMissingSide"
-                    type="button"
-                    :class="btnClass"
-                    :disabled="uploading"
-                    @click="pickMissingSide(spread.spreadNumber, side.missing)"
-                  >
-                    {{ side.missing === 'right' ? `Add Right ${spread.spreadNumber}` : `Add Left ${spread.spreadNumber}` }}
-                  </button>
-                  <p v-else class="text-sm" :class="muted">Missing</p>
+                  <p class="text-sm">Invoice sent. Pay when you are ready.</p>
+                  <a :href="stripeHostedInvoiceUrl" :class="primaryClass" target="_blank" rel="noopener noreferrer">
+                    Pay invoice
+                  </a>
                 </div>
-              </div>
-            </article>
-          </div>
-        </section>
-      </template>
+                <p v-else-if="platPilotStage === 'paid_queued'" class="text-sm" :class="muted">
+                  Paid. We will start digitizing when a work slot opens.
+                </p>
+                <p v-else-if="invoicePaid" class="text-sm" :class="muted">Payment received.</p>
+                <p v-else class="text-sm" :class="muted">We will email you when your invoice is ready.</p>
+        </template>
+
+        <template #files>
+                <a
+                  v-if="platDeliveryPacketReady(portal.counts)"
+                  href="/plat/plat-handoff-packet.pdf"
+                  :class="primaryClass"
+                >
+                  Plat Delivery Packet (PDF)
+                </a>
+                <div v-if="platPilotStage === 'delivered'" class="space-y-2">
+                  <p class="text-sm" :class="muted">
+                    Your flights are in your Logifi logbook. Export downloads will appear here later.
+                  </p>
+                </div>
+                <p v-else class="text-sm" :class="muted">We will notify you when digitizing finishes.</p>
+        </template>
+      </PlatPortalJobLayout>
     </div>
 
     <div

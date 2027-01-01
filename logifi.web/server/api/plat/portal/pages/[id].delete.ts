@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: page, error } = await service
     .from('plat_pages')
-    .select('id, user_id, status, storage_bucket, storage_path')
+    .select('id, user_id, session_id, status, storage_bucket, storage_path')
     .eq('id', id)
     .maybeSingle()
 
@@ -24,6 +24,20 @@ export default defineEventHandler(async (event) => {
   if (!page || page.user_id !== userId) {
     throw createError({ statusCode: 404, statusMessage: 'Page not found' })
   }
+
+  const { data: session } = await service
+    .from('plat_upload_sessions')
+    .select('uploads_submitted_at')
+    .eq('id', page.session_id)
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (session?.uploads_submitted_at) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'Pages cannot be deleted after submit. Ask to add more pages first.',
+    })
+  }
+
   if (!canPilotDeletePlatPage(page.status)) {
     throw createError({
       statusCode: 409,

@@ -18,12 +18,13 @@
     </div>
 
     <SettingsSubNav
+      v-if="!platSurface"
       v-model="subTabModel"
       :is-dark-mode="isDarkMode"
       :tabs="profileSubTabs"
     />
 
-    <div v-show="subTabModel === 'profile'" class="space-y-6">
+    <div v-show="platSurface || subTabModel === 'profile'" class="space-y-6">
       <SettingsListGroup title="Personal" :is-dark-mode="isDarkMode">
         <div class="divide-y" :class="isDarkMode ? 'divide-gray-700' : 'divide-gray-100'">
           <div class="px-4 py-3">
@@ -331,7 +332,7 @@
       </SettingsListGroup>
     </div>
 
-    <div v-show="subTabModel === 'stats'" class="space-y-6">
+    <div v-if="!platSurface" v-show="subTabModel === 'stats'" class="space-y-6">
       <div class="grid grid-cols-2 gap-3">
         <div
           v-for="card in statCards"
@@ -455,16 +456,21 @@ export interface PilotProfileForm {
   medicalExpiresOn: string
 }
 
-const props = defineProps<{
-  isDarkMode: boolean
-  profile: PilotProfileForm
-  initials: string
-  statCards: { key: string; label: string; value: string; helper?: string }[]
-  stats: { favoriteAircraft: string; favoriteRoute: string }
-  currencySummary: { label: string; current: boolean; detail: string }[]
-  recentFlights: { id: string; date: string; route: string; aircraft: string; hours: string }[]
-  formatDate: (date: string) => string
-}>()
+const props = withDefaults(
+  defineProps<{
+    isDarkMode: boolean
+    profile: PilotProfileForm
+    initials: string
+    statCards: { key: string; label: string; value: string; helper?: string }[]
+    stats: { favoriteAircraft: string; favoriteRoute: string }
+    currencySummary: { label: string; current: boolean; detail: string }[]
+    recentFlights: { id: string; date: string; route: string; aircraft: string; hours: string }[]
+    formatDate: (date: string) => string
+    /** Hide logbook stats tabs when opened from Plat-first settings. */
+    platSurface?: boolean
+  }>(),
+  { platSurface: false }
+)
 
 const subTabModel = defineModel<'profile' | 'stats'>('subTab', { required: true })
 const show8710Model = defineModel<boolean>('show8710', { required: true })

@@ -1,7 +1,7 @@
 import { createError, defineEventHandler, getQuery, getRouterParam, readBody } from 'h3'
 import { getSupabaseServiceClient } from '../../../../utils/supabaseService'
 import { gatePlatUploadSession, isUuid } from '../../../../utils/platUpload'
-import { loadPlatSessionByToken } from '../../../../utils/platUploadOps'
+import { assertPlatSessionAcceptsUploads, loadPlatSessionByToken } from '../../../../utils/platUploadOps'
 import { canPilotDeletePlatPage } from '../../../../utils/platPortal'
 import { deletePlatStoredPage } from '../../../../utils/platPageDelete'
 
@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
   if (!session) {
     throw createError({ statusCode: 404, statusMessage: 'Upload session not found' })
   }
+  assertPlatSessionAcceptsUploads(session)
   const { data: page, error } = await service
     .from('plat_pages')
     .select('id, user_id, session_id, status, storage_bucket, storage_path')

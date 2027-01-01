@@ -3,9 +3,30 @@ import type { H3Event } from 'h3'
 import handler from '../plat-request.post'
 import { clearPlatRequestRateLimitForTests } from '../../utils/platRequestRateLimit'
 
-const { mockReadBody, mockGetRequestIP } = vi.hoisted(() => ({
+const { mockReadBody, mockGetRequestIP, mockGetUserIdFromEvent } = vi.hoisted(() => ({
   mockReadBody: vi.fn(),
   mockGetRequestIP: vi.fn(),
+  mockGetUserIdFromEvent: vi.fn(),
+}))
+
+vi.mock('../../utils/supabase', () => ({
+  getUserIdFromEvent: mockGetUserIdFromEvent,
+}))
+
+const mockEnsurePlatPilotJob = vi.fn()
+
+vi.mock('../../utils/supabaseService', () => ({
+  getSupabaseServiceClient: () => ({}),
+}))
+
+vi.mock('../../utils/platPeople', () => ({
+  loadPlatPeople: vi.fn().mockResolvedValue({
+    'user-test-1': { email: 'pat@example.com', name: 'Pat Pilot' },
+  }),
+}))
+
+vi.mock('../../utils/platRequests', () => ({
+  ensurePlatPilotJob: (...args: unknown[]) => mockEnsurePlatPilotJob(...args),
 }))
 
 vi.mock('h3', async () => {
@@ -34,11 +55,13 @@ describe('POST /api/plat-request', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mockEnsurePlatPilotJob.mockResolvedValue({ id: 'req-1' })
     clearPlatRequestRateLimitForTests()
     process.env = { ...env }
     process.env.RESEND_API_KEY = 're_test_not_real'
     delete process.env.PLAT_REQUEST_TO_EMAIL
     mockGetRequestIP.mockReturnValue('203.0.113.10')
+    mockGetUserIdFromEvent.mockResolvedValue('user-test-1')
     fetchMock = vi.fn().mockResolvedValue({ ok: true, text: async () => '' })
     vi.stubGlobal('fetch', fetchMock)
   })
@@ -52,6 +75,17 @@ describe('POST /api/plat-request', () => {
     return fetchMock.mock.calls.filter((call) => call[0] === RESEND_URL)
   }
 
+  it('requires sign-in', async () => {
+    mockGetUserIdFromEvent.mockResolvedValueOnce(null)
+    mockReadBody.mockResolvedValue({
+      name: 'Pat Pilot',
+      email: 'pat@example.com',
+      estimatedPages: 10,
+      website: '',
+    })
+    await expect(handler({} as H3Event)).rejects.toMatchObject({ statusCode: 401 })
+  })
+
   it('accepts estimatedPages as a JS number (Vue number input)', async () => {
     mockReadBody.mockResolvedValue({
       name: 'Pat Pilot',
@@ -62,12 +96,10 @@ describe('POST /api/plat-request', () => {
 
     const result = await handler({} as H3Event)
     expect(result).toEqual({ success: true })
-    const init = resendCalls()[0]?.[1] as RequestInit
-    const body = JSON.parse(String(init.body))
-    expect(body.subject).toContain('120 pages')
+    expect(mockEnsurePlatPilotJob).toHaveBeenCalled()
   })
 
-  it('sends a sanitized notification email for valid input', async () => {
+  it('files the request for the signed-in pilot', async () => {
     mockReadBody.mockResolvedValue({
       name: 'Pat Pilot',
       email: 'pat@example.com',
@@ -77,15 +109,14 @@ describe('POST /api/plat-request', () => {
 
     const result = await handler({} as H3Event)
     expect(result).toEqual({ success: true })
-    expect(resendCalls()).toHaveLength(1)
-    const init = resendCalls()[0]?.[1] as RequestInit
-    const body = JSON.parse(String(init.body))
-    expect(body.to).toEqual(['info@logifi.io'])
-    expect(body.subject).toContain('Pat Pilot')
-    expect(body.subject).toContain('250')
-    expect(body.reply_to).toBe('pat@example.com')
-    expect(body.text).toContain('Pat Pilot')
-    expect(body.html).not.toContain('<script')
+    expect(mockEnsurePlatPilotJob).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: 'user-test-1',
+        estimatedPages: 250,
+        notify: expect.objectContaining({ email: 'pat@example.com' }),
+      })
+    )
   })
 
   it('pretends success when honeypot is filled', async () => {
@@ -110,6 +141,21 @@ describe('POST /api/plat-request', () => {
 
     await expect(handler({} as H3Event)).rejects.toMatchObject({ statusCode: 400 })
     expect(resendCalls()).toHaveLength(0)
+  })
+
+  it('accepts a request without estimated pages', async () => {
+    mockReadBody.mockResolvedValue({
+      name: 'Pat Pilot',
+      email: 'pat@example.com',
+      website: '',
+    })
+
+    const result = await handler({} as H3Event)
+    expect(result).toEqual({ success: true })
+    expect(mockEnsurePlatPilotJob).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ estimatedPages: undefined })
+    )
   })
 
   it('rate limits repeat submissions from the same IP', async () => {
@@ -137,23 +183,11 @@ describe('POST /api/plat-request', () => {
     })
 
     await handler({} as H3Event)
-    const init = resendCalls()[0]?.[1] as RequestInit
-    const body = JSON.parse(String(init.body))
-    expect(body.html).toContain('&lt;img')
-    expect(body.html).not.toContain('<img onerror')
-  })
-
-  it('uses PLAT_REQUEST_TO_EMAIL when set', async () => {
-    process.env.PLAT_REQUEST_TO_EMAIL = 'ops@example.com'
-    mockReadBody.mockResolvedValue({
-      name: 'Pat Pilot',
-      email: 'pat@example.com',
-      estimatedPages: 5,
-      website: '',
-    })
-
-    await handler({} as H3Event)
-    const body = JSON.parse(String((resendCalls()[0]?.[1] as RequestInit).body))
-    expect(body.to).toEqual(['ops@example.com'])
+    expect(mockEnsurePlatPilotJob).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        notify: expect.objectContaining({ name: '<img onerror=alert(1)>' }),
+      })
+    )
   })
 })

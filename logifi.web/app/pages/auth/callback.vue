@@ -56,6 +56,9 @@ import { isAuthEmailVerified } from '~/utils/referralClaimAttempt'
 import { captureReferralFromSearch, storeReferralCode } from '~/utils/referralCapture'
 import { DIGIFI_HOME_PATH, digifiLoginPath, readDigifiEntry } from '~/utils/digifiEntry'
 import { completeDigifiSignIn } from '~/utils/digifiSignIn'
+import { completePlatSignIn } from '~/utils/platSignIn'
+import { rememberProductFromAuthCallback } from '~/utils/platAuthCallback'
+import { platPortalPathIfJob } from '~/utils/platPostAuth'
 
 type CallbackKind = 'signup' | 'recovery' | 'signin'
 
@@ -63,6 +66,7 @@ const { initAuth, isAuthenticated, user, session, isPasswordRecoverySession } = 
 const { isIos } = useCapacitorPlatform()
 
 const digifiPath = ref<string | null>(null)
+const platPath = ref<string | null>(null)
 const startedOnDigifi = ref(false)
 
 const errorHomePath = computed(() => {
@@ -126,7 +130,9 @@ const successTitle = computed(() => {
 const successSubtitle = computed(() => {
   const redirecting = digifiPath.value
     ? 'Redirecting to Digifi...'
-    : 'Redirecting to your dashboard...'
+    : platPath.value
+      ? 'Redirecting to Plat Portal...'
+      : 'Redirecting to your dashboard...'
   return callbackKind.value === 'signup' ? `You're signed in. ${redirecting}` : redirecting
 })
 
@@ -136,6 +142,10 @@ const processCallback = async () => {
   try {
     isProcessing.value = true
     error.value = null
+
+    if (typeof window !== 'undefined') {
+      rememberProductFromAuthCallback(window.location.search)
+    }
 
     const type = parseSupabaseAuthType()
     callbackKind.value = resolveCallbackKind(type)
@@ -167,11 +177,17 @@ const processCallback = async () => {
       digifiPath.value = await completeDigifiSignIn(user.value, {
         confirmedSignup: callbackKind.value === 'signup',
       })
+      platPath.value = digifiPath.value
+        ? null
+        : (await completePlatSignIn(user.value, {
+            confirmedSignup: callbackKind.value === 'signup',
+          })) ??
+          (await platPortalPathIfJob(token))
       isProcessing.value = false
       isSuccess.value = true
 
       setTimeout(() => {
-        navigateTo(digifiPath.value ?? '/dashboard')
+        navigateTo(digifiPath.value ?? platPath.value ?? '/dashboard')
       }, REDIRECT_MS)
     } else {
       if (typeof window !== 'undefined') {

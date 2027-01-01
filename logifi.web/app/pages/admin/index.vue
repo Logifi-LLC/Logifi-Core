@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AuthModal from '~/components/AuthModal.vue'
 import PlatAnalyticsPanel from '~/components/plat/PlatAnalyticsPanel.vue'
@@ -10,6 +10,7 @@ import { useTheme } from '~/composables/useTheme'
 import { apiFetch } from '~/utils/apiFetch'
 import { splitPlatJobs } from '~/utils/platOpsView'
 import { adminTabFromQuery, adminTabHeading } from '~/utils/platStaffMenu'
+import { platJobIdFromQuery } from '~/utils/platAdminDeepLink'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
 
 definePageMeta({ layout: false })
@@ -28,6 +29,7 @@ type JobSession = {
   createdAt: string
   mobileUrl: string
   assignedWorkerId: string | null
+  requestId?: string | null
   notesCount?: number
   documents?: Array<{
     id: string
@@ -55,10 +57,23 @@ type JobGroup = {
   sessions: JobSession[]
 }
 
+type WorkQueueRow = {
+  requestId: string
+  userId: string
+  pilotName: string
+  pilotEmail: string | null
+  submittedPageCount: number | null
+  uploadSessionId: string
+}
+
 type Overview = {
   staff: StaffMember[]
   jobs: JobGroup[]
   summary: { activeJobs: number; pagesWaiting: number; approvedReady: number }
+  platCapacity?: { inProgressCount: number; maxOpenJobs: number; slotsAvailable: number }
+  paidWorkQueue?: WorkQueueRow[]
+  submittedAwaitingInvoice?: WorkQueueRow[]
+  uploadingJobs?: WorkQueueRow[]
 }
 
 type RoleUser = {
@@ -74,7 +89,10 @@ const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
 const { isDark: isDarkMode } = useTheme()
 const showAuth = ref(false)
 const accessError = ref<string | null>(null)
-const tab = computed(() => adminTabFromQuery(route.query.tab))
+const focusPlatJobId = computed(() => platJobIdFromQuery(route.query.platJob))
+const tab = computed(() =>
+  focusPlatJobId.value ? adminTabFromQuery('ops') : adminTabFromQuery(route.query.tab)
+)
 const heading = computed(() => adminTabHeading(tab.value))
 useHead(() => ({
   meta: [{ name: 'robots', content: 'noindex' }],
@@ -97,6 +115,10 @@ const roleResults = ref<RoleUser[]>([])
 const message = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
 const publishingId = ref<string | null>(null)
+const queueBusyId = ref<string | null>(null)
+const invoiceDrafts = ref<Record<string, { amount: string; memo: string }>>({})
+const maxOpenJobsDraft = ref('3')
+const settingsBusy = ref(false)
 const publishNotes = ref<Record<string, string>>({})
 const ready = ref(false)
 const loading = ref(false)
@@ -142,7 +164,96 @@ function fail(error: unknown, fallback: string) {
 
 async function loadOverview() {
   overview.value = await apiFetch<Overview>('/api/admin/plat/overview', { headers: authHeaders() })
+  const cap = overview.value?.platCapacity
+  if (cap) maxOpenJobsDraft.value = String(cap.maxOpenJobs)
+  for (const row of overview.value?.submittedAwaitingInvoice ?? []) {
+    if (!invoiceDrafts.value[row.requestId]) {
+      invoiceDrafts.value[row.requestId] = { amount: '', memo: '' }
+    }
+  }
 }
+
+async function saveMaxOpenJobs() {
+  settingsBusy.value = true
+  errorMessage.value = null
+  try {
+    const value = Number(maxOpenJobsDraft.value)
+    await apiFetch('/api/admin/plat/settings', {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: { maxOpenJobs: value },
+    })
+    message.value = 'Plat job cap updated'
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not save Plat settings')
+  } finally {
+    settingsBusy.value = false
+  }
+}
+
+async function startWork(requestId: string) {
+  queueBusyId.value = requestId
+  errorMessage.value = null
+  try {
+    await apiFetch('/api/admin/plat/requests/start-work', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: { requestId },
+    })
+    message.value = 'Work started'
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not start work')
+  } finally {
+    queueBusyId.value = null
+  }
+}
+
+async function sendInvoice(requestId: string) {
+  queueBusyId.value = requestId
+  errorMessage.value = null
+  const draft = invoiceDrafts.value[requestId] ?? { amount: '', memo: '' }
+  const dollars = Number(draft.amount)
+  if (!Number.isFinite(dollars) || dollars <= 0) {
+    errorMessage.value = 'Enter a valid invoice amount'
+    queueBusyId.value = null
+    return
+  }
+  try {
+    await apiFetch('/api/admin/plat/requests/send-invoice', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: {
+        requestId,
+        amountCents: Math.round(dollars * 100),
+        memo: draft.memo || undefined,
+      },
+    })
+    message.value = 'Invoice sent'
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not send invoice')
+  } finally {
+    queueBusyId.value = null
+  }
+}
+
+async function closeSession(sessionId: string) {
+  errorMessage.value = null
+  try {
+    await apiFetch('/api/admin/plat/requests/close-session', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: { sessionId },
+    })
+    message.value = 'Plat job closed'
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not close job')
+  }
+}
+
 
 async function loadStaff() {
   const result = await apiFetch<{ users: RoleUser[] }>('/api/admin/users/roles', { headers: authHeaders() })
@@ -328,6 +439,20 @@ async function boot() {
   }
 }
 
+async function scrollToFocusedPlatJob() {
+  const id = focusPlatJobId.value
+  if (!id || !overview.value) return
+  await nextTick()
+  document.querySelector(`[data-plat-request-id="${id}"]`)?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'center',
+  })
+}
+
+watch([ready, focusPlatJobId, overview], () => {
+  if (ready.value && focusPlatJobId.value && overview.value) void scrollToFocusedPlatJob()
+})
+
 onMounted(() => {
   void boot()
 })
@@ -349,6 +474,97 @@ onMounted(() => {
         <p v-if="errorMessage" class="text-sm text-rose-600">{{ errorMessage }}</p>
 
         <section v-if="tab === 'ops'" class="space-y-4">
+          <div :class="[cardClass, 'flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between']">
+            <div>
+              <p class="text-sm" :class="muted">In progress</p>
+              <p class="text-2xl font-semibold">
+                {{ overview?.platCapacity?.inProgressCount ?? 0 }}
+                of
+                {{ overview?.platCapacity?.maxOpenJobs ?? 3 }}
+              </p>
+            </div>
+            <form class="flex flex-col gap-2 sm:flex-row sm:items-center" @submit.prevent="saveMaxOpenJobs">
+              <label class="text-sm">
+                Max open jobs
+                <input v-model="maxOpenJobsDraft" type="number" min="1" max="50" :class="[inputClass, 'mt-1 w-24']">
+              </label>
+              <button type="submit" :class="btnClass" :disabled="settingsBusy">Save cap</button>
+            </form>
+          </div>
+
+          <section v-if="overview?.paidWorkQueue?.length" :class="[cardClass, 'space-y-3 p-4']">
+            <h2 class="text-sm font-semibold">Paid work queue</h2>
+            <ul class="divide-y" :class="isDarkMode ? 'divide-white/10' : 'divide-gray-200'">
+              <li
+                v-for="row in overview.paidWorkQueue"
+                :key="row.requestId"
+                class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div class="min-w-0 text-sm">
+                  <p class="font-medium">{{ row.pilotName }}</p>
+                  <p :class="muted">
+                    Pages submitted: {{ row.submittedPageCount ?? 'unknown' }}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  :class="primaryClass"
+                  :disabled="queueBusyId === row.requestId || (overview.platCapacity?.slotsAvailable ?? 0) < 1"
+                  :title="(overview.platCapacity?.slotsAvailable ?? 0) < 1 ? 'All work slots are in use' : undefined"
+                  @click="startWork(row.requestId)"
+                >
+                  Start work
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          <section v-if="overview?.submittedAwaitingInvoice?.length" :class="[cardClass, 'space-y-3 p-4']">
+            <h2 class="text-sm font-semibold">Submitted, awaiting invoice</h2>
+            <ul class="space-y-4">
+              <li v-for="row in overview.submittedAwaitingInvoice" :key="row.requestId" class="text-sm">
+                <p class="font-medium">{{ row.pilotName }}</p>
+                <p :class="muted">Pages submitted: {{ row.submittedPageCount ?? 'unknown' }}</p>
+                <p :class="muted">USD amount (required). Pages for reference only.</p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                  <input
+                    :value="invoiceDrafts[row.requestId]?.amount ?? ''"
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    placeholder="Amount"
+                    :class="[inputClass, 'max-w-[8rem]']"
+                    @input="(invoiceDrafts[row.requestId] ??= { amount: '', memo: '' }).amount = ($event.target as HTMLInputElement).value"
+                  >
+                  <input
+                    :value="invoiceDrafts[row.requestId]?.memo ?? ''"
+                    type="text"
+                    placeholder="Memo (optional)"
+                    :class="[inputClass, 'min-w-[12rem] flex-1']"
+                    @input="(invoiceDrafts[row.requestId] ??= { amount: '', memo: '' }).memo = ($event.target as HTMLInputElement).value"
+                  >
+                  <button
+                    type="button"
+                    :class="primaryClass"
+                    :disabled="queueBusyId === row.requestId"
+                    @click="sendInvoice(row.requestId)"
+                  >
+                    Send invoice
+                  </button>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <section v-if="overview?.uploadingJobs?.length" :class="[cardClass, 'space-y-3 p-4']">
+            <h2 class="text-sm font-semibold">Still uploading</h2>
+            <ul class="text-sm">
+              <li v-for="row in overview.uploadingJobs" :key="row.requestId" :class="muted">
+                {{ row.pilotName }} · {{ row.pilotEmail || 'No email' }}
+              </li>
+            </ul>
+          </section>
+
           <div class="grid gap-3 sm:grid-cols-3">
             <div :class="[cardClass, 'p-4']">
               <p class="text-sm" :class="muted">Active Jobs</p>
@@ -407,14 +623,17 @@ onMounted(() => {
                   :session="session"
                   :staff="overview.staff"
                   :is-dark-mode="isDarkMode"
+                  :focus-request="!!(focusPlatJobId && session.requestId === focusPlatJobId)"
                   :publishing="publishingId === session.id"
                   :publish-message="publishNotes[session.id] ?? null"
+                  :auth-headers="authHeaders"
                   @copy="copyLink"
                   @publish="publishSession"
                   @assign="assignSession"
                   @delete-page="deletePage"
                   @download-document="downloadDocument"
                   @delete-document="deleteDocument"
+                  @close="closeSession"
                 />
               </template>
             </div>
@@ -430,14 +649,17 @@ onMounted(() => {
                   :session="session"
                   :staff="overview.staff"
                   :is-dark-mode="isDarkMode"
+                  :focus-request="!!(focusPlatJobId && session.requestId === focusPlatJobId)"
                   :publishing="publishingId === session.id"
                   :publish-message="publishNotes[session.id] ?? null"
+                  :auth-headers="authHeaders"
                   @copy="copyLink"
                   @publish="publishSession"
                   @assign="assignSession"
                   @delete-page="deletePage"
                   @download-document="downloadDocument"
                   @delete-document="deleteDocument"
+                  @close="closeSession"
                 />
               </template>
             </div>

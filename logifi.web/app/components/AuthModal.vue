@@ -20,7 +20,15 @@
       <!-- Top Branding Section -->
       <div class="pt-10 pb-6 flex flex-col items-center border-b" :class="[isDarkMode ? 'border-gray-800 bg-gray-900/50' : 'border-gray-50 bg-gray-50/50']">
         <DigifiLogo v-if="isDigifi" class="mb-4" size="md" :on-dark="isDarkMode" />
-        <LogifiAppLogo v-else class="mb-4" />
+        <template v-else>
+          <LogifiAppLogo class="mb-4" />
+          <p
+            v-if="isPlat"
+            class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400"
+          >
+            Plat digitization
+          </p>
+        </template>
         <h3
           id="auth-modal-title"
           :class="['text-2xl font-bold font-quicksand', isDarkMode ? 'text-white' : 'text-gray-900']"
@@ -28,10 +36,16 @@
           {{ modalTitle }}
         </h3>
         <p
-          v-if="authPanel === 'form' && activeTab === 'signup'"
+          v-if="authPanel === 'form' && activeTab === 'signup' && isDigifi"
           :class="['text-sm font-quicksand mt-1', isDarkMode ? 'text-gray-400' : 'text-gray-500']"
         >
           Includes {{ welcomeCredits }} free Digifi pages
+        </p>
+        <p
+          v-else-if="authPanel === 'form' && activeTab === 'signup' && isPlat"
+          :class="['text-sm font-quicksand mt-1', isDarkMode ? 'text-gray-400' : 'text-gray-500']"
+        >
+          Sign up to join the Plat queue.
         </p>
         
         <button
@@ -555,6 +569,8 @@ import DigifiLogo from '~/components/digifi/DigifiLogo.vue'
 import { clearDigifiEntry, rememberDigifiEntry } from '~/utils/digifiEntry'
 import { resolveDigifiAppRoute } from '~/utils/digifiMobileReview'
 import { completeDigifiSignIn } from '~/utils/digifiSignIn'
+import { clearPlatEntry, rememberPlatEntry } from '~/utils/platEntry'
+import { completePlatSignIn } from '~/utils/platSignIn'
 
 const welcomeCredits = WELCOME_CREDITS
 
@@ -570,9 +586,11 @@ const props = withDefaults(
     /** One-line banner (e.g. after account deletion). */
     notice?: string | null
     /** Same account either way. Digifi changes the look and where sign-in returns. */
-    brand?: 'logifi' | 'digifi'
+    brand?: 'logifi' | 'digifi' | 'plat'
     /** Digifi page to open after sign-in. */
     digifiReturnPath?: string
+    /** Plat page to open after sign-in. */
+    platReturnPath?: string
   }>(),
   {
     dismissible: true,
@@ -581,13 +599,31 @@ const props = withDefaults(
     notice: null,
     brand: 'logifi',
     digifiReturnPath: undefined,
+    platReturnPath: undefined,
   }
 )
 
 const isDigifi = computed(() => props.brand === 'digifi')
+const isPlat = computed(() => props.brand === 'plat')
 
 const accent = computed(() =>
-  isDigifi.value
+  isPlat.value
+    ? {
+        tabDark: 'text-slate-300',
+        tabLight: 'text-slate-700',
+        text: props.isDarkMode ? 'text-slate-300' : 'text-slate-700',
+        link: props.isDarkMode
+          ? 'text-slate-300 hover:text-slate-200'
+          : 'text-slate-700 hover:text-slate-800',
+        legal: props.isDarkMode
+          ? 'text-slate-300 hover:text-slate-200'
+          : 'text-slate-700 hover:text-slate-800',
+        focus: 'focus:ring-slate-500/20 focus:border-slate-500',
+        outlineButton: 'bg-slate-600 hover:bg-slate-700 border-slate-600',
+        submit: 'bg-slate-600 hover:bg-slate-700',
+        submitShadow: 'shadow-slate-500/10 hover:shadow-slate-500/20',
+      }
+    : isDigifi.value
     ? {
         tabDark: 'text-orange-400',
         tabLight: 'text-orange-700',
@@ -871,8 +907,13 @@ function markSignInOrigin() {
     rememberDigifiEntry(
       props.digifiReturnPath ?? resolveDigifiAppRoute({ isIos: isCapacitorIos() })
     )
+    clearPlatEntry()
+  } else if (isPlat.value) {
+    rememberPlatEntry(props.platReturnPath ?? '/plat-portal')
+    clearDigifiEntry()
   } else {
     clearDigifiEntry()
+    clearPlatEntry()
   }
 }
 
@@ -884,6 +925,21 @@ async function finishDigifiSignIn() {
   } finally {
     isFinishingDigifi.value = false
   }
+}
+
+async function finishPlatSignIn() {
+  if (!user.value) return
+  isFinishingDigifi.value = true
+  try {
+    await completePlatSignIn(user.value)
+  } finally {
+    isFinishingDigifi.value = false
+  }
+}
+
+async function finishProductSignIn() {
+  if (isDigifi.value) await finishDigifiSignIn()
+  else if (isPlat.value) await finishPlatSignIn()
 }
 
 function completeAuthSuccess(delayMs: number) {
@@ -928,7 +984,9 @@ const handleSubmit = async () => {
       if (!persistTypedReferralCode()) return
       const result = isDigifi.value
         ? await signUp(email.value, password.value, { signupSource: 'digifi' })
-        : await signUp(email.value, password.value)
+        : isPlat.value
+          ? await signUp(email.value, password.value, { signupSource: 'plat' })
+          : await signUp(email.value, password.value)
       if (result.success) {
         if (result.requiresEmailConfirmation) {
           pendingSignupEmail.value = email.value.trim()
@@ -938,7 +996,7 @@ const handleSubmit = async () => {
           resendInboxFeedback.value = null
           password.value = ''
         } else {
-          if (isDigifi.value) await finishDigifiSignIn()
+          await finishProductSignIn()
           successMessage.value = 'Account created successfully! You are now signed in.'
           completeAuthSuccess(1500)
         }
@@ -950,7 +1008,7 @@ const handleSubmit = async () => {
       if (result.success) {
         showUnconfirmedResend.value = false
         resendSignInFeedback.value = null
-        if (isDigifi.value) await finishDigifiSignIn()
+        await finishProductSignIn()
         handoffSignedInSession()
       } else if (result.error) {
         showUnconfirmedResend.value = isEmailNotConfirmedError(result.error)
@@ -1014,7 +1072,7 @@ const handleAppleSignIn = async () => {
   if (result.success) {
     // Native iOS returns a session immediately; web OAuth redirects away.
     if (isCapacitorIos()) {
-      if (isDigifi.value) await finishDigifiSignIn()
+      await finishProductSignIn()
       handoffSignedInSession()
     }
     return

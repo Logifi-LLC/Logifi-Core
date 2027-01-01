@@ -19,9 +19,41 @@ vi.mock('~/composables/useAuth', () => ({
     isAuthenticated: ref(true),
     isLoading: ref(false),
     getAccessToken: () => 'token',
+    user: ref<{ id: string } | null>(null),
   }),
 }))
-vi.mock('~/utils/apiFetch', () => ({ apiFetch: async () => ({ hasPlatPortal: false }) }))
+vi.mock('~/utils/apiFetch', () => ({
+  apiFetch: async (url: string) => {
+    if (String(url).includes('/api/plat/me')) {
+      return { hasPlatPortal: true, platRequest: null, platPilotStage: 'uploading' }
+    }
+    if (String(url).includes('/api/plat/signup-request')) {
+      return { success: true }
+    }
+    if (String(url).includes('/api/plat/portal') && !String(url).includes('documents')) {
+      return {
+        ok: true,
+        session: {
+          id: 's1',
+          status: 'active',
+          token: 'tok',
+          mobileUrl: 'https://example.com/upload',
+          pilot_notes: null,
+          uploads_submitted_at: null,
+          max_photos: 10,
+          expires_at: new Date(Date.now() + 86400000).toISOString(),
+        },
+        pages: [],
+        documents: [],
+        counts: { uploaded: 0, in_review: 0, approved: 0, imported: 0, total: 0 },
+      }
+    }
+    if (String(url).includes('/api/plat/messages')) {
+      return { messages: [] }
+    }
+    throw new Error(`unexpected apiFetch ${url}`)
+  },
+}))
 
 vi.stubGlobal('computed', (await import('vue')).computed)
 vi.stubGlobal('defineNuxtRouteMiddleware', (fn: unknown) => fn)
@@ -80,9 +112,14 @@ describe('Plat in the native app', () => {
     expect(app.links.length).toBeGreaterThan(0)
   })
 
-  it('drops the About Plat link in the portal', async () => {
-    expect((await open(PlatPortalPage, false)).links).toEqual(['/plat', '/dashboard'])
-    expect((await open(PlatPortalPage, true)).links).toEqual(['/dashboard'])
+  it('keeps Plat portal without a marketing dead-end back to the dashboard', async () => {
+    const web = await open(PlatPortalPage, false)
+    expect(web.text).toContain('Plat Portal')
+    expect(web.links).not.toContain('/dashboard')
+
+    const app = await open(PlatPortalPage, true)
+    expect(app.links).not.toContain('/plat')
+    expect(app.links).not.toContain('/dashboard')
   })
 
   it('opens Digifi instead of /plat only in the app', () => {

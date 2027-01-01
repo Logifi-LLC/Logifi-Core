@@ -36,6 +36,7 @@ const EXACT_APP_PATHS = new Set([
   '/reset-password',
   '/terms',
   '/totals-report',
+  '/logbook-export-totals',
   '/flight-map',
   '/faq',
   '/how-to-digitize-a-paper-pilot-logbook',
@@ -49,6 +50,7 @@ const EXACT_APP_PATHS = new Set([
   '/admin',
   '/plat',
   '/plat-portal',
+  '/plat-portal-demo',
   '/plat-work',
   '/plat-spread-view',
 ])

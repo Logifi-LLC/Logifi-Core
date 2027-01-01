@@ -38,6 +38,16 @@ export type PlatUploadSessionRow = {
   status: string
   expires_at: string
   max_photos: number
+  uploads_submitted_at?: string | null
+}
+
+export function assertPlatSessionAcceptsUploads(session: PlatUploadSessionRow): void {
+  if (session.uploads_submitted_at) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'Uploads are closed for this job. Ask to add more pages first.',
+    })
+  }
 }
 
 export async function signPlatUploadForSession(
@@ -64,6 +74,7 @@ export async function signPlatUploadForSession(
   if (!session) {
     throw createError({ statusCode: 404, statusMessage: 'Upload session not found' })
   }
+  assertPlatSessionAcceptsUploads(session)
 
   const { count, error: countError } = await service
     .from('plat_pages')
@@ -145,6 +156,7 @@ export async function completePlatUploadForSession(
   if (!session) {
     throw createError({ statusCode: 404, statusMessage: 'Upload session not found' })
   }
+  assertPlatSessionAcceptsUploads(session)
 
   if (!isSafePlatStoragePath(storagePath, session.user_id, session.id, pageId)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid storage path' })
@@ -246,7 +258,7 @@ export async function completePlatUploadForSession(
 export async function loadPlatSessionByToken(service: Service, token: string) {
   const { data: session, error } = await service
     .from('plat_upload_sessions')
-    .select('id, user_id, status, expires_at, max_photos')
+    .select('id, user_id, status, expires_at, max_photos, uploads_submitted_at')
     .eq('token', token)
     .maybeSingle()
 
