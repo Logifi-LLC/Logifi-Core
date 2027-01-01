@@ -111,8 +111,18 @@
                 <p v-if="fieldError('email')" id="plat-email-error" class="mt-2 text-sm text-red-400">{{ errors.email }}</p>
               </div>
 
-              <div>
-                <label for="plat-pages" class="block text-sm font-medium text-gray-200 mb-2">Estimated pages</label>
+              <PlatPageCountPrompt
+                v-if="!form.pagesSkipped && !form.estimatedPages"
+                variant="marketing"
+                :busy="isSubmitting"
+                @save="applyPageEstimate"
+                @skip="form.pagesSkipped = true"
+              />
+              <div v-else class="space-y-2">
+                <label for="plat-pages" class="block text-sm font-medium text-gray-200 mb-2">
+                  Estimated pages
+                  <span class="font-normal text-gray-400">(optional)</span>
+                </label>
                 <input
                   id="plat-pages"
                   v-model="form.estimatedPages"
@@ -122,7 +132,6 @@
                   min="1"
                   max="10000"
                   step="1"
-                  required
                   placeholder="e.g. 120"
                   class="w-full min-h-11 px-4 py-3 rounded-xl border bg-gray-800/60 border-gray-700/50 text-gray-100 placeholder:text-gray-500 focus:ring-2 focus:ring-slate-500/30 focus:border-slate-500 outline-none transition-all"
                   :class="fieldError('estimatedPages') ? 'border-red-500/70' : ''"
@@ -216,10 +225,11 @@ import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import MarketingPaperPlanes from '~/components/MarketingPaperPlanes.vue'
 import ProductSwitcher from '~/components/ProductSwitcher.vue'
+import PlatPageCountPrompt from '~/components/plat/PlatPageCountPrompt.vue'
 import {
   parsePlatEstimatedPages,
   platFieldString,
-  validatePlatEstimatedPagesMessage,
+  validatePlatEstimatedPagesOptionalMessage,
 } from '../../../shared/platRequestFields'
 import { PLAT_PAGE_FAQ } from '../../../shared/platPageFaq'
 import { serializeJsonLd } from '../../../shared/marketingPages'
@@ -307,10 +317,7 @@ async function handleAuthSuccess() {
         // Queue row is best-effort after sign-up; the form can file details when signed in.
       }
     }
-    const hasForm =
-      platFieldString(form.name) &&
-      platFieldString(form.email) &&
-      parsePlatEstimatedPages(form.estimatedPages) != null
+    const hasForm = platFieldString(form.name) && platFieldString(form.email)
     if (isAuthenticated.value && hasForm && validateAll()) {
       await submitForm()
     } else {
@@ -327,8 +334,16 @@ const form = reactive({
   name: '',
   email: '',
   estimatedPages: '',
+  pagesSkipped: false,
   website: '',
 })
+
+function applyPageEstimate(pages: number) {
+  form.estimatedPages = String(pages)
+  form.pagesSkipped = false
+  touched.estimatedPages = false
+  errors.estimatedPages = ''
+}
 
 const touched = reactive<Record<Field, boolean>>({
   name: false,
@@ -360,7 +375,7 @@ function validateField(field: Field): string {
     if (!EMAIL_RE.test(v)) return 'Enter a valid email address.'
     return ''
   }
-  return validatePlatEstimatedPagesMessage(form.estimatedPages)
+  return validatePlatEstimatedPagesOptionalMessage(form.estimatedPages)
 }
 
 function touch(field: Field) {
@@ -374,10 +389,15 @@ function fieldError(field: Field) {
 
 function validateAll(): boolean {
   let ok = true
-  for (const field of ['name', 'email', 'estimatedPages'] as const) {
+  for (const field of ['name', 'email'] as const) {
     touched[field] = true
     errors[field] = validateField(field)
     if (errors[field]) ok = false
+  }
+  if (platFieldString(form.estimatedPages)) {
+    touched.estimatedPages = true
+    errors.estimatedPages = validateField('estimatedPages')
+    if (errors.estimatedPages) ok = false
   }
   return ok
 }

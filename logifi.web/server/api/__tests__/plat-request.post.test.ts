@@ -143,6 +143,21 @@ describe('POST /api/plat-request', () => {
     expect(resendCalls()).toHaveLength(0)
   })
 
+  it('accepts a request without estimated pages', async () => {
+    mockReadBody.mockResolvedValue({
+      name: 'Pat Pilot',
+      email: 'pat@example.com',
+      website: '',
+    })
+
+    const result = await handler({} as H3Event)
+    expect(result).toEqual({ success: true })
+    expect(mockUpsertPlatPendingRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ estimatedPages: null })
+    )
+  })
+
   it('rate limits repeat submissions from the same IP', async () => {
     const payload = {
       name: 'Pat Pilot',

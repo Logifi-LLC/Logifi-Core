@@ -7,11 +7,12 @@
     @pop="$emit('pop')"
   >
     <SettingsRootView
-      v-if="currentFrame === 'root'"
+      v-if="currentFrame === 'root' || currentFrame === 'logifi-logbook'"
       :is-dark-mode="isDarkMode"
       :profile-preview="profilePreview"
       :sync-status-text="syncStatusText"
       :updates-badge="updatesBadge"
+      :surface="currentFrame === 'logifi-logbook' ? 'logifi' : 'auto'"
       @navigate="$emit('push', $event)"
       @close="$emit('close')"
       @logout="$emit('logout')"

@@ -1,6 +1,12 @@
 export type SettingsTabId = 'profile' | 'account' | 'invite' | 'roster' | 'endorsements' | 'preferences' | 'digifi' | 'updates' | 'data' | 'connections' | 'compliance'
 
-export type SettingsStackFrame = 'root' | SettingsTabId | 'account-email' | 'account-password' | 'plat-admin'
+export type SettingsStackFrame =
+  | 'root'
+  | 'logifi-logbook'
+  | SettingsTabId
+  | 'account-email'
+  | 'account-password'
+  | 'plat-admin'
 
 export interface SettingsNavItem {
   id: SettingsTabId
@@ -100,6 +106,7 @@ export function settingsTabTitle(tab: SettingsTabId): string {
 export function settingsStackTitle(frame: SettingsStackFrame): string {
   if (frame === 'root') return 'Settings'
   if (frame === 'plat-admin') return 'Admin'
+  if (frame === 'logifi-logbook') return 'Logifi logbook settings'
   if (frame === 'account-email') return 'Change Email'
   if (frame === 'account-password') return 'Change Password'
   return settingsTabTitle(frame)
@@ -110,11 +117,12 @@ export function isSettingsTabId(frame: SettingsStackFrame): frame is SettingsTab
     frame !== 'root' &&
     frame !== 'account-email' &&
     frame !== 'account-password' &&
-    frame !== 'plat-admin'
+    frame !== 'plat-admin' &&
+    frame !== 'logifi-logbook'
   )
 }
 
-export type SettingsRootNavigateTarget = SettingsTabId | 'plat-admin'
+export type SettingsRootNavigateTarget = SettingsTabId | 'plat-admin' | 'logifi-logbook'
 
 export function navItemsByGroup(group: string): SettingsNavItem[] {
   return SETTINGS_NAV_ITEMS.filter((i) => i.group === group)

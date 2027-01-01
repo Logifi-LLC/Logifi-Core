@@ -21,6 +21,8 @@ const hasPlatPortal = ref(false)
 const hasActivePlatSession = ref(false)
 const hasPendingPlatRequest = ref(false)
 const platQueuePosition = ref<number | null>(null)
+const platRequestStatus = ref<string | null>(null)
+const platEstimatedPages = ref<number | null>(null)
 const platTracker = ref<PlatTrackerPayload | null>(null)
 const platPublish = ref<PlatPublishPayload | null>(null)
 const loadFailed = ref(false)
@@ -33,6 +35,8 @@ function resetPlatMenu() {
   hasActivePlatSession.value = false
   hasPendingPlatRequest.value = false
   platQueuePosition.value = null
+  platRequestStatus.value = null
+  platEstimatedPages.value = null
   platTracker.value = null
   platPublish.value = null
   loadFailed.value = false
@@ -78,7 +82,11 @@ export function usePlatStaffMenu() {
           hasPlatPortal?: boolean
           hasActivePlatSession?: boolean
           hasPendingPlatRequest?: boolean
-          platRequest?: { queuePosition: number | null } | null
+          platRequest?: {
+            status: string
+            estimated_pages: number | null
+            queuePosition: number | null
+          } | null
           platTracker?: PlatTrackerPayload | null
           platPublish?: PlatPublishPayload | null
         }>('/api/plat/me', {
@@ -89,6 +97,8 @@ export function usePlatStaffMenu() {
         hasActivePlatSession.value = result.hasActivePlatSession === true
         hasPendingPlatRequest.value = result.hasPendingPlatRequest === true
         platQueuePosition.value = result.platRequest?.queuePosition ?? null
+        platRequestStatus.value = result.platRequest?.status ?? null
+        platEstimatedPages.value = result.platRequest?.estimated_pages ?? null
         platTracker.value = result.platTracker ?? null
         platPublish.value = result.platPublish ?? null
         loadFailed.value = false
@@ -99,6 +109,8 @@ export function usePlatStaffMenu() {
         hasActivePlatSession.value = false
         hasPendingPlatRequest.value = false
         platQueuePosition.value = null
+        platRequestStatus.value = null
+        platEstimatedPages.value = null
         platTracker.value = null
         platPublish.value = null
         loadFailed.value = true
@@ -126,6 +138,8 @@ export function usePlatStaffMenu() {
     hasActivePlatSession,
     hasPendingPlatRequest,
     platQueuePosition,
+    platRequestStatus,
+    platEstimatedPages,
     platTracker,
     platPublish,
     refresh,

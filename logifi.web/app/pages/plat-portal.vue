@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
+import PlatPageCountPrompt from '~/components/plat/PlatPageCountPrompt.vue'
+import { parsePlatEstimatedPages, validatePlatEstimatedPagesOptionalMessage } from '../../shared/platRequestFields'
 import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
 import { useAuth } from '~/composables/useAuth'
 import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
@@ -99,7 +101,7 @@ const DOC_MAX_BYTES = 25 * 1024 * 1024
 const DOC_ACCEPT =
   '.xlsx,.xls,.csv,.tsv,.pdf,.txt,.json,.zip,.numbers,.png,.jpg,.jpeg,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/tab-separated-values,application/pdf,text/plain,application/json,application/zip,image/png,image/jpeg'
 
-const { initAuth, isAuthenticated, getAccessToken, isLoading } = useAuth()
+const { initAuth, isAuthenticated, getAccessToken, isLoading, user } = useAuth()
 const { isDark: isDarkMode } = useTheme()
 const { isNative } = useCapacitorPlatform()
 const showAuth = ref(false)
@@ -111,6 +113,36 @@ const requestEstimatedPages = ref('')
 const requestNotes = ref('')
 const requestSaveMessage = ref<string | null>(null)
 const requestSaveBusy = ref(false)
+const storedEstimatedPages = ref<number | null>(null)
+const pageCountPromptDismissed = ref(false)
+
+function pageCountSkipStorageKey(userId: string): string {
+  return `logifi.plat.pageCountSkipped:${userId}`
+}
+
+function readPageCountPromptDismissed(): boolean {
+  const id = user.value?.id
+  if (!id || typeof localStorage === 'undefined') return false
+  return localStorage.getItem(pageCountSkipStorageKey(id)) === '1'
+}
+
+const showPageCountPrompt = computed(
+  () =>
+    portalGate.value === 'pending' &&
+    storedEstimatedPages.value == null &&
+    !pageCountPromptDismissed.value
+)
+
+const uploadedPageSummary = computed(() => {
+  const uploaded = portal.value?.counts.total ?? 0
+  const estimate = storedEstimatedPages.value
+  if (uploaded > 0 && estimate != null) {
+    return `Uploaded ${uploaded} pages (you estimated ${estimate}).`
+  }
+  if (uploaded > 0) return `Uploaded ${uploaded} pages.`
+  if (estimate != null) return `You estimated ${estimate} pages.`
+  return ''
+})
 const loadError = ref<string | null>(null)
 const portal = ref<PortalResponse | null>(null)
 const notesDraft = ref('')
@@ -247,6 +279,9 @@ async function loadPortal() {
       } | null
     }>('/api/plat/me', { headers: authHeaders() })
 
+    storedEstimatedPages.value = me.platRequest?.estimated_pages ?? null
+    pageCountPromptDismissed.value = readPageCountPromptDismissed()
+
     if (me.platRequest?.status === 'pending') {
       portal.value = null
       portalGate.value = 'pending'
@@ -268,6 +303,9 @@ async function loadPortal() {
     }
     const result = await apiFetch<PortalResponse>('/api/plat/portal', { headers: authHeaders() })
     portal.value = result
+    if (storedEstimatedPages.value == null && me.platRequest?.estimated_pages != null) {
+      storedEstimatedPages.value = me.platRequest.estimated_pages
+    }
     notesDraft.value = result.session.pilot_notes ?? ''
     const drafts: Record<string, { pageNumber: string; note: string }> = {}
     for (const page of result.pages) {
@@ -545,27 +583,54 @@ async function boot() {
   ready.value = true
 }
 
-async function savePlatRequestDetails() {
+function dismissPageCountPrompt() {
+  pageCountPromptDismissed.value = true
+  const id = user.value?.id
+  if (id && typeof localStorage !== 'undefined') {
+    localStorage.setItem(pageCountSkipStorageKey(id), '1')
+  }
+}
+
+async function savePageCountFromPrompt(pages: number) {
+  requestEstimatedPages.value = String(pages)
+  await patchPlatRequest({ estimatedPages: pages })
+  storedEstimatedPages.value = pages
+}
+
+async function patchPlatRequest(body: { estimatedPages?: number; notes?: string }) {
   requestSaveBusy.value = true
   requestSaveMessage.value = null
+  loadError.value = null
   try {
     const result = await apiFetch<{
       queuePosition: number | null
+      request: { estimated_pages: number | null }
     }>('/api/plat/request', {
       method: 'PATCH',
       headers: authHeaders(),
-      body: {
-        estimatedPages: requestEstimatedPages.value,
-        notes: requestNotes.value,
-      },
+      body,
     })
     queuePosition.value = result.queuePosition
+    storedEstimatedPages.value = result.request.estimated_pages
     requestSaveMessage.value = 'Saved'
   } catch (error: unknown) {
     loadError.value = errorMessage(error, 'Could not save your details.')
+    throw error
   } finally {
     requestSaveBusy.value = false
   }
+}
+
+async function savePlatRequestDetails() {
+  const message = validatePlatEstimatedPagesOptionalMessage(requestEstimatedPages.value)
+  if (message) {
+    loadError.value = message
+    return
+  }
+  const pages = parsePlatEstimatedPages(requestEstimatedPages.value)
+  const body: { estimatedPages?: number; notes?: string } = { notes: requestNotes.value }
+  if (pages != null) body.estimatedPages = pages
+  await patchPlatRequest(body)
 }
 
 onMounted(() => {
@@ -593,6 +658,18 @@ onMounted(() => {
       </div>
       <p v-else-if="loadError" class="text-sm text-rose-600">{{ loadError }}</p>
 
+      <div
+        v-if="showPageCountPrompt"
+        :class="[cardClass, 'p-4']"
+      >
+        <PlatPageCountPrompt
+          :is-dark-mode="isDarkMode"
+          :busy="requestSaveBusy"
+          @save="savePageCountFromPrompt"
+          @skip="dismissPageCountPrompt"
+        />
+      </div>
+
       <div v-else-if="portalGate === 'pending'" :class="[cardClass, 'space-y-4 p-4']">
         <p class="text-sm">
           You are on the list. We will email you when your spot opens.
@@ -601,7 +678,10 @@ onMounted(() => {
           Place in line: {{ queuePosition }}
         </p>
         <div class="space-y-3">
-          <label class="block text-sm font-medium" for="plat-queue-pages">Estimated pages</label>
+          <label class="block text-sm font-medium" for="plat-queue-pages">
+            Estimated pages
+            <span class="font-normal" :class="muted">(optional)</span>
+          </label>
           <input id="plat-queue-pages" v-model="requestEstimatedPages" type="number" min="1" :class="inputClass" />
           <label class="block text-sm font-medium" for="plat-queue-notes">Notes</label>
           <textarea id="plat-queue-notes" v-model="requestNotes" rows="3" :class="inputClass" />
@@ -629,6 +709,7 @@ onMounted(() => {
       </div>
 
       <template v-else-if="portal">
+        <p v-if="uploadedPageSummary" class="text-sm" :class="muted">{{ uploadedPageSummary }}</p>
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <div :class="[cardClass, 'p-3']">
             <p class="text-xs" :class="muted">Uploaded</p>

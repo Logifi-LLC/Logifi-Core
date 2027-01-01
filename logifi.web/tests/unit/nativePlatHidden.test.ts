@@ -19,6 +19,7 @@ vi.mock('~/composables/useAuth', () => ({
     isAuthenticated: ref(true),
     isLoading: ref(false),
     getAccessToken: () => 'token',
+    user: ref<{ id: string } | null>(null),
   }),
 }))
 vi.mock('~/utils/apiFetch', () => ({

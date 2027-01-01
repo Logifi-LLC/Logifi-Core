@@ -6,9 +6,18 @@ import type { PlatStaffRootEntry } from '~/utils/platStaffMenu'
 
 const staffRootEntry = ref<PlatStaffRootEntry | null>(null)
 const hasPlatPortal = ref(false)
+const showPlatFirstSettingsRoot = ref(false)
 
 vi.mock('~/composables/usePlatStaffMenu', () => ({
   usePlatStaffMenu: () => ({ staffRootEntry, hasPlatPortal }),
+}))
+
+vi.mock('~/composables/usePlatPilotSettings', () => ({
+  usePlatPilotSettings: () => ({
+    showPlatFirstSettingsRoot,
+    platRequestStatusLabel: 'Pending',
+    platRequestSubtitle: 'Place in line: 2',
+  }),
 }))
 
 vi.mock('~/composables/useAppVersion', () => ({
@@ -45,7 +54,21 @@ function mountRoot() {
 }
 
 describe('SettingsRootView Plat staff links', () => {
+  it('shows Plat-first root for Plat pilots on web', async () => {
+    showPlatFirstSettingsRoot.value = true
+    staffRootEntry.value = null
+    hasPlatPortal.value = false
+    const wrapper = mountRoot()
+    expect(wrapper.text()).toContain('Plat request')
+    expect(wrapper.text()).toContain('Logifi logbook settings')
+    expect(wrapper.text()).not.toContain('Open Digifi')
+    await wrapper.findAll('button').find((b) => b.text().includes('Logifi logbook settings'))?.trigger('click')
+    expect(wrapper.emitted('navigate')?.[0]).toEqual(['logifi-logbook'])
+    showPlatFirstSettingsRoot.value = false
+  })
+
   it('hides staff links for pilots and failed lookups', () => {
+    showPlatFirstSettingsRoot.value = false
     staffRootEntry.value = null
     hasPlatPortal.value = false
     const wrapper = mountRoot()

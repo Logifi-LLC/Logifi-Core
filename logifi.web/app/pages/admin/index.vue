@@ -466,7 +466,7 @@ onMounted(() => {
                   <p class="font-medium">{{ row.pilotName }}</p>
                   <p :class="muted">{{ row.pilotEmail || 'No email' }}</p>
                   <p :class="muted">
-                    {{ row.estimatedPages ?? 'Pages not set' }} pages ·
+                    Pages: {{ row.estimatedPages ?? 'unknown' }} ·
                     {{ new Date(row.createdAt).toLocaleDateString() }}
                   </p>
                 </div>

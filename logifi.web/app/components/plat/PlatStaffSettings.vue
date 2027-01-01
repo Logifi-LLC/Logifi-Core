@@ -7,8 +7,9 @@
     @pop="pop"
   >
     <SettingsRootView
-      v-if="currentFrame === 'root'"
+      v-if="currentFrame === 'root' || currentFrame === 'logifi-logbook'"
       :is-dark-mode="isDarkMode"
+      :surface="currentFrame === 'logifi-logbook' ? 'logifi' : 'auto'"
       @navigate="onNavigate"
       @close="onClose"
       @logout="logout"
@@ -63,6 +64,10 @@ function pop() {
 function onNavigate(target: SettingsRootNavigateTarget) {
   if (target === 'plat-admin') {
     push('plat-admin')
+    return
+  }
+  if (target === 'logifi-logbook') {
+    push('logifi-logbook')
     return
   }
   void goToDashboard()

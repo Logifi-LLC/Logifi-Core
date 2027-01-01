@@ -3,6 +3,7 @@ import {
   parsePlatEstimatedPages,
   platFieldString,
   validatePlatEstimatedPagesMessage,
+  validatePlatEstimatedPagesOptionalMessage,
 } from '../platRequestFields'
 
 describe('platRequestFields', () => {
@@ -27,5 +28,11 @@ describe('platRequestFields', () => {
   it('validatePlatEstimatedPagesMessage handles numeric v-model values', () => {
     expect(validatePlatEstimatedPagesMessage(120)).toBe('')
     expect(validatePlatEstimatedPagesMessage(120.7)).toBe('Use a whole number of pages.')
+  })
+
+  it('validatePlatEstimatedPagesOptionalMessage allows an empty value', () => {
+    expect(validatePlatEstimatedPagesOptionalMessage('')).toBe('')
+    expect(validatePlatEstimatedPagesOptionalMessage('  ')).toBe('')
+    expect(validatePlatEstimatedPagesOptionalMessage('12')).toBe('')
   })
 })

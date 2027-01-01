@@ -39,8 +39,13 @@ export default defineEventHandler(async (event) => {
   const estimatedPages = parsePlatEstimatedPages(body.estimatedPages)
   const notes = platFieldString(body.notes).slice(0, 4000) || null
 
-  if (!name || !email || !EMAIL_RE.test(email) || estimatedPages == null) {
+  if (!name || !email || !EMAIL_RE.test(email)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid request' })
+  }
+  if (body.estimatedPages !== undefined && body.estimatedPages !== null && body.estimatedPages !== '') {
+    if (estimatedPages == null) {
+      throw createError({ statusCode: 400, statusMessage: 'Invalid estimated pages' })
+    }
   }
 
   const service = getSupabaseServiceClient()
@@ -58,7 +63,7 @@ export default defineEventHandler(async (event) => {
 
   await upsertPlatPendingRequest(service, {
     userId,
-    estimatedPages,
+    estimatedPages: estimatedPages ?? null,
     notes,
     notify: { name, email, context },
   })
