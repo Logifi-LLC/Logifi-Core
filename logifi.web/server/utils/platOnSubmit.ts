@@ -26,15 +26,22 @@ export async function handlePlatUploadsSubmitted(
     .eq('session_id', input.sessionId)
 
   const pageCount = typeof count === 'number' && count > 0 ? count : 0
-  const now = new Date().toISOString()
+  if (pageCount < 1) return
 
-  await service
+  const now = new Date().toISOString()
+  const { data: claimed } = await service
     .from('plat_requests')
     .update({
-      submitted_page_count: pageCount > 0 ? pageCount : null,
+      submitted_page_count: pageCount,
+      submit_notified_at: now,
       updated_at: now,
     })
     .eq('id', request.id)
+    .is('submit_notified_at', null)
+    .select('id')
+    .maybeSingle()
+
+  if (!claimed) return
 
   const people = await loadPlatPeople(service, [input.userId])
   const person = people[input.userId]
@@ -42,10 +49,17 @@ export async function handlePlatUploadsSubmitted(
   const email = person?.email?.trim() ?? ''
   if (!email) return
 
-  await sendPlatSubmittedNotifyEmail({
+  const sent = await sendPlatSubmittedNotifyEmail({
     pilotName: name,
     pilotEmail: email,
-    pageCount: pageCount > 0 ? pageCount : 0,
+    pageCount,
     adminJobUrl: platAdminJobUrl(event, request.id),
   })
+  if (!sent) {
+    await service
+      .from('plat_requests')
+      .update({ submit_notified_at: null, updated_at: new Date().toISOString() })
+      .eq('id', request.id)
+      .eq('submit_notified_at', now)
+  }
 }

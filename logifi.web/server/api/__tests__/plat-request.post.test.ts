@@ -154,7 +154,7 @@ describe('POST /api/plat-request', () => {
     expect(result).toEqual({ success: true })
     expect(mockEnsurePlatPilotJob).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ estimatedPages: null })
+      expect.objectContaining({ estimatedPages: undefined })
     )
   })
 

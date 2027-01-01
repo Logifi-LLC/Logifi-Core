@@ -167,7 +167,7 @@ export default defineEventHandler(async (event) => {
     if (completion) {
       const { data: linkedRequest } = await service
         .from('plat_requests')
-        .select('id')
+        .select('id, work_started_at')
         .eq('upload_session_id', completionSessionId)
         .eq('status', 'approved')
         .maybeSingle()
@@ -208,7 +208,9 @@ export default defineEventHandler(async (event) => {
         console.error('[admin-plat] publish email failed:', emailError)
         emailSent = false
       }
-      await notifyPlatSlotOpenedIfQueued(service)
+      await notifyPlatSlotOpenedIfQueued(service, {
+        freedInProgressSlot: !!linkedRequest?.work_started_at,
+      })
     }
   }
 

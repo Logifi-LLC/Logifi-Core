@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: request } = await service
     .from('plat_requests')
-    .select('id')
+    .select('id, work_started_at')
     .eq('upload_session_id', sessionId)
     .in('status', ['approved', 'pending'])
     .maybeSingle()
@@ -36,6 +36,6 @@ export default defineEventHandler(async (event) => {
       .neq('status', 'closed')
   }
 
-  await notifyPlatSlotOpenedIfQueued(service)
+  await notifyPlatSlotOpenedIfQueued(service, { freedInProgressSlot: !!request?.work_started_at })
   return { ok: true as const }
 })

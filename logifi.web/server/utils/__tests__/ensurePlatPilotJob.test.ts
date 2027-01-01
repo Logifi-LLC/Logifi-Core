@@ -17,13 +17,25 @@ function mockService(state: {
   existing?: Record<string, unknown> | null
   insertRow?: Record<string, unknown>
 }) {
+  let claimCount = 0
   const chain = {
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     in: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    not: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
     limit: vi.fn().mockReturnThis(),
-    maybeSingle: vi.fn().mockResolvedValue({ data: state.existing ?? null, error: null }),
+    maybeSingle: vi.fn().mockImplementation(async () => {
+      if (chain.select.mock.calls.at(-1)?.[0] === 'id, signup_notified_at') {
+        return { data: null, error: null }
+      }
+      if (chain.select.mock.calls.at(-1)?.[0] === 'id') {
+        claimCount += 1
+        return { data: claimCount === 1 ? { id: 'req-new' } : null, error: null }
+      }
+      return { data: state.existing ?? null, error: null }
+    }),
     update: vi.fn().mockReturnThis(),
     single: vi.fn().mockResolvedValue({
       data: state.insertRow ?? state.existing,
@@ -67,16 +79,13 @@ describe('ensurePlatPilotJob', () => {
   it('sends signup email only on first job creation', async () => {
     const insertRow = {
       id: 'req-new',
+      user_id: 'user-2',
       status: 'approved',
       upload_session_id: 'sess-1',
       estimated_pages: null,
       signup_notified_at: null,
     }
-    const notifiedRow = { ...insertRow, signup_notified_at: '2026-01-02T00:00:00Z' }
     const service = mockService({ existing: null, insertRow })
-    service.chain.single
-      .mockResolvedValueOnce({ data: insertRow, error: null })
-      .mockResolvedValueOnce({ data: notifiedRow, error: null })
 
     const { created } = await ensurePlatPilotJob(service as never, {
       userId: 'user-2',

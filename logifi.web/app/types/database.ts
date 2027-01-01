@@ -690,6 +690,10 @@ export type Database = {
           invoice_sent_at: string | null
           paid_at: string | null
           work_started_at: string | null
+          submit_notified_at: string | null
+          invoice_claimed_at: string | null
+          invoice_attempt: number
+          slot_notified_at: string | null
         }
         Insert: {
           id?: string
@@ -712,6 +716,10 @@ export type Database = {
           invoice_sent_at?: string | null
           paid_at?: string | null
           work_started_at?: string | null
+          submit_notified_at?: string | null
+          invoice_claimed_at?: string | null
+          invoice_attempt?: number
+          slot_notified_at?: string | null
         }
         Update: {
           id?: string
@@ -734,6 +742,10 @@ export type Database = {
           invoice_sent_at?: string | null
           paid_at?: string | null
           work_started_at?: string | null
+          submit_notified_at?: string | null
+          invoice_claimed_at?: string | null
+          invoice_attempt?: number
+          slot_notified_at?: string | null
         }
       }
       plat_upload_sessions: {
@@ -1989,6 +2001,17 @@ export type Database = {
           p_version: number
         }
         Returns: undefined
+      }
+      start_plat_work: {
+        Args: {
+          p_request_id: string
+        }
+        Returns: {
+          ok: boolean
+          code?: string
+          alreadyStarted?: boolean
+          maxOpenJobs?: number
+        }
       }
       publish_plat_page: {
         Args: {

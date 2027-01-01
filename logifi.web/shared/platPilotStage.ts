@@ -36,9 +36,11 @@ export function derivePlatPilotStage(input: PlatPilotStageInput): PlatPilotStage
   if (input.paidAt) return 'paid_queued'
 
   const invoiceOpen =
-    input.invoiceSentAt != null ||
-    input.stripeInvoiceStatus === 'open' ||
-    input.stripeInvoiceStatus === 'draft'
+    input.stripeInvoiceStatus !== 'void' &&
+    (input.invoiceSentAt != null ||
+      input.stripeInvoiceStatus === 'open' ||
+      input.stripeInvoiceStatus === 'draft' ||
+      input.stripeInvoiceStatus === 'uncollectible')
   if (invoiceOpen && !input.paidAt) return 'invoice_sent'
 
   if (input.uploadsSubmittedAt) return 'submitted'

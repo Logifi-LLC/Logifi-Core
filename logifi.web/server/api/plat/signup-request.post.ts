@@ -1,6 +1,7 @@
 import { createError, defineEventHandler, readBody } from 'h3'
 import { getUserIdFromEvent } from '../../utils/supabase'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
+import { parsePlatEstimatedPages } from '../../../shared/platRequestFields'
 import { loadPlatPeople } from '../../utils/platPeople'
 import { ensurePlatPilotJob } from '../../utils/platRequests'
 
@@ -25,13 +26,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Account email is required' })
   }
 
-  let estimatedPages: number | null = null
+  let estimatedPages: number | undefined
   if (body.estimatedPages !== undefined && body.estimatedPages !== null && body.estimatedPages !== '') {
-    const parsed = Number(body.estimatedPages)
-    if (!Number.isFinite(parsed) || parsed <= 0) {
+    const parsed = parsePlatEstimatedPages(body.estimatedPages)
+    if (parsed == null) {
       throw createError({ statusCode: 400, statusMessage: 'Invalid estimated pages' })
     }
-    estimatedPages = Math.round(parsed)
+    estimatedPages = parsed
   }
 
   const { row, created } = await ensurePlatPilotJob(service, {

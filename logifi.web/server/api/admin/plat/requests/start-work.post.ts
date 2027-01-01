@@ -1,11 +1,10 @@
 import { createError, defineEventHandler, readBody } from 'h3'
 import { requireLogifiAdmin } from '../../../../utils/platAuth'
 import { getSupabaseServiceClient } from '../../../../utils/supabaseService'
-import { assertCanStartPlatWork } from '../../../../utils/platWorkQueue'
+import { isUuid } from '../../../../utils/platUpload'
 
 export default defineEventHandler(async (event) => {
-  const admin = await requireLogifiAdmin(event)
-  void admin
+  await requireLogifiAdmin(event)
   const service = getSupabaseServiceClient()
   if (!service) {
     throw createError({ statusCode: 503, statusMessage: 'Plat service is not configured' })
@@ -13,38 +12,33 @@ export default defineEventHandler(async (event) => {
 
   const body = (await readBody(event)) as { requestId?: string }
   const requestId = typeof body.requestId === 'string' ? body.requestId.trim() : ''
-  if (!requestId) {
-    throw createError({ statusCode: 400, statusMessage: 'requestId is required' })
+  if (!requestId || !isUuid(requestId)) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid requestId' })
   }
 
-  await assertCanStartPlatWork(service)
-
-  const { data: request } = await service
-    .from('plat_requests')
-    .select('id, paid_at, work_started_at, status')
-    .eq('id', requestId)
-    .eq('status', 'approved')
-    .maybeSingle()
-
-  if (!request) {
-    throw createError({ statusCode: 404, statusMessage: 'Plat job not found' })
-  }
-  if (!request.paid_at) {
-    throw createError({ statusCode: 409, statusMessage: 'Job must be paid before work can start' })
-  }
-  if (request.work_started_at) {
-    return { ok: true as const, alreadyStarted: true }
-  }
-
-  const now = new Date().toISOString()
-  const { error } = await service
-    .from('plat_requests')
-    .update({ work_started_at: now, updated_at: now })
-    .eq('id', requestId)
-
+  const { data, error } = await service.rpc('start_plat_work', { p_request_id: requestId })
   if (error) {
+    console.error('[plat-work] start_plat_work failed:', error.message)
     throw createError({ statusCode: 500, statusMessage: 'Could not start work' })
   }
 
-  return { ok: true as const, alreadyStarted: false }
+  const result = data as { ok?: boolean; code?: string; alreadyStarted?: boolean; maxOpenJobs?: number } | null
+  if (!result?.ok) {
+    if (result?.code === 'not_found') {
+      throw createError({ statusCode: 404, statusMessage: 'Plat job not found' })
+    }
+    if (result?.code === 'unpaid') {
+      throw createError({ statusCode: 409, statusMessage: 'Job must be paid before work can start' })
+    }
+    if (result?.code === 'cap') {
+      const maxOpen = result.maxOpenJobs ?? 3
+      throw createError({
+        statusCode: 409,
+        statusMessage: `All ${maxOpen} Plat work slots are in use. Finish or close a job first.`,
+      })
+    }
+    throw createError({ statusCode: 500, statusMessage: 'Could not start work' })
+  }
+
+  return { ok: true as const, alreadyStarted: result.alreadyStarted === true }
 })

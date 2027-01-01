@@ -5,7 +5,11 @@ import { getStripeEnv } from '../../../utils/stripeEnv'
 import { getSupabaseServiceClient } from '../../../utils/supabaseService'
 import { clawbackCreditsIdempotent, grantCreditsIdempotent } from '../../../utils/creditsPayment'
 import { rewardReferrerForPaidPurchase } from '../../../utils/referrals'
-import { markPlatInvoicePaid } from '../../../utils/platStripeInvoice'
+import {
+  markPlatInvoicePaid,
+  markPlatInvoiceUncollectible,
+  markPlatInvoiceVoided,
+} from '../../../utils/platStripeInvoice'
 import { reportPilotImpactHttpFailure } from '../../../utils/sentryPilotImpact'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../../../app/types/database'
@@ -140,16 +144,34 @@ export default defineEventHandler(async (event) => {
   try {
     stripeEvent = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret)
   } catch (err: unknown) {
-    console.error('[stripe] webhook signature verification failed:', err)
+    const message = err instanceof Error ? err.message : 'invalid signature'
+    console.error('[stripe] webhook signature verification failed:', message)
     throw createError({ statusCode: 400, statusMessage: 'Invalid Stripe signature' })
   }
 
-  if (stripeEvent.type === 'invoice.paid') {
+  if (
+    stripeEvent.type === 'invoice.paid' ||
+    stripeEvent.type === 'invoice.voided' ||
+    stripeEvent.type === 'invoice.marked_uncollectible'
+  ) {
     const invoice = stripeEvent.data.object as Stripe.Invoice
-  const purpose = invoice.metadata?.purpose
+    const purpose = invoice.metadata?.purpose
     const platRequestId = invoice.metadata?.platRequestId
     if (purpose === 'plat_job' && platRequestId && invoice.id) {
-      await markPlatInvoicePaid(service, platRequestId, invoice.id)
+      const match = { platRequestId, invoiceId: invoice.id, purpose }
+      try {
+        if (stripeEvent.type === 'invoice.paid') {
+          await markPlatInvoicePaid(service, match)
+        } else if (stripeEvent.type === 'invoice.voided') {
+          await markPlatInvoiceVoided(service, match)
+        } else {
+          await markPlatInvoiceUncollectible(service, match)
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'invoice update failed'
+        console.error('[stripe] Plat invoice webhook failed:', message)
+        throw createError({ statusCode: 500, statusMessage: 'Could not update Plat invoice' })
+      }
     }
   }
 

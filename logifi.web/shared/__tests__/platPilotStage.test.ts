@@ -40,4 +40,17 @@ describe('derivePlatPilotStage', () => {
       })
     ).toBe('paid_queued')
   })
+
+  it('returns to submitted after a voided invoice', () => {
+    expect(
+      derivePlatPilotStage({
+        uploadsSubmittedAt: '2026-01-01',
+        invoiceSentAt: null,
+        stripeInvoiceStatus: 'void',
+        paidAt: null,
+        workStartedAt: null,
+        pages: [{ status: 'uploaded' }],
+      })
+    ).toBe('submitted')
+  })
 })

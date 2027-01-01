@@ -116,10 +116,11 @@ const requestNotes = ref('')
 const requestSaveMessage = ref<string | null>(null)
 const requestSaveBusy = ref(false)
 const storedEstimatedPages = ref<number | null>(null)
+const pageEstimatePromptDismissed = ref(false)
 const stripeHostedInvoiceUrl = ref<string | null>(null)
 const stripeInvoiceStatus = ref<string | null>(null)
 const messageDraft = ref('')
-const messages = ref<Array<{ id: string; author_user_id: string; body: string; created_at: string }>>([])
+const messages = ref<Array<{ id: string; author_user_id: string; body: string; created_at: string; fromAdmin?: boolean }>>([])
 const messagesBusy = ref(false)
 
 const uploadedPageSummary = computed(() => {
@@ -276,6 +277,7 @@ async function loadPortal() {
         estimated_pages: number | null
         notes: string | null
         workQueuePosition: number | null
+        pageEstimatePromptDismissed?: boolean
         stripeHostedInvoiceUrl: string | null
         stripeInvoiceStatus: string | null
       } | null
@@ -285,6 +287,7 @@ async function loadPortal() {
     platRequestId.value = me.platRequest?.id ?? null
     workQueuePosition.value = me.platRequest?.workQueuePosition ?? null
     storedEstimatedPages.value = me.platRequest?.estimated_pages ?? null
+    pageEstimatePromptDismissed.value = me.platRequest?.pageEstimatePromptDismissed === true
     stripeHostedInvoiceUrl.value = me.platRequest?.stripeHostedInvoiceUrl ?? null
     stripeInvoiceStatus.value = me.platRequest?.stripeInvoiceStatus ?? null
     requestEstimatedPages.value =
@@ -573,12 +576,14 @@ async function boot() {
     ready.value = true
     return
   }
+  await ensurePlatAccess()
   await loadPortal()
   ready.value = true
 }
 
 async function dismissPageEstimatePrompt() {
   await patchPlatRequest({ dismissPageEstimatePrompt: true })
+  pageEstimatePromptDismissed.value = true
 }
 
 async function savePageCountFromPrompt(pages: number) {
@@ -686,6 +691,7 @@ onMounted(() => {
             v-model="requestEstimatedPages"
             :is-dark-mode="isDarkMode"
             :busy="requestSaveBusy"
+            :dismissed="pageEstimatePromptDismissed"
             @save="savePageCountFromPrompt"
             @dismiss-prompt="dismissPageEstimatePrompt"
           />
@@ -702,7 +708,7 @@ onMounted(() => {
             <p class="text-sm">Invoice sent. Pay when you are ready.</p>
             <a :href="stripeHostedInvoiceUrl" :class="primaryClass" target="_blank" rel="noopener noreferrer">Pay</a>
           </div>
-          <p v-else-if="stripeInvoiceStatus === 'paid' || platPilotStage === 'paid_queued'" class="text-sm" :class="muted">
+          <p v-else-if="platPilotStage === 'paid_queued'" class="text-sm" :class="muted">
             Paid. We will start digitizing when a work slot opens.
           </p>
         </div>
@@ -791,6 +797,7 @@ onMounted(() => {
               Submitted for digitization
             </span>
             <button
+              v-if="!stripeHostedInvoiceUrl && stripeInvoiceStatus !== 'paid' && platPilotStage === 'submitted'"
               type="button"
               class="block min-h-11 text-sm underline focus:outline-none focus:ring-2 focus:ring-blue-500"
               :disabled="submitBusy"
@@ -1009,7 +1016,7 @@ onMounted(() => {
         <section v-if="platPilotStage === 'delivered'" :class="[cardClass, 'space-y-3 p-4']">
           <h2 class="text-sm font-semibold">Your logbook files</h2>
           <p class="text-sm" :class="muted">
-            Export downloads will appear here in a future update. Use Add to my Logifi logbook below when you are ready.
+            Your flights are in your Logifi logbook. Export downloads will appear here later.
           </p>
         </section>
 
@@ -1017,6 +1024,7 @@ onMounted(() => {
           <h2 class="text-sm font-semibold">Messages</h2>
           <ul v-if="messages.length" class="max-h-48 space-y-2 overflow-y-auto text-sm">
             <li v-for="msg in messages" :key="msg.id" :class="muted">
+              <span class="font-medium">{{ msg.fromAdmin ? 'Logifi' : 'You' }}:</span>
               {{ msg.body }}
             </li>
           </ul>

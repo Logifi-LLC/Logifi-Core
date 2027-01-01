@@ -4,6 +4,7 @@ import { getSupabaseServiceClient } from '../../../utils/supabaseService'
 import { loadPlatformRole } from '../../../utils/platAuth'
 import { isUuid } from '../../../utils/platUpload'
 import { createPlatUploadSessionForUser } from '../../../utils/platUploadSessionCreate'
+import { ensurePlatRequestForSession } from '../../../utils/platRequests'
 
 export default defineEventHandler(async (event) => {
   const userId = await getUserIdFromEvent(event)
@@ -40,6 +41,8 @@ export default defineEventHandler(async (event) => {
     createdBy: userId,
     maxPhotos: body.maxPhotos,
   })
+
+  await ensurePlatRequestForSession(service, { userId: ownerId, sessionId: created.sessionId })
 
   return {
     ok: true as const,

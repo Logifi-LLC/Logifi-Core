@@ -97,6 +97,20 @@ export default defineEventHandler(async (event) => {
     ...staffRows.map((row) => row.id),
   ])
 
+  const { data: requestRows } = sessionIds.length
+    ? await service
+        .from('plat_requests')
+        .select('id, upload_session_id, user_id')
+        .in('upload_session_id', sessionIds)
+        .order('created_at', { ascending: false })
+    : { data: [] }
+  const requestIdBySession = new Map<string, string>()
+  for (const row of requestRows ?? []) {
+    if (row.upload_session_id && !requestIdBySession.has(row.upload_session_id)) {
+      requestIdBySession.set(row.upload_session_id, row.id)
+    }
+  }
+
   const jobs = buildPlatJobGroups({
     documentsBySession,
     sessions: sessions.map((session) => ({
@@ -114,6 +128,11 @@ export default defineEventHandler(async (event) => {
     people,
     mobileUrlForToken: (token) => buildPlatUploadUrl(event, token),
   })
+  for (const job of jobs) {
+    for (const session of job.sessions) {
+      ;(session as { requestId?: string | null }).requestId = requestIdBySession.get(session.id) ?? null
+    }
+  }
 
   const [maxOpenJobs, inProgress, paidQueue, awaitingInvoice, uploading] = await Promise.all([
     loadPlatMaxOpenJobs(service),
@@ -168,6 +187,7 @@ export default defineEventHandler(async (event) => {
         notesCount: jobSession?.notesCount ?? 0,
         pilotNotes: jobSession?.pilotNotes ?? session.pilot_notes ?? null,
         uploadsSubmittedAt: jobSession?.uploadsSubmittedAt ?? session.uploads_submitted_at ?? null,
+        requestId: requestIdBySession.get(session.id) ?? null,
       }
     }),
     pageCounts: counts,

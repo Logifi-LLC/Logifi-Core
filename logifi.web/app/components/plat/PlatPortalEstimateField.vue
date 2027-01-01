@@ -5,6 +5,7 @@ import PlatPageCountPrompt from '~/components/plat/PlatPageCountPrompt.vue'
 defineProps<{
   isDarkMode?: boolean
   busy?: boolean
+  dismissed?: boolean
   modelValue: string
 }>()
 
@@ -29,13 +30,15 @@ const showHelper = ref(false)
       placeholder="e.g. 120"
       @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
     />
-    <button type="button" class="text-sm underline" @click="showHelper = !showHelper">
+    <button
+      v-if="!dismissed"
+      type="button"
+      class="text-sm underline"
+      @click="showHelper = !showHelper"
+    >
       Help me estimate
     </button>
-  <button v-if="showHelper" type="button" class="ml-3 text-sm underline" @click="emit('dismissPrompt')">
-      Skip, I'm not sure
-    </button>
-    <div v-if="showHelper" class="rounded-md border p-3">
+    <div v-if="showHelper && !dismissed" class="rounded-md border p-3">
       <PlatPageCountPrompt
         variant="portal"
         id-prefix="plat-est"

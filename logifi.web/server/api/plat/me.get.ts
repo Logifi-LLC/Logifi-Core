@@ -86,7 +86,7 @@ export default defineEventHandler(async (event) => {
       'id, status, estimated_pages, notes, created_at, page_estimate_prompt_dismissed_at, submitted_page_count, stripe_invoice_id, stripe_invoice_status, stripe_hosted_invoice_url, invoice_sent_at, paid_at, work_started_at'
     )
     .eq('user_id', auth.userId)
-    .eq('status', 'approved')
+    .in('status', ['approved', 'closed'])
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()

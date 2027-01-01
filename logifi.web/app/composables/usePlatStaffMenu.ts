@@ -85,7 +85,7 @@ export function usePlatStaffMenu() {
           platRequest?: {
             status: string
             estimated_pages: number | null
-            queuePosition: number | null
+            workQueuePosition: number | null
           } | null
           platTracker?: PlatTrackerPayload | null
           platPublish?: PlatPublishPayload | null
@@ -96,7 +96,7 @@ export function usePlatStaffMenu() {
         hasPlatPortal.value = result.hasPlatPortal === true
         hasActivePlatSession.value = result.hasActivePlatSession === true
         hasPendingPlatRequest.value = result.hasPendingPlatRequest === true
-        platQueuePosition.value = result.platRequest?.queuePosition ?? null
+        platQueuePosition.value = result.platRequest?.workQueuePosition ?? null
         platRequestStatus.value = result.platRequest?.status ?? null
         platEstimatedPages.value = result.platRequest?.estimated_pages ?? null
         platTracker.value = result.platTracker ?? null

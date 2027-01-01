@@ -28,6 +28,7 @@ type JobSession = {
   createdAt: string
   mobileUrl: string
   assignedWorkerId: string | null
+  requestId?: string | null
   notesCount?: number
   documents?: Array<{
     id: string
@@ -606,6 +607,7 @@ onMounted(() => {
                   :is-dark-mode="isDarkMode"
                   :publishing="publishingId === session.id"
                   :publish-message="publishNotes[session.id] ?? null"
+                  :auth-headers="authHeaders"
                   @copy="copyLink"
                   @publish="publishSession"
                   @assign="assignSession"
@@ -630,6 +632,7 @@ onMounted(() => {
                   :is-dark-mode="isDarkMode"
                   :publishing="publishingId === session.id"
                   :publish-message="publishNotes[session.id] ?? null"
+                  :auth-headers="authHeaders"
                   @copy="copyLink"
                   @publish="publishSession"
                   @assign="assignSession"

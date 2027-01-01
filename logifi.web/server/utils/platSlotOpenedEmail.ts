@@ -1,5 +1,6 @@
 import { sendResendEmail } from './resendEmail'
 import { platNotifyTo } from './platRequestNotify'
+import { escapePlatHtml } from './platEmailHtml'
 
 export async function sendPlatSlotOpenedEmail(input: {
   nextPilotName: string | null
@@ -14,7 +15,7 @@ export async function sendPlatSlotOpenedEmail(input: {
     input.nextPilotEmail?.trim() ||
     'Next pilot in the Plat queue'
   const pages =
-    input.estimatedPages == null ? 'pages not set' : `${input.estimatedPages} estimated pages`
+    input.estimatedPages == null ? 'pages not set' : `${input.estimatedPages} submitted pages`
   const subject = 'Plat job slot opened'
   const text = [
     'A Plat job slot opened.',
@@ -22,15 +23,15 @@ export async function sendPlatSlotOpenedEmail(input: {
     `Next in line: ${who}`,
     pages,
     '',
-    'Approve from the Admin Plat page when you are ready.',
+    'Start work from the Admin Plat page when you are ready.',
   ].join('\n')
   const html = [
     '<p>A Plat job slot opened.</p>',
     '<ul>',
-    `<li>Next in line: ${who}</li>`,
-    `<li>${pages}</li>`,
+    `<li>Next in line: ${escapePlatHtml(who)}</li>`,
+    `<li>${escapePlatHtml(pages)}</li>`,
     '</ul>',
-    '<p>Approve from the Admin Plat page when you are ready.</p>',
+    '<p>Start work from the Admin Plat page when you are ready.</p>',
   ].join('')
 
   const sent = await sendResendEmail({

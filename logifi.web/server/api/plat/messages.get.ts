@@ -1,7 +1,10 @@
 import { createError, defineEventHandler, getQuery } from 'h3'
-import { getUserIdFromEvent } from '../../utils/supabase'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
 import { getUserPlatformRole } from '../../utils/platAuth'
+import {
+  assertPlatMessageAccess,
+  loadPlatMessageRequest,
+} from '../../utils/platMessages'
 
 export default defineEventHandler(async (event) => {
   const auth = await getUserPlatformRole(event)
@@ -19,20 +22,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 503, statusMessage: 'Plat service is not configured' })
   }
 
-  const { data: request } = await service
-    .from('plat_requests')
-    .select('id, user_id')
-    .eq('id', requestId)
-    .maybeSingle()
-
-  if (!request) {
-    throw createError({ statusCode: 404, statusMessage: 'Plat job not found' })
-  }
-
+  const request = await loadPlatMessageRequest(service, requestId)
   const isAdmin = auth.role === 'admin'
-  if (!isAdmin && request.user_id !== auth.userId) {
-    throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
-  }
+  assertPlatMessageAccess(request, { userId: auth.userId, isAdmin })
 
   const { data: messages, error } = await service
     .from('plat_messages')
@@ -44,5 +36,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: 'Could not load messages' })
   }
 
-  return { ok: true as const, messages: messages ?? [] }
+  return {
+    ok: true as const,
+    messages: (messages ?? []).map((message) => ({
+      ...message,
+      fromAdmin: message.author_user_id !== request.user_id,
+    })),
+  }
 })

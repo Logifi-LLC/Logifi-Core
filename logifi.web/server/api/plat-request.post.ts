@@ -62,8 +62,8 @@ export default defineEventHandler(async (event) => {
   await ensurePlatPilotJob(service, {
     userId,
     event,
-    estimatedPages: estimatedPages ?? null,
-    notes,
+    estimatedPages: estimatedPages ?? undefined,
+    notes: notes ?? undefined,
     notify: { name, email },
   })
 

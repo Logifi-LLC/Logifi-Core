@@ -28,6 +28,57 @@ export type PlatRequestRow = {
   invoice_sent_at?: string | null
   paid_at?: string | null
   work_started_at?: string | null
+  submit_notified_at?: string | null
+  invoice_claimed_at?: string | null
+  invoice_attempt?: number | null
+  slot_notified_at?: string | null
+}
+
+export async function claimPlatSignupNotify(
+  service: SupabaseClient<Database>,
+  input: { requestId: string; userId: string }
+): Promise<string | null> {
+  const { data: prior } = await service
+    .from('plat_requests')
+    .select('id, signup_notified_at')
+    .eq('user_id', input.userId)
+    .not('signup_notified_at', 'is', null)
+    .limit(1)
+    .maybeSingle()
+
+  if (prior?.signup_notified_at && prior.id !== input.requestId) {
+    await service
+      .from('plat_requests')
+      .update({
+        signup_notified_at: prior.signup_notified_at,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', input.requestId)
+      .is('signup_notified_at', null)
+    return null
+  }
+
+  const now = new Date().toISOString()
+  const { data } = await service
+    .from('plat_requests')
+    .update({ signup_notified_at: now, updated_at: now })
+    .eq('id', input.requestId)
+    .is('signup_notified_at', null)
+    .select('id')
+    .maybeSingle()
+  return data ? now : null
+}
+
+export async function releasePlatSignupNotify(
+  service: SupabaseClient<Database>,
+  requestId: string,
+  claimedAt: string
+): Promise<void> {
+  await service
+    .from('plat_requests')
+    .update({ signup_notified_at: null, updated_at: new Date().toISOString() })
+    .eq('id', requestId)
+    .eq('signup_notified_at', claimedAt)
 }
 
 export function sortPendingPlatRequestsOldestFirst<T extends { created_at: string; id: string }>(
@@ -76,8 +127,8 @@ export async function ensurePlatPilotJob(
     .maybeSingle()
 
   const patch: Record<string, unknown> = { updated_at: now }
-  if (input.estimatedPages !== undefined) patch.estimated_pages = input.estimatedPages
-  if (input.notes !== undefined) patch.notes = input.notes
+  if (input.estimatedPages != null) patch.estimated_pages = input.estimatedPages
+  if (input.notes != null) patch.notes = input.notes
 
   if (openRow?.status === 'approved' && openRow.upload_session_id) {
     if (Object.keys(patch).length > 1) {
@@ -139,6 +190,20 @@ export async function ensurePlatPilotJob(
       .select('*')
       .single()
     if (error || !data) {
+      const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
+      if (code === '23505') {
+        const { data: raced } = await service
+          .from('plat_requests')
+          .select('*')
+          .eq('user_id', input.userId)
+          .in('status', ['pending', 'approved'])
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        if (raced) {
+          return { row: raced as PlatRequestRow, created: false }
+        }
+      }
       throw createError({ statusCode: 500, statusMessage: 'Could not create Plat job' })
     }
     row = data as PlatRequestRow
@@ -146,20 +211,19 @@ export async function ensurePlatPilotJob(
   }
 
   if (!row.signup_notified_at && input.notify) {
-    const sent = await sendPlatRequestNotifyEmail({
-      name: input.notify.name,
-      email: input.notify.email,
-      estimatedPages: row.estimated_pages,
-      context: 'signup',
-    })
-    if (sent) {
-      const { data: updated } = await service
-        .from('plat_requests')
-        .update({ signup_notified_at: now, updated_at: now })
-        .eq('id', row.id)
-        .select('*')
-        .single()
-      if (updated) row = updated as PlatRequestRow
+    const claimedAt = await claimPlatSignupNotify(service, { requestId: row.id, userId: input.userId })
+    if (claimedAt) {
+      const sent = await sendPlatRequestNotifyEmail({
+        name: input.notify.name,
+        email: input.notify.email,
+        estimatedPages: row.estimated_pages,
+        context: 'signup',
+      })
+      if (!sent) {
+        await releasePlatSignupNotify(service, row.id, claimedAt)
+      } else {
+        row = { ...row, signup_notified_at: claimedAt }
+      }
     }
   }
 
@@ -206,6 +270,11 @@ export async function setPlatRequestStatus(
     throw createError({ statusCode: 409, statusMessage: 'Request is already finished' })
   }
 
+  if (status === 'closed') {
+    const { voidOpenPlatInvoice } = await import('./platStripeInvoice')
+    await voidOpenPlatInvoice(service, requestId)
+  }
+
   const now = new Date().toISOString()
   const { error } = await service
     .from('plat_requests')
@@ -222,6 +291,67 @@ export async function setPlatRequestStatus(
       .update({ status: 'closed', closed_at: now })
       .eq('id', request.upload_session_id)
       .neq('status', 'closed')
+  }
+}
+
+export async function ensurePlatRequestForSession(
+  service: SupabaseClient<Database>,
+  input: { userId: string; sessionId: string }
+): Promise<void> {
+  const { data: openRow } = await service
+    .from('plat_requests')
+    .select('id, upload_session_id, status')
+    .eq('user_id', input.userId)
+    .in('status', ['pending', 'approved'])
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  const now = new Date().toISOString()
+  if (openRow) {
+    if (openRow.upload_session_id === input.sessionId && openRow.status === 'approved') return
+    await service
+      .from('plat_requests')
+      .update({
+        status: 'approved',
+        upload_session_id: input.sessionId,
+        approved_at: now,
+        updated_at: now,
+      })
+      .eq('id', openRow.id)
+    return
+  }
+
+  const { error } = await service.from('plat_requests').insert({
+    user_id: input.userId,
+    status: 'approved',
+    approved_at: now,
+    upload_session_id: input.sessionId,
+  })
+  if (error?.code === '23505') {
+    const { data: raced } = await service
+      .from('plat_requests')
+      .select('id')
+      .eq('user_id', input.userId)
+      .in('status', ['pending', 'approved'])
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (raced?.id) {
+      await service
+        .from('plat_requests')
+        .update({
+          status: 'approved',
+          upload_session_id: input.sessionId,
+          approved_at: now,
+          updated_at: now,
+        })
+        .eq('id', raced.id)
+    }
+    return
+  }
+  if (error) {
+    throw createError({ statusCode: 500, statusMessage: 'Could not link Plat job' })
   }
 }
 

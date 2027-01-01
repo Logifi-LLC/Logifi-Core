@@ -1,6 +1,8 @@
 import type { H3Event } from 'h3'
+import { getRequestURL } from 'h3'
 import { platNotifyTo } from './platRequestNotify'
 import { sendResendEmail } from './resendEmail'
+import { escapePlatHtml } from './platEmailHtml'
 
 export async function sendPlatSubmittedNotifyEmail(input: {
   pilotName: string
@@ -24,10 +26,10 @@ export async function sendPlatSubmittedNotifyEmail(input: {
     `Admin job: ${input.adminJobUrl}`,
   ].join('\n')
   const html = [
-    `<p><strong>${input.pilotName}</strong> finished uploading.</p>`,
+    `<p><strong>${escapePlatHtml(input.pilotName)}</strong> finished uploading.</p>`,
     `<p>Pages submitted: ${input.pageCount}</p>`,
-    `<p>Email: ${input.pilotEmail}</p>`,
-    `<p><a href="${input.adminJobUrl}">Open Plat job in admin</a></p>`,
+    `<p>Email: ${escapePlatHtml(input.pilotEmail)}</p>`,
+    `<p><a href="${escapePlatHtml(input.adminJobUrl)}">Open Plat job in admin</a></p>`,
   ].join('')
 
   const sent = await sendResendEmail({
@@ -45,7 +47,6 @@ export async function sendPlatSubmittedNotifyEmail(input: {
 }
 
 export function platAdminJobUrl(event: H3Event, requestId: string): string {
-  const host = event.node.req.headers.host ?? 'localhost:3000'
-  const protocol = host.includes('localhost') ? 'http' : 'https'
-  return `${protocol}://${host}/admin?platJob=${encodeURIComponent(requestId)}`
+  const origin = getRequestURL(event).origin
+  return `${origin}/admin?platJob=${encodeURIComponent(requestId)}`
 }

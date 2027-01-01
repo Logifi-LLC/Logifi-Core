@@ -19,8 +19,7 @@ const steps = computed(() => {
     submittedDone &&
     props.stage !== 'invoice_sent' &&
     props.stage !== 'paid_queued'
-  const paidDone =
-    invoiceDone && !['uploading', 'submitted', 'invoice_sent', 'paid_queued'].includes(props.stage)
+  const paidDone = ['digitizing', 'checking', 'delivered'].includes(props.stage) || props.stage === 'paid_queued'
   return [
     { key: 'signup', label: 'Sign up', done: props.signedUp !== false },
     { key: 'qr', label: 'Scan the QR code with your phone', done: uploadDone },
@@ -28,7 +27,7 @@ const steps = computed(() => {
     { key: 'docs', label: 'Add any other documents', done: uploadDone },
     { key: 'submit', label: "Submit ('I'm done uploading')", done: submittedDone || props.stage !== 'uploading' },
     { key: 'pay', label: 'Pay (invoice)', done: paidDone },
-    { key: 'digitize', label: 'We digitize', done: ['digitizing', 'checking', 'delivered'].includes(props.stage) },
+    { key: 'digitize', label: 'We digitize', done: props.stage === 'delivered' },
     { key: 'deliver', label: 'Delivered', done: props.stage === 'delivered' },
   ]
 })

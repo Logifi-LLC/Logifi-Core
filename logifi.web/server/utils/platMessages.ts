@@ -4,46 +4,78 @@ import type { Database } from '../../app/types/database'
 import { platNotifyTo } from './platRequestNotify'
 import { loadPlatPeople } from './platPeople'
 import { sendResendEmail } from './resendEmail'
+import { escapePlatHtml, platHtmlWithBreaks } from './platEmailHtml'
+import { isUuid } from './platUpload'
 
 const MESSAGE_MAX = 4000
 const RATE_WINDOW_MS = 60_000
 const RATE_MAX = 10
-const rateByUser = new Map<string, { count: number; windowStart: number }>()
-
-export function platMessageRateLimitExceeded(userId: string): boolean {
-  const now = Date.now()
-  const entry = rateByUser.get(userId)
-  if (!entry || now - entry.windowStart > RATE_WINDOW_MS) {
-    rateByUser.set(userId, { count: 1, windowStart: now })
-    return false
-  }
-  entry.count += 1
-  return entry.count > RATE_MAX
-}
 
 export function sanitizePlatMessageBody(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  const trimmed = value.trim().replace(/\s+/g, ' ')
+  const trimmed = value.replace(/\r\n/g, '\n').trim()
   if (!trimmed || trimmed.length > MESSAGE_MAX) return null
   return trimmed
+}
+
+export function platMessageEmailHtml(authorName: string, body: string): string {
+  return `<p><strong>${escapePlatHtml(authorName)}</strong> wrote:</p><p>${platHtmlWithBreaks(body)}</p>`
+}
+
+export async function platMessageRateLimitExceeded(
+  service: SupabaseClient<Database>,
+  userId: string
+): Promise<boolean> {
+  const since = new Date(Date.now() - RATE_WINDOW_MS).toISOString()
+  const { count, error } = await service
+    .from('plat_messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('author_user_id', userId)
+    .gte('created_at', since)
+
+  if (error) {
+    console.error('[plat-messages] rate limit lookup failed:', error.message)
+    throw createError({ statusCode: 500, statusMessage: 'Could not check message limit' })
+  }
+  return (count ?? 0) >= RATE_MAX
+}
+
+export async function loadPlatMessageRequest(
+  service: SupabaseClient<Database>,
+  requestId: string
+): Promise<{ id: string; user_id: string }> {
+  if (!isUuid(requestId)) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid requestId' })
+  }
+  const { data: request, error } = await service
+    .from('plat_requests')
+    .select('id, user_id')
+    .eq('id', requestId)
+    .maybeSingle()
+  if (error) {
+    throw createError({ statusCode: 500, statusMessage: 'Could not load Plat job' })
+  }
+  if (!request) {
+    throw createError({ statusCode: 404, statusMessage: 'Plat job not found' })
+  }
+  return request
+}
+
+export function assertPlatMessageAccess(
+  request: { user_id: string },
+  input: { userId: string; isAdmin: boolean }
+): void {
+  if (!input.isAdmin && request.user_id !== input.userId) {
+    throw createError({ statusCode: 404, statusMessage: 'Plat job not found' })
+  }
 }
 
 export async function insertPlatMessage(
   service: SupabaseClient<Database>,
   input: { requestId: string; authorUserId: string; body: string; isAdmin: boolean }
 ): Promise<{ id: string; created_at: string }> {
-  const { data: request } = await service
-    .from('plat_requests')
-    .select('id, user_id')
-    .eq('id', input.requestId)
-    .maybeSingle()
-
-  if (!request) {
-    throw createError({ statusCode: 404, statusMessage: 'Plat job not found' })
-  }
-  if (!input.isAdmin && request.user_id !== input.authorUserId) {
-    throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
-  }
+  const request = await loadPlatMessageRequest(service, input.requestId)
+  assertPlatMessageAccess(request, { userId: input.authorUserId, isAdmin: input.isAdmin })
 
   const { data, error } = await service
     .from('plat_messages')
@@ -87,12 +119,13 @@ export async function notifyPlatMessageEmail(
   if (input.isAdminAuthor) {
     const to = pilot?.email?.trim()
     if (!to) return
+    const authorName = author?.name ?? 'Logifi'
     await sendResendEmail({
       apiKey,
       to,
       subject: 'Message about your Plat job',
-      text: `${author?.name ?? 'Logifi'} wrote:\n\n${input.body}`,
-      html: `<p><strong>${author?.name ?? 'Logifi'}</strong> wrote:</p><p>${input.body}</p>`,
+      text: `${authorName} wrote:\n\n${input.body}`,
+      html: platMessageEmailHtml(authorName, input.body),
     })
     return
   }
@@ -105,7 +138,7 @@ export async function notifyPlatMessageEmail(
     to,
     subject: `Plat message from ${pilotName}`,
     text: [`${pilotName} (${pilotEmail}) wrote:`, '', input.body].join('\n'),
-    html: `<p><strong>${pilotName}</strong> wrote:</p><p>${input.body}</p>`,
+    html: platMessageEmailHtml(pilotName, input.body),
     replyTo: pilotEmail || undefined,
   })
 }

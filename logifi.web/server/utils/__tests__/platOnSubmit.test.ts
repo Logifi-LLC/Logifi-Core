@@ -18,6 +18,7 @@ vi.mock('../platPeople', () => ({
 describe('handlePlatUploadsSubmitted', () => {
   beforeEach(() => {
     sendPlatSubmittedNotifyEmail.mockReset()
+    sendPlatSubmittedNotifyEmail.mockResolvedValue(true)
   })
 
   it('emails ops when uploads are first submitted', async () => {
@@ -34,7 +35,10 @@ describe('handlePlatUploadsSubmitted', () => {
               error: null,
             }),
             update: vi.fn().mockReturnValue({
-              eq: vi.fn().mockResolvedValue({ error: null }),
+              eq: vi.fn().mockReturnThis(),
+              is: vi.fn().mockReturnThis(),
+              select: vi.fn().mockReturnThis(),
+              maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'req-1' }, error: null }),
             }),
           }
         }

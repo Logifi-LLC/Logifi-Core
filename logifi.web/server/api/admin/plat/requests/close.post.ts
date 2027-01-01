@@ -18,7 +18,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Invalid requestId' })
   }
 
+  const { data: before } = await service
+    .from('plat_requests')
+    .select('work_started_at')
+    .eq('id', requestId)
+    .maybeSingle()
   await setPlatRequestStatus(service, requestId, 'closed')
-  await notifyPlatSlotOpenedIfQueued(service)
+  await notifyPlatSlotOpenedIfQueued(service, { freedInProgressSlot: !!before?.work_started_at })
   return { ok: true as const }
 })
