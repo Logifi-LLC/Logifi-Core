@@ -21,6 +21,7 @@ if (!import.meta.dev) {
 definePageMeta({ layout: false })
 
 const stage = ref<PlatPilotStage>('uploading')
+const demoUploadsSubmitted = ref(false)
 const { isDark: isDarkMode, setTheme } = useTheme()
 
 function toggleDemoTheme() {
@@ -92,7 +93,7 @@ const portalLayout = usePlatPortalLayout({
   uploadedCount: computed(() => demoFixture.value.uploadedCount),
   documentCount: computed(() => demoFixture.value.documentCount),
   estimateDone: computed(() => demoFixture.value.estimateDone),
-  uploadsSubmitted: computed(() => demoFixture.value.uploadsSubmitted),
+  uploadsSubmitted: demoUploadsSubmitted,
   invoicePaid: computed(() => demoFixture.value.invoicePaid),
   stripeHostedInvoiceUrl: computed(() => demoFixture.value.stripeUrl),
   workQueuePosition: computed(() => demoFixture.value.workQueue),
@@ -123,6 +124,19 @@ watch(
   },
   { immediate: true }
 )
+
+watch(
+  stage,
+  (next) => {
+    demoUploadsSubmitted.value = next !== 'uploading'
+  },
+  { immediate: true }
+)
+
+function markDemoUploadsSubmitted(submitted: boolean) {
+  demoUploadsSubmitted.value = submitted
+  stage.value = submitted ? 'submitted' : 'uploading'
+}
 
 const pageClass = computed(() =>
   isDarkMode.value
@@ -176,6 +190,7 @@ const uploadedPageSummary = computed(() => {
           <span>Stage</span>
           <select v-model="stage" :class="inputClass" class="!w-auto">
             <option value="uploading">uploading</option>
+            <option value="submitted">submitted</option>
             <option value="invoice_sent">invoice_sent</option>
             <option value="delivered">delivered</option>
           </select>
@@ -250,6 +265,42 @@ const uploadedPageSummary = computed(() => {
           </div>
           <h3 class="text-base font-semibold">Your uploaded pages</h3>
           <PlatPortalDemoSpreadGrid :is-dark-mode="isDarkMode" :card-class="cardClass" :muted-class="muted" />
+          <div
+            class="space-y-3 border-t pt-4"
+            :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+          >
+            <template v-if="!demoUploadsSubmitted">
+              <p class="text-sm" :class="muted">
+                When every spread is photographed, tap below so we can invoice your page count.
+              </p>
+              <button
+                type="button"
+                :class="primaryClass"
+                :disabled="demoFixture.uploadedCount < 1"
+                @click="markDemoUploadsSubmitted(true)"
+              >
+                I'm done uploading
+              </button>
+              <p v-if="demoFixture.uploadedCount < 1" class="text-sm" :class="muted">
+                Upload at least one page to continue.
+              </p>
+            </template>
+            <template v-else>
+              <span
+                class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
+                :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
+              >
+                Submitted for digitization
+              </span>
+              <button
+                type="button"
+                class="block min-h-11 text-sm underline"
+                @click="markDemoUploadsSubmitted(false)"
+              >
+                Need to add more pages?
+              </button>
+            </template>
+          </div>
         </template>
 
         <template #documents>
@@ -264,22 +315,6 @@ const uploadedPageSummary = computed(() => {
               totals_2025.csv · 42 KB
             </li>
           </ul>
-        </template>
-
-        <template #submit>
-          <p class="text-sm" :class="muted">
-            When every spread is photographed, submit so we can invoice your page count.
-          </p>
-          <button v-if="!demoFixture.uploadsSubmitted" type="button" :class="primaryClass">
-            I'm done uploading
-          </button>
-          <span
-            v-else
-            class="inline-flex rounded-full px-2 py-1 text-xs font-medium"
-            :class="isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-700'"
-          >
-            Submitted for digitization
-          </span>
         </template>
 
         <template #pay>

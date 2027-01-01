@@ -25,7 +25,11 @@ const steps = computed(() => {
     { key: 'qr', label: 'Scan the QR code with your phone', done: uploadDone },
     { key: 'photos', label: 'Take pictures (left page, then right page)', done: uploadDone },
     { key: 'docs', label: 'Add any other documents', done: uploadDone },
-    { key: 'submit', label: "Submit ('I'm done uploading')", done: submittedDone || props.stage !== 'uploading' },
+    {
+      key: 'submit',
+      label: "Tap I'm done uploading in Photos",
+      done: submittedDone || props.stage !== 'uploading',
+    },
     { key: 'pay', label: 'Pay (invoice)', done: paidDone },
     { key: 'digitize', label: 'We digitize', done: props.stage === 'delivered' },
     { key: 'deliver', label: 'Delivered', done: props.stage === 'delivered' },

@@ -2,8 +2,11 @@ import { computed, ref, toValue, watch, type MaybeRefOrGetter, type Ref } from '
 import type { PlatPilotStage } from '../../shared/platPilotStage'
 import {
   PLAT_PORTAL_HEADLINES,
+  PLAT_PORTAL_PRE_PAY_STEP_IDS,
   PLAT_PORTAL_STEPS,
   platPortalActiveStep,
+  platPortalIsBackwardStageTransition,
+  platPortalIsForwardStageTransition,
   platPortalStepComplete,
   platPortalStepSummary,
   type PlatPortalStepId,
@@ -76,7 +79,23 @@ export function usePlatPortalLayout(input: {
   })
 
   function portalStepState(step: PlatPortalStepId): 'current' | 'complete' | 'upcoming' {
-    const active = platPortalActiveStep(stage.value)
+    const currentStage = stage.value
+    const uploadsSubmitted = toValue(input.uploadsSubmitted)
+    const estimateDone = toValue(input.estimateDone)
+
+    if (
+      PLAT_PORTAL_PRE_PAY_STEP_IDS.includes(step) &&
+      (currentStage === 'uploading' || (currentStage === 'submitted' && !toValue(input.invoicePaid)))
+    ) {
+      if (step === 'upload') {
+        if (!uploadsSubmitted && currentStage === 'uploading') return 'current'
+        return uploadsSubmitted ? 'complete' : 'current'
+      }
+      if (step === 'estimate') return estimateDone ? 'complete' : 'current'
+      if (step === 'documents') return uploadsSubmitted ? 'complete' : 'current'
+    }
+
+    const active = platPortalActiveStep(currentStage)
     const order = PLAT_PORTAL_STEPS.map((s) => s.id)
     const activeIdx = order.indexOf(active)
     const idx = order.indexOf(step)
@@ -84,9 +103,9 @@ export function usePlatPortalLayout(input: {
     if (step === active) return 'current'
     if (
       platPortalStepComplete(step, {
-        stage: stage.value,
-        estimateDone: toValue(input.estimateDone),
-        uploadsSubmitted: toValue(input.uploadsSubmitted),
+        stage: currentStage,
+        estimateDone,
+        uploadsSubmitted,
         paid: toValue(input.invoicePaid),
       })
     ) {
@@ -102,19 +121,33 @@ export function usePlatPortalLayout(input: {
       uploadedCount: toValue(input.uploadedCount),
       documentCount: toValue(input.documentCount),
       estimateDone: toValue(input.estimateDone),
+      uploadsSubmitted: toValue(input.uploadsSubmitted),
     })
   }
 
-  function syncExpandedSteps() {
-    const active = platPortalActiveStep(stage.value)
-    const next: Partial<Record<PlatPortalStepId, boolean>> = {}
-    for (const step of PLAT_PORTAL_STEPS) {
-      next[step.id] = step.id === active
+  function applyStageExpandedDefaults(prev: PlatPilotStage | undefined, next: PlatPilotStage) {
+    const active = platPortalActiveStep(next)
+    const nextExpanded = { ...expandedSteps.value }
+
+    if (prev == null) {
+      nextExpanded[active] = true
+      expandedSteps.value = nextExpanded
+      return
     }
-    expandedSteps.value = next
+
+    if (platPortalIsForwardStageTransition(prev, next)) {
+      nextExpanded[active] = true
+      expandedSteps.value = nextExpanded
+      return
+    }
+
+    if (platPortalIsBackwardStageTransition(prev, next) && next === 'uploading') {
+      nextExpanded.upload = true
+      expandedSteps.value = nextExpanded
+    }
   }
 
-  watch(stage, syncExpandedSteps, { immediate: true })
+  watch(stage, (next, prev) => applyStageExpandedDefaults(prev, next), { immediate: true })
 
   function setStepExpanded(step: PlatPortalStepId, value: boolean) {
     expandedSteps.value = { ...expandedSteps.value, [step]: value }
@@ -140,7 +173,6 @@ export function usePlatPortalLayout(input: {
     stepSummary,
     setStepExpanded,
     openMobileMessages,
-    syncExpandedSteps,
   }
 }
 
