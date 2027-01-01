@@ -139,6 +139,20 @@
         :is-dark-mode="isDarkMode"
         @click="entryCount > 0 && $emit('export-logbook')"
       />
+      <div class="border-t" :class="isDarkMode ? 'border-gray-700' : 'border-gray-100'">
+        <p
+          class="px-4 pt-3 text-xs font-semibold uppercase tracking-wide"
+          :class="isDarkMode ? 'text-gray-400' : 'text-gray-500'"
+        >
+          Other logbook apps
+        </p>
+        <LogbookExportButtons
+          :is-dark-mode="isDarkMode"
+          :entries="exportEntries"
+          :entry-count="entryCount"
+          @navigate="$emit('close')"
+        />
+      </div>
       <div :class="backupBusy ? 'pointer-events-none opacity-50' : ''" data-testid="download-backup">
         <SettingsListRow
           label="Download backup"
@@ -290,6 +304,8 @@ import SettingsListRow from '../SettingsListRow.vue'
 import { useSettingsClasses } from '../useSettingsClasses'
 import LogbookImportModal from '~/components/import/LogbookImportModal.vue'
 import LogbookTransferRequestSheet from '~/components/import/LogbookTransferRequestSheet.vue'
+import LogbookExportButtons from '~/components/logbook/LogbookExportButtons.vue'
+import type { LogEntry } from '~/utils/logbookTypes'
 import type { ImportProviderKey } from '../../../../shared/import'
 import { useLogbookTransferRequest } from '~/composables/useLogbookTransferRequest'
 
@@ -308,6 +324,7 @@ const props = defineProps<{
   fullBackupProgress?: string | null
   fullBackupError?: string | null
   importBusy?: boolean
+  exportEntries?: LogEntry[]
 }>()
 
 const emit = defineEmits<{
