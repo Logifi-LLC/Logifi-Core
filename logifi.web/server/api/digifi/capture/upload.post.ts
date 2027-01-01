@@ -23,6 +23,7 @@ export default defineEventHandler(async (event) => {
 
   let token = ''
   let pageSideRaw = ''
+  let pageCropped = false
   let imageBuffer: Buffer | null = null
   let imageMime = 'image/jpeg'
 
@@ -32,6 +33,10 @@ export default defineEventHandler(async (event) => {
     }
     if (part.name === 'pageSide' && part.data) {
       pageSideRaw = Buffer.from(part.data).toString('utf8').trim()
+    }
+    if (part.name === 'pageCropped' && part.data) {
+      const raw = Buffer.from(part.data).toString('utf8').trim()
+      pageCropped = raw === '1' || raw === 'true'
     }
     if (part.name === 'image' && part.data) {
       imageBuffer = Buffer.from(part.data)
@@ -118,7 +123,7 @@ export default defineEventHandler(async (event) => {
     mime_type: imageMime,
     byte_size: imageBuffer.length,
     capture_source: 'mobile-web',
-    metadata: { pageSide },
+    metadata: { pageSide, ...(pageCropped ? { pageCropped: true } : {}) },
   })
 
   if (insertError) {

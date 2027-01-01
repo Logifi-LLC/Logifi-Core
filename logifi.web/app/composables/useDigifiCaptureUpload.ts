@@ -1,6 +1,11 @@
-import { onUnmounted, ref, type Ref } from 'vue'
+import { onMounted, onUnmounted, ref, type Ref } from 'vue'
 import type { DigifiPageSide } from '~/utils/digifiTypes'
 import { apiFetch } from '~/utils/apiFetch'
+import {
+  primePageCornerCapture,
+  processCaptureWithPageCorners,
+} from '~/composables/usePageCornerCapture'
+import { normalizePageDetectSide } from '~/utils/pageCornerSide'
 
 interface SessionStatusResponse {
   ok: true
@@ -71,7 +76,11 @@ export function useDigifiCaptureUpload(token: Ref<string>) {
     }
   }
 
-  async function uploadWithRetry(file: File, pageSide: DigifiPageSide): Promise<void> {
+  async function uploadWithRetry(
+    file: File,
+    pageSide: DigifiPageSide,
+    pageCropped: boolean
+  ): Promise<void> {
     const attempts = [0, 600, 1400]
     let lastError: unknown = null
     for (const delay of attempts) {
@@ -82,6 +91,7 @@ export function useDigifiCaptureUpload(token: Ref<string>) {
         const form = new FormData()
         form.append('token', token.value)
         form.append('pageSide', pageSide)
+        if (pageCropped) form.append('pageCropped', '1')
         form.append('image', file)
         await apiFetch('/api/digifi/capture/upload', {
           method: 'POST',
@@ -103,14 +113,18 @@ export function useDigifiCaptureUpload(token: Ref<string>) {
     const sideLabel = pageSide === 'left' ? 'Left page' : 'Right page'
 
     try {
-      const optimized = await optimizePhoto(file)
+      const { file: croppedFile, pageCropped } = await processCaptureWithPageCorners(
+        file,
+        normalizePageDetectSide(pageSide)
+      )
+      const optimized = await optimizePhoto(croppedFile)
       const previous = lastPreviewBySide.value[pageSide]
       if (previous) URL.revokeObjectURL(previous)
       lastPreviewBySide.value = {
         ...lastPreviewBySide.value,
         [pageSide]: URL.createObjectURL(optimized),
       }
-      await uploadWithRetry(optimized, pageSide)
+      await uploadWithRetry(optimized, pageSide, pageCropped)
       uploadMessage.value = `${sideLabel} uploaded. Your laptop should update shortly.`
     } catch (error: unknown) {
       uploadMessage.value =
@@ -132,6 +146,10 @@ export function useDigifiCaptureUpload(token: Ref<string>) {
     sessionActive.value = false
     resetUploadMessage()
   }
+
+  onMounted(() => {
+    primePageCornerCapture()
+  })
 
   onUnmounted(() => {
     for (const previewUrl of Object.values(lastPreviewBySide.value)) {

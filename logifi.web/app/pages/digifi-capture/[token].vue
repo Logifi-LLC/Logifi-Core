@@ -5,6 +5,7 @@ import DigifiCaptureZones from '~/components/digifi/DigifiCaptureZones.vue'
 import IosAppPageShell from '~/components/ios/IosAppPageShell.vue'
 import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { useDigifiCaptureUpload } from '~/composables/useDigifiCaptureUpload'
+import PageCornerCaptureHost from '~/components/capture/PageCornerCaptureHost.vue'
 import { useTheme } from '~/composables/useTheme'
 
 const route = useRoute()
@@ -62,6 +63,7 @@ onMounted(() => {
     >
       {{ uploadMessage }}
     </p>
+    <PageCornerCaptureHost />
   </IosAppPageShell>
 
   <main v-else :class="pageClass">
@@ -97,5 +99,6 @@ onMounted(() => {
         {{ uploadMessage }}
       </p>
     </div>
+    <PageCornerCaptureHost />
   </main>
 </template>

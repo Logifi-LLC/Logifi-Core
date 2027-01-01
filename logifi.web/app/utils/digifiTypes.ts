@@ -47,6 +47,8 @@ export interface DigifiScanMeta {
     chunks: DigifiScanChunkMeta[]
   }
   remarksFocusRows?: number[]
+  /** True when the client perspective-cropped the page before upload. */
+  pageCropped?: boolean
 }
 
 export interface DigifiScanCellCandidate {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
+import PageCornerCaptureHost from '~/components/capture/PageCornerCaptureHost.vue'
 import PlatPortalEstimateField from '~/components/plat/PlatPortalEstimateField.vue'
 import PlatPortalJobLayout from '~/components/plat/PlatPortalJobLayout.vue'
 import {
@@ -11,6 +12,11 @@ import {
 import type { PlatPilotStage } from '../../shared/platPilotStage'
 import { parsePlatEstimatedPages, validatePlatEstimatedPagesOptionalMessage } from '../../shared/platRequestFields'
 import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
+import {
+  primePageCornerCapture,
+  processCaptureWithPageCorners,
+} from '~/composables/usePageCornerCapture'
+import { normalizePageDetectSide } from '~/utils/pageCornerSide'
 import { useAuth } from '~/composables/useAuth'
 import { useCapacitorPlatform } from '~/composables/useCapacitorPlatform'
 import { useTheme } from '~/composables/useTheme'
@@ -411,15 +417,20 @@ async function uploadFiles(
   const files = Array.from(fileList)
   if (!files.length) return
   uploading.value = true
+  primePageCornerCapture()
   for (const file of files) {
-    const job: FileJob = { name: file.name, status: 'queued', progress: 0, error: null }
+    const { file: prepared, pageCropped } = await processCaptureWithPageCorners(
+      file,
+      normalizePageDetectSide(target?.pageSide ?? null)
+    )
+    const job: FileJob = { name: prepared.name, status: 'queued', progress: 0, error: null }
     jobs.value = [...jobs.value, job]
     const index = jobs.value.length - 1
     try {
       if (portal.value.counts.total >= portal.value.session.max_photos) {
         throw new Error('This session is full.')
       }
-      const mimeType = mimeForFile(file)
+      const mimeType = mimeForFile(prepared)
       if (mimeType === 'application/pdf') {
         throw new Error('PDF is not supported. Photograph or scan each page as JPEG, PNG, WebP, or HEIC.')
       }
@@ -434,9 +445,9 @@ async function uploadFiles(
       }>('/api/plat/portal/upload-url', {
         method: 'POST',
         headers: authHeaders(),
-        body: { mimeType, fileName: file.name, sizeBytes: file.size },
+        body: { mimeType, fileName: prepared.name, sizeBytes: prepared.size },
       })
-      await putWithProgress(signed.signedUrl, file, mimeType, (pct) => {
+      await putWithProgress(signed.signedUrl, prepared, mimeType, (pct) => {
         jobs.value[index] = { ...jobs.value[index], progress: pct }
       })
       const completeBody: Record<string, unknown> = {
@@ -448,6 +459,7 @@ async function uploadFiles(
         completeBody.pageSide = target.pageSide
         completeBody.pageNumber = platPageNumberForSpreadSide(target.spreadNumber, target.pageSide)
       }
+      if (pageCropped) completeBody.pageCropped = true
       await apiFetch('/api/plat/portal/complete', {
         method: 'POST',
         headers: authHeaders(),
@@ -1108,5 +1120,6 @@ onMounted(() => {
         @click.stop
       >
     </div>
+    <PageCornerCaptureHost />
   </main>
 </template>
