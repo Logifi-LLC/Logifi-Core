@@ -67,6 +67,39 @@ describe('SettingsRootView Plat staff links', () => {
     showPlatFirstSettingsRoot.value = false
   })
 
+  it('navigates Plat email and profile inside the Plat settings shell', async () => {
+    showPlatFirstSettingsRoot.value = true
+    staffRootEntry.value = null
+    hasPlatPortal.value = false
+    const wrapper = mount(SettingsRootView, {
+      props: {
+        isDarkMode: false,
+        profilePreview: { name: 'Pat Pilot', callsign: 'MAV', initials: 'PP' },
+      },
+      global: {
+        stubs: {
+          Icon: true,
+          NuxtLink: defineComponent({
+            props: ['to'],
+            setup(linkProps, { slots }) {
+              return () => h('a', { href: linkProps.to }, slots.default?.())
+            },
+          }),
+        },
+      },
+    })
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('Email notifications'))
+      ?.trigger('click')
+    expect(wrapper.emitted('navigate')?.find((e) => e[0] === 'plat-notifications')).toEqual([
+      'plat-notifications',
+    ])
+    await wrapper.findAll('button').find((b) => b.text().includes('Pat Pilot'))?.trigger('click')
+    expect(wrapper.emitted('navigate')?.find((e) => e[0] === 'plat-profile')).toEqual(['plat-profile'])
+    showPlatFirstSettingsRoot.value = false
+  })
+
   it('hides staff links for pilots and failed lookups', () => {
     showPlatFirstSettingsRoot.value = false
     staffRootEntry.value = null

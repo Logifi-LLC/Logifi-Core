@@ -24,6 +24,28 @@
       @close="$emit('close')"
     />
 
+    <SettingsPlatNotificationsView
+      v-else-if="currentFrame === 'plat-notifications'"
+      :is-dark-mode="isDarkMode"
+      :user-email="userEmail"
+      @push-change-email="$emit('push', 'account-email')"
+    />
+
+    <SettingsProfileTab
+      v-else-if="currentFrame === 'plat-profile'"
+      :profile="profile"
+      v-model:sub-tab="profileSubTabModel"
+      v-model:show8710="show8710Model"
+      :is-dark-mode="isDarkMode"
+      :initials="initials"
+      :stat-cards="statCards"
+      :stats="profileStats"
+      :currency-summary="currencySummary"
+      :recent-flights="recentFlights"
+      :format-date="formatDate"
+      plat-surface
+    />
+
     <SettingsProfileTab
       v-else-if="currentFrame === 'profile'"
       :profile="profile"
@@ -195,6 +217,7 @@ import { computed } from 'vue'
 import SettingsStackShell from './SettingsStackShell.vue'
 import SettingsRootView from './SettingsRootView.vue'
 import SettingsPlatAdminView from './SettingsPlatAdminView.vue'
+import SettingsPlatNotificationsView from './SettingsPlatNotificationsView.vue'
 import SettingsChangeEmailView from './SettingsChangeEmailView.vue'
 import SettingsChangePasswordView from './SettingsChangePasswordView.vue'
 import SettingsProfileTab, { type PilotProfileForm } from './tabs/SettingsProfileTab.vue'

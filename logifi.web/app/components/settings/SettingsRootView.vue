@@ -9,7 +9,7 @@
           :label="profilePreview.name || 'Pilot Profile'"
           :subtitle="profilePreviewSubtitle"
           :is-dark-mode="isDarkMode"
-          @click="$emit('navigate', 'profile')"
+          @click="$emit('navigate', 'plat-profile')"
         >
           <template #leading>
             <div
@@ -37,7 +37,7 @@
           subtitle="Change your email address"
           icon="ri:mail-line"
           :is-dark-mode="isDarkMode"
-          @click="$emit('navigate', 'account')"
+          @click="$emit('navigate', 'plat-notifications')"
         />
         <SettingsListRow
           label="Help and contact"
