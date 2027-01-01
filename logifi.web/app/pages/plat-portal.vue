@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
 import PlatPortalEstimateField from '~/components/plat/PlatPortalEstimateField.vue'
-import PlatPortalMessagesAside from '~/components/plat/PlatPortalMessagesAside.vue'
-import PlatPortalStatusHeader from '~/components/plat/PlatPortalStatusHeader.vue'
-import PlatPortalStepSection from '~/components/plat/PlatPortalStepSection.vue'
+import PlatPortalJobLayout from '~/components/plat/PlatPortalJobLayout.vue'
+import {
+  usePlatPortalLayout,
+  usePlatPortalPrimaryAction,
+  type PlatPortalLayoutHandle,
+} from '~/composables/usePlatPortalLayout'
 import type { PlatPilotStage } from '../../shared/platPilotStage'
 import { parsePlatEstimatedPages, validatePlatEstimatedPagesOptionalMessage } from '../../shared/platRequestFields'
 import PlatStaffHeader from '~/components/plat/PlatStaffHeader.vue'
@@ -17,14 +20,6 @@ import { platDeliveryPacketReady, platPilotFacingCounts, platPilotPageStatusLabe
 import { platSpreadCardHeading } from '~/utils/platSpreadCards'
 import { groupPlatPagesIntoSpreads, type PlatSpreadGroup } from '~/utils/platSpreadWorkflow'
 import { qrSvgDataUrl } from '~/utils/qrDataUrl'
-import {
-  PLAT_PORTAL_HEADLINES,
-  PLAT_PORTAL_STEPS,
-  platPortalActiveStep,
-  platPortalStepComplete,
-  platPortalStepSummary,
-  type PlatPortalStepId,
-} from '~/utils/platPortalUi'
 
 definePageMeta({ layout: false })
 useHead({
@@ -165,10 +160,7 @@ const documentUploading = ref(false)
 const documentNoteDraft = ref('')
 const documentMessage = ref<string | null>(null)
 const documentDeleteConfirmId = ref<string | null>(null)
-const uploadSectionRef = ref<HTMLElement | null>(null)
-const paySectionRef = ref<HTMLElement | null>(null)
-const filesSectionRef = ref<HTMLElement | null>(null)
-const expandedSteps = ref<Partial<Record<PlatPortalStepId, boolean>>>({})
+const layoutRef = ref<PlatPortalLayoutHandle | null>(null)
 
 const estimateStepDone = computed(
   () => storedEstimatedPages.value != null || pageEstimatePromptDismissed.value
@@ -179,103 +171,6 @@ const invoicePaid = computed(
     stripeInvoiceStatus.value === 'paid' ||
     ['paid_queued', 'digitizing', 'checking', 'delivered'].includes(platPilotStage.value)
 )
-const portalHeadline = computed(() => PLAT_PORTAL_HEADLINES[platPilotStage.value])
-const portalContext = computed(() => {
-  switch (platPilotStage.value) {
-    case 'uploading':
-      return 'Photograph each spread. We digitize after you submit and pay.'
-    case 'submitted':
-      return 'We will send an invoice for your page count.'
-    case 'invoice_sent':
-      return 'Pay when you are ready. Work starts after payment.'
-    case 'paid_queued':
-      return 'You are in line. We start when a digitizing slot opens.'
-    case 'digitizing':
-    case 'checking':
-      return 'Our team is building your logbook entries.'
-    case 'delivered':
-      return 'Flights are in your Logifi logbook.'
-    default:
-      return ''
-  }
-})
-const portalPrimaryLabel = computed((): string | null => {
-  if (platPilotStage.value === 'uploading') return 'Upload photos'
-  if (
-    platPilotStage.value === 'invoice_sent' &&
-    stripeHostedInvoiceUrl.value &&
-    !invoicePaid.value
-  ) {
-    return 'Pay invoice'
-  }
-  if (['digitizing', 'checking', 'delivered'].includes(platPilotStage.value)) return 'Your files'
-  if (platPilotStage.value === 'submitted' && !portal.value?.session.uploads_submitted_at) {
-    return 'Upload photos'
-  }
-  return null
-})
-const portalPrimaryHref = computed(() => {
-  if (portalPrimaryLabel.value === 'Pay invoice') return stripeHostedInvoiceUrl.value
-  return null
-})
-
-function portalStepState(step: PlatPortalStepId): 'current' | 'complete' | 'upcoming' {
-  const active = platPortalActiveStep(platPilotStage.value)
-  const order = PLAT_PORTAL_STEPS.map((s) => s.id)
-  const activeIdx = order.indexOf(active)
-  const idx = order.indexOf(step)
-  if (idx < activeIdx) return 'complete'
-  if (step === active) return 'current'
-  if (
-    platPortalStepComplete(step, {
-      stage: platPilotStage.value,
-      estimateDone: estimateStepDone.value,
-      uploadsSubmitted: uploadsSubmitted.value,
-      paid: invoicePaid.value,
-    })
-  ) {
-    return 'complete'
-  }
-  if (idx > activeIdx) return 'upcoming'
-  return 'current'
-}
-
-function stepSummary(step: PlatPortalStepId): string {
-  return platPortalStepSummary(step, {
-    stage: platPilotStage.value,
-    uploadedCount: portal.value?.counts.total ?? 0,
-    documentCount: portal.value?.documents.length ?? 0,
-    estimateDone: estimateStepDone.value,
-  })
-}
-
-function syncExpandedSteps() {
-  const active = platPortalActiveStep(platPilotStage.value)
-  const next: Partial<Record<PlatPortalStepId, boolean>> = {}
-  for (const step of PLAT_PORTAL_STEPS) {
-    next[step.id] = step.id === active
-  }
-  expandedSteps.value = next
-}
-
-function onPrimaryPortalAction() {
-  if (platPilotStage.value === 'uploading') {
-    uploadSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    expandedSteps.value = { ...expandedSteps.value, upload: true }
-    return
-  }
-  filesSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  expandedSteps.value = { ...expandedSteps.value, files: true }
-}
-
-function openMobileMessages() {
-  const target =
-    document.getElementById('plat-portal-messages-mobile') ??
-    document.getElementById('plat-portal-messages')
-  target?.scrollIntoView({ behavior: 'smooth' })
-}
-
-watch(platPilotStage, syncExpandedSteps, { immediate: true })
 
 const pageClass = computed(() =>
   isDarkMode.value
@@ -315,6 +210,35 @@ const sessionFull = computed(
 )
 const portalSpreads = computed(() => groupPlatPagesIntoSpreads(portal.value?.pages ?? []))
 const pilotCounts = computed(() => platPilotFacingCounts(portal.value?.counts ?? {}))
+
+const portalLayout = usePlatPortalLayout({
+  stage: platPilotStage,
+  uploadedCount: computed(() => portal.value?.counts.total ?? 0),
+  documentCount: computed(() => portal.value?.documents.length ?? 0),
+  estimateDone: estimateStepDone,
+  uploadsSubmitted,
+  invoicePaid,
+  stripeHostedInvoiceUrl,
+  workQueuePosition,
+  pilotCounts,
+})
+
+const {
+  expandedSteps,
+  portalHeadline,
+  portalContext,
+  workQueuePosition: layoutQueuePosition,
+  pilotCounts: layoutPilotCounts,
+  portalPrimaryLabel,
+  portalPrimaryHref,
+  stepSummary,
+  portalStepState,
+  setStepExpanded,
+  openMobileMessages,
+} = portalLayout
+
+const { onPrimaryPortalAction } = usePlatPortalPrimaryAction(layoutRef, portalLayout)
+
 const canAddMissingSide = computed(
   () => Boolean(portal.value) && !sessionFull.value && !portal.value?.session.uploads_submitted_at
 )
@@ -805,34 +729,44 @@ onMounted(() => {
       </div>
       <p v-else-if="loadError" class="text-sm text-rose-600">{{ loadError }}</p>
 
-      <template v-if="portal">
-        <PlatPortalStatusHeader
-          :headline="portalHeadline"
-          :context="portalContext"
-          :queue-position="workQueuePosition"
-          :uploaded="pilotCounts.uploaded"
-          :digitizing="pilotCounts.digitizing"
-          :in-logbook="pilotCounts.inLogbook"
-          :is-dark-mode="isDarkMode"
-          :primary-label="portalPrimaryLabel"
-          :primary-href="portalPrimaryHref"
-          :show-messages-link="!!platRequestId"
-          @primary="onPrimaryPortalAction"
-          @open-messages="openMobileMessages"
-        />
-        <p v-if="uploadedPageSummary" class="text-sm" :class="muted">{{ uploadedPageSummary }}</p>
-
-        <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
-          <div class="min-w-0 space-y-4">
-            <PlatPortalStepSection
-              :step-number="1"
-              title="Page estimate"
-              :summary="stepSummary('estimate')"
-              :state="portalStepState('estimate')"
-              :expanded="!!expandedSteps.estimate"
-              :is-dark-mode="isDarkMode"
-              @update:expanded="expandedSteps.estimate = $event"
-            >
+      <PlatPortalJobLayout
+        v-if="portal"
+        ref="layoutRef"
+        :headline="portalHeadline"
+        :context="portalContext"
+        :queue-position="layoutQueuePosition"
+        :uploaded="layoutPilotCounts.uploaded"
+        :digitizing="layoutPilotCounts.digitizing"
+        :in-logbook="layoutPilotCounts.inLogbook"
+        :is-dark-mode="isDarkMode"
+        :primary-label="portalPrimaryLabel"
+        :primary-href="portalPrimaryHref"
+        :show-messages-link="!!platRequestId"
+        :uploaded-page-summary="uploadedPageSummary"
+        :step-summary="stepSummary"
+        :step-state="portalStepState"
+        :expanded-steps="expandedSteps"
+        :show-messages-aside="!!platRequestId"
+        :messages="messages"
+        :message-draft="messageDraft"
+        :notes-draft="notesDraft"
+        :notes-saved="notesSaved"
+        :notes-busy="notesBusy"
+        :messages-busy="messagesBusy"
+        :muted-class="muted"
+        :card-class="cardClass"
+        :input-class="inputClass"
+        :btn-class="btnClass"
+        :primary-class="primaryClass"
+        @primary="onPrimaryPortalAction"
+        @open-messages="openMobileMessages"
+        @expanded-step="setStepExpanded($event.step, $event.value)"
+        @update:message-draft="messageDraft = $event"
+        @update:notes-draft="notesDraft = $event"
+        @send-message="sendMessage"
+        @save-notes="saveNotes"
+      >
+        <template #estimate>
               <PlatPortalEstimateField
                 v-model="requestEstimatedPages"
                 :is-dark-mode="isDarkMode"
@@ -845,18 +779,9 @@ onMounted(() => {
                 Save estimate
               </button>
               <p v-if="requestSaveMessage" class="text-sm" :class="muted">{{ requestSaveMessage }}</p>
-            </PlatPortalStepSection>
+        </template>
 
-            <div ref="uploadSectionRef">
-              <PlatPortalStepSection
-                :step-number="2"
-                title="Upload photos"
-                :summary="stepSummary('upload')"
-                :state="portalStepState('upload')"
-                :expanded="!!expandedSteps.upload"
-                :is-dark-mode="isDarkMode"
-                @update:expanded="expandedSteps.upload = $event"
-              >
+        <template #upload>
           <p class="text-sm" :class="muted">
             Tips: flat page, good light, turn flash on, fill the frame, avoid glare.
           </p>
@@ -1008,18 +933,9 @@ onMounted(() => {
                     </div>
                   </article>
                 </div>
-              </PlatPortalStepSection>
-            </div>
+        </template>
 
-            <PlatPortalStepSection
-              :step-number="3"
-              title="Other documents"
-              :summary="stepSummary('documents')"
-              :state="portalStepState('documents')"
-              :expanded="!!expandedSteps.documents"
-              :is-dark-mode="isDarkMode"
-              @update:expanded="expandedSteps.documents = $event"
-            >
+        <template #documents>
           <p class="text-sm" :class="muted">
             Old exports, totals pages, or anything with flight time helps us cross-check your pages.
           </p>
@@ -1094,17 +1010,9 @@ onMounted(() => {
               </div>
             </li>
           </ul>
-            </PlatPortalStepSection>
+        </template>
 
-            <PlatPortalStepSection
-              :step-number="4"
-              title="Submit"
-              :summary="stepSummary('submit')"
-              :state="portalStepState('submit')"
-              :expanded="!!expandedSteps.submit"
-              :is-dark-mode="isDarkMode"
-              @update:expanded="expandedSteps.submit = $event"
-            >
+        <template #submit>
               <p class="text-sm" :class="muted">
                 When every spread is photographed, submit so we can invoice your page count.
               </p>
@@ -1135,18 +1043,9 @@ onMounted(() => {
                 </button>
               </div>
               <p v-else class="text-sm" :class="muted">Upload at least one page first.</p>
-            </PlatPortalStepSection>
+        </template>
 
-            <div ref="paySectionRef">
-              <PlatPortalStepSection
-                :step-number="5"
-                title="Pay"
-                :summary="stepSummary('pay')"
-                :state="portalStepState('pay')"
-                :expanded="!!expandedSteps.pay"
-                :is-dark-mode="isDarkMode"
-                @update:expanded="expandedSteps.pay = $event"
-              >
+        <template #pay>
                 <div
                   v-if="stripeHostedInvoiceUrl && !invoicePaid"
                   class="space-y-2"
@@ -1161,19 +1060,9 @@ onMounted(() => {
                 </p>
                 <p v-else-if="invoicePaid" class="text-sm" :class="muted">Payment received.</p>
                 <p v-else class="text-sm" :class="muted">We will email you when your invoice is ready.</p>
-              </PlatPortalStepSection>
-            </div>
+        </template>
 
-            <div ref="filesSectionRef">
-              <PlatPortalStepSection
-                :step-number="6"
-                title="Your files"
-                :summary="stepSummary('files')"
-                :state="portalStepState('files')"
-                :expanded="!!expandedSteps.files"
-                :is-dark-mode="isDarkMode"
-                @update:expanded="expandedSteps.files = $event"
-              >
+        <template #files>
                 <a
                   v-if="platDeliveryPacketReady(portal.counts)"
                   href="/plat/plat-handoff-packet.pdf"
@@ -1187,55 +1076,8 @@ onMounted(() => {
                   </p>
                 </div>
                 <p v-else class="text-sm" :class="muted">We will notify you when digitizing finishes.</p>
-              </PlatPortalStepSection>
-            </div>
-          </div>
-
-          <PlatPortalMessagesAside
-            v-if="platRequestId"
-            id="plat-portal-messages"
-            class="hidden lg:block"
-            :messages="messages"
-            :message-draft="messageDraft"
-            :notes-draft="notesDraft"
-            :notes-saved="notesSaved"
-            :notes-busy="notesBusy"
-            :messages-busy="messagesBusy"
-            :is-dark-mode="isDarkMode"
-            :input-class="inputClass"
-            :btn-class="btnClass"
-            :primary-class="primaryClass"
-            :muted-class="muted"
-            :card-class="cardClass"
-            @update:message-draft="messageDraft = $event"
-            @update:notes-draft="notesDraft = $event"
-            @send-message="sendMessage"
-            @save-notes="saveNotes"
-          />
-        </div>
-
-        <PlatPortalMessagesAside
-          v-if="platRequestId"
-          id="plat-portal-messages-mobile"
-          class="lg:hidden"
-          :messages="messages"
-          :message-draft="messageDraft"
-          :notes-draft="notesDraft"
-          :notes-saved="notesSaved"
-          :notes-busy="notesBusy"
-          :messages-busy="messagesBusy"
-          :is-dark-mode="isDarkMode"
-          :input-class="inputClass"
-          :btn-class="btnClass"
-          :primary-class="primaryClass"
-          :muted-class="muted"
-          :card-class="cardClass"
-          @update:message-draft="messageDraft = $event"
-          @update:notes-draft="notesDraft = $event"
-          @send-message="sendMessage"
-          @save-notes="saveNotes"
-        />
-      </template>
+        </template>
+      </PlatPortalJobLayout>
     </div>
 
     <div
