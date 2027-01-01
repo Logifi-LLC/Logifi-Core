@@ -19,6 +19,20 @@
     </button>
   </div>
   <NuxtLink
+    v-else-if="showPending"
+    to="/plat-portal"
+    class="mb-4 flex min-h-11 w-full items-center justify-between gap-3 overflow-x-hidden rounded-xl border px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
+    :class="isDarkMode ? 'border-white/10 bg-gray-900 text-gray-100' : 'border-gray-200 bg-white text-gray-900'"
+  >
+    <span class="min-w-0">
+      <span class="block text-sm font-semibold">Plat request pending</span>
+      <span class="block truncate text-sm" :class="isDarkMode ? 'text-gray-400' : 'text-gray-500'">
+        {{ pendingDetail }}
+      </span>
+    </span>
+    <Icon name="ri:arrow-right-s-line" size="20" :class="isDarkMode ? 'text-gray-500' : 'text-gray-400'" />
+  </NuxtLink>
+  <NuxtLink
     v-else-if="showTracker"
     to="/plat-portal"
     class="mb-4 flex min-h-11 w-full flex-col gap-2 overflow-x-hidden rounded-xl border px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -69,7 +83,8 @@ defineProps<{
   isDarkMode: boolean
 }>()
 
-const { platTracker, hasActivePlatSession, platPublish } = usePlatStaffMenu()
+const { platTracker, hasActivePlatSession, platPublish, hasPendingPlatRequest, platQueuePosition } =
+  usePlatStaffMenu()
 const dismissed = ref(false)
 
 const stages = [
@@ -107,8 +122,18 @@ const showBanner = computed(() =>
   })
 )
 
+const showPending = computed(
+  () => hasPendingPlatRequest.value && !hasActivePlatSession.value && !platPublish.value
+)
+
+const pendingDetail = computed(() => {
+  if (platQueuePosition.value) return `Place in line: ${platQueuePosition.value}`
+  return 'We will email you when your spot opens'
+})
+
 const showTracker = computed(
   () =>
+    !showPending.value &&
     !platPublish.value &&
     hasActivePlatSession.value &&
     !!platTracker.value &&

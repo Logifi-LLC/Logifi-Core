@@ -1,8 +1,12 @@
 <template>
   <article
-    class="cursor-pointer space-y-3 rounded-xl border p-4"
-    :class="isDarkMode ? 'border-white/10 bg-gray-900' : 'border-gray-200 bg-white'"
-    @click="openQueue"
+    class="space-y-3 rounded-xl border p-4"
+    :class="[
+      isDarkMode ? 'border-white/10 bg-gray-900' : 'border-gray-200 bg-white',
+      focusRequest ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-gray-950' : 'cursor-pointer',
+    ]"
+    :data-plat-request-id="session.requestId ?? undefined"
+    @click="onCardClick"
   >
     <div class="flex flex-wrap items-start justify-between gap-3">
       <NuxtLink
@@ -83,6 +87,7 @@
     <div v-if="showLink" class="space-y-2" @click.stop>
       <p class="break-all text-sm">{{ session.mobileUrl }}</p>
       <button type="button" :class="btnClass" @click="$emit('copy', session.mobileUrl)">Copy link</button>
+      <button type="button" :class="btnClass" @click="$emit('close', session.id)">Close job</button>
       <img v-if="qrUrl" :src="qrUrl" alt="Upload QR" width="180" height="180">
     </div>
 
@@ -189,6 +194,27 @@
       </div>
     </div>
 
+    <div
+      v-if="session.requestId"
+      class="space-y-2 rounded-lg border p-3"
+      :class="isDarkMode ? 'border-white/10' : 'border-gray-200'"
+      @click.stop
+    >
+      <p class="text-sm font-medium">Messages</p>
+      <ul v-if="messages.length" class="max-h-40 space-y-2 overflow-y-auto text-sm">
+        <li v-for="msg in messages" :key="msg.id">
+          <span class="font-medium">{{ msg.fromAdmin ? 'You' : 'Pilot' }}:</span>
+          {{ msg.body }}
+        </li>
+      </ul>
+      <p v-else class="text-sm" :class="muted">No messages yet.</p>
+      <textarea v-model="messageDraft" rows="2" maxlength="4000" :class="inputClass" />
+      <button type="button" :class="btnClass" :disabled="messagesBusy" @click="sendMessage">
+        Send message
+      </button>
+      <p v-if="messageError" class="text-sm text-rose-600">{{ messageError }}</p>
+    </div>
+
     <p v-if="publishMessage" class="text-sm">{{ publishMessage }}</p>
 
     <label v-if="staff.length > 1" class="block space-y-1" @click.stop>
@@ -208,7 +234,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { apiFetch } from '~/utils/apiFetch'
 import { platJobProgressPercent } from '~/utils/platOpsView'
 import { platPageListLabel } from '~/utils/platSpreadCapture'
 import { platSpreadCardHeading } from '~/utils/platSpreadCards'
@@ -221,6 +248,7 @@ type JobSession = {
   createdAt: string
   mobileUrl: string
   assignedWorkerId: string | null
+  requestId?: string | null
   counts: {
     uploaded: number
     in_review: number
@@ -257,6 +285,8 @@ const props = defineProps<{
   isDarkMode: boolean
   publishing: boolean
   publishMessage: string | null
+  authHeaders: () => Record<string, string>
+  focusRequest?: boolean
 }>()
 
 defineEmits<{
@@ -266,7 +296,56 @@ defineEmits<{
   deletePage: [pageId: string]
   downloadDocument: [documentId: string]
   deleteDocument: [documentId: string]
+  close: [sessionId: string]
 }>()
+
+const messages = ref<Array<{ id: string; body: string; fromAdmin?: boolean }>>([])
+const messageDraft = ref('')
+const messagesBusy = ref(false)
+const messageError = ref<string | null>(null)
+
+async function loadMessages() {
+  if (!props.session.requestId) return
+  try {
+    const result = await apiFetch<{ messages: typeof messages.value }>('/api/plat/messages', {
+      headers: props.authHeaders(),
+      query: { requestId: props.session.requestId },
+    })
+    messages.value = result.messages ?? []
+  } catch {
+    messageError.value = 'Could not load messages'
+  }
+}
+
+async function sendMessage() {
+  if (!props.session.requestId || !messageDraft.value.trim()) return
+  messagesBusy.value = true
+  messageError.value = null
+  try {
+    await apiFetch('/api/plat/messages', {
+      method: 'POST',
+      headers: props.authHeaders(),
+      body: { requestId: props.session.requestId, body: messageDraft.value },
+    })
+    messageDraft.value = ''
+    await loadMessages()
+  } catch {
+    messageError.value = 'Could not send message'
+  } finally {
+    messagesBusy.value = false
+  }
+}
+
+onMounted(() => {
+  void loadMessages()
+})
+
+watch(
+  () => props.session.requestId,
+  () => {
+    void loadMessages()
+  }
+)
 
 const showLink = ref(false)
 const confirmPublish = ref(false)
@@ -292,6 +371,22 @@ function spreadSides(spread: PlatSpreadGroup<JobPage>) {
 function openQueue() {
   void navigateTo(reviewTo.value)
 }
+
+function onCardClick() {
+  if (props.focusRequest) return
+  openQueue()
+}
+
+watch(
+  () => props.focusRequest,
+  (focused) => {
+    if (!focused) return
+    showPages.value = true
+    showLink.value = true
+    if ((props.session.documents?.length ?? 0) > 0) showDocuments.value = true
+  },
+  { immediate: true }
+)
 const muted = computed(() => (props.isDarkMode ? 'text-gray-400' : 'text-gray-500'))
 const btnClass = computed(() =>
   [

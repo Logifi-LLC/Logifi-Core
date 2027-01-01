@@ -296,7 +296,7 @@ export const useAuth = () => {
   const signUp = async (
     email: string,
     password: string,
-    source?: { signupSource: 'digifi' }
+    source?: { signupSource: 'digifi' | 'plat' }
   ) => {
     try {
       isLoading.value = true
@@ -304,7 +304,13 @@ export const useAuth = () => {
 
       // Confirmation emails must redirect here so detectSessionInUrl can persist the session.
       // Add this URL (and localhost) under Supabase → Authentication → URL Configuration → Redirect URLs.
-      const emailRedirectTo = buildAuthCallbackUrl()
+      const productQuery =
+        source?.signupSource === 'plat'
+          ? { product: 'plat' }
+          : source?.signupSource === 'digifi'
+            ? { product: 'digifi' }
+            : undefined
+      const emailRedirectTo = buildAuthCallbackUrl(productQuery)
 
       const { data, error: signUpError } = await supabase.auth.signUp({
         email,

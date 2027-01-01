@@ -5,6 +5,13 @@ import { PLAT_PAGE_STATUSES } from '../../../utils/platWork'
 import { buildPlatUploadUrl } from '../../../utils/platUpload'
 import { buildPlatJobGroups, displayPlatName, platOpsSummary } from '../../../utils/platOverview'
 import { loadPlatPeople } from '../../../utils/platPeople'
+import { loadPlatMaxOpenJobs } from '../../../utils/platOpenJobs'
+import {
+  loadPlatJobsInProgress,
+  loadPlatPaidWorkQueue,
+  loadPlatSubmittedNotInvoiced,
+  loadPlatUploadingJobs,
+} from '../../../utils/platWorkQueue'
 
 export default defineEventHandler(async (event) => {
   await requireLogifiAdmin(event)
@@ -90,6 +97,20 @@ export default defineEventHandler(async (event) => {
     ...staffRows.map((row) => row.id),
   ])
 
+  const { data: requestRows } = sessionIds.length
+    ? await service
+        .from('plat_requests')
+        .select('id, upload_session_id, user_id')
+        .in('upload_session_id', sessionIds)
+        .order('created_at', { ascending: false })
+    : { data: [] }
+  const requestIdBySession = new Map<string, string>()
+  for (const row of requestRows ?? []) {
+    if (row.upload_session_id && !requestIdBySession.has(row.upload_session_id)) {
+      requestIdBySession.set(row.upload_session_id, row.id)
+    }
+  }
+
   const jobs = buildPlatJobGroups({
     documentsBySession,
     sessions: sessions.map((session) => ({
@@ -107,9 +128,49 @@ export default defineEventHandler(async (event) => {
     people,
     mobileUrlForToken: (token) => buildPlatUploadUrl(event, token),
   })
+  for (const job of jobs) {
+    for (const session of job.sessions) {
+      ;(session as { requestId?: string | null }).requestId = requestIdBySession.get(session.id) ?? null
+    }
+  }
+
+  const [maxOpenJobs, inProgress, paidQueue, awaitingInvoice, uploading] = await Promise.all([
+    loadPlatMaxOpenJobs(service),
+    loadPlatJobsInProgress(service),
+    loadPlatPaidWorkQueue(service),
+    loadPlatSubmittedNotInvoiced(service),
+    loadPlatUploadingJobs(service),
+  ])
+
+  const queueUserIds = [
+    ...paidQueue.map((job) => job.userId),
+    ...awaitingInvoice.map((job) => job.userId),
+    ...uploading.map((job) => job.userId),
+  ]
+  const queuePeople = await loadPlatPeople(service, queueUserIds)
+
+  const mapQueueRow = (job: (typeof paidQueue)[number]) => {
+    const person = queuePeople[job.userId]
+    return {
+      requestId: job.requestId,
+      userId: job.userId,
+      pilotName: displayPlatName(person, 'Pilot'),
+      pilotEmail: person?.email ?? null,
+      submittedPageCount: job.submittedPageCount,
+      uploadSessionId: job.uploadSessionId,
+    }
+  }
 
   return {
     ok: true as const,
+    platCapacity: {
+      inProgressCount: inProgress.length,
+      maxOpenJobs,
+      slotsAvailable: Math.max(0, maxOpenJobs - inProgress.length),
+    },
+    paidWorkQueue: paidQueue.map(mapQueueRow),
+    submittedAwaitingInvoice: awaitingInvoice.map(mapQueueRow),
+    uploadingJobs: uploading.map(mapQueueRow),
     sessions: sessions.map((session) => {
       const person = people[session.user_id]
       const jobSession = jobs
@@ -126,6 +187,7 @@ export default defineEventHandler(async (event) => {
         notesCount: jobSession?.notesCount ?? 0,
         pilotNotes: jobSession?.pilotNotes ?? session.pilot_notes ?? null,
         uploadsSubmittedAt: jobSession?.uploadsSubmittedAt ?? session.uploads_submitted_at ?? null,
+        requestId: requestIdBySession.get(session.id) ?? null,
       }
     }),
     pageCounts: counts,

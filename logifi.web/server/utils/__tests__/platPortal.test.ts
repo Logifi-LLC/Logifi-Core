@@ -174,7 +174,7 @@ describe('plat upload session reissue', () => {
   })
 
   it('extends an existing session instead of inserting a new empty one', () => {
-    const source = readFileSync(resolve(__dirname, '../../api/plat/upload/session.post.ts'), 'utf8')
+    const source = readFileSync(resolve(__dirname, '../platUploadSessionCreate.ts'), 'utf8')
     const admin = readFileSync(resolve(__dirname, '../../../app/pages/admin/index.vue'), 'utf8')
     expect(source).toContain('pickPlatSessionToReissue')
     expect(source).toContain('platSessionReissuePatch')

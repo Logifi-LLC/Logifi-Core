@@ -21,6 +21,17 @@ export function parsePlatEstimatedPages(raw: unknown): number | null {
 export function validatePlatEstimatedPagesMessage(raw: unknown): string {
   const trimmed = platFieldString(raw)
   if (!trimmed) return 'Enter an estimated page count.'
+  return validatePlatEstimatedPagesWhenPresent(trimmed)
+}
+
+/** When pages are optional, empty is valid; invalid numbers still error. */
+export function validatePlatEstimatedPagesOptionalMessage(raw: unknown): string {
+  const trimmed = platFieldString(raw)
+  if (!trimmed) return ''
+  return validatePlatEstimatedPagesWhenPresent(trimmed)
+}
+
+function validatePlatEstimatedPagesWhenPresent(trimmed: string): string {
   if (!/^\d+$/.test(trimmed)) return 'Use a whole number of pages.'
   const n = Number(trimmed)
   if (!Number.isInteger(n) || n < 1 || n > 10_000) {
