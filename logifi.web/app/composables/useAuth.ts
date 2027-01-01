@@ -296,7 +296,7 @@ export const useAuth = () => {
   const signUp = async (
     email: string,
     password: string,
-    source?: { signupSource: 'digifi' }
+    source?: { signupSource: 'digifi' | 'plat' }
   ) => {
     try {
       isLoading.value = true

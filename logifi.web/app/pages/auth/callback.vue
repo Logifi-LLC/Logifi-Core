@@ -56,6 +56,7 @@ import { isAuthEmailVerified } from '~/utils/referralClaimAttempt'
 import { captureReferralFromSearch, storeReferralCode } from '~/utils/referralCapture'
 import { DIGIFI_HOME_PATH, digifiLoginPath, readDigifiEntry } from '~/utils/digifiEntry'
 import { completeDigifiSignIn } from '~/utils/digifiSignIn'
+import { completePlatSignIn } from '~/utils/platSignIn'
 
 type CallbackKind = 'signup' | 'recovery' | 'signin'
 
@@ -167,11 +168,16 @@ const processCallback = async () => {
       digifiPath.value = await completeDigifiSignIn(user.value, {
         confirmedSignup: callbackKind.value === 'signup',
       })
+      const platPath = digifiPath.value
+        ? null
+        : await completePlatSignIn(user.value, {
+            confirmedSignup: callbackKind.value === 'signup',
+          })
       isProcessing.value = false
       isSuccess.value = true
 
       setTimeout(() => {
-        navigateTo(digifiPath.value ?? '/dashboard')
+        navigateTo(digifiPath.value ?? platPath ?? '/dashboard')
       }, REDIRECT_MS)
     } else {
       if (typeof window !== 'undefined') {

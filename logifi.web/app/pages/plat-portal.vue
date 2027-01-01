@@ -104,7 +104,13 @@ const { isDark: isDarkMode } = useTheme()
 const { isNative } = useCapacitorPlatform()
 const showAuth = ref(false)
 const ready = ref(false)
-const gated = ref(false)
+type PlatGate = 'none' | 'pending' | 'declined' | 'need_request'
+const portalGate = ref<PlatGate>('none')
+const queuePosition = ref<number | null>(null)
+const requestEstimatedPages = ref('')
+const requestNotes = ref('')
+const requestSaveMessage = ref<string | null>(null)
+const requestSaveBusy = ref(false)
 const loadError = ref<string | null>(null)
 const portal = ref<PortalResponse | null>(null)
 const notesDraft = ref('')
@@ -229,12 +235,35 @@ function putWithProgress(url: string, file: File, mimeType: string, onProgress: 
 
 async function loadPortal() {
   loadError.value = null
-  gated.value = false
+  portalGate.value = 'none'
   try {
-    const me = await apiFetch<{ hasPlatPortal?: boolean }>('/api/plat/me', { headers: authHeaders() })
+    const me = await apiFetch<{
+      hasPlatPortal?: boolean
+      platRequest?: {
+        status: string
+        estimated_pages: number | null
+        notes: string | null
+        queuePosition: number | null
+      } | null
+    }>('/api/plat/me', { headers: authHeaders() })
+
+    if (me.platRequest?.status === 'pending') {
+      portal.value = null
+      portalGate.value = 'pending'
+      queuePosition.value = me.platRequest.queuePosition
+      requestEstimatedPages.value =
+        me.platRequest.estimated_pages != null ? String(me.platRequest.estimated_pages) : ''
+      requestNotes.value = me.platRequest.notes ?? ''
+      return
+    }
+    if (me.platRequest?.status === 'declined') {
+      portal.value = null
+      portalGate.value = 'declined'
+      return
+    }
     if (me.hasPlatPortal !== true) {
       portal.value = null
-      gated.value = true
+      portalGate.value = 'need_request'
       return
     }
     const result = await apiFetch<PortalResponse>('/api/plat/portal', { headers: authHeaders() })
@@ -252,7 +281,7 @@ async function loadPortal() {
     const status = (error as { statusCode?: number; data?: { statusCode?: number } })?.statusCode
       ?? (error as { data?: { statusCode?: number } })?.data?.statusCode
     if (status === 404) {
-      gated.value = true
+      portalGate.value = 'need_request'
       portal.value = null
       return
     }
@@ -516,6 +545,29 @@ async function boot() {
   ready.value = true
 }
 
+async function savePlatRequestDetails() {
+  requestSaveBusy.value = true
+  requestSaveMessage.value = null
+  try {
+    const result = await apiFetch<{
+      queuePosition: number | null
+    }>('/api/plat/request', {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: {
+        estimatedPages: requestEstimatedPages.value,
+        notes: requestNotes.value,
+      },
+    })
+    queuePosition.value = result.queuePosition
+    requestSaveMessage.value = 'Saved'
+  } catch (error: unknown) {
+    loadError.value = errorMessage(error, 'Could not save your details.')
+  } finally {
+    requestSaveBusy.value = false
+  }
+}
+
 onMounted(() => {
   void boot()
 })
@@ -523,7 +575,13 @@ onMounted(() => {
 
 <template>
   <main :class="pageClass">
-    <AuthModal v-if="showAuth" @close="showAuth = false" @success="boot" />
+    <AuthModal
+      v-if="showAuth"
+      brand="plat"
+      plat-return-path="/plat-portal"
+      @close="showAuth = false"
+      @success="boot"
+    />
     <PlatStaffHeader :is-dark-mode="isDarkMode" />
 
     <div class="mx-auto max-w-5xl space-y-4 overflow-x-hidden px-4 py-4">
@@ -535,14 +593,39 @@ onMounted(() => {
       </div>
       <p v-else-if="loadError" class="text-sm text-rose-600">{{ loadError }}</p>
 
-      <div v-else-if="gated" :class="[cardClass, 'space-y-3 p-4']">
+      <div v-else-if="portalGate === 'pending'" :class="[cardClass, 'space-y-4 p-4']">
         <p class="text-sm">
-          Plat Portal opens once your Plat request is approved.
+          You are on the list. We will email you when your spot opens.
         </p>
-        <div class="flex flex-wrap gap-2">
-          <NuxtLink v-if="!isNative" to="/plat" :class="btnClass">About Plat</NuxtLink>
-          <NuxtLink to="/dashboard" :class="btnClass">Back to dashboard</NuxtLink>
+        <p v-if="queuePosition" class="text-sm" :class="muted">
+          Place in line: {{ queuePosition }}
+        </p>
+        <div class="space-y-3">
+          <label class="block text-sm font-medium" for="plat-queue-pages">Estimated pages</label>
+          <input id="plat-queue-pages" v-model="requestEstimatedPages" type="number" min="1" :class="inputClass" />
+          <label class="block text-sm font-medium" for="plat-queue-notes">Notes</label>
+          <textarea id="plat-queue-notes" v-model="requestNotes" rows="3" :class="inputClass" />
+          <button
+            type="button"
+            :class="primaryClass"
+            :disabled="requestSaveBusy"
+            @click="savePlatRequestDetails"
+          >
+            Save details
+          </button>
+          <p v-if="requestSaveMessage" class="text-sm">{{ requestSaveMessage }}</p>
         </div>
+      </div>
+
+      <div v-else-if="portalGate === 'declined'" :class="[cardClass, 'space-y-3 p-4']">
+        <p class="text-sm">
+          We cannot take your Plat job right now. Reply to your Plat email if you have questions.
+        </p>
+      </div>
+
+      <div v-else-if="portalGate === 'need_request'" :class="[cardClass, 'space-y-3 p-4']">
+        <p class="text-sm">Request Plat from the Plat page to join the queue.</p>
+        <NuxtLink v-if="!isNative" to="/plat#request" :class="primaryClass">Request Plat</NuxtLink>
       </div>
 
       <template v-else-if="portal">

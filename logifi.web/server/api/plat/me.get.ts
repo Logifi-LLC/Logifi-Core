@@ -8,6 +8,7 @@ import {
   platPublishCompletion,
 } from '../../utils/platPortal'
 import { getSupabaseServiceClient } from '../../utils/supabaseService'
+import { platQueuePosition, sortPendingPlatRequestsOldestFirst } from '../../utils/platRequests'
 
 export default defineEventHandler(async (event) => {
   const auth = await getUserPlatformRole(event)
@@ -75,8 +76,54 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  let platRequest: {
+    id: string
+    status: string
+    estimated_pages: number | null
+    notes: string | null
+    queuePosition: number | null
+  } | null = null
+
+  const { data: requestRow } = await service
+    .from('plat_requests')
+    .select('id, status, estimated_pages, notes, created_at')
+    .eq('user_id', auth.userId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (requestRow) {
+    let queuePosition: number | null = null
+    if (requestRow.status === 'pending') {
+      const { data: pending } = await service
+        .from('plat_requests')
+        .select('id, created_at')
+        .eq('status', 'pending')
+      queuePosition = platQueuePosition(
+        sortPendingPlatRequestsOldestFirst(pending ?? []),
+        requestRow.id
+      )
+    }
+    platRequest = {
+      id: requestRow.id,
+      status: requestRow.status,
+      estimated_pages: requestRow.estimated_pages,
+      notes: requestRow.notes,
+      queuePosition,
+    }
+  }
+
+  const hasPendingPlatRequest = requestRow?.status === 'pending'
+
   if (!session) {
-    return { role: auth.role, ...flags, platTracker: null, platPublish }
+    return {
+      role: auth.role,
+      ...flags,
+      platTracker: null,
+      platPublish,
+      platRequest,
+      hasPendingPlatRequest,
+    }
   }
 
   const { data: pages, error: pagesError } = await service
@@ -87,7 +134,14 @@ export default defineEventHandler(async (event) => {
 
   if (pagesError) {
     console.error('[plat-me] page lookup failed:', pagesError.message)
-    return { role: auth.role, ...flags, platTracker: null, platPublish }
+    return {
+      role: auth.role,
+      ...flags,
+      platTracker: null,
+      platPublish,
+      platRequest,
+      hasPendingPlatRequest,
+    }
   }
 
   return {
@@ -95,5 +149,7 @@ export default defineEventHandler(async (event) => {
     ...flags,
     platTracker: derivePlatTracker(session, pages ?? []),
     platPublish,
+    platRequest,
+    hasPendingPlatRequest,
   }
 })

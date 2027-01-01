@@ -5,6 +5,7 @@ import { isUuid } from '../../../utils/platUpload'
 import { loadPlatPeople } from '../../../utils/platPeople'
 import { sendPlatPublishEmail } from '../../../utils/platPublishEmail'
 import { platPublishCompletion } from '../../../utils/platPortal'
+import { notifyPlatSlotOpenedIfQueued } from '../../../utils/platSlotNotify'
 import {
   mapPlatRowToLogEntry,
   pagesShareOnePilot,
@@ -164,6 +165,18 @@ export default defineEventHandler(async (event) => {
       .eq('session_id', completionSessionId)
     const completion = platPublishCompletion(completionSessionId, sessionPages ?? [])
     if (completion) {
+      const { data: linkedRequest } = await service
+        .from('plat_requests')
+        .select('id')
+        .eq('upload_session_id', completionSessionId)
+        .eq('status', 'approved')
+        .maybeSingle()
+      if (linkedRequest?.id) {
+        await service
+          .from('plat_requests')
+          .update({ status: 'closed', updated_at: new Date().toISOString() })
+          .eq('id', linkedRequest.id)
+      }
       try {
         const people = await loadPlatPeople(service, [pilotId])
         const person = people[pilotId]
@@ -195,6 +208,7 @@ export default defineEventHandler(async (event) => {
         console.error('[admin-plat] publish email failed:', emailError)
         emailSent = false
       }
+      await notifyPlatSlotOpenedIfQueued(service)
     }
   }
 

@@ -19,6 +19,8 @@ export type PlatPublishPayload = {
 const role = ref<string | null>(null)
 const hasPlatPortal = ref(false)
 const hasActivePlatSession = ref(false)
+const hasPendingPlatRequest = ref(false)
+const platQueuePosition = ref<number | null>(null)
 const platTracker = ref<PlatTrackerPayload | null>(null)
 const platPublish = ref<PlatPublishPayload | null>(null)
 const loadFailed = ref(false)
@@ -29,6 +31,8 @@ function resetPlatMenu() {
   role.value = null
   hasPlatPortal.value = false
   hasActivePlatSession.value = false
+  hasPendingPlatRequest.value = false
+  platQueuePosition.value = null
   platTracker.value = null
   platPublish.value = null
   loadFailed.value = false
@@ -73,6 +77,8 @@ export function usePlatStaffMenu() {
           role: string
           hasPlatPortal?: boolean
           hasActivePlatSession?: boolean
+          hasPendingPlatRequest?: boolean
+          platRequest?: { queuePosition: number | null } | null
           platTracker?: PlatTrackerPayload | null
           platPublish?: PlatPublishPayload | null
         }>('/api/plat/me', {
@@ -81,6 +87,8 @@ export function usePlatStaffMenu() {
         role.value = result.role
         hasPlatPortal.value = result.hasPlatPortal === true
         hasActivePlatSession.value = result.hasActivePlatSession === true
+        hasPendingPlatRequest.value = result.hasPendingPlatRequest === true
+        platQueuePosition.value = result.platRequest?.queuePosition ?? null
         platTracker.value = result.platTracker ?? null
         platPublish.value = result.platPublish ?? null
         loadFailed.value = false
@@ -89,6 +97,8 @@ export function usePlatStaffMenu() {
         role.value = null
         hasPlatPortal.value = false
         hasActivePlatSession.value = false
+        hasPendingPlatRequest.value = false
+        platQueuePosition.value = null
         platTracker.value = null
         platPublish.value = null
         loadFailed.value = true
@@ -114,6 +124,8 @@ export function usePlatStaffMenu() {
     adminLinks,
     hasPlatPortal,
     hasActivePlatSession,
+    hasPendingPlatRequest,
+    platQueuePosition,
     platTracker,
     platPublish,
     refresh,

@@ -88,6 +88,7 @@ import {
 } from '~/utils/confirmAuthOtp'
 import { digifiLoginPath, readDigifiEntry } from '~/utils/digifiEntry'
 import { completeDigifiSignIn } from '~/utils/digifiSignIn'
+import { completePlatSignIn } from '~/utils/platSignIn'
 import { withTimeout } from '~/utils/promiseTimeout'
 
 useSeoMeta({
@@ -148,13 +149,18 @@ onMounted(async () => {
     })
 
     if (result.ok) {
-      const digifiPath =
-        result.nextPath === AUTH_CONFIRM_DEFAULT_NEXT && user.value
-          ? await completeDigifiSignIn(user.value, {
-              confirmedSignup: result.type === 'signup' || result.type === 'email',
-            })
-          : null
-      await navigateTo(digifiPath ?? result.nextPath)
+      let productPath: string | null = null
+      if (result.nextPath === AUTH_CONFIRM_DEFAULT_NEXT && user.value) {
+        productPath = await completeDigifiSignIn(user.value, {
+          confirmedSignup: result.type === 'signup' || result.type === 'email',
+        })
+        if (!productPath) {
+          productPath = await completePlatSignIn(user.value, {
+            confirmedSignup: result.type === 'signup' || result.type === 'email',
+          })
+        }
+      }
+      await navigateTo(productPath ?? result.nextPath)
       return
     }
 

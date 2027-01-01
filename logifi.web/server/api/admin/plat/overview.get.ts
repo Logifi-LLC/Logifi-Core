@@ -5,6 +5,8 @@ import { PLAT_PAGE_STATUSES } from '../../../utils/platWork'
 import { buildPlatUploadUrl } from '../../../utils/platUpload'
 import { buildPlatJobGroups, displayPlatName, platOpsSummary } from '../../../utils/platOverview'
 import { loadPlatPeople } from '../../../utils/platPeople'
+import { loadPlatMaxOpenJobs, loadPlatOpenJobs } from '../../../utils/platOpenJobs'
+import { sortPendingPlatRequestsOldestFirst } from '../../../utils/platRequests'
 
 export default defineEventHandler(async (event) => {
   await requireLogifiAdmin(event)
@@ -108,8 +110,42 @@ export default defineEventHandler(async (event) => {
     mobileUrlForToken: (token) => buildPlatUploadUrl(event, token),
   })
 
+  const [maxOpenJobs, openJobs, pendingResult] = await Promise.all([
+    loadPlatMaxOpenJobs(service),
+    loadPlatOpenJobs(service),
+    service
+      .from('plat_requests')
+      .select('id, user_id, estimated_pages, notes, created_at')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: true }),
+  ])
+
+  const pendingSorted = sortPendingPlatRequestsOldestFirst(pendingResult.data ?? [])
+  const pendingPeople = await loadPlatPeople(
+    service,
+    pendingSorted.map((row) => row.user_id)
+  )
+  const pendingQueue = pendingSorted.map((row) => {
+    const person = pendingPeople[row.user_id]
+    return {
+      id: row.id,
+      userId: row.user_id,
+      pilotName: displayPlatName(person, 'Pilot'),
+      pilotEmail: person?.email ?? null,
+      estimatedPages: row.estimated_pages,
+      notes: row.notes,
+      createdAt: row.created_at,
+    }
+  })
+
   return {
     ok: true as const,
+    platCapacity: {
+      openJobCount: openJobs.length,
+      maxOpenJobs,
+      slotsAvailable: Math.max(0, maxOpenJobs - openJobs.length),
+    },
+    pendingQueue,
     sessions: sessions.map((session) => {
       const person = people[session.user_id]
       const jobSession = jobs

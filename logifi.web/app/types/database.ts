@@ -628,6 +628,58 @@ export type Database = {
           created_at?: string
         }
       }
+      plat_settings: {
+        Row: {
+          id: number
+          max_open_jobs: number
+          updated_at: string
+        }
+        Insert: {
+          id?: number
+          max_open_jobs?: number
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          max_open_jobs?: number
+          updated_at?: string
+        }
+      }
+      plat_requests: {
+        Row: {
+          id: string
+          user_id: string
+          status: 'pending' | 'approved' | 'declined' | 'closed'
+          estimated_pages: number | null
+          notes: string | null
+          upload_session_id: string | null
+          created_at: string
+          approved_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          status?: 'pending' | 'approved' | 'declined' | 'closed'
+          estimated_pages?: number | null
+          notes?: string | null
+          upload_session_id?: string | null
+          created_at?: string
+          approved_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          status?: 'pending' | 'approved' | 'declined' | 'closed'
+          estimated_pages?: number | null
+          notes?: string | null
+          upload_session_id?: string | null
+          created_at?: string
+          approved_at?: string | null
+          updated_at?: string
+        }
+      }
       plat_upload_sessions: {
         Row: {
           id: string
@@ -872,7 +924,7 @@ export type Database = {
           digifi_ai_consent_at: string | null
           medical_class: string | null
           medical_expires_on: string | null
-          signup_source: 'digifi' | 'logifi' | null
+          signup_source: 'digifi' | 'logifi' | 'plat' | null
           platform_role: 'pilot' | 'plat_worker' | 'admin'
           created_at: string
           updated_at: string
@@ -900,7 +952,7 @@ export type Database = {
           digifi_ai_consent_at?: string | null
           medical_class?: string | null
           medical_expires_on?: string | null
-          signup_source?: 'digifi' | 'logifi' | null
+          signup_source?: 'digifi' | 'logifi' | 'plat' | null
           platform_role?: 'pilot' | 'plat_worker' | 'admin'
           created_at?: string
           updated_at?: string
@@ -927,7 +979,7 @@ export type Database = {
           digifi_ai_consent_at?: string | null
           medical_class?: string | null
           medical_expires_on?: string | null
-          signup_source?: 'digifi' | 'logifi' | null
+          signup_source?: 'digifi' | 'logifi' | 'plat' | null
           platform_role?: 'pilot' | 'plat_worker' | 'admin'
           signing_pin_hash?: string | null
           created_at?: string

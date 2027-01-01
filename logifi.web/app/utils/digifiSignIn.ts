@@ -1,42 +1,16 @@
 import type { User } from '@supabase/supabase-js'
-import { supabase } from '~/lib/supabase'
 import { clearDigifiEntry, readDigifiEntry } from './digifiEntry'
 import { resolveDigifiAppRoute } from './digifiMobileReview'
 import { isIosApp } from './platform'
-import { withTimeout } from './promiseTimeout'
-
-const NEW_ACCOUNT_WINDOW_MS = 2 * 60 * 1000
-const RECORD_TIMEOUT_MS = 4000
+import {
+  isFirstProductSignIn,
+  recordProductSignup,
+  signedUpFromProduct,
+} from './productSignIn'
 
 /** Email signups carry this in auth metadata, so it survives confirming on another device. */
 export function signedUpFromDigifi(user: Pick<User, 'user_metadata'> | null | undefined): boolean {
-  return user?.user_metadata?.signup_source === 'digifi'
-}
-
-/** Google and Apple create the account and sign in together. Both times come from the server. */
-function isFirstSignIn(user: Pick<User, 'created_at' | 'last_sign_in_at'>): boolean {
-  const created = Date.parse(user.created_at ?? '')
-  const signedIn = Date.parse(user.last_sign_in_at ?? '')
-  return Math.abs(signedIn - created) <= NEW_ACCOUNT_WINDOW_MS
-}
-
-/** Sets `signup_source` once. A failure never blocks sign-in. */
-async function recordDigifiSignup(userId: string): Promise<void> {
-  try {
-    const update = supabase
-      .from('user_profiles')
-      .update({ signup_source: 'digifi' })
-      .eq('id', userId)
-      .is('signup_source', null)
-    const { error } = await withTimeout(
-      Promise.resolve(update),
-      RECORD_TIMEOUT_MS,
-      'Digifi signup source'
-    )
-    if (error) throw error
-  } catch (error) {
-    console.warn('[digifi] could not record signup source:', error)
-  }
+  return signedUpFromProduct(user, 'digifi')
 }
 
 /**
@@ -51,8 +25,8 @@ export async function completeDigifiSignIn(
   clearDigifiEntry()
 
   const digifiSignup = signedUpFromDigifi(user)
-  if (digifiSignup || (returnPath && isFirstSignIn(user))) {
-    await recordDigifiSignup(user.id)
+  if (digifiSignup || (returnPath && isFirstProductSignIn(user))) {
+    await recordProductSignup(user.id, 'digifi')
   }
 
   if (returnPath) return returnPath

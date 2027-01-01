@@ -21,7 +21,14 @@ vi.mock('~/composables/useAuth', () => ({
     getAccessToken: () => 'token',
   }),
 }))
-vi.mock('~/utils/apiFetch', () => ({ apiFetch: async () => ({ hasPlatPortal: false }) }))
+vi.mock('~/utils/apiFetch', () => ({
+  apiFetch: async (url: string) => {
+    if (String(url).includes('/api/plat/me')) {
+      return { hasPlatPortal: false, platRequest: null }
+    }
+    throw new Error(`unexpected apiFetch ${url}`)
+  },
+}))
 
 vi.stubGlobal('computed', (await import('vue')).computed)
 vi.stubGlobal('defineNuxtRouteMiddleware', (fn: unknown) => fn)
@@ -80,9 +87,14 @@ describe('Plat in the native app', () => {
     expect(app.links.length).toBeGreaterThan(0)
   })
 
-  it('drops the About Plat link in the portal', async () => {
-    expect((await open(PlatPortalPage, false)).links).toEqual(['/plat', '/dashboard'])
-    expect((await open(PlatPortalPage, true)).links).toEqual(['/dashboard'])
+  it('keeps Plat portal without a marketing dead-end back to the dashboard', async () => {
+    const web = await open(PlatPortalPage, false)
+    expect(web.links).toContain('/plat#request')
+    expect(web.links).not.toContain('/dashboard')
+
+    const app = await open(PlatPortalPage, true)
+    expect(app.links).not.toContain('/plat')
+    expect(app.links).not.toContain('/dashboard')
   })
 
   it('opens Digifi instead of /plat only in the app', () => {

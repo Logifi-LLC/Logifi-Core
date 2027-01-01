@@ -55,10 +55,22 @@ type JobGroup = {
   sessions: JobSession[]
 }
 
+type PendingQueueRow = {
+  id: string
+  userId: string
+  pilotName: string
+  pilotEmail: string | null
+  estimatedPages: number | null
+  notes: string | null
+  createdAt: string
+}
+
 type Overview = {
   staff: StaffMember[]
   jobs: JobGroup[]
   summary: { activeJobs: number; pagesWaiting: number; approvedReady: number }
+  platCapacity?: { openJobCount: number; maxOpenJobs: number; slotsAvailable: number }
+  pendingQueue?: PendingQueueRow[]
 }
 
 type RoleUser = {
@@ -97,6 +109,9 @@ const roleResults = ref<RoleUser[]>([])
 const message = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
 const publishingId = ref<string | null>(null)
+const queueBusyId = ref<string | null>(null)
+const maxOpenJobsDraft = ref('3')
+const settingsBusy = ref(false)
 const publishNotes = ref<Record<string, string>>({})
 const ready = ref(false)
 const loading = ref(false)
@@ -142,6 +157,78 @@ function fail(error: unknown, fallback: string) {
 
 async function loadOverview() {
   overview.value = await apiFetch<Overview>('/api/admin/plat/overview', { headers: authHeaders() })
+  const cap = overview.value?.platCapacity
+  if (cap) maxOpenJobsDraft.value = String(cap.maxOpenJobs)
+}
+
+async function saveMaxOpenJobs() {
+  settingsBusy.value = true
+  errorMessage.value = null
+  try {
+    const value = Number(maxOpenJobsDraft.value)
+    await apiFetch('/api/admin/plat/settings', {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: { maxOpenJobs: value },
+    })
+    message.value = 'Plat job cap updated'
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not save Plat settings')
+  } finally {
+    settingsBusy.value = false
+  }
+}
+
+async function approveRequest(requestId: string) {
+  queueBusyId.value = requestId
+  errorMessage.value = null
+  try {
+    await apiFetch('/api/admin/plat/requests/approve', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: { requestId },
+    })
+    message.value = 'Plat request approved'
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not approve request')
+  } finally {
+    queueBusyId.value = null
+  }
+}
+
+async function closeSession(sessionId: string) {
+  errorMessage.value = null
+  try {
+    await apiFetch('/api/admin/plat/requests/close-session', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: { sessionId },
+    })
+    message.value = 'Plat job closed'
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not close job')
+  }
+}
+
+async function declineRequest(requestId: string) {
+  queueBusyId.value = requestId
+  errorMessage.value = null
+  try {
+    await apiFetch('/api/admin/plat/requests/decline', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: { requestId },
+    })
+    message.value = 'Plat request declined'
+    await loadOverview()
+  } catch (error) {
+    fail(error, 'Could not decline request')
+  } finally {
+    queueBusyId.value = null
+  }
 }
 
 async function loadStaff() {
@@ -349,6 +436,66 @@ onMounted(() => {
         <p v-if="errorMessage" class="text-sm text-rose-600">{{ errorMessage }}</p>
 
         <section v-if="tab === 'ops'" class="space-y-4">
+          <div :class="[cardClass, 'flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between']">
+            <div>
+              <p class="text-sm" :class="muted">Open Plat jobs</p>
+              <p class="text-2xl font-semibold">
+                {{ overview?.platCapacity?.openJobCount ?? 0 }}
+                of
+                {{ overview?.platCapacity?.maxOpenJobs ?? 3 }}
+              </p>
+            </div>
+            <form class="flex flex-col gap-2 sm:flex-row sm:items-center" @submit.prevent="saveMaxOpenJobs">
+              <label class="text-sm">
+                Max open jobs
+                <input v-model="maxOpenJobsDraft" type="number" min="1" max="50" :class="[inputClass, 'mt-1 w-24']">
+              </label>
+              <button type="submit" :class="btnClass" :disabled="settingsBusy">Save cap</button>
+            </form>
+          </div>
+
+          <section v-if="overview?.pendingQueue?.length" :class="[cardClass, 'space-y-3 p-4']">
+            <h2 class="text-sm font-semibold">Pending queue</h2>
+            <ul class="divide-y" :class="isDarkMode ? 'divide-white/10' : 'divide-gray-200'">
+              <li
+                v-for="row in overview.pendingQueue"
+                :key="row.id"
+                class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div class="min-w-0 text-sm">
+                  <p class="font-medium">{{ row.pilotName }}</p>
+                  <p :class="muted">{{ row.pilotEmail || 'No email' }}</p>
+                  <p :class="muted">
+                    {{ row.estimatedPages ?? 'Pages not set' }} pages ·
+                    {{ new Date(row.createdAt).toLocaleDateString() }}
+                  </p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    :class="primaryClass"
+                    :disabled="queueBusyId === row.id || (overview.platCapacity?.slotsAvailable ?? 0) < 1"
+                    :title="(overview.platCapacity?.slotsAvailable ?? 0) < 1 ? 'All job slots are in use' : undefined"
+                    @click="approveRequest(row.id)"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    :class="btnClass"
+                    :disabled="queueBusyId === row.id"
+                    @click="declineRequest(row.id)"
+                  >
+                    Decline
+                  </button>
+                </div>
+              </li>
+            </ul>
+            <p v-if="(overview.platCapacity?.slotsAvailable ?? 0) < 1" class="text-sm" :class="muted">
+              All job slots are in use. Publish or close a job to approve someone new.
+            </p>
+          </section>
+
           <div class="grid gap-3 sm:grid-cols-3">
             <div :class="[cardClass, 'p-4']">
               <p class="text-sm" :class="muted">Active Jobs</p>
@@ -415,6 +562,7 @@ onMounted(() => {
                   @delete-page="deletePage"
                   @download-document="downloadDocument"
                   @delete-document="deleteDocument"
+                  @close="closeSession"
                 />
               </template>
             </div>
@@ -438,6 +586,7 @@ onMounted(() => {
                   @delete-page="deletePage"
                   @download-document="downloadDocument"
                   @delete-document="deleteDocument"
+                  @close="closeSession"
                 />
               </template>
             </div>

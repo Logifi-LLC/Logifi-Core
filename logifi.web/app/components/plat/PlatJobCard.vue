@@ -83,6 +83,7 @@
     <div v-if="showLink" class="space-y-2" @click.stop>
       <p class="break-all text-sm">{{ session.mobileUrl }}</p>
       <button type="button" :class="btnClass" @click="$emit('copy', session.mobileUrl)">Copy link</button>
+      <button type="button" :class="btnClass" @click="$emit('close', session.id)">Close job</button>
       <img v-if="qrUrl" :src="qrUrl" alt="Upload QR" width="180" height="180">
     </div>
 
@@ -266,6 +267,7 @@ defineEmits<{
   deletePage: [pageId: string]
   downloadDocument: [documentId: string]
   deleteDocument: [documentId: string]
+  close: [sessionId: string]
 }>()
 
 const showLink = ref(false)

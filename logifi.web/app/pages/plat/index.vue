@@ -195,7 +195,9 @@
     <ClientOnly>
       <AuthModal
         v-if="showAuth"
+        brand="plat"
         :initial-tab="authTab"
+        plat-return-path="/plat-portal"
         @close="showAuth = false"
         @success="handleAuthSuccess"
       />
@@ -204,8 +206,12 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onBeforeUnmount, watch } from 'vue'
+import { reactive, ref, onBeforeUnmount, onMounted, watch } from 'vue'
 import AuthModal from '~/components/AuthModal.vue'
+import { useAuth } from '~/composables/useAuth'
+import { apiFetch } from '~/utils/apiFetch'
+import { completePlatSignIn } from '~/utils/platSignIn'
+import { rememberPlatEntry } from '~/utils/platEntry'
 import MarketingFooter from '~/components/MarketingFooter.vue'
 import MarketingHeader from '~/components/MarketingHeader.vue'
 import MarketingPaperPlanes from '~/components/MarketingPaperPlanes.vue'
@@ -260,14 +266,59 @@ if (import.meta.client) {
 const showAuth = ref(false)
 const authTab = ref<'signin' | 'signup'>('signup')
 const router = useRouter()
+const { initAuth, isAuthenticated, user, getAccessToken } = useAuth()
+onMounted(async () => {
+  await initAuth()
+})
+
+watch(
+  () => user.value,
+  (account) => {
+    if (!account) return
+    const metaName =
+      typeof account.user_metadata?.full_name === 'string'
+        ? account.user_metadata.full_name
+        : ''
+    if (!platFieldString(form.name) && metaName) form.name = metaName
+    if (!platFieldString(form.email) && account.email) form.email = account.email
+  },
+  { immediate: true }
+)
 
 const openAuth = (tab: 'signin' | 'signup') => {
+  rememberPlatEntry('/plat-portal')
   authTab.value = tab
   showAuth.value = true
 }
 
-const handleAuthSuccess = () => {
-  router.push('/dashboard')
+async function handleAuthSuccess() {
+  if (user.value) {
+    const path = (await completePlatSignIn(user.value)) ?? '/plat-portal'
+    const token = getAccessToken()
+    if (token) {
+      try {
+        const pages = parsePlatEstimatedPages(form.estimatedPages)
+        await apiFetch('/api/plat/signup-request', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          body: { estimatedPages: pages ?? undefined },
+        })
+      } catch {
+        // Queue row is best-effort after sign-up; the form can file details when signed in.
+      }
+    }
+    const hasForm =
+      platFieldString(form.name) &&
+      platFieldString(form.email) &&
+      parsePlatEstimatedPages(form.estimatedPages) != null
+    if (isAuthenticated.value && hasForm && validateAll()) {
+      await submitForm()
+    } else {
+      await router.push(path)
+    }
+    return
+  }
+  await router.push('/plat-portal')
 }
 
 type Field = 'name' | 'email' | 'estimatedPages'
@@ -335,10 +386,22 @@ async function submitForm() {
   submitError.value = ''
   if (!validateAll()) return
 
+  if (!isAuthenticated.value) {
+    openAuth('signup')
+    return
+  }
+
+  const token = getAccessToken()
+  if (!token) {
+    openAuth('signin')
+    return
+  }
+
   isSubmitting.value = true
   try {
-    await $fetch('/api/plat-request', {
+    await apiFetch('/api/plat-request', {
       method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
       body: {
         name: platFieldString(form.name),
         email: platFieldString(form.email),
@@ -347,6 +410,7 @@ async function submitForm() {
       },
     })
     submitSuccess.value = true
+    await router.push('/plat-portal')
     form.name = ''
     form.email = ''
     form.estimatedPages = ''
